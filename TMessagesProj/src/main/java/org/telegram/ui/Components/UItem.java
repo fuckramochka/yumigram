@@ -40,6 +40,7 @@ public class UItem extends AdapterWithDiffUtils.Item {
     public int iconResId;
     public Drawable drawable;
     public CharSequence text, subtext, textValue;
+    public boolean multiline;
     public CharSequence animatedText;
     public String[] texts;
     public boolean accent, red, transparent, locked;
@@ -641,6 +642,34 @@ public class UItem extends AdapterWithDiffUtils.Item {
 
     public UItem withUsername(boolean value) {
         withUsername = value;
+        return this;
+    }
+
+    public UItem setSearchable(BaseFragment activity) {
+        return this;
+    }
+
+    public UItem setLinkAlias(String key, BaseFragment activity) {
+        return this;
+    }
+
+    public UItem setValue(CharSequence value) {
+        textValue = value;
+        return this;
+    }
+
+    public UItem setMultiline(boolean value) {
+        multiline = value;
+        return this;
+    }
+
+    public UItem setIcon(int iconResId) {
+        this.iconResId = iconResId;
+        return this;
+    }
+
+    public UItem setTransparent(boolean transparent) {
+        this.transparent = transparent;
         return this;
     }
 

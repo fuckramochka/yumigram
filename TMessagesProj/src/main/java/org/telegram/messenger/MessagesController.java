@@ -17923,7 +17923,15 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     // must be run from Utilities.stageQueue
-    public void processUpdates(final TLRPC.Updates updates, boolean fromQueue) {
+    public void processUpdates(TLRPC.Updates updates, boolean fromQueue) {
+        if (org.telegram.messenger.yumigram.PluginConfig.INSTANCE.getEnabled()) {
+            TLRPC.Updates hooked = com.exteragram.messenger.plugins.PluginsController.getInstance()
+                    .executeUpdatesHook(updates.getClass().getSimpleName(), currentAccount, updates);
+            if (hooked == null) {
+                return;
+            }
+            updates = hooked;
+        }
         if (updates instanceof TLRPC.TL_updates || updates instanceof TLRPC.TL_updatesCombined) {
             boolean hasMessageIdUpdates = false;
             for (int i = 0; i < updates.updates.size(); i++) {
@@ -18481,6 +18489,21 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean processUpdateArray(ArrayList<TLRPC.Update> updates, ArrayList<TLRPC.User> usersArr, ArrayList<TLRPC.Chat> chatsArr, boolean fromGetDifference, int date) {
+        if (org.telegram.messenger.yumigram.PluginConfig.INSTANCE.getEnabled()) {
+            for (int i = 0; i < updates.size(); i++) {
+                TLRPC.Update update = updates.get(i);
+                TLRPC.Update hooked = com.exteragram.messenger.plugins.PluginsController.getInstance()
+                        .executeUpdateHook(update.getClass().getSimpleName(), currentAccount, update);
+                if (hooked == null) {
+                    updates.remove(i--);
+                } else {
+                    updates.set(i, hooked);
+                }
+            }
+            if (updates.isEmpty()) {
+                return true;
+            }
+        }
         if (updates.isEmpty()) {
             if (usersArr != null || chatsArr != null) {
                 AndroidUtilities.runOnUIThread(() -> {

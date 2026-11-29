@@ -139,6 +139,13 @@ import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
 import com.google.zxing.common.detector.MathUtils;
+import com.exteragram.messenger.plugins.PluginFileHandler;
+import com.exteragram.messenger.plugins.PluginsConstants;
+import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.plugins.hooks.MenuItemRecord;
+import com.exteragram.messenger.plugins.ui.PluginsActivity;
+import com.exteragram.messenger.plugins.ui.components.PluginsMenuWrapper;
+import com.exteragram.messenger.plugins.utils.MenuContextBuilder;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
@@ -466,6 +473,10 @@ public class ChatActivity extends BaseFragment implements
     private ActionBarMenu.LazyItem attachItem;
     private ActionBarMenuItem.Item savedChatsItem, savedChatsGap;;
     private ActionBarMenuItem headerItem;
+    private ActionBarMenuItem.Item pluginsMenuItem;
+    private PluginsMenuWrapper pluginsMenuWrapper;
+    private MenuContextBuilder chatMenuContextData;
+    private List<MenuItemRecord> pluginsContextMenuItems;
     protected ActionBarMenuItem searchItem;
     protected ActionBarMenuItem topicCreateItem;
     private ActionBarMenuItem topicsPanelItem;
@@ -1297,6 +1308,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_WELCOME_REVERT = 116;
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
+    public final static int OPTION_PLUGINS_ITEMS = 119;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -2846,6 +2858,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         observersGroup = getNotificationCenter().createObserversGroup(this);
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pluginMenuItemsUpdated);
 
         getNotificationCenter().addPostponeNotificationsCallback(postponeNotificationsWhileLoadingCallback);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.closeChats);
@@ -3380,6 +3393,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         getNotificationCenter().removeObserver(this, NotificationCenter.closeChats);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginMenuItemsUpdated);
 
         if (chatMode == 0 && AndroidUtilities.isTablet()) {
             getNotificationCenter().postNotificationName(NotificationCenter.openedChatChanged, dialog_id, getTopicId(), true);
@@ -4505,6 +4519,37 @@ public class ChatActivity extends BaseFragment implements
         if (currentChat != null && forumTopic != null && chatMode == 0) {
             closeTopicItem = headerItem.lazilyAddSubItem(topic_close, R.drawable.msg_topic_close, LocaleController.getString(R.string.CloseTopic));
             closeTopicItem.setVisibility(currentChat != null && ChatObject.canManageTopic(currentAccount, currentChat, forumTopic) && forumTopic != null && !forumTopic.closed ? View.VISIBLE : View.GONE);
+        }
+
+        chatMenuContextData = MenuContextBuilder.from(ChatActivity.this)
+                .withChat(currentChat)
+                .withEncryptedChat(currentEncryptedChat)
+                .withUser(currentUser)
+                .withChatFull(chatInfo)
+                .withUserFull(userInfo)
+                .withDialogId(dialog_id);
+        List<MenuItemRecord> pluginsMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
+                PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, chatMenuContextData);
+
+        if (headerItem != null) {
+            pluginsMenuWrapper = new PluginsMenuWrapper(headerItem.getPopupLayout().getSwipeBack(), pluginsMenuItems,
+                    PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, chatMenuContextData.build(), themeDelegate) {
+                @Override
+                protected void closeMenu() {
+                    headerItem.toggleSubMenu();
+                }
+            };
+            pluginsMenuItem = headerItem.lazilyAddSwipeBackItem(R.drawable.msg_plugins, null,
+                    LocaleController.getString(R.string.Plugins), pluginsMenuWrapper.getSwipeBack());
+            pluginsMenuItem.setVisibility(pluginsMenuItems.isEmpty() ? View.GONE : View.VISIBLE);
+            pluginsMenuItem.setOnClickListener(view -> pluginsMenuItem.openSwipeBack());
+            pluginsMenuItem.setOnLongClickListener(view -> {
+                if (headerItem != null) {
+                    headerItem.closeSubMenu();
+                }
+                presentFragment(new PluginsActivity());
+                return true;
+            });
         }
         menu.setVisibility(inMenuMode ? View.GONE : View.VISIBLE);
 
@@ -10174,6 +10219,42 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     // the notifications menu, as in the chat's
                     o.add(subItem.getIconResId(), text, () -> openSidebarMuteMenu(o));
+                }
+            } else if (pluginsMenuItem != null && subItem == pluginsMenuItem.getView()) {
+                if (chatMenuContextData != null) {
+                    final Map<String, Object> contextData = chatMenuContextData.build();
+                    final List<MenuItemRecord> records = PluginsController.getInstance().getMenuItemsForLocation(
+                            PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, contextData);
+                    if (records.isEmpty()) {
+                        o.add(subItem.getIconResId(), text, () -> presentFragment(new PluginsActivity()));
+                    } else {
+                        ItemOptions swipeback = o.makeSwipeback();
+                        swipeback.add(R.drawable.ic_ab_back, getString(R.string.Back), o::closeSwipeback);
+                        swipeback.addGap();
+                        for (MenuItemRecord record : records) {
+                            if (TextUtils.isEmpty(record.getText())) {
+                                continue;
+                            }
+                            swipeback.add(record.getIconResId(), record.getText(), () -> record.executeClick(contextData));
+                            ActionBarMenuSubItem added = swipeback.getLast();
+                            if (record.hasLongClick() && added != null) {
+                                added.setOnLongClickListener(v -> {
+                                    record.executeLongClick(contextData);
+                                    return true;
+                                });
+                            }
+                        }
+                        o.add(subItem.getIconResId(), text, () -> o.openSwipeback(swipeback));
+                        ActionBarMenuSubItem pluginItem = o.getLast();
+                        if (pluginItem != null) {
+                            pluginItem.setRightIcon(R.drawable.msg_arrowright);
+                            pluginItem.setOnLongClickListener(v -> {
+                                o.dismiss();
+                                presentFragment(new PluginsActivity());
+                                return true;
+                            });
+                        }
+                    }
                 }
             } else if (subItem.getTag() instanceof Integer) {
                 final int id = (Integer) subItem.getTag();
@@ -21399,7 +21480,18 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
-        if (id == NotificationCenter.messagesDidLoad) {
+        if (id == NotificationCenter.pluginMenuItemsUpdated) {
+            if (chatMenuContextData != null && pluginsMenuWrapper != null && pluginsMenuItem != null) {
+                List<MenuItemRecord> pluginMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
+                        PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, chatMenuContextData.build());
+                if (!pluginMenuItems.isEmpty()) {
+                    pluginsMenuItem.setVisibility(View.VISIBLE);
+                    pluginsMenuWrapper.rebuildMenu(pluginMenuItems);
+                } else {
+                    pluginsMenuItem.setVisibility(View.GONE);
+                }
+            }
+        } else if (id == NotificationCenter.messagesDidLoad) {
             didReceivedNotification_messagesDidLoad(id, account, args);
         } else {
             didReceivedNotification2(id, account, args);
@@ -32859,6 +32951,9 @@ public class ChatActivity extends BaseFragment implements
                     if (option == OPTION_DELETE && showWelcomeMessageRevertOption(selectedObject)) {
                         continue;
                     }
+                    if (option == OPTION_PLUGINS_ITEMS && (pluginsContextMenuItems == null || pluginsContextMenuItems.isEmpty())) {
+                        continue;
+                    }
 
                     ActionBarMenuSubItem cell = new ActionBarMenuSubItem(getParentActivity(), a == 0, a == N - 1, themeDelegate);
                     cell.setMinimumWidth(AndroidUtilities.dp(200));
@@ -32915,6 +33010,31 @@ public class ChatActivity extends BaseFragment implements
                         }
                         processSelectedOption(options.get(i));
                     });
+                    if (option == OPTION_PLUGINS_ITEMS) {
+                        Map<String, Object> contextData = MenuContextBuilder.from(ChatActivity.this)
+                                .withChat(currentChat)
+                                .withUser(currentUser)
+                                .withDialogId(dialog_id)
+                                .withMessage(selectedObject)
+                                .withGroupedMessage(selectedObjectGroup)
+                                .build();
+                        PluginsMenuWrapper pluginsPopup = new PluginsMenuWrapper(popupLayout.getSwipeBack(),
+                                pluginsContextMenuItems, PluginsConstants.MenuItemTypes.MESSAGE_CONTEXT_MENU,
+                                contextData, getResourceProvider()) {
+                            @Override
+                            protected void closeMenu() {
+                                ChatActivity.this.closeMenu();
+                            }
+                        };
+                        int foregroundIndex = popupLayout.addViewToSwipeBack(pluginsPopup.getSwipeBack());
+                        cell.setRightIcon(R.drawable.msg_arrowright);
+                        cell.setOnClickListener(v1 -> popupLayout.getSwipeBack().openForeground(foregroundIndex));
+                        cell.setOnLongClickListener(v1 -> {
+                            closeMenu();
+                            presentFragment(new PluginsActivity());
+                            return true;
+                        });
+                    }
                     if (option == OPTION_TRANSLATE) {
                         final boolean translateEnabled = getMessagesController().getTranslateController().isContextTranslateEnabled();
                         String toLangDefault = LocaleController.getInstance().getCurrentLocale().getLanguage();
@@ -34366,6 +34486,10 @@ public class ChatActivity extends BaseFragment implements
         }
         boolean preserveDim = false;
         switch (option) {
+            case OPTION_PLUGINS_ITEMS: {
+                // The click is handled by the nested plugin menu; keep the popup open.
+                break;
+            }
             case OPTION_RETRY: {
                 final MessageObject object = selectedObject;
                 final MessageObject.GroupedMessages group = selectedObjectGroup;
@@ -42703,6 +42827,9 @@ public class ChatActivity extends BaseFragment implements
                     presentFragment(fragment);
                 }
             } else if (message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT) {
+                if (PluginFileHandler.open(ChatActivity.this, message)) {
+                    return;
+                }
                 if (message.getDocumentName().toLowerCase().endsWith("attheme")) {
                     File locFile = null;
                     if (message.messageOwner.attachPath != null && message.messageOwner.attachPath.length() != 0) {
@@ -47181,6 +47308,21 @@ public class ChatActivity extends BaseFragment implements
             items.add(getString(R.string.WelcomeMessageRevert));
             options.add(OPTION_WELCOME_REVERT);
             icons.add(R.drawable.outline_revert_24);
+        }
+
+        pluginsContextMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
+                PluginsConstants.MenuItemTypes.MESSAGE_CONTEXT_MENU,
+                MenuContextBuilder.from(ChatActivity.this)
+                        .withChat(currentChat)
+                        .withUser(currentUser)
+                        .withDialogId(message.getDialogId())
+                        .withMessage(message)
+                        .withGroupedMessage(groupedMessages)
+                        .build());
+        if (pluginsContextMenuItems != null && !pluginsContextMenuItems.isEmpty()) {
+            items.add(LocaleController.getString(R.string.Plugins));
+            options.add(OPTION_PLUGINS_ITEMS);
+            icons.add(R.drawable.msg_plugins);
         }
     }
 

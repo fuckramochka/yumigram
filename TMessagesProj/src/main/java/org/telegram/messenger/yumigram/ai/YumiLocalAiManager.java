@@ -41,6 +41,7 @@ public class YumiLocalAiManager {
         public final String hfUrl;
         public final String fileName;
         public final long expectedBytes;
+        // SHA-256 of the GGUF bytes (the Hugging Face LFS oid, not the xet hash).
         public final String sha256;
 
         public LocalModelInfo(String id, String name, String size, String hfUrl, String fileName, long expectedBytes, String sha256) {
@@ -62,7 +63,7 @@ public class YumiLocalAiManager {
                 "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf",
                 "qwen2.5-0.5b-instruct-q4_k_m.gguf",
                 491400032L,
-                "0663b826e09042345d6e2069d9655cd3ae84812d8f39a5894bed7b24fc0e86cc"
+                "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
         ));
         add(new LocalModelInfo(
                 "qwen2.5-1.5b",
@@ -71,7 +72,7 @@ public class YumiLocalAiManager {
                 "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
                 "qwen2.5-1.5b-instruct-q4_k_m.gguf",
                 1117320736L,
-                "6ca5463cf24c16cd56d7ad7461524d813b07b3f29889b2fbdbb8286a7e97a14a"
+                "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
         ));
         add(new LocalModelInfo(
                 "llama3.2-1b",
@@ -80,7 +81,7 @@ public class YumiLocalAiManager {
                 "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/067b946cf014b7c697f3654f621d577a3e3afd1c/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
                 "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
                 807694464L,
-                "7314cd624de8068beee86215e529a23665ff09e458977e32f30b8149764e7be1"
+                "6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83"
         ));
         add(new LocalModelInfo(
                 "gemma2-2b",
@@ -89,7 +90,7 @@ public class YumiLocalAiManager {
                 "https://huggingface.co/bartowski/gemma-2-2b-it-GGUF/resolve/855f67caed130e1befc571b52bd181be2e858883/gemma-2-2b-it-Q4_K_M.gguf",
                 "gemma-2-2b-it-Q4_K_M.gguf",
                 1708582752L,
-                "90f9c2316393fb452b47988ffa7a411f0891e2c1a7178ae868ac4f70f96f7c8d"
+                "e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787"
         ));
     }};
 
@@ -114,8 +115,11 @@ public class YumiLocalAiManager {
 
     /** The bundled llama.cpp AAR currently ships native code for arm64-v8a only. */
     public static boolean isLocalInferenceSupported() {
-        if (Build.VERSION.SDK_INT < 23 || !Process.is64Bit()) return false;
-        return Build.SUPPORTED_64_BIT_ABIS.length > 0 && "arm64-v8a".equals(Build.SUPPORTED_64_BIT_ABIS[0]);
+        if (Build.VERSION.SDK_INT < 24 || !Process.is64Bit()) return false;
+        for (String abi : Build.SUPPORTED_64_BIT_ABIS) {
+            if ("arm64-v8a".equals(abi)) return true;
+        }
+        return false;
     }
 
     public static LocalModelInfo getModelInfo(String modelId) {
@@ -307,7 +311,7 @@ public class YumiLocalAiManager {
             return;
         }
         if (!isModelDownloaded(modelId)) {
-            if (callback != null) callback.onError("Локальна модель ще не завантажена з Hugging Face");
+            if (callback != null) mainHandler.post(() -> callback.onError("Локальна модель ще не завантажена з Hugging Face"));
             return;
         }
         File modelFile = getModelFile(modelId);

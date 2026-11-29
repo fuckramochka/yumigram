@@ -1,6 +1,43 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
+
+abstract class BuildPluginSdk extends DefaultTask {
+    @Inject abstract ExecOperations getExecOperations()
+    @InputFile abstract RegularFileProperty getBuildScript()
+    @InputFile abstract RegularFileProperty getContractCheckScript()
+    @InputFile abstract RegularFileProperty getKotlinEngineInterface()
+    @InputFile abstract RegularFileProperty getPythonEngine()
+    @InputFiles abstract ConfigurableFileCollection getSources()
+    @Input abstract Property<String> getPythonCommand()
+    @Input abstract Property<String> getPythonVersion()
+    @Input abstract ListProperty<String> getAbis()
+    @OutputDirectory abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void buildSdk() {
+        execOperations.exec {
+            it.commandLine(pythonCommand.get(), contractCheckScript.get().asFile.absolutePath,
+                    kotlinEngineInterface.get().asFile.absolutePath,
+                    pythonEngine.get().asFile.absolutePath)
+        }
+        execOperations.exec {
+            it.commandLine(pythonCommand.get(), buildScript.get().asFile.absolutePath,
+                    '--out', outputDirectory.get().asFile.absolutePath,
+                    '--channel', 'stable', '--python', pythonVersion.get(),
+                    *abis.get().collectMany { abi -> ['--abi', abi] })
+        }
+    }
+}
+
+abstract class PluginAnalyzerBundle extends Exec {
+    @OutputDirectory abstract DirectoryProperty getLibsDir()
+    @OutputDirectory abstract DirectoryProperty getAssetsDir()
+}
+
 buildscript {
     repositories {
+        maven { url uri("$rootDir/Tools/maven") }
         google()
         maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         maven { url 'https://repo1.maven.org/maven2/' }
@@ -12,10 +49,71 @@ buildscript {
         classpath 'com.huawei.agconnect:agcp:1.9.1.301'
         classpath 'com.google.firebase:firebase-crashlytics-gradle:3.0.8'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.0"
+        classpath "com.chaquo.python:gradle:17.0.2"
     }
 }
+
+subprojects {
+    plugins.withId('com.android.library') {
+        if (project.name == 'TMessagesProj') {
+        apply plugin: 'com.chaquo.python'
+
+        def configuredPython = null
+        def localProps = rootProject.file('local.properties')
+        if (localProps.exists()) {
+            def properties = new Properties()
+            localProps.withInputStream { properties.load(it) }
+            configuredPython = properties.getProperty('python.build')
+        }
+        def analyzerPython = configuredPython ?: System.getenv('BUILD_PYTHON') ?: 'python3.11'
+
+        python {
+            version "3.11"
+            buildPython analyzerPython
+            pip {
+                install "packaging"
+                install "requests"
+                install "beautifulsoup4"
+                install "lxml"
+                install "debugpy"
+                install "Pillow"
+                install "PyYAML"
+            }
+        }
+
+        def sdkTask = tasks.register('buildPluginSdk', BuildPluginSdk) {
+            buildScript.set(rootProject.file('plugins-pysdk/tools/build_sdk.py'))
+            contractCheckScript.set(rootProject.file('plugins-pysdk/tools/check_engine_contract.py'))
+            kotlinEngineInterface.set(file('src/main/java/com/exteragram/messenger/plugins/PluginsController.kt'))
+            pythonEngine.set(rootProject.file('plugins-pysdk/src/elyxcore/_plugin_engine.py'))
+            sources.from(fileTree(rootProject.file('plugins-pysdk/src')))
+            pythonCommand.set(analyzerPython)
+            pythonVersion.set('3.11')
+            abis.set(['arm64-v8a'])
+            outputDirectory.set(layout.buildDirectory.dir('generated/plugin-sdk/assets'))
+        }
+        android.sourceSets.main.assets.srcDir(sdkTask.map { it.outputDirectory })
+        tasks.named('preBuild').configure { dependsOn(sdkTask) }
+
+        androidComponents.onVariants { variant ->
+            def analyzerTask = tasks.register("packagePluginAnalyzer${variant.name.capitalize()}", PluginAnalyzerBundle) {
+                libsDir.set(layout.buildDirectory.dir("generated/plugin-analyzer/${variant.name}/jniLibs"))
+                assetsDir.set(layout.buildDirectory.dir("generated/plugin-analyzer/${variant.name}/assets"))
+                outputs.upToDateWhen { false }
+                commandLine(*([analyzerPython, "$rootDir/Tools/download_analyzer.py",
+                               libsDir.get().asFile.absolutePath, assetsDir.get().asFile.absolutePath,
+                               '0', 'arm64-v8a']))
+            }
+            variant.sources.jniLibs?.addGeneratedSourceDirectory(analyzerTask, { it.libsDir })
+            variant.sources.assets?.addGeneratedSourceDirectory(analyzerTask, { it.assetsDir })
+        }
+        }
+    }
+}
+
 repositories {
     google()
+    maven { url uri("$rootDir/Tools/maven") }
 }
 
 // Strip JLatexMath fonts we don't ship (transitive AAR assets from

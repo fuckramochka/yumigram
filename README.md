@@ -3,6 +3,8 @@
 [Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
 This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
 
+This Yumigram fork includes a Python plugin system; see [PLUGIN_SYSTEM.md](PLUGIN_SYSTEM.md) for its runtime, ABI, SDK and signing notes.
+
 ## Creating your Telegram Application
 
 We welcome all developers to use our API and source code to create applications on our platform.

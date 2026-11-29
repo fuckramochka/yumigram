@@ -11,6 +11,10 @@
     <string name="YumiMenuAISubtitle">Telegram tools, Gemini 3.8 and local AI</string>
     <string name="YumiMenuInterface">Interface &amp; Spotify Player</string>
     <string name="YumiMenuInterfaceSubtitle">Spotify player style, dynamic colors, clean chat UI</string>
+    <string name="YumiSectionPlugins">Plugins</string>
+    <string name="YumiPluginsEnabled">Enable plugin engine</string>
+    <string name="YumiPluginsSafeMode">Safe mode (disable plugin execution)</string>
+    <string name="YumiPluginsOpen">Manage plugins</string>
     <string name="YumiSectionGhost">Ghost Mode</string>
     <string name="YumiGhostMode">Master Ghost Mode</string>
     <string name="YumiGhostModeInfo">Enables stealth mode for all activities</string>
@@ -28,6 +32,14 @@
     <string name="YumiAntiDeleteInfo">Messages deleted by others remain visible with a deleted mark</string>
     <string name="YumiSaveDeletedMedia">Save Deleted Media Files</string>
     <string name="YumiSaveDeletedMediaInfo">Keep photos, videos, and files on disk even if deleted by sender</string>
+    <string name="YumiDeletedArchive">Deleted messages archive</string>
+    <string name="YumiDeletedRetention">Keep deleted messages</string>
+    <string name="YumiDeletedRetentionInfo">Messages and their saved media are removed automatically after this period.</string>
+    <string name="YumiDeletedClearArchive">Clear deleted archive</string>
+    <string name="YumiDeletedArchiveEmpty">No deleted messages have been saved yet.</string>
+    <string name="YumiDeletedClearConfirm">This permanently removes saved messages and their local media from this device.</string>
+    <string name="YumiDays">days</string>
+    <string name="YumiDeletedMediaPlaceholder">Photo or attachment</string>
     <string name="YumiSectionSecretMedia">View-Once Media</string>
     <string name="YumiSaveSecretMedia">Keep View-Once Media</string>
     <string name="YumiSaveSecretMediaInfo">View-once photos and videos will remain saved in chat locally after viewing</string>
@@ -63,6 +75,16 @@
     <string name="YumiAiSwitchLocalDownloadAction">Download and switch</string>
     <string name="YumiAiLocalModeEnabledAfterDownload">✅ Model downloaded; local AI is ready</string>
     <string name="YumiAiCloudModeDesc">Cloud mode uses the selected Gemini model and switches to your fallback model if a request fails</string>
+    <string name="YumiAiModeTapToSwitch">Tap to switch</string>
+    <string name="YumiAiGetApiKey">🔑 Get a free Gemini API key</string>
+    <string name="YumiAiApiKeySaved">Gemini API key saved</string>
+    <string name="YumiAiApiKeyRequired">Add a Gemini API key in AI settings before using cloud mode.</string>
+    <string name="YumiAiDownloadError">Download error: %1$s</string>
+    <string name="YumiAiSelectPrimaryModel">Primary AI Model</string>
+    <string name="YumiAiSelectFallbackModel">Fallback AI Model</string>
+    <string name="YumiAiSelectLocalModel">Select Local Model</string>
+    <string name="YumiAiCopied">Text copied</string>
+    <string name="YumiAiWaitForAgent">Wait until the current AI action finishes before switching conversations.</string>
     <string name="YumiAiLocalModeDesc">Text inference runs on this device. Download the selected GGUF model before switching to local mode.</string>
     <string name="YumiAiLocalUnsupportedInfo">On-device models require the 64-bit arm64 Yumigram build. Switch back to cloud mode on this device.</string>
     <string name="YumiAiRemoveLocalModel">🗑 Remove downloaded model</string>
@@ -11804,4 +11826,5 @@
     <string name="FpnvConsentSimSlot">SIM Slot</string>
     <string name="FpnvConsentSimSlotValue">SIM %1$d</string>
     <string name="FpnvConsentPhoneNumber">Phone Number</string>
+    <string name="YumiExteraGramAttribution">Plugin system based on exteraGram</string>
 </resources>

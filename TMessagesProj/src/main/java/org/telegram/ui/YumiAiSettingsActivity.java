@@ -96,6 +96,23 @@ public class YumiAiSettingsActivity extends UniversalFragment {
         subtitle.setTextColor(YumiAgentTheme.colors().secondaryText);
         subtitle.setMaxLines(2);
         labels.addView(subtitle, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 4, 0, 0));
+
+        TextView status = new TextView(context);
+        String modelName = YumiConfig.isLocalAi()
+                ? YumiLocalAiManager.getModelInfo(YumiConfig.getAiLocalModelId()).name
+                : YumiConfig.getAiPrimaryModel();
+        status.setText("●  " + YumiLocale.getString(YumiConfig.isLocalAi() ? R.string.YumiAiModeLocal : R.string.YumiAiModeCloud) + "  ·  " + modelName);
+        status.setTextSize(11);
+        status.setMaxLines(1);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setTextColor(YumiAgentTheme.colors().accent);
+        status.setPadding(org.telegram.messenger.AndroidUtilities.dp(8), org.telegram.messenger.AndroidUtilities.dp(4),
+                org.telegram.messenger.AndroidUtilities.dp(8), org.telegram.messenger.AndroidUtilities.dp(4));
+        GradientDrawable statusBackground = new GradientDrawable();
+        statusBackground.setColor(YumiAgentTheme.colors().accentSoft);
+        statusBackground.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(12));
+        status.setBackground(statusBackground);
+        labels.addView(status, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
         card.addView(labels, org.telegram.ui.Components.LayoutHelper.createLinear(0, -2, 1));
         TextView arrow = new TextView(context);
         arrow.setText("›");
@@ -164,14 +181,16 @@ public class YumiAiSettingsActivity extends UniversalFragment {
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiAiMode)));
         boolean isLocal = YumiConfig.isLocalAi();
         String modeText = isLocal ? "💻 " + YumiLocale.getString(R.string.YumiAiModeLocal) : "☁️ " + YumiLocale.getString(R.string.YumiAiModeCloud);
-        items.add(UItem.asButton(ID_AI_MODE_TOGGLE, R.drawable.player_new_repeatall, modeText, "Tap to switch"));
+        items.add(UItem.asButton(ID_AI_MODE_TOGGLE, R.drawable.player_new_repeatall, modeText,
+                YumiLocale.getString(R.string.YumiAiModeTapToSwitch)));
 
         if (!isLocal) {
             // Cloud Gemini Settings
             String key = YumiConfig.getAiApiKey();
             String keyMasked = TextUtils.isEmpty(key) ? YumiLocale.getString(R.string.YumiCloudApiKeyNotSet) : "••••••••" + key.substring(Math.max(0, key.length() - 4));
 
-            items.add(UItem.asButton(ID_AI_GET_KEY, R.drawable.msg_link, "🔑 Get Free Gemini API Key", "aistudio.google.com"));
+            items.add(UItem.asButton(ID_AI_GET_KEY, R.drawable.msg_link,
+                    YumiLocale.getString(R.string.YumiAiGetApiKey), "aistudio.google.com"));
             items.add(UItem.asButton(ID_AI_API_KEY, String.format(YumiLocale.getString(R.string.YumiAiApiKey), keyMasked)));
             items.add(UItem.asButton(ID_AI_PRIMARY_MODEL, String.format(YumiLocale.getString(R.string.YumiAiPrimaryModel), YumiConfig.getAiPrimaryModel())));
             items.add(UItem.asButton(ID_AI_FALLBACK_MODEL, String.format(YumiLocale.getString(R.string.YumiAiFallbackModel), YumiConfig.getAiFallbackModel())));
@@ -221,6 +240,12 @@ public class YumiAiSettingsActivity extends UniversalFragment {
             case ID_AI_MODE_TOGGLE:
                 // Single button toggles mode cleanly
                 if (YumiConfig.isLocalAi()) {
+                    if (TextUtils.isEmpty(YumiConfig.getAiApiKey())) {
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip,
+                                YumiLocale.getString(R.string.YumiAiApiKeyRequired)).show();
+                        showApiKeySheet();
+                        break;
+                    }
                     YumiConfig.setAiMode("cloud");
                     switchToLocalAfterDownloadModelId = null;
                 } else {
@@ -286,7 +311,10 @@ public class YumiAiSettingsActivity extends UniversalFragment {
         if (getParentActivity() == null) return;
         new YumiApiKeyBottomSheet(getParentActivity(), YumiConfig.getAiApiKey(), key -> {
             updateList();
-            BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, "Gemini API key saved!").show();
+            if (!TextUtils.isEmpty(key)) {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip,
+                        YumiLocale.getString(R.string.YumiAiApiKeySaved)).show();
+            }
         }).show();
     }
 
@@ -296,7 +324,7 @@ public class YumiAiSettingsActivity extends UniversalFragment {
         String current = isPrimary ? YumiConfig.getAiPrimaryModel() : YumiConfig.getAiFallbackModel();
         int initialIndex = Math.max(0, models.indexOf(current));
 
-        String title = isPrimary ? "Primary AI Model" : "Fallback AI Model";
+        String title = YumiLocale.getString(isPrimary ? R.string.YumiAiSelectPrimaryModel : R.string.YumiAiSelectFallbackModel);
         new YumiWheelPickerDialog(getParentActivity(), title, models, initialIndex, (index, value) -> {
             if (isPrimary) {
                 YumiConfig.setAiPrimaryModel(value);
@@ -323,7 +351,7 @@ public class YumiAiSettingsActivity extends UniversalFragment {
             }
         }
 
-        new YumiWheelPickerDialog(getParentActivity(), "Select Local Model", names, initialIndex, (index, value) -> {
+        new YumiWheelPickerDialog(getParentActivity(), YumiLocale.getString(R.string.YumiAiSelectLocalModel), names, initialIndex, (index, value) -> {
             if (index >= 0 && index < list.size()) {
                 YumiLocalAiManager.LocalModelInfo selected = list.get(index);
                 if (!YumiLocalAiManager.isModelDownloaded(selected.id)) {
@@ -417,7 +445,8 @@ public class YumiAiSettingsActivity extends UniversalFragment {
                 downloadStatus = null;
                 switchToLocalAfterDownloadModelId = null;
                 updateList();
-                BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.error, "Download error: " + error).show();
+                BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.error,
+                        String.format(YumiLocale.getString(R.string.YumiAiDownloadError), error)).show();
             }
         });
     }

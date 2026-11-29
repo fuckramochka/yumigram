@@ -301,7 +301,7 @@ public class YumiAiManager {
         StringBuilder sb = new StringBuilder();
         sb.append("Зроби стислий і зрозумілий підсумок (3-5 головних пунктів) наступної переписки в Telegram:\n\n");
         int count = 0;
-        for (int i = Math.max(0, messages.size() - 35); i < messages.size(); i++) {
+        for (int i = Math.max(0, messages.size() - YumiConfig.getAiSummarizeLimit()); i < messages.size(); i++) {
             MessageObject msg = messages.get(i);
             if (msg != null && msg.messageText != null && msg.messageText.length() > 0) {
                 String sender = msg.isOutOwner() ? "Я" : "Співрозмовник";
@@ -414,6 +414,11 @@ public class YumiAiManager {
         });
     }
 
+    private static String thinkingLevelForModel(String model) {
+        // Some 3.x models only accept low|medium|high and reject "minimal" with HTTP 400.
+        return "gemini-3.8-flash".equals(model) || "gemini-3.1-pro-preview".equals(model) ? "low" : "minimal";
+    }
+
     private static boolean tryModel(String model, String apiKey, String prompt, String base64Data, String mimeType, String fileUri, AiCallback callback, JSONArray functionDeclarations, boolean isFinalAttempt, boolean[] retryAllowed) {
         HttpURLConnection conn = null;
         long startedAt = System.currentTimeMillis();
@@ -460,7 +465,7 @@ public class YumiAiManager {
                 JSONObject generationConfig = new JSONObject();
                 generationConfig.put("maxOutputTokens", 1024);
                 JSONObject thinkingConfig = new JSONObject();
-                thinkingConfig.put("thinkingLevel", "minimal");
+                thinkingConfig.put("thinkingLevel", thinkingLevelForModel(model));
                 generationConfig.put("thinkingConfig", thinkingConfig);
                 payload.put("generationConfig", generationConfig);
             }
@@ -489,6 +494,10 @@ public class YumiAiManager {
                     String line;
                     while ((line = br.readLine()) != null) {
                         response.append(line);
+                        if (response.length() > 4 * 1024 * 1024) {
+                            FileLog.e(TAG + ": Gemini response exceeded 4 MB");
+                            return false;
+                        }
                     }
                 }
 
@@ -533,12 +542,15 @@ public class YumiAiManager {
                         }
                     }
                 }
-                notifyError(callback, "Порожня відповідь від моделі " + model);
+                retryAllowed[0] = !isFinalAttempt;
+                if (isFinalAttempt) {
+                    notifyError(callback, "Порожня відповідь від моделі " + model);
+                }
                 return false;
             } else {
                 String errorDetail = readErrorDetail(conn);
                 FileLog.e(TAG + ": Model " + model + " returned HTTP " + code + (TextUtils.isEmpty(errorDetail) ? "" : ": " + errorDetail));
-                retryAllowed[0] = code == 408 || code == 429 || code >= 500;
+                retryAllowed[0] = code == 408 || code == 429 || code >= 500 || (!isFinalAttempt && (code == 400 || code == 404));
                 if (isFinalAttempt || !retryAllowed[0]) {
                     notifyError(callback, "Помилка ШІ (" + model + "): HTTP " + code + (TextUtils.isEmpty(errorDetail) ? "" : " — " + errorDetail));
                 }

@@ -386,6 +386,16 @@ public class NotificationCenter {
     public static final int communityPendingRequestsUpdate = totalEvents++;
     public static final int communitySwitchedCollapsed = totalEvents++;
 
+    // Yumigram plugin system (exteraGram plugin runtime)
+    public static int pluginsUpdated = totalEvents++;
+    public static int pluginIsNotResponding = totalEvents++;
+    public static int pluginSettingsRegistered = totalEvents++;
+    public static int pluginSettingsUnregistered = totalEvents++;
+    public static int pluginMenuItemsUpdated = totalEvents++;
+    public static int pluginsPySdkInfoChanged = totalEvents++;
+    public static int pluginAnalyzerUpdateChanged = totalEvents++;
+    public static int pluginCatalogUpdated = totalEvents++;
+
     public static boolean alreadyLogged;
 
     private final SparseArray<ArrayList<NotificationCenterDelegate>> observers = new SparseArray<>();

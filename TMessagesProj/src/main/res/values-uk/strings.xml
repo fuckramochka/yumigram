@@ -11,6 +11,10 @@
     <string name="YumiMenuAISubtitle">Інструменти Telegram, Gemini 3.8 і локальний ШІ</string>
     <string name="YumiMenuInterface">Інтерфейс та Spotify плеєр</string>
     <string name="YumiMenuInterfaceSubtitle">Стиль плеєра Spotify, динамічні кольори, чистий інтерфейс</string>
+    <string name="YumiSectionPlugins">Плагіни</string>
+    <string name="YumiPluginsEnabled">Увімкнути рушій плагінів</string>
+    <string name="YumiPluginsSafeMode">Безпечний режим (не запускати плагіни)</string>
+    <string name="YumiPluginsOpen">Керування плагінами</string>
     <string name="YumiSectionGhost">Режим привида</string>
     <string name="YumiGhostMode">Головний режим привида</string>
     <string name="YumiGhostModeInfo">Вмикає повний режим прихованості для всіх дій</string>
@@ -28,6 +32,14 @@
     <string name="YumiAntiDeleteInfo">Видалені співрозмовником повідомлення залишаться видимими з позначкою кошика</string>
     <string name="YumiSaveDeletedMedia">Зберігати файли видалених медіа</string>
     <string name="YumiSaveDeletedMediaInfo">Зберігати фото, відео та файли на пристрої навіть після видалення відправником</string>
+    <string name="YumiDeletedArchive">Архів видалених повідомлень</string>
+    <string name="YumiDeletedRetention">Зберігати видалені повідомлення</string>
+    <string name="YumiDeletedRetentionInfo">Повідомлення та збережені медіа автоматично видаляться після завершення строку.</string>
+    <string name="YumiDeletedClearArchive">Очистити архів видалених</string>
+    <string name="YumiDeletedArchiveEmpty">Збережених видалених повідомлень поки немає.</string>
+    <string name="YumiDeletedClearConfirm">Збережені повідомлення та локальні медіафайли буде остаточно видалено з цього пристрою.</string>
+    <string name="YumiDays">дн.</string>
+    <string name="YumiDeletedMediaPlaceholder">Фото або вкладення</string>
     <string name="YumiSectionSecretMedia">Одноразові медіа</string>
     <string name="YumiSaveSecretMedia">Зберігати одноразові медіа</string>
     <string name="YumiSaveSecretMediaInfo">Одноразові фото та відео залишаться збереженими в чаті локально після перегляду</string>
@@ -63,6 +75,16 @@
     <string name="YumiAiSwitchLocalDownloadAction">Завантажити й перемкнути</string>
     <string name="YumiAiLocalModeEnabledAfterDownload">✅ Модель завантажена, локальний AI ввімкнено</string>
     <string name="YumiAiCloudModeDesc">Хмарний режим використовує вибрану модель Gemini та перемикається на резервну, якщо запит не вдався</string>
+    <string name="YumiAiModeTapToSwitch">Натисніть, щоб переключити</string>
+    <string name="YumiAiGetApiKey">🔑 Отримати безкоштовний ключ Gemini</string>
+    <string name="YumiAiApiKeySaved">Ключ Gemini збережено</string>
+    <string name="YumiAiApiKeyRequired">Додайте ключ Gemini в налаштуваннях ШІ перед використанням хмарного режиму.</string>
+    <string name="YumiAiDownloadError">Помилка завантаження: %1$s</string>
+    <string name="YumiAiSelectPrimaryModel">Основна модель ШІ</string>
+    <string name="YumiAiSelectFallbackModel">Резервна модель ШІ</string>
+    <string name="YumiAiSelectLocalModel">Вибрати локальну модель</string>
+    <string name="YumiAiCopied">Текст скопійовано</string>
+    <string name="YumiAiWaitForAgent">Зачекай завершення дії ШІ перед перемиканням розмови.</string>
     <string name="YumiAiLocalModeDesc">Текст обробляється на пристрої. Перед локальним режимом завантажте вибрану GGUF-модель.</string>
     <string name="YumiAiLocalUnsupportedInfo">Локальні моделі потребують 64-бітної arm64-збірки Yumigram. На цьому пристрої перемкнися на хмарний режим.</string>
     <string name="YumiAiRemoveLocalModel">🗑 Видалити завантажену модель</string>
@@ -409,4 +431,5 @@
     <string name="YumiAiStarterFile">Надішли файл контакту</string>
     <string name="YumiAiAssistantLabel">Yumi AI</string>
     <string name="YumiAiAssistantWorking">Yumi AI · працює</string>
+    <string name="YumiExteraGramAttribution">Система плагінів на основі exteraGram</string>
 </resources>

@@ -9,11 +9,15 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.text.TextPaint;
+import android.util.SparseArray;
 import android.view.animation.DecelerateInterpolator;
+
+import com.exteragram.messenger.plugins.PluginsController;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.MessageDrawable;
@@ -37,14 +41,22 @@ public class MediaActionDrawable extends Drawable {
     public static final int ICON_CANCEL_PERCENT = 13;
     public static final int ICON_CANCEL_FILL = 14;
     public static final int ICON_UPDATE = 15;
+    public static final int ICON_PLUGIN = 16;
+
+    public static boolean isCustomFileIcon(int icon) {
+        return icon == ICON_PLUGIN || PluginsController.isPluginFileIcon(icon);
+    }
 
     private TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     public Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Paint backPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     public Paint paint2 = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Paint paint3 = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Paint drawablePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private RectF rect = new RectF();
     private ColorFilter colorFilter;
+    private final ColorFilter whiteColorFilter = new PorterDuffColorFilter(0xffffffff, PorterDuff.Mode.SRC_IN);
+    private final SparseArray<Drawable[]> customIconDrawables = new SparseArray<>();
     private float scale = 1.0f;
     private DecelerateInterpolator interpolator = new DecelerateInterpolator();
 
@@ -104,6 +116,30 @@ public class MediaActionDrawable extends Drawable {
         textPaint.setColor(0xffffffff);
 
         paint2.setColor(0xffffffff);
+    }
+
+    private void drawTintedDrawable(Canvas canvas, Drawable drawable, int cx, int cy, float scale, int alpha) {
+        int w = (int) (drawable.getIntrinsicWidth() * scale);
+        int h = (int) (drawable.getIntrinsicHeight() * scale);
+        int left = cx - w / 2;
+        int top = cy - h / 2;
+        int right = cx + w / 2;
+        int bottom = cy + h / 2;
+
+        applyShaderMatrix(true);
+
+        int saveCount = canvas.saveLayer(left, top, right, bottom, null);
+        drawable.setColorFilter(whiteColorFilter);
+        drawable.setAlpha(255);
+        drawable.setBounds(left, top, right, bottom);
+        drawable.draw(canvas);
+
+        drawablePaint.set(paint2);
+        drawablePaint.setAlpha(alpha);
+        drawablePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+        canvas.drawRect(left, top, right, bottom, drawablePaint);
+        drawablePaint.setXfermode(null);
+        canvas.restoreToCount(saveCount);
     }
 
     @Override
@@ -470,7 +506,7 @@ public class MediaActionDrawable extends Drawable {
                     alpha = 0;
                 }
                 rotation = 0;
-            } else if (nextIcon == ICON_UPDATE || nextIcon == ICON_PLAY || nextIcon == ICON_PAUSE || nextIcon == ICON_FILE || nextIcon == ICON_GIF || nextIcon == ICON_SECRETCHECK || nextIcon == ICON_FIRE || nextIcon == ICON_CHECK) {
+            } else if (nextIcon == ICON_UPDATE || nextIcon == ICON_PLAY || nextIcon == ICON_PAUSE || nextIcon == ICON_FILE || isCustomFileIcon(nextIcon) || nextIcon == ICON_GIF || nextIcon == ICON_SECRETCHECK || nextIcon == ICON_FIRE || nextIcon == ICON_CHECK) {
                 float progress;
                 float backProgress;
                 if (nextIcon == ICON_CHECK) {
@@ -616,6 +652,12 @@ public class MediaActionDrawable extends Drawable {
             nextPath = Theme.chat_filePath;
         } else if (currentIcon == ICON_FILE) {
             previousPath = Theme.chat_filePath;
+        }
+        if (isCustomFileIcon(nextIcon)) {
+            nextDrawable = getCustomIconDrawable(nextIcon);
+        }
+        if (isCustomFileIcon(currentIcon)) {
+            previousDrawable = getCustomIconDrawable(currentIcon);
         }
         if (nextIcon == ICON_FIRE) {
             nextDrawable = Theme.chat_flameIcon;
@@ -794,20 +836,30 @@ public class MediaActionDrawable extends Drawable {
         }
 
         if (previousDrawable != null && previousDrawable != nextDrawable) {
-            int w = (int) (previousDrawable.getIntrinsicWidth() * previowsDrawableScale);
-            int h = (int) (previousDrawable.getIntrinsicHeight() * previowsDrawableScale);
-            previousDrawable.setColorFilter(colorFilter);
-            previousDrawable.setAlpha(currentIcon == nextIcon ? 255 : (int) ((1.0f - transitionProgress) * 255));
-            previousDrawable.setBounds(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
-            previousDrawable.draw(canvas);
+            int alpha = currentIcon == nextIcon ? 255 : (int) ((1.0f - transitionProgress) * 255);
+            if (isCustomFileIcon(currentIcon)) {
+                drawTintedDrawable(canvas, previousDrawable, cx, cy, previowsDrawableScale, alpha);
+            } else {
+                int w = (int) (previousDrawable.getIntrinsicWidth() * previowsDrawableScale);
+                int h = (int) (previousDrawable.getIntrinsicHeight() * previowsDrawableScale);
+                previousDrawable.setColorFilter(colorFilter);
+                previousDrawable.setAlpha(alpha);
+                previousDrawable.setBounds(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
+                previousDrawable.draw(canvas);
+            }
         }
         if (nextDrawable != null) {
-            int w = (int) (nextDrawable.getIntrinsicWidth() * drawableScale);
-            int h = (int) (nextDrawable.getIntrinsicHeight() * drawableScale);
-            nextDrawable.setColorFilter(colorFilter);
-            nextDrawable.setAlpha(currentIcon == nextIcon ? 255 : (int) (transitionProgress * 255));
-            nextDrawable.setBounds(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
-            nextDrawable.draw(canvas);
+            int alpha = currentIcon == nextIcon ? 255 : (int) (transitionProgress * 255);
+            if (isCustomFileIcon(nextIcon)) {
+                drawTintedDrawable(canvas, nextDrawable, cx, cy, drawableScale, alpha);
+            } else {
+                int w = (int) (nextDrawable.getIntrinsicWidth() * drawableScale);
+                int h = (int) (nextDrawable.getIntrinsicHeight() * drawableScale);
+                nextDrawable.setColorFilter(colorFilter);
+                nextDrawable.setAlpha(alpha);
+                nextDrawable.setBounds(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
+                nextDrawable.draw(canvas);
+            }
         }
 
         if (previousPath != null && previousPath != nextPath) {
@@ -897,6 +949,20 @@ public class MediaActionDrawable extends Drawable {
         if (saveCount >= 1) {
             canvas.restoreToCount(saveCount);
         }
+    }
+
+    private Drawable getCustomIconDrawable(int icon) {
+        Drawable source = icon == ICON_PLUGIN ? Theme.chat_pluginIcon : PluginsController.getPluginFileIconDrawable(icon);
+        if (source == null) {
+            return null;
+        }
+        Drawable[] cached = customIconDrawables.get(icon);
+        if (cached == null || cached[0] != source) {
+            Drawable.ConstantState state = source.getConstantState();
+            cached = new Drawable[]{source, state != null ? state.newDrawable().mutate() : source};
+            customIconDrawables.put(icon, cached);
+        }
+        return cached[1];
     }
 
     @Override

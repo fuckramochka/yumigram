@@ -211,6 +211,10 @@ target_include_directories(breakpad PUBLIC
 #voip
 include(${CMAKE_HOME_DIRECTORY}/voip/CMakeLists.txt)
 
+# Native loader used by the plugin analyzer service (memfd-based loading).
+add_library(extera_analyzer_loader SHARED extera/AnalyzerLoader.c)
+target_link_libraries(extera_analyzer_loader dl)
+
 set(NATIVE_LIB "tmessages.49")
 
 #tmessages

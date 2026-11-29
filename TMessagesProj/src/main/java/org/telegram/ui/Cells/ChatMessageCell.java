@@ -14385,6 +14385,22 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
     }
 
+    private int getFileIcon() {
+        if (currentMessageObject == null || currentMessageObject.getDocument() == null) {
+            return MediaActionDrawable.ICON_FILE;
+        }
+        String path = com.exteragram.messenger.utils.chats.ChatUtils.getInstance().getPathToMessage(currentMessageObject);
+        File file = android.text.TextUtils.isEmpty(path) ? null : new File(path);
+        int customIcon = com.exteragram.messenger.plugins.PluginsController.getFileIconId(currentMessageObject.getDocumentName());
+        if (customIcon != com.exteragram.messenger.plugins.PluginsController.PLUGIN_FILE_ICON_NONE) {
+            return customIcon;
+        }
+        if (file != null && com.exteragram.messenger.plugins.PluginsController.isPlugin(file, currentMessageObject)) {
+            return MediaActionDrawable.ICON_PLUGIN;
+        }
+        return MediaActionDrawable.ICON_FILE;
+    }
+
     int getIconForCurrentState() {
         if (currentMessageObject == null || currentMessageObject.hasExtendedMedia()) {
             return MediaActionDrawable.ICON_NONE;
@@ -14420,7 +14436,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     radialProgress.setColorKeys(Theme.key_chat_inLoader, Theme.key_chat_inLoaderSelected, Theme.key_chat_inMediaIcon, Theme.key_chat_inMediaIconSelected);
                 }
                 if (buttonState == -1) {
-                    return MediaActionDrawable.ICON_FILE;
+                    return getFileIcon();
                 } else if (buttonState == 0) {
                     return MediaActionDrawable.ICON_DOWNLOAD;
                 } else if (buttonState == 1) {
@@ -15698,7 +15714,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 currentTimeString = TextUtils.concat(formatString(R.string.MessageScheduledRepeatSeconds, period), ", ", currentTimeString);
             }
         }
-        if (currentMessageObject != null && org.telegram.messenger.yumigram.storage.YumiStorage.isDeleted(currentMessageObject.getDialogId(), currentMessageObject.getId())) {
+        if (currentMessageObject != null && org.telegram.messenger.yumigram.storage.YumiStorage.isDeleted(currentAccount, currentMessageObject.getDialogId(), currentMessageObject.getId())) {
             currentTimeString = TextUtils.concat("🗑 ", currentTimeString);
         }
         timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));

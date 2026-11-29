@@ -132,6 +132,13 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
+import com.exteragram.messenger.plugins.PluginsConstants;
+import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.plugins.hooks.MenuItemRecord;
+import com.exteragram.messenger.plugins.ui.PluginsActivity;
+import com.exteragram.messenger.plugins.ui.components.PluginsMenuWrapper;
+import com.exteragram.messenger.plugins.utils.MenuContextBuilder;
+
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
@@ -561,6 +568,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private ActionBarMenuItem videoCallItem;
     private ActionBarMenuItem editItem;
     private ActionBarMenuItem otherItem;
+    private ActionBarMenuSubItem pluginsMenuItem;
+    private PluginsMenuWrapper pluginsMenuWrapper;
+    private MenuContextBuilder profileMenuContextData;
     private ActionBarMenuItem searchItem;
     private ActionBarMenuSubItem editColorItem;
     private ActionBarMenuSubItem linkItem;
@@ -2330,6 +2340,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         sharedMediaPreloader.addDelegate(this);
 
         getNotificationCenter().addWeakObserver(this, NotificationCenter.updateInterfaces);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.pluginMenuItemsUpdated);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didReceiveNewMessages);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.closeChats);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.closeProfileActivity);
@@ -2479,6 +2490,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         getNotificationCenter().removeObserver(this, NotificationCenter.updateInterfaces);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginMenuItemsUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.closeChats);
         getNotificationCenter().removeObserver(this, NotificationCenter.closeProfileActivity);
         getNotificationCenter().removeObserver(this, NotificationCenter.didReceiveNewMessages);
@@ -9488,7 +9500,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @SuppressWarnings("unchecked")
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
-        if (id == NotificationCenter.uploadStoryEnd || id == NotificationCenter.chatWasBoostedByUser) {
+        if (id == NotificationCenter.pluginMenuItemsUpdated) {
+            if (profileMenuContextData != null && pluginsMenuWrapper != null && pluginsMenuItem != null) {
+                List<MenuItemRecord> pluginMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
+                        PluginsConstants.MenuItemTypes.PROFILE_ACTION_MENU, profileMenuContextData.build());
+                if (!pluginMenuItems.isEmpty()) {
+                    pluginsMenuWrapper.rebuildMenu(pluginMenuItems);
+                    pluginsMenuItem.setVisibility(View.VISIBLE);
+                } else {
+                    pluginsMenuItem.setVisibility(View.GONE);
+                }
+            }
+        } else if (id == NotificationCenter.uploadStoryEnd || id == NotificationCenter.chatWasBoostedByUser) {
             checkCanSendStoryForPosting();
         } else if (id == NotificationCenter.updateInterfaces) {
             int mask = (Integer) args[0];
@@ -12769,6 +12792,36 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (selfUser && !myProfile) {
             otherItem.addSubItem(logout, R.drawable.msg_leave, LocaleController.getString(R.string.LogOut));
         }
+
+        profileMenuContextData = MenuContextBuilder.from(ProfileActivity.this)
+                .withChat(getMessagesController().getChat(chatId))
+                .withUser(getMessagesController().getUser(userId))
+                .withEncryptedChat(currentEncryptedChat)
+                .withChatFull(chatInfo)
+                .withUserFull(userInfo)
+                .withBotInfo(botInfo);
+        List<MenuItemRecord> pluginsMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
+                PluginsConstants.MenuItemTypes.PROFILE_ACTION_MENU, profileMenuContextData);
+
+        if (!pluginsMenuItems.isEmpty() && otherItem != null) {
+            otherItem.addColoredGap();
+            pluginsMenuWrapper = new PluginsMenuWrapper(otherItem.getPopupLayout().getSwipeBack(), pluginsMenuItems,
+                    PluginsConstants.MenuItemTypes.PROFILE_ACTION_MENU, profileMenuContextData.build(), resourcesProvider) {
+                @Override
+                protected void closeMenu() {
+                    otherItem.toggleSubMenu();
+                }
+            };
+            pluginsMenuItem = otherItem.addSwipeBackItem(R.drawable.msg_plugins, null,
+                    LocaleController.getString(R.string.Plugins), pluginsMenuWrapper.getSwipeBack());
+            pluginsMenuItem.setOnClickListener(view -> pluginsMenuItem.openSwipeBack());
+            pluginsMenuItem.setOnLongClickListener(view -> {
+                otherItem.closeSubMenu();
+                presentFragment(new PluginsActivity());
+                return true;
+            });
+        }
+
         if (!isPulledDown) {
             otherItem.hideSubItem(gallery_menu_save);
             otherItem.hideSubItem(set_as_main);

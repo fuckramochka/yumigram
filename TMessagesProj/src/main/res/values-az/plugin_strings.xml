@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="Links">Bağlantılar</string>
+    <string name="ResetSettings">Tənzimləmələri sıfırla</string>
+    <string name="UpdateAvailable">Yeniləmə mövcuddur!</string>
+    <string name="RestartRequired">Effektiv olmaq üçün Tətbiqi yenidən başladın.</string>
+</resources>

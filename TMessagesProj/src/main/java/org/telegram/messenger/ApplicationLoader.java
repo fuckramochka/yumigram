@@ -37,6 +37,9 @@ import com.google.android.gms.common.GooglePlayServicesUtil;
 
 import org.json.JSONObject;
 import org.telegram.messenger.utils.Choreographer60FpsContent;
+import com.exteragram.messenger.plugins.PluginsConstants;
+import com.exteragram.messenger.plugins.PluginsController;
+import org.telegram.messenger.yumigram.PluginConfig;
 import org.telegram.messenger.voip.VideoCapturerDevice;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
@@ -194,6 +197,15 @@ public class ApplicationLoader extends Application {
         }
         applicationInited = true;
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
+
+        if (PluginConfig.INSTANCE.getEnabled()) {
+            PluginsController.getInstance().init(PluginConfig.INSTANCE.getSafeMode(), () -> {
+                PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_START);
+                if (!mainInterfacePaused) {
+                    PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_RESUME);
+                }
+            });
+        }
 
         try {
             LocaleController.getInstance(); //TODO improve

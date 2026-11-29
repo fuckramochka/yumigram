@@ -1,10 +1,15 @@
 import org.gradle.nativeplatform.platform.internal.DefaultNativePlatform
-
 apply plugin: 'com.android.library'
 apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.kapt'
 apply plugin: 'org.telegram.build-plugin'
-apply plugin: 'idea'
 
+kapt {
+    arguments {
+        arg("room.schemaLocation", "$projectDir/schemas")
+    }
+}
+apply plugin: 'idea'
 idea {
     module {
         excludeDirs += [
@@ -29,6 +34,7 @@ idea {
 }
 
 repositories {
+    maven { url uri("$rootDir/Tools/maven") }
     google()
     maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
     maven { url 'https://repo1.maven.org/maven2/' }
@@ -43,8 +49,31 @@ configurations.all {
     exclude group: 'androidx.recyclerview', module: 'recyclerview'
 }
 
+android {
+    packagingOptions {
+        resources {
+            excludes += ['META-INF/DEPENDENCIES']
+        }
+        jniLibs {
+            useLegacyPackaging true
+            pickFirsts += ['**/libc++_shared.so', '**/libshadowhook.so']
+        }
+    }
+}
+
 dependencies {
     implementation 'androidx.core:core:1.16.0'
+    implementation 'androidx.room:room-runtime:2.8.5'
+    implementation 'androidx.room:room-ktx:2.8.5'
+    implementation 'org.mvel:mvel2:2.5.4.Final'
+    implementation 'com.squareup.okhttp3:okhttp:5.5.1'
+    implementation 'com.linkedin.dexmaker:dexmaker:2.28.6'
+    implementation 'com.exteragram.hook:hook-core:1.0.0'
+    implementation 'com.exteragram.hook.thirdparty:lsplant:6.4-extera.8'
+    implementation 'com.bytedance.android:shadowhook:2.0.1'
+    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
+    implementation 'io.github.immat0x1:simplifiles:0.1.6'
+    kapt 'androidx.room:room-compiler:2.8.5'
     implementation 'androidx.palette:palette:1.0.0'
     implementation 'androidx.exifinterface:exifinterface:1.3.6'
     implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
@@ -155,6 +184,12 @@ android {
         minSdkVersion 24
         targetSdkVersion 36
 
+        // Values consumed by the ported exteraGram plugin runtime.
+        buildConfigField "int", "BUILD_VERSION", Integer.parseInt(APP_VERSION_CODE).toString()
+        buildConfigField "int", "EXTERA_ANALYZER_APP_VERSION_CODE", Integer.parseInt(APP_VERSION_CODE).toString()
+        buildConfigField "boolean", "IS_PM_BUILD", "false"
+        buildConfigField "String", "FLAVOR_minApi", "\"stable\""
+
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
 
         multiDexEnabled true
@@ -167,7 +202,7 @@ android {
             cmake {
                 version '3.22.1'
                 arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
-                targets 'tmessages.49', 'twidget'
+                targets 'tmessages.49', 'twidget', 'extera_analyzer_loader'
             }
         }
     }

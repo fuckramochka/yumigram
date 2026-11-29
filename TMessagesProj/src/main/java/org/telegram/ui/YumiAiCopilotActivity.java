@@ -2,6 +2,8 @@ package org.telegram.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.animation.ObjectAnimator;
+import android.graphics.drawable.Drawable;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentResolver;
@@ -20,6 +22,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextWatcher;
 import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.text.util.Linkify;
@@ -52,6 +55,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.ai.YumiAgentEngine;
 import org.telegram.messenger.yumigram.ai.YumiAgentConversationStore;
+import org.telegram.messenger.yumigram.ai.YumiLocalAiManager;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -137,6 +141,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
     private int conversationAccount = -1;
     private boolean conversationReady;
     private boolean isAgentWorking = false;
+    private boolean destroyed;
     private int pendingAvatarAccount = -1;
     private long pendingFileDialogId;
     private int pendingFileAccount = -1;
@@ -152,7 +157,11 @@ public class YumiAiCopilotActivity extends BaseFragment {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
         actionBar.setTitle(YumiLocale.getString(R.string.YumiAiWorkspaceTitle));
-        actionBar.setSubtitle(YumiLocale.getString(YumiConfig.isLocalAi() ? R.string.YumiAiWorkspaceSubtitleLocal : R.string.YumiAiWorkspaceSubtitleCloud));
+        String modeLabel = YumiLocale.getString(YumiConfig.isLocalAi() ? R.string.YumiAiWorkspaceSubtitleLocal : R.string.YumiAiWorkspaceSubtitleCloud);
+        String modelLabel = YumiConfig.isLocalAi()
+                ? YumiLocalAiManager.getModelInfo(YumiConfig.getAiLocalModelId()).name
+                : YumiConfig.getAiPrimaryModel();
+        actionBar.setSubtitle(modeLabel + "  ·  " + modelLabel);
 
         ActionBarMenu menu = actionBar.createMenu();
         menu.addItem(MENU_HISTORY, R.drawable.msg_recent);
@@ -189,8 +198,13 @@ public class YumiAiCopilotActivity extends BaseFragment {
 
         LinearLayout bottomPanel = new LinearLayout(context);
         bottomPanel.setOrientation(LinearLayout.VERTICAL);
-        bottomPanel.setPadding(dp(12), dp(8), dp(12), dp(8));
-        bottomPanel.setBackgroundColor(YumiAgentTheme.colors().background);
+        bottomPanel.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable dock = new GradientDrawable();
+        dock.setColor(YumiAgentTheme.colors().surface);
+        float dockRadius = dp(22);
+        dock.setCornerRadii(new float[]{dockRadius, dockRadius, dockRadius, dockRadius, 0, 0, 0, 0});
+        dock.setStroke(dp(1), YumiAgentTheme.colors().outline);
+        bottomPanel.setBackground(dock);
 
         composerCard = new LinearLayout(context);
         composerCard.setOrientation(LinearLayout.VERTICAL);
@@ -292,6 +306,21 @@ public class YumiAiCopilotActivity extends BaseFragment {
         return drawable;
     }
 
+    /** Chat bubbles with a subtle "tail" on the side they are anchored to. */
+    private Drawable agentBubble(int color, int strokeColor, boolean incoming) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        float radius = dp(18);
+        float tail = dp(6);
+        if (incoming) {
+            drawable.setCornerRadii(new float[]{radius, radius, radius, radius, radius, radius, tail, tail});
+        } else {
+            drawable.setCornerRadii(new float[]{radius, radius, radius, radius, tail, tail, radius, radius});
+        }
+        if (strokeColor != Color.TRANSPARENT) drawable.setStroke(dp(1), strokeColor);
+        return drawable;
+    }
+
     private ImageView createComposerButton(Context context, int icon, String description) {
         ImageView button = new ImageView(context);
         button.setImageResource(icon);
@@ -351,7 +380,10 @@ public class YumiAiCopilotActivity extends BaseFragment {
         String[] prompts = {YumiLocale.getString(R.string.YumiAiStarterSummary), YumiLocale.getString(R.string.YumiAiStarterSearch), YumiLocale.getString(R.string.YumiAiStarterFile)};
         for (String prompt : prompts) {
             TextView suggestion = new TextView(context);
-            suggestion.setText(prompt + "   ›");
+            SpannableStringBuilder suggestionText = new SpannableStringBuilder(prompt).append("   ›");
+            suggestionText.setSpan(new ForegroundColorSpan(YumiAgentTheme.colors().accent),
+                    prompt.length() + 3, suggestionText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            suggestion.setText(suggestionText);
             suggestion.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             suggestion.setTextColor(YumiAgentTheme.colors().primaryText);
             suggestion.setPadding(dp(14), dp(11), dp(14), dp(11));
@@ -2384,8 +2416,14 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 }).setNegativeButton("Закрыть", null).show();
     }
 
+    @Override
+    public void onFragmentDestroy() {
+        destroyed = true;
+        super.onFragmentDestroy();
+    }
+
     private boolean completeThinkingEntry(ChatEntry entry, int position, String text) {
-        if (entry == null || position < 0 || position >= messages.size() || messages.get(position) != entry) return false;
+        if (destroyed || entry == null || position < 0 || position >= messages.size() || messages.get(position) != entry) return false;
         entry.text = text;
         entry.isThinking = false;
         adapter.notifyItemChanged(position);
@@ -2397,6 +2435,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
     }
 
     private void appendAgentNotice(String text) {
+        if (destroyed) return;
         ChatEntry entry = new ChatEntry(true, text);
         messages.add(entry);
         adapter.notifyItemInserted(messages.size() - 1);
@@ -2431,7 +2470,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
             text.replace(start, end, inner);
             text.setSpan(code ? new TypefaceSpan("monospace") : new StyleSpan(android.graphics.Typeface.BOLD),
                     start, start + inner.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            if (code) text.setSpan(new BackgroundColorSpan(YumiAgentTheme.colors().background), start, start + inner.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (code) text.setSpan(new BackgroundColorSpan(org.telegram.ui.ActionBar.Theme.multAlpha(YumiAgentTheme.colors().accent, 0.12f)), start, start + inner.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
     }
 
@@ -2456,15 +2495,25 @@ public class YumiAiCopilotActivity extends BaseFragment {
             label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             label.setTextColor(YumiAgentTheme.colors().accent);
             label.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            TextView avatar = new TextView(parent.getContext());
+            avatar.setText("✦");
+            avatar.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            avatar.setTextColor(Color.WHITE);
+            avatar.setGravity(Gravity.CENTER);
+            GradientDrawable avatarBackground = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{YumiAgentTheme.colors().accent, YumiAgentTheme.colors().accentSoft});
+            avatarBackground.setShape(GradientDrawable.OVAL);
+            avatar.setBackground(avatarBackground);
             ProgressBar progress = new ProgressBar(parent.getContext(), null, android.R.attr.progressBarStyleSmall);
             progress.setIndeterminate(true);
             progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(YumiAgentTheme.colors().accent));
+            labelRow.addView(avatar, LayoutHelper.createLinear(22, 22, Gravity.CENTER_VERTICAL, 0, 0, 7, 0));
             labelRow.addView(progress, LayoutHelper.createLinear(16, 16, Gravity.CENTER_VERTICAL, 0, 0, 7, 0));
             labelRow.addView(label, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
             column.addView(labelRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             column.addView(textView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
             frame.addView(column, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            return new ChatViewHolder(frame, textView, label, progress, column);
+            return new ChatViewHolder(frame, textView, label, progress, column, avatar);
         }
 
         @Override
@@ -2479,22 +2528,39 @@ public class YumiAiCopilotActivity extends BaseFragment {
             YumiAgentTheme.Colors colors = YumiAgentTheme.colors();
             LinearLayout.LayoutParams textLp = (LinearLayout.LayoutParams) holder.textView.getLayoutParams();
             FrameLayout.LayoutParams columnLp = (FrameLayout.LayoutParams) holder.column.getLayoutParams();
+            if (holder.pulse != null) {
+                holder.pulse.cancel();
+                holder.pulse = null;
+            }
+            holder.avatar.setScaleX(1f);
+            holder.avatar.setScaleY(1f);
             if (entry.isAi) {
                 columnLp.gravity = Gravity.LEFT;
+                holder.avatar.setVisibility(View.VISIBLE);
                 holder.label.setVisibility(View.VISIBLE);
                 holder.progress.setVisibility(entry.isThinking ? View.VISIBLE : View.GONE);
                 holder.label.setText("✦  " + YumiLocale.getString(entry.isThinking ? R.string.YumiAiAssistantWorking : R.string.YumiAiAssistantLabel));
                 holder.textView.setTextColor(colors.primaryText);
-                holder.textView.setBackground(agentSurface(colors.surface, dp(17), entry.isThinking ? colors.accentSoft : colors.outline));
+                holder.textView.setBackground(agentBubble(colors.surface, entry.isThinking ? colors.accentSoft : colors.outline, true));
                 holder.textView.setPadding(dp(14), dp(12), dp(14), dp(12));
-                textLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                Context context = getParentActivity() != null ? getParentActivity() : ApplicationLoader.applicationContext;
+                int screenWidth = context != null ? context.getResources().getDisplayMetrics().widthPixels : dp(420);
+                textLp.width = Math.min((int) (screenWidth * .88f), dp(480));
                 holder.column.setPadding(dp(2), dp(2), dp(20), dp(2));
+                if (entry.isThinking) {
+                    holder.pulse = ObjectAnimator.ofFloat(holder.avatar, "scaleX", "scaleY", 1f, 0.86f);
+                    holder.pulse.setDuration(700);
+                    holder.pulse.setRepeatCount(ObjectAnimator.INFINITE);
+                    holder.pulse.setRepeatMode(ObjectAnimator.REVERSE);
+                    holder.pulse.start();
+                }
             } else {
                 columnLp.gravity = Gravity.RIGHT;
+                holder.avatar.setVisibility(View.GONE);
                 holder.label.setVisibility(View.GONE);
                 holder.progress.setVisibility(View.GONE);
                 holder.textView.setTextColor(colors.userText);
-                holder.textView.setBackground(agentSurface(colors.userBubble, dp(20), Color.TRANSPARENT));
+                holder.textView.setBackground(agentBubble(colors.userBubble, Color.TRANSPARENT, false));
                 holder.textView.setPadding(dp(15), dp(10), dp(15), dp(10));
                 Context context = getParentActivity() != null ? getParentActivity() : ApplicationLoader.applicationContext;
                 int screenWidth = context != null ? context.getResources().getDisplayMetrics().widthPixels : dp(420);
@@ -2511,11 +2577,21 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) {
                         cm.setPrimaryClip(ClipData.newPlainText("Yumi AI", entry.text));
-                        BulletinFactory.of(YumiAiCopilotActivity.this).createSimpleBulletin(R.raw.chats_infotip, "Текст скопійовано").show();
+                        BulletinFactory.of(YumiAiCopilotActivity.this).createSimpleBulletin(R.raw.chats_infotip,
+                                YumiLocale.getString(R.string.YumiAiCopied)).show();
                     }
                 }
                 return true;
             });
+        }
+
+        @Override
+        public void onViewRecycled(@NonNull ChatViewHolder holder) {
+            if (holder.pulse != null) {
+                holder.pulse.cancel();
+                holder.pulse = null;
+            }
+            super.onViewRecycled(holder);
         }
 
         @Override
@@ -2542,20 +2618,34 @@ public class YumiAiCopilotActivity extends BaseFragment {
         @Override
         public ConversationViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             LinearLayout row = new LinearLayout(parent.getContext());
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(dp(13), dp(10), dp(13), dp(10));
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(dp(13), dp(9), dp(13), dp(9));
             row.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView icon = new TextView(parent.getContext());
+            icon.setText("✦");
+            icon.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            icon.setTextColor(YumiAgentTheme.colors().accent);
+            icon.setGravity(Gravity.CENTER);
+            icon.setBackground(agentSurface(YumiAgentTheme.colors().accentSoft, dp(16), YumiAgentTheme.colors().outline));
+            row.addView(icon, LayoutHelper.createLinear(36, 36, Gravity.CENTER_VERTICAL, 0, 0, 11, 0));
+
+            LinearLayout texts = new LinearLayout(parent.getContext());
+            texts.setOrientation(LinearLayout.VERTICAL);
             TextView title = new TextView(parent.getContext());
             title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             title.setTextColor(YumiAgentTheme.colors().primaryText);
             title.setMaxLines(1);
-            row.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             TextView preview = new TextView(parent.getContext());
             preview.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             preview.setTextColor(YumiAgentTheme.colors().secondaryText);
             preview.setMaxLines(1);
-            row.addView(preview, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 3, 0, 0));
+            preview.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(preview, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 3, 0, 0));
+            row.addView(texts, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL));
             return new ConversationViewHolder(row, title, preview);
         }
 
@@ -2569,7 +2659,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
             holder.itemView.setOnClickListener(v -> {
                 if (conversationAccount == org.telegram.messenger.UserConfig.selectedAccount) {
                     if (isAgentWorking && !TextUtils.equals(item.id, conversationId)) {
-                        BulletinFactory.of(YumiAiCopilotActivity.this).createSimpleBulletin(R.raw.chats_infotip, "Дождись завершения действия AI перед переключением чата.").show();
+                        BulletinFactory.of(YumiAiCopilotActivity.this).createSimpleBulletin(R.raw.chats_infotip,
+                                YumiLocale.getString(R.string.YumiAiWaitForAgent)).show();
                         return;
                     }
                     hideConversationDrawer();
@@ -2598,14 +2689,17 @@ public class YumiAiCopilotActivity extends BaseFragment {
     private static class ChatViewHolder extends RecyclerView.ViewHolder {
         public final TextView textView;
         public final TextView label;
+        public final TextView avatar;
         public final ProgressBar progress;
         public final LinearLayout column;
-        public ChatViewHolder(View itemView, TextView textView, TextView label, ProgressBar progress, LinearLayout column) {
+        public ObjectAnimator pulse;
+        public ChatViewHolder(View itemView, TextView textView, TextView label, ProgressBar progress, LinearLayout column, TextView avatar) {
             super(itemView);
             this.textView = textView;
             this.label = label;
             this.progress = progress;
             this.column = column;
+            this.avatar = avatar;
         }
     }
 }

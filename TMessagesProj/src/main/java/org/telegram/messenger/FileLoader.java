@@ -1325,6 +1325,10 @@ public class FileLoader extends BaseController {
         return new File("");
     }
 
+    public File getPathToAttachForAccount(TLRPC.Document document) {
+        return getPathToAttach(document, null, null, false, true);
+    }
+
     public File getPathToAttach(TLObject attach) {
         return getPathToAttach(attach, null, false);
     }

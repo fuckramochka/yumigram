@@ -247,7 +247,7 @@ public final class YumiAgentConversationStore {
                 result = action.run(database);
             } catch (Throwable e) {
                 FileLog.e(TAG, e);
-                error = e.getLocalizedMessage();
+                error = e.getLocalizedMessage() != null ? e.getLocalizedMessage() : e.toString();
             }
             T callbackResult = result;
             String callbackError = error;

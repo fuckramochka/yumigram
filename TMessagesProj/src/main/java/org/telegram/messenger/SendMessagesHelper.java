@@ -4439,6 +4439,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void sendMessage(SendMessageParams sendMessageParams) {
+        if (org.telegram.messenger.yumigram.PluginConfig.INSTANCE.getEnabled()) {
+            sendMessageParams = com.exteragram.messenger.plugins.PluginsController.getInstance()
+                    .executeSendMessageHook(accountInstance.getCurrentAccount(), sendMessageParams);
+            if (sendMessageParams == null) {
+                return;
+            }
+        }
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
         String message = sendMessageParams.message;

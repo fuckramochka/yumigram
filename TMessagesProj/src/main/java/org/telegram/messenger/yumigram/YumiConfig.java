@@ -36,6 +36,7 @@ public class YumiConfig {
     // --- 3. Anti-Delete ---
     public static final String KEY_ANTI_DELETE = "yumi_anti_delete";
     public static final String KEY_SAVE_DELETED_MEDIA = "yumi_save_deleted_media";
+    public static final String KEY_DELETED_RETENTION_DAYS = "yumi_deleted_retention_days";
     public static final String KEY_SAVE_DELETED_STORIES = "yumi_save_deleted_stories";
 
     // --- 4. View-Once (Secret) Media ---
@@ -59,9 +60,10 @@ public class YumiConfig {
     public static final String KEY_AI_FALLBACK_MODEL = "yumi_ai_fallback_model";
     public static final String KEY_AI_LOCAL_MODEL_ID = "yumi_ai_local_model_id";
     public static final String KEY_AI_SUMMARIZE_LIMIT = "yumi_ai_summarize_limit";
+    public static final int DEFAULT_AI_SUMMARIZE_LIMIT = 35;
 
     public static final String DEFAULT_PRIMARY_MODEL = "gemini-3.5-flash-lite";
-    public static final String DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash";
+    public static final String DEFAULT_FALLBACK_MODEL = "gemini-3.6-flash";
 
     public static final String[] CLOUD_MODELS = new String[] {
             "gemini-3.8-flash",
@@ -176,7 +178,7 @@ public class YumiConfig {
 
     public static boolean isAntiDeleteEnabled() {
         SharedPreferences p = getPrefs();
-        return p != null && p.getBoolean(KEY_ANTI_DELETE, true);
+        return p != null && p.getBoolean(KEY_ANTI_DELETE, false);
     }
 
     public static void setAntiDeleteEnabled(boolean enabled) {
@@ -188,7 +190,7 @@ public class YumiConfig {
 
     public static boolean isSaveDeletedMediaEnabled() {
         SharedPreferences p = getPrefs();
-        return p != null && p.getBoolean(KEY_SAVE_DELETED_MEDIA, true);
+        return p != null && p.getBoolean(KEY_SAVE_DELETED_MEDIA, false);
     }
 
     public static void setSaveDeletedMediaEnabled(boolean enabled) {
@@ -196,6 +198,16 @@ public class YumiConfig {
         if (p != null) {
             p.edit().putBoolean(KEY_SAVE_DELETED_MEDIA, enabled).apply();
         }
+    }
+
+    public static int getDeletedRetentionDays() {
+        SharedPreferences p = getPrefs();
+        return p == null ? 30 : p.getInt(KEY_DELETED_RETENTION_DAYS, 30);
+    }
+
+    public static void setDeletedRetentionDays(int days) {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putInt(KEY_DELETED_RETENTION_DAYS, Math.max(1, Math.min(days, 365))).apply();
     }
 
     // --- View-Once (Secret) Media Getters & Setters ---
@@ -337,16 +349,44 @@ public class YumiConfig {
         return fallback;
     }
 
+    public static final String[] LOCAL_MODEL_IDS = new String[] {
+            "qwen2.5-0.5b", "qwen2.5-1.5b", "llama3.2-1b", "gemma2-2b"
+    };
+
+    public static int getAiSummarizeLimit() {
+        SharedPreferences p = getPrefs();
+        int limit = p == null ? DEFAULT_AI_SUMMARIZE_LIMIT : p.getInt(KEY_AI_SUMMARIZE_LIMIT, DEFAULT_AI_SUMMARIZE_LIMIT);
+        return limit < 5 ? 5 : Math.min(limit, 200);
+    }
+
+    public static void setAiSummarizeLimit(int limit) {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            int clamped = limit < 5 ? 5 : Math.min(limit, 200);
+            p.edit().putInt(KEY_AI_SUMMARIZE_LIMIT, clamped).apply();
+        }
+    }
+
     public static String getAiLocalModelId() {
         SharedPreferences p = getPrefs();
-        return p != null ? p.getString(KEY_AI_LOCAL_MODEL_ID, "qwen2.5-0.5b") : "qwen2.5-0.5b";
+        return isValidLocalModelId(p == null ? null : p.getString(KEY_AI_LOCAL_MODEL_ID, null))
+                ? p.getString(KEY_AI_LOCAL_MODEL_ID, LOCAL_MODEL_IDS[0])
+                : LOCAL_MODEL_IDS[0];
     }
 
     public static void setAiLocalModelId(String modelId) {
         SharedPreferences p = getPrefs();
-        if (p != null) {
+        if (p != null && isValidLocalModelId(modelId)) {
             p.edit().putString(KEY_AI_LOCAL_MODEL_ID, modelId).apply();
         }
+    }
+
+    private static boolean isValidLocalModelId(String modelId) {
+        if (modelId == null) return false;
+        for (String id : LOCAL_MODEL_IDS) {
+            if (id.equalsIgnoreCase(modelId)) return true;
+        }
+        return false;
     }
 
     // --- Player Getters & Setters ---

@@ -1,0 +1,46 @@
+package com.exteragram.messenger.translator
+
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.TranslateController
+import org.telegram.messenger.UserConfig
+import org.telegram.tgnet.ConnectionsManager
+import org.telegram.tgnet.TLRPC
+
+/** Locale and translation helpers for the plugin UI's optional server-side translations. */
+object TranslatorUtils {
+    interface TranslateCallback {
+        fun onSuccess(translatedText: String?)
+        fun onFailed()
+    }
+
+    @JvmStatic
+    fun getResolvedTargetLanguageCode(): String = TranslateController.currentLanguage()?.takeIf { it.isNotBlank() } ?: "en"
+
+    @JvmStatic
+    fun isRestrictedLanguage(language: String): Boolean =
+        language.isBlank() || language == TranslateController.UNKNOWN_LANGUAGE
+
+    @JvmStatic
+    fun translate(text: String, fromLanguage: String, toLanguage: String, callback: TranslateCallback) {
+        if (text.isBlank()) {
+            callback.onFailed()
+            return
+        }
+        val req = TLRPC.TL_messages_translateText().apply {
+            flags = flags or 2
+            text.add(TLRPC.TL_textWithEntities().apply { this.text = text })
+            to_lang = toLanguage.trim().let { if (it == "nb") "no" else it }
+        }
+        ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req) { response, _ ->
+            AndroidUtilities.runOnUIThread {
+                val translated = (response as? TLRPC.TL_messages_translateResult)
+                    ?.result?.firstOrNull()?.text
+                if (translated.isNullOrBlank()) {
+                    callback.onFailed()
+                } else {
+                    callback.onSuccess(translated)
+                }
+            }
+        }
+    }
+}

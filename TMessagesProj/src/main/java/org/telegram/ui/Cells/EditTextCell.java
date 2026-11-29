@@ -314,6 +314,16 @@ public class EditTextCell extends FrameLayout implements Theme.Colorable {
 
     }
 
+    public void setMultiline(boolean multiline) {
+        if (multiline) {
+            editText.setMaxLines(5);
+            editText.setSingleLine(false);
+        } else {
+            editText.setMaxLines(1);
+            editText.setSingleLine(true);
+        }
+    }
+
     private boolean needDivider;
     public void setDivider(boolean divider) {
         setWillNotDraw(!(needDivider = divider));

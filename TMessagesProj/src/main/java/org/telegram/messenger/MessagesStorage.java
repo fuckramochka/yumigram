@@ -79,6 +79,7 @@ import me.vkryl.core.BitwiseUtils;
 public class MessagesStorage extends BaseController {
 
     private DispatchQueue2 storageQueue;
+    private boolean deletedArchiveCleanupScheduled;
     private SQLiteDatabase database;
     private File cacheFile;
     private File walCacheFile;
@@ -244,6 +245,101 @@ public class MessagesStorage extends BaseController {
         return storageQueue;
     }
 
+    public void clearDeletedMessageArchive() {
+        clearDeletedMessageArchive(null);
+    }
+
+    public void clearDeletedMessageArchive(Runnable callback) {
+        storageQueue.postRunnable(() -> {
+            SQLiteCursor cursor = null;
+            ArrayList<File> files = new ArrayList<>();
+            ArrayList<String> names = new ArrayList<>();
+            ArrayList<Pair<Long, Integer>> fileIds = new ArrayList<>();
+            try {
+                cursor = database.queryFinalized("SELECT m.data FROM messages_v2 m INNER JOIN yumi_deleted_messages d ON d.uid = m.uid AND d.mid = m.mid");
+                while (cursor.next()) {
+                    NativeByteBuffer data = cursor.byteBufferValue(0);
+                    if (data != null) {
+                        TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                        if (message != null) {
+                            message.readAttachPath(data, getUserConfig().clientUserId);
+                            addFilesToDelete(message, files, fileIds, names, false);
+                        }
+                        data.reuse();
+                    }
+                }
+                cursor.dispose();
+                cursor = null;
+                deleteFromDownloadQueue(fileIds, true);
+                AndroidUtilities.runOnUIThread(() -> getFileLoader().cancelLoadFiles(names));
+                getFileLoader().deleteFiles(files, 0);
+                database.executeFast("UPDATE dialogs SET last_mid = COALESCE((SELECT mid FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0), last_mid_group = COALESCE((SELECT group_id FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0), date = COALESCE((SELECT date FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0) WHERE did IN (SELECT uid FROM yumi_deleted_messages)").stepThis().dispose();
+                org.telegram.messenger.yumigram.storage.YumiStorage.clearArchive(database, currentAccount);
+                AndroidUtilities.runOnUIThread(() -> {
+                    getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+                    if (callback != null) callback.run();
+                });
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (cursor != null) cursor.dispose();
+            }
+        });
+    }
+
+    public void cleanupDeletedMessageArchive() {
+        storageQueue.postRunnable(this::cleanupExpiredDeletedMessages);
+    }
+
+    private void scheduleDeletedArchiveCleanup() {
+        if (deletedArchiveCleanupScheduled) return;
+        deletedArchiveCleanupScheduled = true;
+        AndroidUtilities.runOnUIThread(() -> {
+            storageQueue.postRunnable(() -> {
+                cleanupExpiredDeletedMessages();
+                deletedArchiveCleanupScheduled = false;
+                scheduleDeletedArchiveCleanup();
+            });
+        }, 24L * 60L * 60L * 1000L);
+    }
+
+    private void cleanupExpiredDeletedMessages() {
+        if (database == null) return;
+        SQLiteCursor cursor = null;
+        ArrayList<File> files = new ArrayList<>();
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<Pair<Long, Integer>> fileIds = new ArrayList<>();
+        long cutoff = System.currentTimeMillis() / 1000L - org.telegram.messenger.yumigram.YumiConfig.getDeletedRetentionDays() * 86400L;
+        try {
+            cursor = database.queryFinalized("SELECT m.data FROM messages_v2 m INNER JOIN yumi_deleted_messages d ON d.uid = m.uid AND d.mid = m.mid WHERE d.deleted_date < " + cutoff);
+            while (cursor.next()) {
+                NativeByteBuffer data = cursor.byteBufferValue(0);
+                if (data != null) {
+                    TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                    if (message != null) {
+                        message.readAttachPath(data, getUserConfig().clientUserId);
+                        addFilesToDelete(message, files, fileIds, names, false);
+                    }
+                    data.reuse();
+                }
+            }
+            cursor.dispose();
+            cursor = null;
+            if (!files.isEmpty()) {
+                deleteFromDownloadQueue(fileIds, true);
+                AndroidUtilities.runOnUIThread(() -> getFileLoader().cancelLoadFiles(names));
+                getFileLoader().deleteFiles(files, 0);
+            }
+            database.executeFast("UPDATE dialogs SET last_mid = COALESCE((SELECT mid FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0), last_mid_group = COALESCE((SELECT group_id FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0), date = COALESCE((SELECT date FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0) WHERE did IN (SELECT uid FROM yumi_deleted_messages WHERE deleted_date < " + cutoff + ")").stepThis().dispose();
+            org.telegram.messenger.yumigram.storage.YumiStorage.removeExpired(database, currentAccount, org.telegram.messenger.yumigram.YumiConfig.getDeletedRetentionDays());
+            AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload));
+        } catch (Exception e) {
+            checkSQLException(e);
+        } finally {
+            if (cursor != null) cursor.dispose();
+        }
+    }
+
     @UiThread
     public void bindTaskToGuid(Runnable task, int guid) {
         ArrayList<Runnable> arrayList = tasks.get(guid);
@@ -406,7 +502,9 @@ public class MessagesStorage extends BaseController {
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.onDatabaseMigration, false);
             }
         });
-        org.telegram.messenger.yumigram.storage.YumiStorage.initDatabase(database);
+        org.telegram.messenger.yumigram.storage.YumiStorage.initDatabase(database, currentAccount);
+        cleanupExpiredDeletedMessages();
+        scheduleDeletedArchiveCleanup();
         loadDialogFilters();
         loadUnreadMessages();
         loadPendingTasks();
@@ -1624,6 +1722,8 @@ public class MessagesStorage extends BaseController {
                         cursor2.dispose();
 
                         database.executeFast("DELETE FROM messages_v2 WHERE uid = " + did + " AND mid != " + last_mid_i + " AND mid != " + last_mid).stepThis().dispose();
+                        database.executeFast("DELETE FROM yumi_deleted_messages WHERE uid = " + did + " AND mid != " + last_mid_i + " AND mid != " + last_mid).stepThis().dispose();
+                        org.telegram.messenger.yumigram.storage.YumiStorage.reloadCache(database, currentAccount);
                         database.executeFast("DELETE FROM messages_holes WHERE uid = " + did).stepThis().dispose();
                         database.executeFast("DELETE FROM bot_keyboard WHERE uid = " + did).stepThis().dispose();
                         database.executeFast("DELETE FROM bot_keyboard_topics WHERE uid = " + did).stepThis().dispose();
@@ -2288,6 +2388,8 @@ public class MessagesStorage extends BaseController {
                             "SELECT mid FROM messages_topics WHERE uid = %d AND topic_id = %d" +
                             ")",
                     dialogId, dialogId, topicId)).stepThis().dispose();
+                database.executeFast(String.format(Locale.US, "DELETE FROM yumi_deleted_messages WHERE uid = %d AND mid IN (SELECT mid FROM messages_topics WHERE uid = %d AND topic_id = %d)", dialogId, dialogId, topicId)).stepThis().dispose();
+                org.telegram.messenger.yumigram.storage.YumiStorage.reloadCache(database, currentAccount);
                 database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE uid = %d AND topic_id = %d", dialogId, topicId)).stepThis().dispose();
             } catch (SQLiteException e) {
                 e.printStackTrace();
@@ -2306,6 +2408,8 @@ public class MessagesStorage extends BaseController {
                                 "SELECT mid FROM messages_topics WHERE uid = %d AND topic_id IN (%s)" +
                                 ")",
                         dialogId, dialogId, topics)).stepThis().dispose();
+                    database.executeFast(String.format(Locale.US, "DELETE FROM yumi_deleted_messages WHERE uid = %d AND mid IN (SELECT mid FROM messages_topics WHERE uid = %d AND topic_id IN (%s))", dialogId, dialogId, topics)).stepThis().dispose();
+                    org.telegram.messenger.yumigram.storage.YumiStorage.reloadCache(database, currentAccount);
                 } catch (SQLiteException e) {
                     e.printStackTrace();
                 }
@@ -4408,7 +4512,9 @@ public class MessagesStorage extends BaseController {
                                 message.readAttachPath(data, getUserConfig().clientUserId);
                                 if (UserObject.isReplyUser(dialogId) && MessageObject.getPeerId(message.fwd_from.from_id) == fromId || MessageObject.getFromChatId(message) == fromId && message.id != 1) {
                                     mids.add(message.id);
-                                    addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, false);
+                                    if (!org.telegram.messenger.yumigram.YumiConfig.isAntiDeleteEnabled() || !org.telegram.messenger.yumigram.YumiConfig.isSaveDeletedMediaEnabled()) {
+                                        addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, false);
+                                    }
                                 }
                             }
                             data.reuse();
@@ -4419,14 +4525,16 @@ public class MessagesStorage extends BaseController {
                 }
                 cursor.dispose();
                 cursor = null;
-                deleteFromDownloadQueue(idsToDelete, true);
+                if (!idsToDelete.isEmpty()) deleteFromDownloadQueue(idsToDelete, true);
                 AndroidUtilities.runOnUIThread(() -> {
                     getFileLoader().cancelLoadFiles(namesToDelete);
                     getMessagesController().markDialogMessageAsDeleted(dialogId, mids);
                 });
                 markMessagesAsDeletedInternal(dialogId, mids, false, 0, 0);
                 updateDialogsWithDeletedMessagesInternal(dialogId, DialogObject.isChatDialog(dialogId) ? -dialogId : 0, mids, null);
-                getFileLoader().deleteFiles(filesToDelete, 0);
+                if (!org.telegram.messenger.yumigram.YumiConfig.isAntiDeleteEnabled() || !org.telegram.messenger.yumigram.YumiConfig.isSaveDeletedMediaEnabled()) {
+                    getFileLoader().deleteFiles(filesToDelete, 0);
+                }
                 if (!mids.isEmpty()) {
                     AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, mids, DialogObject.isChatDialog(dialogId) ? -dialogId : 0, false));
                 }
@@ -4564,6 +4672,7 @@ public class MessagesStorage extends BaseController {
                 }
 
                 if (messagesOnly == 0 || messagesOnly == 3) {
+                    org.telegram.messenger.yumigram.storage.YumiStorage.clearDialog(database, currentAccount, did);
                     database.executeFast("DELETE FROM dialogs WHERE did = " + did).stepThis().dispose();
                     database.executeFast("DELETE FROM chat_pinned_v2 WHERE uid = " + did).stepThis().dispose();
                     database.executeFast("DELETE FROM chat_pinned_count WHERE uid = " + did).stepThis().dispose();
@@ -4604,6 +4713,8 @@ public class MessagesStorage extends BaseController {
                         cursor2 = null;
 
                         database.executeFast("DELETE FROM messages_v2 WHERE uid = " + did + " AND mid != " + last_mid_i + " AND mid != " + last_mid).stepThis().dispose();
+                        database.executeFast("DELETE FROM yumi_deleted_messages WHERE uid = " + did + " AND mid != " + last_mid_i + " AND mid != " + last_mid).stepThis().dispose();
+                        org.telegram.messenger.yumigram.storage.YumiStorage.reloadCache(database, currentAccount);
                         database.executeFast("DELETE FROM widget_state WHERE uid = " + did + " AND mid != " + last_mid_i + " AND mid != " + last_mid).stepThis().dispose();
                         database.executeFast("DELETE FROM widget_heights WHERE uid = " + did + " AND mid != " + last_mid_i + " AND mid != " + last_mid).stepThis().dispose();
                         database.executeFast("DELETE FROM messages_topics WHERE uid = " + did + " AND mid != " + last_mid_i + " AND mid != " + last_mid).stepThis().dispose();
@@ -4632,6 +4743,7 @@ public class MessagesStorage extends BaseController {
                 }
 
                 database.executeFast("UPDATE dialogs SET unread_count = 0, unread_count_i = 0 WHERE did = " + did).stepThis().dispose();
+                org.telegram.messenger.yumigram.storage.YumiStorage.clearDialog(database, currentAccount, did);
                 database.executeFast("DELETE FROM messages_v2 WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM widget_state WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM widget_heights WHERE uid = " + did).stepThis().dispose();
@@ -4750,6 +4862,8 @@ public class MessagesStorage extends BaseController {
                 database.executeFast("DELETE FROM chat_pinned_v2 WHERE uid IN " + ids).stepThis().dispose();
                 database.executeFast("DELETE FROM dialogs WHERE did IN " + ids).stepThis().dispose();
                 database.executeFast("DELETE FROM messages_v2 WHERE uid IN " + ids).stepThis().dispose();
+                database.executeFast("DELETE FROM yumi_deleted_messages WHERE uid IN " + ids).stepThis().dispose();
+                org.telegram.messenger.yumigram.storage.YumiStorage.reloadCache(database, currentAccount);
                 database.executeFast("DELETE FROM polls_v2 WHERE 1").stepThis().dispose();
                 database.executeFast("DELETE FROM widget_state WHERE uid IN " + ids).stepThis().dispose();
                 database.executeFast("DELETE FROM widget_heights WHERE uid IN " + ids).stepThis().dispose();
@@ -8836,6 +8950,7 @@ public class MessagesStorage extends BaseController {
                 if (!toDelete.isEmpty()) {
                     for (TLRPC.Message msg : toDelete) {
                         database.executeFast("DELETE FROM messages_v2 WHERE uid = " + msg.dialog_id + " AND mid = " + msg.id).stepThis().dispose();
+                        org.telegram.messenger.yumigram.storage.YumiStorage.removeDeletedMessage(database, currentAccount, msg.dialog_id, msg.id);
                     }
                 }
 
@@ -11609,6 +11724,7 @@ public class MessagesStorage extends BaseController {
 
                 database.executeFast("DELETE FROM chat_pinned_count WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM chat_pinned_v2 WHERE uid = " + did).stepThis().dispose();
+                org.telegram.messenger.yumigram.storage.YumiStorage.clearDialog(database, currentAccount, did);
                 database.executeFast("DELETE FROM messages_v2 WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM bot_keyboard WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM bot_keyboard_topics WHERE uid = " + did).stepThis().dispose();
@@ -14171,10 +14287,15 @@ public class MessagesStorage extends BaseController {
             if (scheduled == 0) {
                 try {
                     state = database.executeFast("UPDATE messages_v2 SET mid = ?, send_state = 0 WHERE mid = ? AND uid = ?");
+                    boolean wasDeleted = org.telegram.messenger.yumigram.storage.YumiStorage.isDeleted(currentAccount, did, oldMessageId);
                     state.bindInteger(1, newId);
                     state.bindInteger(2, oldMessageId);
                     state.bindLong(3, did);
                     state.step();
+                    if (wasDeleted) {
+                        org.telegram.messenger.yumigram.storage.YumiStorage.removeDeletedMessage(database, currentAccount, did, oldMessageId);
+                        org.telegram.messenger.yumigram.storage.YumiStorage.saveDeletedMessage(database, currentAccount, did, newId);
+                    }
 
                     state2 = database.executeFast("UPDATE messages_topics SET mid = ?, send_state = 0 WHERE mid = ? AND uid = ?");
                     state2.bindInteger(1, newId);   // state2.bindLong(2, topicId);
@@ -14184,6 +14305,7 @@ public class MessagesStorage extends BaseController {
                 } catch (Exception e) {
                     try {
                         database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE mid = %d AND uid = %d", oldMessageId, did)).stepThis().dispose();
+                        org.telegram.messenger.yumigram.storage.YumiStorage.removeDeletedMessage(database, currentAccount, did, oldMessageId);
                         database.executeFast(String.format(Locale.US, "DELETE FROM messages_seq WHERE mid = %d", oldMessageId)).stepThis().dispose();
                         database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE mid = %d AND uid = %d", oldMessageId, did)).stepThis().dispose();
                     } catch (Exception e2) {
@@ -14778,6 +14900,7 @@ public class MessagesStorage extends BaseController {
                 LongSparseArray<ArrayList<Integer>> savedMessagesByDialogs = new LongSparseArray<>();
                 HashMap<TopicKey, int[]> topicsMessagesToUpdate = new HashMap<>();
                 LongSparseArray<ArrayList<Integer>> messagesByDialogs = new LongSparseArray<>();
+                LongSparseArray<ArrayList<Integer>> retainedDeletedMessages = new LongSparseArray<>();
                 String ids = TextUtils.join(",", messages);
                 ArrayList<File> filesToDelete = new ArrayList<>();
                 ArrayList<String> namesToDelete = new ArrayList<>();
@@ -14786,9 +14909,9 @@ public class MessagesStorage extends BaseController {
                 ArrayList<TLRPC.Message> deletedMessages = currentUser == dialogId || dialogId == 0 ? new ArrayList<>() : null;
 
                 if (dialogId != 0) {
-                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, data, read_state, out, mention, mid FROM messages_v2 WHERE mid IN(%s) AND uid = %d", ids, dialogId));
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, data, read_state, out, mention, mid, ttl FROM messages_v2 WHERE mid IN(%s) AND uid = %d", ids, dialogId));
                 } else {
-                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, data, read_state, out, mention, mid FROM messages_v2 WHERE mid IN(%s) AND is_channel = 0", ids));
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, data, read_state, out, mention, mid, ttl FROM messages_v2 WHERE mid IN(%s) AND is_channel = 0", ids));
                 }
 
                 try {
@@ -14802,6 +14925,14 @@ public class MessagesStorage extends BaseController {
                             messagesByDialogs.put(did, mids);
                         }
                         mids.add(mid);
+                        if (org.telegram.messenger.yumigram.YumiConfig.isAntiDeleteEnabled() && cursor.intValue(3) == 0 && did != currentUser && !DialogObject.isEncryptedDialog(did) && cursor.intValue(6) == 0) {
+                            ArrayList<Integer> retained = retainedDeletedMessages.get(did);
+                            if (retained == null) {
+                                retained = new ArrayList<>();
+                                retainedDeletedMessages.put(did, retained);
+                            }
+                            retained.add(mid);
+                        }
                         if (did != currentUser) {
                             int read_state = cursor.intValue(2);
                             if (cursor.intValue(3) == 0) {
@@ -14947,9 +15078,11 @@ public class MessagesStorage extends BaseController {
                     data.reuse();
                 }
 
-                deleteFromDownloadQueue(idsToDelete, true);
-                AndroidUtilities.runOnUIThread(() -> getFileLoader().cancelLoadFiles(namesToDelete));
-                getFileLoader().deleteFiles(filesToDelete, 0);
+                if (!org.telegram.messenger.yumigram.YumiConfig.isAntiDeleteEnabled() || !org.telegram.messenger.yumigram.YumiConfig.isSaveDeletedMediaEnabled()) {
+                    deleteFromDownloadQueue(idsToDelete, true);
+                    AndroidUtilities.runOnUIThread(() -> getFileLoader().cancelLoadFiles(namesToDelete));
+                    getFileLoader().deleteFiles(filesToDelete, 0);
+                }
 
                 for (int a = 0; a < dialogsToUpdate.size(); a++) {
                     long did = dialogsToUpdate.keyAt(a);
@@ -15073,14 +15206,20 @@ public class MessagesStorage extends BaseController {
                         cursor.dispose();
                         cursor = null;
                     }
-                    if (org.telegram.messenger.yumigram.YumiConfig.isAntiDeleteEnabled()) {
-                        for (int midToDelete : mids) {
-                            org.telegram.messenger.yumigram.storage.YumiStorage.saveDeletedMessage(database, did, midToDelete);
+                    ArrayList<Integer> retained = retainedDeletedMessages.get(did);
+                    if (retained != null && !retained.isEmpty()) {
+                        for (int midToDelete : retained) {
+                            org.telegram.messenger.yumigram.storage.YumiStorage.saveDeletedMessage(database, currentAccount, did, midToDelete);
                         }
+                        database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE mid IN(%s) AND uid = %d AND mid NOT IN(%s)", ids, did, TextUtils.join(",", retained))).stepThis().dispose();
                     } else {
                         database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
                     }
-                    database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
+                    if (retained != null && !retained.isEmpty()) {
+                        database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE mid IN(%s) AND uid = %d AND mid NOT IN(%s)", ids, did, TextUtils.join(",", retained))).stepThis().dispose();
+                    } else {
+                        database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
+                    }
                     database.executeFast(String.format(Locale.US, "DELETE FROM polls_v2 WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
                     database.executeFast(String.format(Locale.US, "DELETE FROM widget_state WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
                     database.executeFast(String.format(Locale.US, "DELETE FROM widget_heights WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
@@ -15529,13 +15668,15 @@ public class MessagesStorage extends BaseController {
             ArrayList<File> filesToDelete = new ArrayList<>();
             ArrayList<String> namesToDelete = new ArrayList<>();
             ArrayList<Pair<Long, Integer>> idsToDelete = new ArrayList<>();
+            ArrayList<Integer> retainedIds = new ArrayList<>();
             long currentUser = getUserConfig().getClientUserId();
 
-            cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, data, read_state, out, mention FROM messages_v2 WHERE uid = %d AND mid <= %d", -channelId, mid));
+            cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, data, read_state, out, mention, mid, ttl FROM messages_v2 WHERE uid = %d AND mid <= %d", -channelId, mid));
 
             try {
                 while (cursor.next()) {
                     long did = cursor.longValue(0);
+                    int messageId = cursor.intValue(5);
                     if (did != currentUser) {
                         int read_state = cursor.intValue(2);
                         if (cursor.intValue(3) == 0) {
@@ -15551,6 +15692,10 @@ public class MessagesStorage extends BaseController {
                                 unread_count[0]++;
                             }
                         }
+                    }
+                    if (org.telegram.messenger.yumigram.YumiConfig.isAntiDeleteEnabled() && cursor.intValue(6) == 0 && !DialogObject.isEncryptedDialog(did) && cursor.intValue(3) == 0 && did != currentUser) {
+                        org.telegram.messenger.yumigram.storage.YumiStorage.saveDeletedMessage(database, currentAccount, did, messageId);
+                        retainedIds.add(messageId);
                     }
                     if (!DialogObject.isEncryptedDialog(did) && !deleteFiles) {
                         continue;
@@ -15569,8 +15714,8 @@ public class MessagesStorage extends BaseController {
             cursor.dispose();
             cursor = null;
 
-            deleteFromDownloadQueue(idsToDelete, true);
-            if (!org.telegram.messenger.yumigram.YumiConfig.isSaveDeletedMediaEnabled()) {
+            if (!org.telegram.messenger.yumigram.YumiConfig.isAntiDeleteEnabled() || !org.telegram.messenger.yumigram.YumiConfig.isSaveDeletedMediaEnabled()) {
+                deleteFromDownloadQueue(idsToDelete, true);
                 if (!org.telegram.messenger.yumigram.YumiConfig.isSaveSecretMediaEnabled()) {
                     AndroidUtilities.runOnUIThread(() -> getFileLoader().cancelLoadFiles(namesToDelete));
                     getFileLoader().deleteFiles(filesToDelete, 0);
@@ -15628,10 +15773,18 @@ public class MessagesStorage extends BaseController {
                 cursor = null;
             }
 
-            database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
+            if (retainedIds.isEmpty()) {
+                database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
+            } else {
+                database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE uid = %d AND mid <= %d AND mid NOT IN(%s)", -channelId, mid, TextUtils.join(",", retainedIds))).stepThis().dispose();
+            }
             database.executeFast(String.format(Locale.US, "DELETE FROM widget_state WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
             database.executeFast(String.format(Locale.US, "DELETE FROM widget_heights WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
-            database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
+            if (retainedIds.isEmpty()) {
+                database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
+            } else {
+                database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE uid = %d AND mid <= %d AND mid NOT IN(%s)", -channelId, mid, TextUtils.join(",", retainedIds))).stepThis().dispose();
+            }
             database.executeFast(String.format(Locale.US, "DELETE FROM media_v4 WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
             database.executeFast(String.format(Locale.US, "UPDATE media_counts_v2 SET old = 1 WHERE uid = %d", -channelId)).stepThis().dispose();
             database.executeFast(String.format(Locale.US, "UPDATE media_counts_topics SET old = 1 WHERE uid = %d", -channelId)).stepThis().dispose();

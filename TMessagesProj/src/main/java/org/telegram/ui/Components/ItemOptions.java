@@ -1188,6 +1188,17 @@ public class ItemOptions {
         return this;
     }
 
+    private boolean dismissOnMoveOutside;
+
+    public ItemOptions setDismissOnMoveOutside(boolean dismissOnMoveOutside) {
+        this.dismissOnMoveOutside = dismissOnMoveOutside;
+        return this;
+    }
+
+    public boolean isDismissOnMoveOutside() {
+        return dismissOnMoveOutside;
+    }
+
     public ActionBarMenuSubItem getLast() {
         if (linearLayout != null) {
             if (linearLayout.getChildCount() <= 0) return null;

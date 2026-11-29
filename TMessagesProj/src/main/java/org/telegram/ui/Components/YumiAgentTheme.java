@@ -38,7 +38,7 @@ public final class YumiAgentTheme {
     private static final Provider TELEGRAM = () -> new Colors(
             Theme.getColor(Theme.key_windowBackgroundGray),
             Theme.getColor(Theme.key_windowBackgroundWhite),
-            Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2),
+            Theme.getColor(Theme.key_chat_inBubble),
             Theme.getColor(Theme.key_windowBackgroundWhiteBlackText),
             Theme.getColor(Theme.key_windowBackgroundWhiteHintText),
             Theme.getColor(Theme.key_chat_messagePanelSend),

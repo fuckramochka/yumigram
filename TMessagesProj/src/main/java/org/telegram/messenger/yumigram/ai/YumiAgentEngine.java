@@ -200,6 +200,41 @@ public class YumiAgentEngine {
         }
     }
 
+    private static boolean requiresSendPermission(String tool) {
+        if (tool == null) return false;
+        switch (tool) {
+            case "send_message":
+            case "send_file":
+            case "react_to_message":
+            case "forward_message":
+            case "reply_to_message":
+            case "pin_message":
+            case "delete_message":
+            case "edit_message":
+            case "toggle_mute":
+            case "toggle_pin":
+            case "archive_chat":
+            case "mark_chat_read":
+            case "mark_chat_unread":
+            case "set_username":
+            case "delete_chat":
+            case "clear_chat_history":
+            case "rename_chat":
+            case "update_profile":
+            case "set_avatar":
+            case "set_user_blocked":
+            case "create_contact":
+            case "create_group":
+            case "create_channel":
+            case "start_call":
+            case "open_url":
+            case "set_app_setting":
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private static void handleAgentResponse(String response, AgentCallback callback) {
         if (TextUtils.isEmpty(response)) {
             if (callback != null) callback.onError("ИИ вернул пустой ответ. Попробуй ещё раз.");
@@ -213,6 +248,10 @@ public class YumiAgentEngine {
                 String tool = action.optString("tool");
                 if (TextUtils.isEmpty(tool)) {
                     if (callback != null) callback.onResponse(response);
+                    return;
+                }
+                if (requiresSendPermission(tool) && (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled())) {
+                    if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
                     return;
                 }
                 switch (tool) {
@@ -351,7 +390,11 @@ public class YumiAgentEngine {
                         if (callback != null) callback.onSetUsername(action.optString("username"));
                         return;
                     case "set_app_setting":
-                        if (callback != null) callback.onSetAppSetting(action.optString("setting"), action.optBoolean("enabled"));
+                        if (!(action.opt("enabled") instanceof Boolean)) {
+                            if (callback != null) callback.onError("Для изменения настройки нужно явно указать enabled: true или false.");
+                        } else if (callback != null) {
+                            callback.onSetAppSetting(action.optString("setting"), action.optBoolean("enabled"));
+                        }
                         return;
                     case "read_app_setting":
                         String setting = action.optString("setting");
@@ -458,7 +501,7 @@ public class YumiAgentEngine {
                     return;
                 }
                 mainHandler.post(() -> {
-                    if (callback != null) callback.onError("Не удалось найти чат «" + recipientQuery + ". Проверьте имя получателя.");
+                    if (callback != null) callback.onError("Не удалось найти чат «" + recipientQuery + "». Проверьте имя получателя.");
                 });
                 return;
             }
@@ -531,12 +574,16 @@ public class YumiAgentEngine {
                     SendMessagesHelper.SendMessageParams.of(messageText, dialogId)
             );
             mainHandler.post(() -> {
-                if (callback != null) callback.onResponse("Сообщение поставлено в очередь отправки для «" + recipient + ".");
+                if (callback != null) callback.onResponse("Сообщение поставлено в очередь отправки для «" + recipient + "».");
             });
         });
     }
 
     public static void confirmProfileUpdate(int account, String firstName, String lastName, String bio, AgentCallback callback) {
+        if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+            if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
+            return;
+        }
         if (!YumiConfig.isAiEnabled()) {
             if (callback != null) callback.onError("AI отключён.");
             return;
@@ -688,6 +735,10 @@ public class YumiAgentEngine {
     }
 
     public static void confirmPinMessage(int account, long dialogId, TLRPC.Message message, boolean unpin, AgentCallback callback) {
+        if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+            if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
+            return;
+        }
         if (!YumiConfig.isAiEnabled()) {
             if (callback != null) callback.onError("AI отключён.");
             return;
@@ -825,7 +876,7 @@ public class YumiAgentEngine {
                 });
                 return;
             }
-            if (callback != null) callback.onError("Не найден чат «" + chatName + ".");
+            if (callback != null) callback.onError("Не найден чат «" + chatName + "».");
             return;
         }
         sendSearchRequest(account, query.trim(), chatName, dialog == null ? 0 : dialog.id, callback, forDeletion, reactionEmoji);
@@ -866,6 +917,10 @@ public class YumiAgentEngine {
     }
 
     public static void confirmReactToMessage(int account, long dialogId, TLRPC.Message message, String reaction, AgentCallback callback) {
+        if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+            if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
+            return;
+        }
         if (!YumiConfig.isAiEnabled()) {
             if (callback != null) callback.onError("AI отключён.");
             return;
@@ -931,6 +986,10 @@ public class YumiAgentEngine {
     }
 
     public static void confirmDeleteMessage(int account, long dialogId, int messageId, boolean revokeForAll, AgentCallback callback) {
+        if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+            if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
+            return;
+        }
         if (!YumiConfig.isAiEnabled()) {
             if (callback != null) callback.onError("AI отключён.");
             return;
@@ -947,6 +1006,10 @@ public class YumiAgentEngine {
     }
 
     public static void confirmEditMessage(int account, long dialogId, int messageId, String text, AgentCallback callback) {
+        if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+            if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
+            return;
+        }
         if (!YumiConfig.isAiEnabled()) {
             if (callback != null) callback.onError("AI отключён.");
             return;
@@ -985,6 +1048,10 @@ public class YumiAgentEngine {
     }
 
     public static void confirmUsername(int account, String username, AgentCallback callback) {
+        if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+            if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
+            return;
+        }
         if (!YumiConfig.isAiEnabled()) {
             if (callback != null) callback.onError("AI отключён.");
             return;
@@ -1014,6 +1081,10 @@ public class YumiAgentEngine {
     }
 
     public static void confirmRenameChat(int account, long dialogId, String newTitle, AgentCallback callback) {
+        if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+            if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
+            return;
+        }
         if (!YumiConfig.isAiEnabled()) {
             if (callback != null) callback.onError("AI отключён.");
             return;
@@ -1089,6 +1160,10 @@ public class YumiAgentEngine {
     }
 
     public static void confirmDeleteDialog(int account, long dialogId, AgentCallback callback) {
+        if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+            if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
+            return;
+        }
         if (!YumiConfig.isAiEnabled()) {
             if (callback != null) callback.onError("AI отключён.");
             return;
@@ -1130,6 +1205,10 @@ public class YumiAgentEngine {
     }
 
     public static void confirmClearChatHistory(int account, long dialogId, AgentCallback callback) {
+        if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+            if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
+            return;
+        }
         if (!YumiConfig.isAiEnabled()) {
             if (callback != null) callback.onError("AI отключён.");
             return;
@@ -1152,6 +1231,10 @@ public class YumiAgentEngine {
     }
 
     public static void confirmMarkChatRead(int account, long dialogId, int maxMessageId, AgentCallback callback) {
+        if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+            if (callback != null) callback.onError("Изменение чатов и сообщений выключено в настройках ИИ.");
+            return;
+        }
         if (!YumiConfig.isAiEnabled()) {
             if (callback != null) callback.onError("AI отключён.");
             return;
@@ -1209,7 +1292,7 @@ public class YumiAgentEngine {
 
             if (targetDialogId == 0) {
                 mainHandler.post(() -> {
-                    if (callback != null) callback.onError("Не удалось найти чат «" + chatName + ".");
+                    if (callback != null) callback.onError("Не удалось найти чат «" + chatName + "».");
                 });
                 return;
             }
@@ -1287,7 +1370,7 @@ public class YumiAgentEngine {
             int account = UserConfig.selectedAccount;
             long dialogId = findDialogIdByName(account, chatName);
             if (dialogId == 0) {
-                mainHandler.post(() -> { if (callback != null) callback.onError("Не удалось найти чат «" + chatName + "."); });
+                mainHandler.post(() -> { if (callback != null) callback.onError("Не удалось найти чат «" + chatName + "»."); });
                 return;
             }
             if (org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {

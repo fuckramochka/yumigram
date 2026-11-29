@@ -28,6 +28,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
+import com.exteragram.messenger.plugins.PluginsController;
+import org.telegram.messenger.yumigram.PluginConfig;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BaseController;
 import org.telegram.messenger.BuildVars;
@@ -424,6 +426,19 @@ public class ConnectionsManager extends BaseController {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
         try {
+            if (PluginConfig.INSTANCE.getEnabled()) {
+                TLObject hookedRequest = PluginsController.getInstance().executePreRequestHook(
+                        object.getClass().getSimpleName(), currentAccount, object);
+                if (hookedRequest == null) {
+                    Utilities.stageQueue.postRunnable(() -> {
+                        if (onComplete != null) onComplete.run(null, null);
+                        else if (onCompleteTimestamp != null) onCompleteTimestamp.run(null, null, 0);
+                    });
+                    return;
+                }
+                object = hookedRequest;
+            }
+            final TLObject requestObject = object;
             NativeByteBuffer buffer = new NativeByteBuffer(object.getObjectSize());
             object.serializeToStream(buffer);
             object.freeResources();
@@ -445,7 +460,7 @@ public class ConnectionsManager extends BaseController {
                         responseSize = buff.limit();
                         int magic = buff.readInt32(true);
                         try {
-                            resp = object.deserializeResponse(buff, magic, true);
+                        resp = requestObject.deserializeResponse(buff, magic, true);
                         } catch (Exception e2) {
                             if (BuildVars.DEBUG_PRIVATE_VERSION) {
                                 throw e2;
@@ -482,8 +497,11 @@ public class ConnectionsManager extends BaseController {
                         FileLog.d("java received " + resp + (error != null ? " error = " + error : "") + " messageId = 0x" + Long.toHexString(requestMsgId));
                         FileLog.dumpResponseAndRequest(currentAccount, object, resp, error, requestMsgId, finalStartRequestTime, requestToken);
                     }
-                    final TLObject finalResponse = resp;
-                    final TLRPC.TL_error finalError = error;
+                    com.exteragram.messenger.plugins.hooks.PluginsHooks.PostRequestResult hookResult = PluginConfig.INSTANCE.getEnabled()
+                            ? PluginsController.getInstance().executePostRequestHook(requestObject.getClass().getSimpleName(), currentAccount, resp, error)
+                            : new com.exteragram.messenger.plugins.hooks.PluginsHooks.PostRequestResult(resp, error);
+                    final TLObject finalResponse = hookResult.getResponse();
+                    final TLRPC.TL_error finalError = hookResult.getError();
                     Utilities.stageQueue.postRunnable(() -> {
                         if (onComplete != null) {
                             onComplete.run(finalResponse, finalError);

@@ -1,5 +1,18 @@
 FROM gradle:8.13-jdk17
 
+# Chaquopy and the plugin SDK build task require CPython 3.11.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends python3 python3-pip ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+RUN if python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 11) else 1)'; then \
+        ln -sf "$(command -v python3)" /usr/local/bin/python3.11; \
+    elif apt-cache policy python3.11 2>/dev/null | grep -q Candidate; then \
+        apt-get update && apt-get install -y --no-install-recommends python3.11 python3.11-venv && \
+        rm -rf /var/lib/apt/lists/*; \
+    else \
+        echo "Python 3.11 is required for the embedded plugin runtime" >&2; exit 1; \
+    fi
+
 ENV ANDROID_CMDLINE_TOOLS_VERSION=15859902
 ENV ANDROID_SDK_URL=https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip
 
