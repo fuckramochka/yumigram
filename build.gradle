@@ -79,8 +79,9 @@ subprojects {
         android.sourceSets.main.assets.srcDir(sdkTask.map { it.outputDirectory })
         tasks.named('preBuild').configure { dependsOn(sdkTask) }
 
-        androidComponents.onVariants { variant ->
-            def analyzerTask = tasks.register("packagePluginAnalyzer${variant.name.capitalize()}", PluginAnalyzerBundle) {
+        androidComponents {
+            onVariants(selector().all()) { variant ->
+                def analyzerTask = tasks.register("packagePluginAnalyzer${variant.name.capitalize()}", PluginAnalyzerBundle) {
                 libsDir.set(layout.buildDirectory.dir("generated/plugin-analyzer/${variant.name}/jniLibs"))
                 assetsDir.set(layout.buildDirectory.dir("generated/plugin-analyzer/${variant.name}/assets"))
                 outputs.upToDateWhen { false }
