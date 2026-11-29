@@ -15,20 +15,6 @@ kapt {
     }
 }
 
-python {
-    version "3.11"
-    buildPython "python3.11"
-    pip {
-        install "packaging"
-        install "requests"
-        install "beautifulsoup4"
-        install "lxml"
-        install "debugpy"
-        install "Pillow"
-        install "PyYAML"
-    }
-}
-
 apply plugin: 'idea'
 idea {
     module {
@@ -209,6 +195,20 @@ android {
         buildConfigField "int", "EXTERA_ANALYZER_APP_VERSION_CODE", Integer.parseInt(APP_VERSION_CODE).toString()
         buildConfigField "boolean", "IS_PM_BUILD", "false"
         buildConfigField "String", "FLAVOR_minApi", "\"stable\""
+
+        python {
+            version "3.11"
+            buildPython "python3.11"
+            pip {
+                install "packaging"
+                install "requests"
+                install "beautifulsoup4"
+                install "lxml"
+                install "debugpy"
+                install "Pillow"
+                install "PyYAML"
+            }
+        }
 
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
 
