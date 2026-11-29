@@ -97,6 +97,12 @@ subprojects {
 }
 }
 
+allprojects {
+    repositories {
+        maven { url uri("$rootDir/Tools/maven") }
+    }
+}
+
 repositories {
     google()
     maven { url uri("$rootDir/Tools/maven") }
