@@ -65,20 +65,6 @@ subprojects {
         }
         def analyzerPython = configuredPython ?: System.getenv('BUILD_PYTHON') ?: 'python3.11'
 
-        python {
-            version "3.11"
-            buildPython analyzerPython
-            pip {
-                install "packaging"
-                install "requests"
-                install "beautifulsoup4"
-                install "lxml"
-                install "debugpy"
-                install "Pillow"
-                install "PyYAML"
-            }
-        }
-
         def sdkTask = tasks.register('buildPluginSdk', BuildPluginSdk) {
             buildScript.set(rootProject.file('plugins-pysdk/tools/build_sdk.py'))
             contractCheckScript.set(rootProject.file('plugins-pysdk/tools/check_engine_contract.py'))

@@ -10,6 +10,21 @@ kapt {
         arg("room.schemaLocation", "$projectDir/schemas")
     }
 }
+
+python {
+    version "3.11"
+    buildPython "python3.11"
+    pip {
+        install "packaging"
+        install "requests"
+        install "beautifulsoup4"
+        install "lxml"
+        install "debugpy"
+        install "Pillow"
+        install "PyYAML"
+    }
+}
+
 apply plugin: 'idea'
 idea {
     module {
