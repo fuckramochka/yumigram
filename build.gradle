@@ -54,10 +54,8 @@ buildscript {
 }
 
 subprojects {
-    plugins.withId('com.android.library') {
+    plugins.withId('com.chaquo.python') {
         if (project.name == 'TMessagesProj') {
-        apply plugin: 'com.chaquo.python'
-
         def configuredPython = null
         def localProps = rootProject.file('local.properties')
         if (localProps.exists()) {
