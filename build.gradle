@@ -68,7 +68,7 @@ subprojects {
         def sdkTask = tasks.register('buildPluginSdk', BuildPluginSdk) {
             buildScript.set(rootProject.file('plugins-pysdk/tools/build_sdk.py'))
             contractCheckScript.set(rootProject.file('plugins-pysdk/tools/check_engine_contract.py'))
-            kotlinEngineInterface.set(file('src/main/java/com/exteragram/messenger/plugins/PluginsController.kt'))
+            kotlinEngineInterface.set(project.file('src/main/java/com/exteragram/messenger/plugins/PluginsController.kt'))
             pythonEngine.set(rootProject.file('plugins-pysdk/src/elyxcore/_plugin_engine.py'))
             sources.from(fileTree(rootProject.file('plugins-pysdk/src')))
             pythonCommand.set(analyzerPython)
