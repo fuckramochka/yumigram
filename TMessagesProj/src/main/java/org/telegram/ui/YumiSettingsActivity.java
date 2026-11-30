@@ -34,7 +34,8 @@ public class YumiSettingsActivity extends UniversalFragment {
     private static final int ID_MENU_AI = 2;
     private static final int ID_MENU_INTERFACE = 3;
     private static final int ID_MENU_UPDATE = 4;
-    private static final int ID_EXTERAGRAM_ATTRIBUTION = 5;
+    private static final int ID_PLUGINS = 5;
+    private static final int ID_EXTERAGRAM_ATTRIBUTION = 6;
     private static final int ID_PLUGIN_MENU_START = 1000;
 
     private java.util.List<MenuItemRecord> pluginMenuItems = java.util.Collections.emptyList();
@@ -101,7 +102,9 @@ public class YumiSettingsActivity extends UniversalFragment {
         }
 
         items.add(UItem.asShadow("Yumigram " + YumiUpdateManager.CURRENT_VERSION + " (arm64-v8a)"));
-        items.add(UItem.asButton(ID_EXTERAGRAM_ATTRIBUTION, R.drawable.plugins_filled,
+        items.add(UItem.asButton(ID_PLUGINS, R.drawable.plugins_filled,
+                YumiLocale.getString(R.string.YumiPluginsOpen)));
+        items.add(UItem.asButton(ID_EXTERAGRAM_ATTRIBUTION, R.drawable.msg_info,
                 YumiLocale.getString(R.string.YumiExteraGramAttribution)));
     }
 
@@ -124,6 +127,9 @@ public class YumiSettingsActivity extends UniversalFragment {
                 break;
             case ID_MENU_UPDATE:
                 presentFragment(new YumiUpdateActivity());
+                break;
+            case ID_PLUGINS:
+                presentFragment(new PluginsActivity());
                 break;
             case ID_EXTERAGRAM_ATTRIBUTION:
                 Browser.openUrl(getParentActivity(), "https://github.com/exteraSquad/exteraGram");
