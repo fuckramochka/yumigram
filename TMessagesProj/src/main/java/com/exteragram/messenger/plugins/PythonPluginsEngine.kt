@@ -1400,15 +1400,22 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                         null,
                         "Invalid appVersion: $appVersion"
                     )
-                if (!AppUtils.compareVersions(
-                        operator,
-                        BuildVars.BUILD_VERSION_STRING,
-                        targetVersion
-                    )
-                ) {
+                try {
+                    if (!AppUtils.compareVersions(
+                            operator,
+                            BuildVars.BUILD_VERSION_STRING,
+                            targetVersion
+                        )
+                    ) {
+                        return PluginsController.PluginValidationResult(
+                            null,
+                            "Plugin requires app version $appVersion, but current is ${BuildVars.BUILD_VERSION_STRING}"
+                        )
+                    }
+                } catch (e: NumberFormatException) {
                     return PluginsController.PluginValidationResult(
                         null,
-                        "Plugin requires app version $appVersion, but current is ${BuildVars.BUILD_VERSION_STRING}"
+                        "Invalid appVersion: $appVersion"
                     )
                 }
             }
@@ -1431,10 +1438,24 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                         null,
                         "Invalid sdkVersion: $sdkVersion"
                     )
-                if (!AppUtils.compareVersions(operator, SDK_VERSION, targetVersion)) {
+                val currentSdkVersion = SDK_VERSION
+                if (currentSdkVersion == null) {
                     return PluginsController.PluginValidationResult(
                         null,
-                        "Plugin requires sdk version $sdkVersion, but current is $SDK_VERSION"
+                        "Python SDK is not ready yet. Wait for the plugin engine to finish initializing."
+                    )
+                }
+                try {
+                    if (!AppUtils.compareVersions(operator, currentSdkVersion, targetVersion)) {
+                        return PluginsController.PluginValidationResult(
+                            null,
+                            "Plugin requires sdk version $sdkVersion, but current is $currentSdkVersion"
+                        )
+                    }
+                } catch (e: NumberFormatException) {
+                    return PluginsController.PluginValidationResult(
+                        null,
+                        "Invalid sdkVersion: $sdkVersion"
                     )
                 }
             }
@@ -2678,25 +2699,38 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 if (!PluginConfig.sdkBetaVersions && SDK_BETA && !isSdkFromCurrentApk()) {
                     return !isBeta
                 }
-                return if (SDK_VERSION != null) AppUtils.compareVersions(">", remoteVersion, SDK_VERSION) else false
+                val current = SDK_VERSION ?: return false
+                return try {
+                    AppUtils.compareVersions(">", remoteVersion, current)
+                } catch (e: NumberFormatException) {
+                    false
+                }
             }
 
             @JvmStatic
             fun isAppVersionCompatible(operator: String, targetVersion: String): Boolean {
-                return AppUtils.compareVersions(
-                    operator,
-                    BuildVars.BUILD_VERSION_STRING,
-                    targetVersion
-                )
+                return try {
+                    AppUtils.compareVersions(
+                        operator,
+                        BuildVars.BUILD_VERSION_STRING,
+                        targetVersion
+                    )
+                } catch (e: NumberFormatException) {
+                    false
+                }
             }
 
             @JvmStatic
             fun isAppVersionCodeCompatible(operator: String, targetVersion: String): Boolean {
-                return AppUtils.compareVersions(
-                    operator,
-                    BuildVars.BUILD_VERSION,
-                    targetVersion.toInt()
-                )
+                return try {
+                    AppUtils.compareVersions(
+                        operator,
+                        BuildVars.BUILD_VERSION,
+                        targetVersion.toInt()
+                    )
+                } catch (e: NumberFormatException) {
+                    false
+                }
             }
 
             @JvmStatic

@@ -68,7 +68,7 @@ public final class AppUtils {
 
     private static String[] parseVersion(String version) {
         if (version == null || !version.matches("\\d+(?:\\.\\d+)*")) {
-            throw new IllegalArgumentException("Invalid numeric version: " + version);
+            throw new NumberFormatException("Invalid numeric version: " + version);
         }
         return version.split("\\.");
     }
