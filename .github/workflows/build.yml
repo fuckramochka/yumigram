@@ -44,7 +44,10 @@ jobs:
       - name: Build Yumigram with Docker
         run: |
           docker build -t yumigram-builder .
-          docker run --rm -v ${{ github.workspace }}:/home/source yumigram-builder
+          docker run --rm \
+            -e GH_TOKEN="${{ secrets.GITHUB_TOKEN }}" \
+            -e GITHUB_TOKEN="${{ secrets.GITHUB_TOKEN }}" \
+            -v ${{ github.workspace }}:/home/source yumigram-builder
 
       - name: Find & list generated APK
         run: |
