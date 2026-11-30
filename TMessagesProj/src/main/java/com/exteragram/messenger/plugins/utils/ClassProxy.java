@@ -710,27 +710,67 @@ public class ClassProxy {
         void apply(DexMaker dexMaker, TypeId<?> proxyType, TypeId<?> superType, List<TypeId<?>> interfaces);
     }
 
-    public record ProxyMethodSpec(String name, Class<?> returnType, Class<?>[] parameterTypes,
-                                  int modifiers, boolean overrideExisting, String implementation,
-                                  String mvelCode, List<String> argumentNames) {
-            public ProxyMethodSpec(String name, Class<?> returnType, Class<?>[] parameterTypes, int modifiers, boolean overrideExisting) {
-                this(name, returnType, parameterTypes, modifiers, overrideExisting, "python", null, null);
-            }
+    public static class ProxyMethodSpec {
+        public final String name;
+        public final Class<?> returnType;
+        public final Class<?>[] parameterTypes;
+        public final int modifiers;
+        public final boolean overrideExisting;
+        public final String implementation;
+        public final String mvelCode;
+        public final List<String> argumentNames;
 
-        public boolean isMvel() {
-                return "mvel".equals(implementation) && mvelCode != null;
-            }
+        public ProxyMethodSpec(String name, Class<?> returnType, Class<?>[] parameterTypes,
+                               int modifiers, boolean overrideExisting, String implementation,
+                               String mvelCode, List<String> argumentNames) {
+            this.name = name;
+            this.returnType = returnType;
+            this.parameterTypes = parameterTypes;
+            this.modifiers = modifiers;
+            this.overrideExisting = overrideExisting;
+            this.implementation = implementation;
+            this.mvelCode = mvelCode;
+            this.argumentNames = argumentNames;
         }
 
-    public record FieldSpec(String name, Class<?> type, int modifiers,
-                            List<FieldMethodSpec> methods) {
-            public FieldSpec(String name, Class<?> type, int modifiers) {
-                this(name, type, modifiers, null);
-            }
+        public ProxyMethodSpec(String name, Class<?> returnType, Class<?>[] parameterTypes,
+                               int modifiers, boolean overrideExisting) {
+            this(name, returnType, parameterTypes, modifiers, overrideExisting, "python", null, null);
+        }
 
+        public boolean isMvel() {
+            return "mvel".equals(implementation) && mvelCode != null;
+        }
     }
 
-    public record FieldMethodSpec(String name, int modifiers, boolean getter) {
+    public static class FieldSpec {
+        public final String name;
+        public final Class<?> type;
+        public final int modifiers;
+        public final List<FieldMethodSpec> methods;
+
+        public FieldSpec(String name, Class<?> type, int modifiers, List<FieldMethodSpec> methods) {
+            this.name = name;
+            this.type = type;
+            this.modifiers = modifiers;
+            this.methods = methods;
+        }
+
+        public FieldSpec(String name, Class<?> type, int modifiers) {
+            this(name, type, modifiers, null);
+        }
+    }
+
+    public static class FieldMethodSpec {
+        public final String name;
+        public final int modifiers;
+        public final boolean getter;
+
+        public FieldMethodSpec(String name, int modifiers, boolean getter) {
+            this.name = name;
+            this.modifiers = modifiers;
+            this.getter = getter;
+        }
     }
 
     public class TypeHelper {
