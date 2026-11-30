@@ -45,8 +45,7 @@ jobs:
             ${{ runner.temp }}/yumigram-cache/gradle
             ${{ runner.temp }}/yumigram-cache/ccache
             ${{ runner.temp }}/yumigram-cache/cxx
-            ${{ github.workspace }}/Tools/temp
-          key: yumigram-build-${{ hashFiles('**/*.gradle', '**/CMakeLists.txt', 'gradle.properties', 'Dockerfile', 'Tools/download_analyzer.py') }}
+          key: yumigram-build-${{ hashFiles('**/*.gradle', '**/CMakeLists.txt', 'gradle.properties', 'Dockerfile', 'Tools/download_analyzer.py', 'Tools/analyzer/analyzer.zip') }}
           restore-keys: yumigram-build-
 
       - name: Set up Docker Buildx
@@ -56,14 +55,13 @@ jobs:
         run: |
           mkdir -p "${{ runner.temp }}/yumigram-cache/gradle" \
                    "${{ runner.temp }}/yumigram-cache/ccache" \
-                   "${{ runner.temp }}/yumigram-cache/cxx" \
-                   Tools/temp
-          chmod -R 777 "${{ runner.temp }}/yumigram-cache" Tools/temp
+                   "${{ runner.temp }}/yumigram-cache/cxx"
+          chmod -R 777 "${{ runner.temp }}/yumigram-cache"
           docker build -t yumigram-builder .
           docker run --rm \
             -e GH_TOKEN="${{ secrets.GITHUB_TOKEN }}" \
             -e GITHUB_TOKEN="${{ secrets.GITHUB_TOKEN }}" \
-            -e PREFER_ANALYZER_CACHE=1 \
+            -e EXTERA_ANALYZER_DIR=/home/gradle/Tools/analyzer \
             -v ${{ github.workspace }}:/home/source \
             -v ${{ runner.temp }}/yumigram-cache/gradle:/home/gradle/.gradle \
             -v ${{ runner.temp }}/yumigram-cache/ccache:/home/gradle/.ccache \

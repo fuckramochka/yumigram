@@ -408,10 +408,10 @@ def fetch(abis, allow_beta):
         log(f"using local analyzer {archive}")
         release_path = Path(local) / RELEASE_ASSET
         return archive, read_release_number(release_path) if release_path.is_file() else None
-    if os.environ.get("PREFER_ANALYZER_CACHE", "").strip() == "1":
+    if os.environ.get("PREFER_ANALYZER_CACHE", "").strip() == "1" and any(cache_dir().glob("*.json")):
         try:
             return from_cache(abis, allow_beta)
-        except CACHE_ERRORS as error:
+        except (CACHE_ERRORS, SystemExit) as error:
             log(f"analyzer cache unusable ({error}); fetching from GitHub")
 
     try:
