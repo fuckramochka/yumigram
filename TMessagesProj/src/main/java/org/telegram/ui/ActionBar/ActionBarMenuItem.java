@@ -2630,6 +2630,7 @@ public class ActionBarMenuItem extends FrameLayout {
 
         private View view;
         private View.OnClickListener overrideClickListener;
+        private View.OnLongClickListener overrideLongClickListener;
         private int visibility = VISIBLE, rightIconVisibility = VISIBLE;
 
         private Integer textColor, iconColor;
@@ -2758,6 +2759,9 @@ public class ActionBarMenuItem extends FrameLayout {
                 if (overrideClickListener != null) {
                     view.setOnClickListener(overrideClickListener);
                 }
+                if (overrideLongClickListener != null) {
+                    view.setOnLongClickListener(overrideLongClickListener);
+                }
             }
             return view;
         }
@@ -2773,6 +2777,13 @@ public class ActionBarMenuItem extends FrameLayout {
             overrideClickListener = onClickListener;
             if (view != null) {
                 view.setOnClickListener(overrideClickListener);
+            }
+        }
+
+        public void setOnLongClickListener(View.OnLongClickListener onLongClickListener) {
+            overrideLongClickListener = onLongClickListener;
+            if (view != null) {
+                view.setOnLongClickListener(overrideLongClickListener);
             }
         }
 
