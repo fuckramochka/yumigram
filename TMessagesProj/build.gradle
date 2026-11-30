@@ -191,7 +191,9 @@ android {
         targetSdkVersion 36
 
         // Values consumed by the ported exteraGram plugin runtime.
-        buildConfigField "int", "BUILD_VERSION", Integer.parseInt(APP_VERSION_CODE).toString()
+        // The Python SDK treats values below 66999 as a legacy exteraGram build.
+        // Yumigram's version codes are much smaller, so scale them for that check.
+        buildConfigField "int", "BUILD_VERSION", (Integer.parseInt(APP_VERSION_CODE) * 10).toString()
         buildConfigField "int", "EXTERA_ANALYZER_APP_VERSION_CODE", Integer.parseInt(APP_VERSION_CODE).toString()
         buildConfigField "boolean", "IS_PM_BUILD", "false"
         buildConfigField "String", "FLAVOR_minApi", "\"stable\""

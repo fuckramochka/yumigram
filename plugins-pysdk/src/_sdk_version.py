@@ -115,16 +115,37 @@ def _reset_state():
     SafeModeImporter.I = False
     SafeModeImporter.E = False
 
+def _read_safe_mode():
+    """Read safe mode from Yumigram's config, with exteraGram-compatible fallbacks."""
+    try:
+        from com.exteragram.messenger import ExteraConfig
+        value = getattr(ExteraConfig, "pluginsSafeMode", None)
+        if value is None:
+            value = ExteraConfig.getPluginsSafeMode()
+        return bool(value)
+    except Exception:
+        pass
+    try:
+        from org.telegram.messenger.yumigram import PluginConfig
+        instance = PluginConfig.INSTANCE
+        value = getattr(instance, "safeMode", None)
+        if value is None:
+            value = instance.getSafeMode()
+        return bool(value)
+    except Exception:
+        return False
+
+
 def check_safemode():
-    from com.exteragram.messenger import ExteraConfig
     from org.telegram.messenger import BuildVars
 
-    if BuildVars.BUILD_VERSION < 65819:
+    X.BUILD_VERSION = BuildVars.BUILD_VERSION
+    if X.BUILD_VERSION < 65819:
         sys.meta_path.insert(0, Z)
         SafeModeImporter.IS_OLD_VERSION = SafeModeImporter.E = True
         return False
 
-    if ExteraConfig.pluginsSafeMode:
+    if _read_safe_mode():
         sys.meta_path.insert(0, Z)
         SafeModeImporter.E = True
         return False
@@ -198,7 +219,12 @@ def __start__():
         if check_safemode():
             from org.telegram.messenger import BuildVars
             X.BUILD_VERSION = BuildVars.BUILD_VERSION
-            setup_hooks()
+            try:
+                setup_hooks()
+            except Exception:
+                import traceback
+                from com.exteragram.messenger.utils import AppUtils
+                AppUtils.log("[Plugins-PySdk] Hook setup failed: " + traceback.format_exc())
 
             if X.BUILD_VERSION >= 66999:
                 import elyxcore
