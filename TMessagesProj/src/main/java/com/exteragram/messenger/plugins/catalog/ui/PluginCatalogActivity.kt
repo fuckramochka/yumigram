@@ -141,7 +141,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
         actionBar.addView(
             avatarContainer,
             0,
-            LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT.toFloat(), Gravity.TOP or Gravity.LEFT, AndroidUtilities.dp(52).toFloat() + HEADER_INSET, 0f, 100f + HEADER_INSET, 0f),
+            LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT.toFloat(), Gravity.TOP or Gravity.LEFT, AndroidUtilities.dp(52f) + HEADER_INSET, 0f, 100f + HEADER_INSET, 0f),
         )
         updateHeader()
         otherItem = actionBar.menu.addItem(OTHER_ITEM_ID, R.drawable.ic_ab_other).apply {

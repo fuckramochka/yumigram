@@ -60,6 +60,6 @@ var sectionsSeparatedHeaders: Boolean
     get() = pluginPrefs.getBoolean("yumi_plugins_separated_headers", true)
     set(value) { pluginPrefs.edit { putBoolean("yumi_plugins_separated_headers", value) } }
 
-fun getSectionRadiusDp(): Int = org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sectionRadius
+fun getSectionRadiusDp(): Int = 16
 
-fun getAvatarCorners(size: Float): Int = org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius((size / 2f).toInt()).coerceAtLeast(0)
+fun getAvatarCorners(size: Float): Int = (size / 2f).toInt().coerceAtLeast(0)
