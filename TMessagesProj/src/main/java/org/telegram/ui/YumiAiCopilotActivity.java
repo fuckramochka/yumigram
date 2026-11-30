@@ -3,6 +3,7 @@ package org.telegram.ui;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
 import android.graphics.drawable.Drawable;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -2548,7 +2549,9 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 textLp.width = Math.min((int) (screenWidth * .88f), dp(480));
                 holder.column.setPadding(dp(2), dp(2), dp(20), dp(2));
                 if (entry.isThinking) {
-                    holder.pulse = ObjectAnimator.ofFloat(holder.avatar, "scaleX", "scaleY", 1f, 0.86f);
+                    holder.pulse = ObjectAnimator.ofPropertyValuesHolder(holder.avatar,
+                            PropertyValuesHolder.ofFloat("scaleX", 1f, 0.86f),
+                            PropertyValuesHolder.ofFloat("scaleY", 1f, 0.86f));
                     holder.pulse.setDuration(700);
                     holder.pulse.setRepeatCount(ObjectAnimator.INFINITE);
                     holder.pulse.setRepeatMode(ObjectAnimator.REVERSE);

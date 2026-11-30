@@ -773,7 +773,7 @@ public class ClassProxy {
         }
     }
 
-    public class TypeHelper {
+    public static class TypeHelper {
         public static Object box(int v) {
             return Integer.valueOf(v);
         }
