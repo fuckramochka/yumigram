@@ -17932,6 +17932,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             updates = hooked;
         }
+        final TLRPC.Updates finalUpdates = updates;
         if (updates instanceof TLRPC.TL_updates || updates instanceof TLRPC.TL_updatesCombined) {
             boolean hasMessageIdUpdates = false;
             for (int i = 0; i < updates.updates.size(); i++) {
@@ -17947,7 +17948,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 // Otherwise pts sorting delivers updateNewMessage first, and the later ID
                 // notification removes the local row instead of updating it in place.
                 getMessagesStorage().getStorageQueue().postRunnable(() ->
-                        Utilities.stageQueue.postRunnable(() -> processUpdates(updates, fromQueue)));
+                        Utilities.stageQueue.postRunnable(() -> processUpdates(finalUpdates, fromQueue)));
                 return;
             }
         }
@@ -18129,7 +18130,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_USER_PRINT);
                             }
 
-                            updateInterfaceWithMessages(-updates.chat_id, objArr, 0);
+                            updateInterfaceWithMessages(-finalUpdates.chat_id, objArr, 0);
                             getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
                         });
                     }
