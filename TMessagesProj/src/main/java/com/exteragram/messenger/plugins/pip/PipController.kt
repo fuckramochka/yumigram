@@ -438,7 +438,7 @@ object PipController {
                 throw IOException("Failed to fetch metadata for $pkg: ${response.code}")
             }
 
-            val bodyString = response.body.string()
+            val bodyString = response.body!!.string()
             val json = gson.fromJson(bodyString, JsonObject::class.java)
                 ?: throw IOException("Invalid metadata response from PyPI for $pkg")
 
@@ -501,13 +501,13 @@ object PipController {
                 if (!dlResponse.isSuccessful) throw IOException("Download failed: ${dlResponse.code}")
                 if (!dlResponse.request.url.isHttps) throw IOException("Wheel download redirected to an insecure URL")
 
-                val declaredLength = dlResponse.body.contentLength()
+                val declaredLength = dlResponse.body!!.contentLength()
                 if (declaredLength > MAX_WHEEL_BYTES) {
                     throw IOException("Wheel for $pkg is too large: $declaredLength bytes (limit $MAX_WHEEL_BYTES)")
                 }
 
                 SimpliFiles.file(wheelFile)
-                    .writeFrom(SizeLimitedInputStream(dlResponse.body.byteStream(), MAX_WHEEL_BYTES))
+                    .writeFrom(SizeLimitedInputStream(dlResponse.body!!.byteStream(), MAX_WHEEL_BYTES))
             }
 
             val calculatedSha256 = calculateSha256(wheelFile)

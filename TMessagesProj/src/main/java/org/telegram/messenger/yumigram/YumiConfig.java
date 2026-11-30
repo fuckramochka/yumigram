@@ -3,6 +3,7 @@ package org.telegram.messenger.yumigram;
 import android.content.Context;
 import android.content.SharedPreferences;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
 
 /**
  * Yumigram (Юмиграм) central configuration and preferences manager.
@@ -24,6 +25,9 @@ public class YumiConfig {
     public static final String KEY_CHAT_BUBBLE_RADIUS = "yumi_chat_bubble_radius";
     public static final String KEY_BOTTOM_NAV = "yumi_bottom_nav";
     public static final String KEY_AVATAR_RADIUS = "yumi_avatar_radius";
+    public static final String KEY_UI_STYLE = "yumi_ui_style";
+    public static final String KEY_UI_STYLE_SNAPSHOT = "yumi_ui_style_snapshot";
+    public static final String KEY_UI_STYLE_BASELINE_APPLIED = "yumi_ui_style_baseline_applied";
 
     // --- 2. Ghost Mode ---
     public static final String KEY_GHOST_MODE = "yumi_ghost_mode";
@@ -260,6 +264,67 @@ public class YumiConfig {
         if (p != null) {
             p.edit().putBoolean(KEY_HIDE_SPONSORED, enabled).apply();
         }
+    }
+
+    // --- Interface style ---
+    // Default is YUMI: existing installs keep exactly the look they had before styles existed.
+
+    public static InterfaceStyle getInterfaceStyle() {
+        SharedPreferences p = getPrefs();
+        return InterfaceStyle.fromKey(p == null ? null : p.getString(KEY_UI_STYLE, null), InterfaceStyle.YUMI);
+    }
+
+    public static void setInterfaceStyle(InterfaceStyle style) {
+        SharedPreferences p = getPrefs();
+        if (p != null && style != null) {
+            p.edit().putString(KEY_UI_STYLE, style.key).apply();
+        }
+    }
+
+    public static boolean isUiStyleBaselineApplied(InterfaceStyle style) {
+        SharedPreferences p = getPrefs();
+        return p != null && style != null && p.getBoolean(KEY_UI_STYLE_BASELINE_APPLIED + "_" + style.key, false);
+    }
+
+    public static void setUiStyleBaselineApplied(InterfaceStyle style, boolean applied) {
+        SharedPreferences p = getPrefs();
+        if (p != null && style != null) {
+            p.edit().putBoolean(KEY_UI_STYLE_BASELINE_APPLIED + "_" + style.key, applied).apply();
+        }
+    }
+
+    public static boolean hasUiStyleSnapshot() {
+        SharedPreferences p = getPrefs();
+        return p != null && p.contains(KEY_UI_STYLE_SNAPSHOT);
+    }
+
+    /** Snapshot of the user's settings before the first non-standard style was applied. */
+    public static void saveUiStyleSnapshot(int bubbleRadius, boolean liquidGlass, boolean chatBlur) {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit().putString(KEY_UI_STYLE_SNAPSHOT,
+                    bubbleRadius + "," + (liquidGlass ? 1 : 0) + "," + (chatBlur ? 1 : 0)).apply();
+        }
+    }
+
+    /** Returns {bubbleRadius, liquidGlass(0/1), chatBlur(0/1)} or null. */
+    public static int[] getUiStyleSnapshot() {
+        SharedPreferences p = getPrefs();
+        if (p == null) {
+            return null;
+        }
+        String value = p.getString(KEY_UI_STYLE_SNAPSHOT, null);
+        if (value == null) {
+            return null;
+        }
+        try {
+            String[] parts = value.split(",");
+            if (parts.length == 3) {
+                return new int[] { Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]) };
+            }
+        } catch (Exception ignore) {
+        }
+        return null;
     }
 
     // --- AI Assistant Getters & Setters ---

@@ -5,6 +5,8 @@ import android.view.View;
 
 import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.YumiConfig;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -28,6 +30,11 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
     private static final int ID_HIDE_SPONSORED = 11;
     private static final int ID_CONFIRM_VOICE_CALL = 12;
     private static final int ID_PROFILE_V2 = 13;
+
+    private static final int ID_STYLE_MD3 = 20;
+    private static final int ID_STYLE_GLASS = 21;
+    private static final int ID_STYLE_YUMI = 22;
+    private static final int ID_STYLE_STANDARD = 23;
 
     @Override
     protected CharSequence getTitle() {
@@ -60,6 +67,15 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        // --- 0. Interface style ---
+        InterfaceStyle currentStyle = UiStyleManager.getCurrent();
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiStyleTitle)));
+        items.add(radioStyle(ID_STYLE_MD3, InterfaceStyle.MD3_PIXEL, R.string.YumiStyleMd3Pixel, currentStyle));
+        items.add(radioStyle(ID_STYLE_GLASS, InterfaceStyle.LIQUID_GLASS_IOS, R.string.YumiStyleLiquidGlass, currentStyle));
+        items.add(radioStyle(ID_STYLE_YUMI, InterfaceStyle.YUMI, R.string.YumiStyleYumi, currentStyle));
+        items.add(radioStyle(ID_STYLE_STANDARD, InterfaceStyle.STANDARD_TELEGRAM, R.string.YumiStyleStandard, currentStyle));
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiStyleInfo)));
+
         // --- 1. Spotify Player Section ---
         boolean spotifyEnabled = YumiConfig.isSpotifyPlayerEnabled();
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSpotifyPlayer)));
@@ -81,9 +97,29 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiHideStoriesInfo)));
     }
 
+    private static UItem radioStyle(int id, InterfaceStyle style, int titleRes, InterfaceStyle current) {
+        return UItem.asRadio(id, YumiLocale.getString(titleRes)).setChecked(current == style);
+    }
+
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         switch (item.id) {
+            case ID_STYLE_MD3:
+                UiStyleManager.setStyle(InterfaceStyle.MD3_PIXEL);
+                updateList();
+                break;
+            case ID_STYLE_GLASS:
+                UiStyleManager.setStyle(InterfaceStyle.LIQUID_GLASS_IOS);
+                updateList();
+                break;
+            case ID_STYLE_YUMI:
+                UiStyleManager.setStyle(InterfaceStyle.YUMI);
+                updateList();
+                break;
+            case ID_STYLE_STANDARD:
+                UiStyleManager.setStyle(InterfaceStyle.STANDARD_TELEGRAM);
+                updateList();
+                break;
             case ID_SPOTIFY_PLAYER:
                 YumiConfig.setSpotifyPlayerEnabled(!YumiConfig.isSpotifyPlayerEnabled());
                 updateList();

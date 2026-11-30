@@ -262,12 +262,18 @@ public class AndroidUtilities {
     public static ThreadLocal<byte[]> bufferLocal = new ThreadLocal<>();
 
     public static Typeface regular() {
-        return getTypeface(TYPEFACE_ROBOTO_REGULAR);
+        String asset = org.telegram.messenger.yumigram.style.UiStyleManager.regularFontAsset();
+        return getTypeface(asset != null ? asset : TYPEFACE_ROBOTO_REGULAR);
     }
 
     public static Typeface bold() {
         if (mediumTypeface == null) {
-            if (SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            org.telegram.messenger.yumigram.style.TypeTokens tokens = org.telegram.messenger.yumigram.style.UiStyleManager.type();
+            if (tokens.systemFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                mediumTypeface = Typeface.create(null, tokens.mediumWeight, false);
+            } else if (tokens.mediumAsset != null) {
+                mediumTypeface = getTypeface(tokens.mediumAsset);
+            } else if (SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 mediumTypeface = Typeface.create(null, 500, false);
             } else {
                 mediumTypeface = getTypeface(TYPEFACE_ROBOTO_MEDIUM);

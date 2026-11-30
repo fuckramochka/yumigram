@@ -141,7 +141,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
         actionBar.addView(
             avatarContainer,
             0,
-            LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT.toFloat(), Gravity.TOP or Gravity.LEFT, AndroidUtilities.dp(52) + HEADER_INSET, 0f, 100f + HEADER_INSET, 0f),
+            LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT.toFloat(), Gravity.TOP or Gravity.LEFT, AndroidUtilities.dp(52).toFloat() + HEADER_INSET, 0f, 100f + HEADER_INSET, 0f),
         )
         updateHeader()
         otherItem = actionBar.menu.addItem(OTHER_ITEM_ID, R.drawable.ic_ab_other).apply {
@@ -292,9 +292,9 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
             view.removeTabs()
             categories.forEachIndexed { index, category ->
                 if (category == null) {
-                    view.addTab(index, 0, getString(R.string.FilterAllChatsShort), R.drawable.filter_plugins)
+                    view.addTab(index, 0, getString(R.string.FilterAllChatsShort), false, false, false)
                 } else {
-                    view.addTab(index, category.ordinal + 1, getString(category.titleRes), category.iconRes)
+                    view.addTab(index, category.ordinal + 1, getString(category.titleRes), false, false, false)
                 }
             }
             view.selectTabWithStableId(selectedCategory?.let { it.ordinal + 1 } ?: 0)

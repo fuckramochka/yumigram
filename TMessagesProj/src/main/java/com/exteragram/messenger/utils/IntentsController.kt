@@ -90,7 +90,7 @@ object IntentsController {
                 val pluginId = uri.getQueryParameter(SettingsRegistry.deeplinkPluginIdQueryKey)
                 val alias = uri.getQueryParameter(SettingsRegistry.deeplinkSettingQueryKey)
                 if (!pluginId.isNullOrBlank() && !alias.isNullOrBlank()) {
-                    PluginsController.getInstance().openPluginSetting(pluginId, alias, fragment)
+                    PluginsController.openPluginSettings(pluginId, alias)
                 } else {
                     SettingsRegistry.onSettingNotFound(fragment)
                 }

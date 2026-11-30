@@ -3482,10 +3482,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     public void setSections() {
-        setSections(dp(12), dp(16), false);
+        org.telegram.messenger.yumigram.style.ShapeTokens tokens = org.telegram.messenger.yumigram.style.UiStyleManager.shapes();
+        setSections(dp(tokens.sectionPadding), dp(tokens.sectionRadius), false);
     }
     public void setSections(boolean topPadding) {
-        setSections(dp(12), dp(16), topPadding);
+        org.telegram.messenger.yumigram.style.ShapeTokens tokens = org.telegram.messenger.yumigram.style.UiStyleManager.shapes();
+        setSections(dp(tokens.sectionPadding), dp(tokens.sectionRadius), topPadding);
     }
     public void setSections(int padding, float roundRadius, boolean topPadding) {
         final Utilities.CallbackReturn<View, Boolean> isSectionView =

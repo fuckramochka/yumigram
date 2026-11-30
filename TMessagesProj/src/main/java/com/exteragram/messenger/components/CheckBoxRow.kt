@@ -42,7 +42,7 @@ class CheckBoxRow @JvmOverloads constructor(
         ScaleStateListAnimator.apply(this, .05f, 1.2f)
 
         val checkBoxContainer = FrameLayout(context)
-        checkBoxContainer.addView(checkBox, LayoutHelper.createFrame(21, 21f, Gravity.CENTER))
+        checkBoxContainer.addView(checkBox, LayoutHelper.createFrame(21f, 21f, Gravity.CENTER))
         addView(checkBoxContainer, LayoutHelper.createLinear(24, 24, Gravity.CENTER_VERTICAL, 0, 0, 6, 0))
 
         val textView = TextView(context).apply {

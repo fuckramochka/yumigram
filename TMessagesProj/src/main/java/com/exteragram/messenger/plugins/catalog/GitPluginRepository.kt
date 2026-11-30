@@ -122,7 +122,7 @@ object GitPluginRepository {
                     }
 
                     else -> {
-                        val body = response.body.source()
+                        val body = response.body!!.source()
                         if (body.request(MAX_INDEX_SIZE + 1)) {
                             FileLog.e("PluginCatalog: index $url is too large")
                             return IndexResult.Failed
@@ -217,7 +217,7 @@ object GitPluginRepository {
                 }
                 val digest = MessageDigest.getInstance("SHA-256")
                 var written = 0L
-                response.body.byteStream().use { input ->
+                response.body!!.byteStream().use { input ->
                     temp.outputStream().use { output ->
                         val buffer = ByteArray(BUFFER_SIZE)
                         var read = input.read(buffer)

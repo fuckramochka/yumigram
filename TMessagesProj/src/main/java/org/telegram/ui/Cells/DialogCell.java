@@ -743,7 +743,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         Theme.createDialogsResources(context);
         drawMonoforumAvatar = false;
         drawCommunityAvatar = false;
-        avatarImage.setRoundRadius(dp(26));
+        avatarImage.setRoundRadius(dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(26)));
         for (int i = 0; i < thumbImage.length; ++i) {
             thumbImage[i] = new ImageReceiver(this);
             thumbImage[i].ignoreNotifications = true;
@@ -3303,7 +3303,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             drawMonoforumAvatar = false;
             drawCommunityAvatar = false;
-            avatarImage.setRoundRadius(dp(26));
+            avatarImage.setRoundRadius(dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(26)));
             drawUnmute = false;
         } else {
             int oldUnreadCount = unreadCount;
@@ -3751,11 +3751,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (drawMonoforumAvatar) {
                 avatarRadius = 1;
             } else if (drawCommunityAvatar) {
-                avatarRadius = dp(12);
+                avatarRadius = dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(12));
             } else if (chat != null && chat.forum && currentDialogFolderId == 0 && !useFromUserAsAvatar || !isSavedDialog && user != null && user.self && MessagesController.getInstance(currentAccount).savedViewAsChats) {
-                avatarRadius = dp(16);
+                avatarRadius = dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(16));
             } else {
-                avatarRadius = dp(28);
+                avatarRadius = dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(28));
             }
 
             avatarImage.setRoundRadius(avatarRadius);

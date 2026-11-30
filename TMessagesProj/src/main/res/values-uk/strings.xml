@@ -95,6 +95,12 @@
     <string name="YumiAiRemovingLocalModel">Видалення моделі…</string>
     <string name="YumiAiLocalModelRemoved">Локальну модель видалено</string>
     <string name="YumiSectionUI">Інтерфейс та плеєр</string>
+    <string name="YumiStyleTitle">Стиль інтерфейсу</string>
+    <string name="YumiStyleMd3Pixel">MD3 Pixel OS</string>
+    <string name="YumiStyleLiquidGlass">Liquid Glass iOS 27</string>
+    <string name="YumiStyleYumi">Юмі</string>
+    <string name="YumiStyleStandard">Стандартний Telegram</string>
+    <string name="YumiStyleInfo">Змінює форми, матеріали, шрифти та анімації. Ваша кольорова тема зберігається.</string>
     <string name="YumiSpotifyPlayer">Музичний плеєр у стилі Spotify</string>
     <string name="YumiSpotifyPlayerInfo">Перетворює аудіоплеєр: велика обкладинка, круглі кнопки керування та стиль Spotify</string>
     <string name="YumiSpotifyDynamicColor">Динамічні кольори обкладинки</string>

@@ -275,6 +275,12 @@ public class ApplicationLoader extends Application {
             }
         }
 
+        try {
+            org.telegram.messenger.yumigram.style.UiStyleManager.restore();
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+
         ApplicationLoader app = (ApplicationLoader) ApplicationLoader.applicationContext;
         app.initPushServices();
         if (BuildVars.LOGS_ENABLED) {

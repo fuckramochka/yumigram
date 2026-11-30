@@ -78,6 +78,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.messenger.Bitmaps;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLoader;
@@ -3583,6 +3584,8 @@ public class Theme {
     private static SparseIntArray currentColorsNoAccent;
     private static SparseIntArray currentColors;
     private static SparseIntArray animatingColors;
+    /** Interface-style color overrides, applied on top of the active .attheme. */
+    private static SparseIntArray styleOverlay = new SparseIntArray();
     public static boolean shouldDrawGradientIcons;
 
     private static final ThreadLocal<float[]> hsvTemp1Local = new ThreadLocal<>();
@@ -6178,6 +6181,10 @@ public class Theme {
         }
         applyCalculatedTableColors(currentColorsNoAccent, colors, currentTheme.isDark());
         applyCalculatedArticleCodeColors(currentColorsNoAccent, colors, currentTheme.isDark());
+        UiStyleManager.refreshOverlay(colors, accent, currentTheme.isDark());
+        for (int i = 0; i < styleOverlay.size(); i++) {
+            colors.put(styleOverlay.keyAt(i), styleOverlay.valueAt(i));
+        }
         shouldDrawGradientIcons = gradientIcons;
         currentColors = colors;
         if (!messages) {
@@ -9116,6 +9123,19 @@ public class Theme {
         return currentColors.get(key);
     }
 
+    /** Replaces the interface-style overlay. Null clears it. */
+    public static void setStyleOverlay(SparseIntArray overlay) {
+        if (overlay == null) {
+            styleOverlay = new SparseIntArray();
+        } else {
+            styleOverlay = overlay.clone();
+        }
+    }
+
+    public static SparseIntArray getStyleOverlay() {
+        return styleOverlay;
+    }
+
     public static int getColor(int key) {
         return getColor(key, null, false);
     }
@@ -9149,6 +9169,10 @@ public class Theme {
         if (serviceBitmapShader != null && (key_chat_serviceText == key || key_chat_serviceLink == key || key_chat_serviceIcon == key
                 || key_chat_stickerReplyLine == key || key_chat_stickerReplyNameText == key || key_chat_stickerReplyMessageText == key)) {
             return 0xffffffff;
+        }
+        int styleColor = styleOverlay.get(key, Integer.MIN_VALUE);
+        if (styleColor != Integer.MIN_VALUE) {
+            return styleColor;
         }
         if (currentTheme == defaultTheme) {
             boolean useDefault;

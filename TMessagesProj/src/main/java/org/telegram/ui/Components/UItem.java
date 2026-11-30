@@ -41,6 +41,8 @@ public class UItem extends AdapterWithDiffUtils.Item {
     public Drawable drawable;
     public CharSequence text, subtext, textValue;
     public boolean multiline;
+    public boolean drawLine = true;
+    public com.exteragram.messenger.plugins.models.SettingItem settingItem;
     public CharSequence animatedText;
     public String[] texts;
     public boolean accent, red, transparent, locked;
@@ -266,6 +268,17 @@ public class UItem extends AdapterWithDiffUtils.Item {
         return i;
     }
 
+    public static UItem asButtonWithSubtext(int id, int iconResId, CharSequence text, CharSequence subtext, int pad, int height) {
+        UItem i = new UItem(UniversalAdapter.VIEW_TYPE_TEXT, false);
+        i.id = id;
+        i.iconResId = iconResId;
+        i.text = text;
+        i.subtext = subtext;
+        i.pad = pad;
+        i.intValue = height;
+        return i;
+    }
+
     public static UItem asButton(int id, CharSequence text, CharSequence value) {
         UItem i = new UItem(UniversalAdapter.VIEW_TYPE_TEXT, false);
         i.id = id;
@@ -311,6 +324,14 @@ public class UItem extends AdapterWithDiffUtils.Item {
         return i;
     }
 
+    public static UItem asCheck(int id, CharSequence text, int iconResId) {
+        UItem i = new UItem(UniversalAdapter.VIEW_TYPE_CHECK, false);
+        i.id = id;
+        i.text = text;
+        i.iconResId = iconResId;
+        return i;
+    }
+
     public static UItem asCheck(int id, CharSequence text) {
         UItem i = new UItem(UniversalAdapter.VIEW_TYPE_CHECK, false);
         i.id = id;
@@ -347,6 +368,10 @@ public class UItem extends AdapterWithDiffUtils.Item {
         i.text = text;
         i.subtext = subtext;
         return i;
+    }
+
+    public static UItem asShadow() {
+        return new UItem(UniversalAdapter.VIEW_TYPE_SHADOW, false);
     }
 
     public static UItem asShadow(CharSequence text) {

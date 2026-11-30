@@ -21,14 +21,14 @@ object TranslatorUtils {
         language.isBlank() || language == TranslateController.UNKNOWN_LANGUAGE
 
     @JvmStatic
-    fun translate(text: String, fromLanguage: String, toLanguage: String, callback: TranslateCallback) {
-        if (text.isBlank()) {
+    fun translate(sourceText: String, fromLanguage: String, toLanguage: String, callback: TranslateCallback) {
+        if (sourceText.isBlank()) {
             callback.onFailed()
             return
         }
         val req = TLRPC.TL_messages_translateText().apply {
             flags = flags or 2
-            text.add(TLRPC.TL_textWithEntities().apply { this.text = text })
+            this.text.add(TLRPC.TL_textWithEntities().apply { this.text = sourceText })
             to_lang = toLanguage.trim().let { if (it == "nb") "no" else it }
         }
         ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req) { response, _ ->
