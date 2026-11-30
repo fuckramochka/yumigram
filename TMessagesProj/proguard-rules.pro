@@ -77,6 +77,11 @@
 
 -keep class org.telegram.tgnet.** { *; }
 
+# MVEL's optional JSR-223 adapter references Java scripting APIs not present on Android.
+-dontwarn javax.script.**
+-dontwarn org.mvel2.jsr223.**
+-keep class com.exteragram.messenger.plugins.** { *; }
+
 # llama.cpp JNI exports are resolved through native registration and model handles.
 -keep class dev.ffmpegkit.llama.** { *; }
 
