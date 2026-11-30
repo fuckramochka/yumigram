@@ -3,7 +3,7 @@ FROM gradle:8.13-jdk17
 # Chaquopy and the plugin SDK build task require CPython 3.11.
 # Ubuntu 24.04 ships 3.12, so get 3.11 from the deadsnakes PPA.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends software-properties-common ca-certificates && \
+    apt-get install -y --no-install-recommends software-properties-common ca-certificates ccache && \
     add-apt-repository -y ppa:deadsnakes/ppa && \
     apt-get update && \
     apt-get install -y --no-install-recommends python3.11 python3.11-venv python3.11-distutils && \
@@ -15,6 +15,8 @@ RUN ln -sf /usr/bin/python3.11 /usr/local/bin/python3.11 && \
 ENV ANDROID_CMDLINE_TOOLS_VERSION=15859902
 ENV ANDROID_SDK_URL=https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip
 
+ENV CCACHE_DIR=/home/gradle/.ccache
+ENV CCACHE_MAXSIZE=2G
 ENV ANDROID_HOME=/usr/local/android-sdk-linux
 
 ENV ANDROID_API_LEVEL=android-36
@@ -51,6 +53,6 @@ CMD mkdir -p /home/source/TMessagesProj/build/outputs/apk && \
         --exclude=./.git --exclude=.cxx --exclude=build --exclude=.gradle --exclude=./local.properties \
         -cf - . | tar -C /home/gradle -xf - && \
     cd /home/gradle && \
-    gradle :TMessagesProj_AppStandalone:assembleAfatStandalone --stacktrace && \
+    gradle :TMessagesProj_AppStandalone:assembleAfatStandalone --build-cache --stacktrace && \
     cp -R /home/gradle/TMessagesProj_AppStandalone/build/outputs/apk/. /home/source/TMessagesProj/build/outputs/apk && \
     (cp -R /home/gradle/TMessagesProj_AppStandalone/build/outputs/mapping/. /home/source/TMessagesProj/build/outputs/mapping/TMessagesProj_AppStandalone 2>/dev/null || true)
