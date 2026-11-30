@@ -4446,6 +4446,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 return;
             }
         }
+        final SendMessageParams finalParams = sendMessageParams;
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
         String message = sendMessageParams.message;
@@ -4536,8 +4537,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         final long payStars = ephemeralReceiverBotId != 0 ? 0 : _payStars;
         if (payStars != sendMessageParams.payStars && !isGroup && ephemeralReceiverBotId == 0) {
             AlertsCreator.ensurePaidMessageConfirmation(currentAccount, peer, 1, newPayStars -> {
-                sendMessageParams.payStars = newPayStars;
-                sendMessage(sendMessageParams);
+                finalParams.payStars = newPayStars;
+                sendMessage(finalParams);
             });
             return;
         }
