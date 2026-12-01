@@ -50,6 +50,7 @@ import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.analyzer.AnalyzerReport
 import com.exteragram.messenger.plugins.analyzer.PluginAnalyzer
 import com.exteragram.messenger.plugins.pip.PipController
+import com.exteragram.messenger.plugins.utils.PluginErrorReport
 import com.exteragram.messenger.pluginsSafeMode
 import com.exteragram.messenger.pluginsStaticAnalysis
 import com.exteragram.messenger.pluginsUnknownSources
@@ -913,6 +914,7 @@ class InstallPluginBottomSheet(
 
     private fun buildError(activity: Activity): View {
         val red = getThemedColor(Theme.key_text_RedRegular)
+        val accent = getThemedColor(Theme.key_chat_messagePanelSend)
         val radius = dp(getSectionRadiusDp().toFloat())
         val plate = TextView(activity).apply {
             typeface = AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MONO)
@@ -928,25 +930,47 @@ class InstallPluginBottomSheet(
                 )
             )
             ScaleStateListAnimator.apply(this, .02f, 1.5f)
+        }
+        errorTextView = plate
+
+        val copyReport = TextView(activity).apply {
+            text = LocaleController.getString(R.string.PluginCopyReport)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+            setTextColor(accent)
+            setPadding(dp(16f), dp(10f), dp(16f), dp(12f))
+            isClickable = true
+            isFocusable = true
+            ScaleStateListAnimator.apply(this, .02f, 1.2f)
             setOnClickListener {
-                val error = errorText ?: return@setOnClickListener
-                if (AndroidUtilities.addToClipboard(error)) {
+                val report = PluginErrorReport.build(plugin.getId(), errorText)
+                if (AndroidUtilities.addToClipboard(report)) {
                     BulletinFactory.of(topBulletinContainer, resourcesProvider)
                         .createCopyBulletin(LocaleController.getString(R.string.TextCopied))
                         .show()
                 }
             }
         }
-        errorTextView = plate
-        return FrameLayout(activity).apply {
-            setPadding(dp(SECTION_GAP), 0, dp(SECTION_GAP), dp(SECTION_GAP))
-            addView(
-                plate,
-                LayoutHelper.createFrame(
-                    LayoutHelper.MATCH_PARENT,
-                    LayoutHelper.WRAP_CONTENT.toFloat()
+
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Theme.createRoundRectDrawable(
+                radius,
+                radius,
+                ColorUtils.compositeColors(
+                    AndroidUtilities.multiplyAlphaComponent(red, 0.1f),
+                    getThemedColor(Theme.key_windowBackgroundWhite)
                 )
             )
+            addView(plate, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
+            addView(copyReport, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
+        }.let { container ->
+            FrameLayout(activity).apply {
+                setPadding(dp(SECTION_GAP), 0, dp(SECTION_GAP), dp(SECTION_GAP))
+                addView(container, LayoutHelper.createFrame(
+                    LayoutHelper.MATCH_PARENT,
+                    LayoutHelper.WRAP_CONTENT.toFloat()
+                ))
+            }
         }
     }
 

@@ -84,7 +84,8 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
     override fun createView(context: Context): View {
         val contentView = super.createView(context)
 
-        searchItem = actionBar.menu
+        val menu = actionBar.createMenu()
+        searchItem = menu
             .addItem(0, R.drawable.outline_header_search)
             .setIsSearchField(true)
             .setActionBarMenuItemSearchListener(object :
@@ -122,7 +123,7 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
             false,
         )
 
-        infoItem = actionBar.menu.addItem(1, R.drawable.msg_info)
+        infoItem = menu.addItem(1, R.drawable.msg_info)
         infoItem?.setOnClickListener { presentFragment(PluginsInfoActivity()) }
 
         val catalogText = SpannableStringBuilder("C " + LocaleController.getString(R.string.PluginCatalog)).apply {

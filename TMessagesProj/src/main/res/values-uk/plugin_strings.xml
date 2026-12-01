@@ -130,6 +130,7 @@
     <string name="PluginVersion">Версія</string>
     <string name="PluginVersionValue">Версія %1$s</string>
     <string name="Plugins">Плагіни</string>
+    <string name="PluginCopyReport">Скопіювати звіт</string>
     <string name="PluginsCompactView">Компактний вигляд плагінів</string>
     <string name="PluginsDevMode">Режим розробника</string>
     <string name="PluginsDevServerLaunched">Сервер розробника запущено.</string>

@@ -157,6 +157,7 @@
     <string name="PluginVersion">Version</string>
     <string name="PluginVersionValue">Version %1$s</string>
     <string name="Plugins">Plugins</string>
+    <string name="PluginCopyReport">Copy report</string>
     <string name="PluginsCompactView">Plugins Compact View</string>
     <string name="PluginsDevMode">Developer Mode</string>
     <string name="PluginsDevServerLaunched">Developer Server is started.</string>

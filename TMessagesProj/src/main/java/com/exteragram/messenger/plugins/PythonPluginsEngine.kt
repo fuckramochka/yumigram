@@ -2158,7 +2158,12 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                         LocaleController.formatString(R.string.PluginInstallError, fileName),
                         LocaleUtils.createCopySpan(fragment)
                     ) {
-                        if (AndroidUtilities.addToClipboard(validationResult.error)) {
+                        if (AndroidUtilities.addToClipboard(
+                                com.exteragram.messenger.plugins.utils.PluginErrorReport.build(
+                                    null,
+                                    validationResult.error
+                                )
+                            )) {
                             BulletinFactory.of(fragment)
                                 .createCopyBulletin(LocaleController.getString(R.string.TextCopied))
                                 .show()

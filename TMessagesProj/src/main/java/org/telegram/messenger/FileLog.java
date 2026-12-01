@@ -54,6 +54,12 @@ public class FileLog {
     private DispatchQueue2 logQueue = null;
 
     private File currentFile = null;
+
+    /** Current log file, used to attach diagnostics to plugin error reports. */
+    public static File getCurrentLogFile() {
+        return getInstance().currentFile;
+    }
+
     private File networkFile = null;
     private File tonlibFile = null;
     private boolean initied;

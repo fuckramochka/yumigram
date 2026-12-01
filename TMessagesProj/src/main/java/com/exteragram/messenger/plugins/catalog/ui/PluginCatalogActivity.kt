@@ -98,7 +98,8 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
     override fun createView(context: Context): View {
         val contentView = super.createView(context)
 
-        actionBar.menu
+        val menu = actionBar.createMenu()
+        menu
             .addItem(SEARCH_ITEM_ID, R.drawable.outline_header_search)
             .setIsSearchField(true)
             .setActionBarMenuItemSearchListener(object : ActionBarMenuItem.ActionBarMenuItemSearchListener() {
@@ -144,7 +145,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
             LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT.toFloat(), Gravity.TOP or Gravity.LEFT, AndroidUtilities.dp(52f) + HEADER_INSET, 0f, 100f + HEADER_INSET, 0f),
         )
         updateHeader()
-        otherItem = actionBar.menu.addItem(OTHER_ITEM_ID, R.drawable.ic_ab_other).apply {
+        otherItem = menu.addItem(OTHER_ITEM_ID, R.drawable.ic_ab_other).apply {
             contentDescription = getString(R.string.AccDescrMoreOptions)
         }
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
