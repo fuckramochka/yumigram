@@ -1440,23 +1440,28 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                     )
                 val currentSdkVersion = SDK_VERSION
                 if (currentSdkVersion == null) {
-                    return PluginsController.PluginValidationResult(
-                        null,
-                        "Python SDK is not ready yet. Wait for the plugin engine to finish initializing."
-                    )
-                }
-                try {
-                    if (!AppUtils.compareVersions(operator, currentSdkVersion, targetVersion)) {
+                    // Safe mode intentionally keeps the SDK uninitialized. Installing is still allowed;
+                    // the plugin will start once safe mode is turned off.
+                    if (!PluginConfig.safeMode) {
                         return PluginsController.PluginValidationResult(
                             null,
-                            "Plugin requires sdk version $sdkVersion, but current is $currentSdkVersion"
+                            "Python SDK is not ready yet. Wait for the plugin engine to finish initializing."
                         )
                     }
-                } catch (e: NumberFormatException) {
-                    return PluginsController.PluginValidationResult(
-                        null,
-                        "Invalid sdkVersion: $sdkVersion"
-                    )
+                } else {
+                    try {
+                        if (!AppUtils.compareVersions(operator, currentSdkVersion, targetVersion)) {
+                            return PluginsController.PluginValidationResult(
+                                null,
+                                "Plugin requires sdk version $sdkVersion, but current is $currentSdkVersion"
+                            )
+                        }
+                    } catch (e: NumberFormatException) {
+                        return PluginsController.PluginValidationResult(
+                            null,
+                            "Invalid sdkVersion: $sdkVersion"
+                        )
+                    }
                 }
             }
 

@@ -42,6 +42,9 @@ object PluginErrorReport {
             PluginsController.getEngines()[PluginsConstants.PYTHON]?.isEngineAvailable() == true
         }.getOrDefault(false)}")
         appendLine("SDK version: ${PythonPluginsEngine.SDK_VERSION ?: "null"}")
+        if (PluginConfig.safeMode) {
+            appendLine("NOTE: safe mode is ON — disable it in Yumigram settings → Ghost mode → Plugins")
+        }
         appendLine()
         appendLine("--- error ---")
         appendLine(error?.take(8000) ?: "no error message")
@@ -55,6 +58,13 @@ object PluginErrorReport {
             FileLog.getCurrentLogFile()
         } catch (e: Throwable) {
             null
+        } ?: run {
+            val dir = try {
+                org.telegram.messenger.AndroidUtilities.getLogsDir()
+            } catch (e: Throwable) {
+                null
+            }
+            dir?.listFiles { f -> f.isFile && f.name.endsWith(".txt") }?.maxByOrNull { it.lastModified() }
         } ?: return "log file unavailable"
         if (!file.isFile) return "log file unavailable"
         return try {
