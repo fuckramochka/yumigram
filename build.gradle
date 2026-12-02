@@ -77,11 +77,12 @@ subprojects {
             abis.set(['arm64-v8a'])
             outputDirectory.set(layout.buildDirectory.dir('generated/plugin-sdk/assets'))
         }
-        android.sourceSets.main.assets.srcDir(sdkTask.map { it.outputDirectory })
         tasks.named('preBuild').configure { dependsOn(sdkTask) }
 
         androidComponents {
             onVariants(selector().all()) { variant ->
+                // AGP 9 rejects Provider instances passed to the legacy SourceSet API.
+                variant.sources.assets?.addGeneratedSourceDirectory(sdkTask, { it.outputDirectory })
                 def analyzerTask = tasks.register("packagePluginAnalyzer${variant.name.capitalize()}", PluginAnalyzerBundle) {
                 libsDir.set(layout.buildDirectory.dir("generated/plugin-analyzer/${variant.name}/jniLibs"))
                 assetsDir.set(layout.buildDirectory.dir("generated/plugin-analyzer/${variant.name}/assets"))
