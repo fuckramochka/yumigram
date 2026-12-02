@@ -346,12 +346,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             clearGifts();
             return;
         }
-        if (!MessagesController.getInstance(currentAccount).enableGiftsInProfile) {
+        if (!MessagesController.getInstance(currentAccount).config.enableGiftsInProfile.get()) {
             clearGifts();
             return;
         }
 
-        maxCount = MessagesController.getInstance(currentAccount).stargiftsPinnedToTopLimit;
+        maxCount = MessagesController.getInstance(currentAccount).config.stargiftsPinnedToTopLimit.get();
         oldGifts.clear();
         oldGifts.addAll(gifts);
         gifts.clear();

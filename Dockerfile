@@ -1,4 +1,4 @@
-FROM gradle:8.13-jdk17
+FROM gradle:9.9.2-jdk17
 
 # Chaquopy and the plugin SDK build task require CPython 3.11.
 # Ubuntu 24.04 ships 3.12, so get 3.11 from the deadsnakes PPA.
@@ -48,6 +48,8 @@ RUN sdkmanager \
     "cmake;3.22.1"
 
 CMD mkdir -p /home/source/TMessagesProj/build/outputs/apk && \
+    mkdir -p /home/gradle/TMessagesProj/build/outputs/bundle && \
+    mkdir -p /home/source/TMessagesProj/build/outputs/native-debug-symbols && \
     mkdir -p /home/source/TMessagesProj/build/outputs/mapping/TMessagesProj_AppStandalone && \
     tar -C /home/source \
         --exclude=./.git --exclude=.cxx --exclude=build --exclude=.gradle --exclude=./local.properties \
