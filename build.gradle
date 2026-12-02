@@ -1,6 +1,7 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 import javax.inject.Inject
 import org.gradle.process.ExecOperations
+import groovy.xml.XmlSlurper
 
 abstract class BuildPluginSdk extends DefaultTask {
     @Inject abstract ExecOperations getExecOperations()
