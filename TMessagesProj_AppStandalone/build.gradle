@@ -117,20 +117,6 @@ android {
 
     defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
 
-    applicationVariants.all { variant ->
-        variant.outputs.all { output ->
-            outputFileName = "Yumigram-arm64-v8a.apk"
-            output.versionCodeOverride = defaultConfig.versionCode * 10 + variant.productFlavors.get(0).abiVersionCode
-        }
-    }
-
-    variantFilter { variant ->
-        def names = variant.flavors*.name
-        if (variant.buildType.name != "release" && !names.contains("afat")) {
-            setIgnore(true)
-        }
-    }
-
     defaultConfig {
         minSdkVersion 24
         targetSdkVersion 36
@@ -162,7 +148,7 @@ android {
 
 // Version code digit by flavor and the variant filter are in TelegramBuildAppPlugin.
 telegramApp {
-    apkName = "app.apk"
+    apkName = "Yumigram-arm64-v8a.apk"
 }
 
 apply plugin: 'com.google.gms.google-services'
