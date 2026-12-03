@@ -1,4 +1,4 @@
-FROM gradle:9.9.2-jdk17
+FROM gradle:9.9.2-jdk17-noble
 
 # Chaquopy and the plugin SDK build task require CPython 3.11.
 # Ubuntu 24.04 ships 3.12, so get 3.11 from the deadsnakes PPA.
