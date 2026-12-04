@@ -110,6 +110,26 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
         var SDK_BETA = false
 
+        @Volatile
+        private var lastSdkError: String? = null
+
+        @Volatile
+        private var pythonStarted = false
+
+        fun getSdkStateName(): String = sdkState.name
+
+        fun getLastSdkError(): String? = lastSdkError
+
+        fun isPythonStarted(): Boolean = pythonStarted
+
+        private fun recordSdkError(message: String, error: Throwable? = null) {
+            lastSdkError = if (error == null) {
+                message
+            } else {
+                "$message: ${error.javaClass.simpleName}: ${error.message}"
+            }
+        }
+
         private var SDK_DIR: File? = null
 
         @Volatile
@@ -217,7 +237,10 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 Python.start(AndroidPlatform(ApplicationLoader.applicationContext))
             }
             python = Python.getInstance()
+            pythonStarted = python != null
         } catch (e: Throwable) {
+            pythonStarted = false
+            recordSdkError("Failed to initialize Python", e)
             FileLog.e("Failed to initialize Python", e)
         }
     }
@@ -374,6 +397,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 }
                 installSdkArchive(currentSdkFile, true)
             } catch (e: IOException) {
+                recordSdkError("Failed to install Python SDK from APK", e)
                 throw RuntimeException("Failed to install Python SDK from APK", e)
             }
         }
@@ -388,6 +412,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             val sdkIsBeta = sdkInfo["__beta__"]
             SDK_BETA = sdkIsBeta?.toJava(Boolean::class.java) ?: SDK_BETA
         } catch (e: Throwable) {
+            recordSdkError("Failed to initialize Python SDK bootstrap", e)
             FileLog.e("Failed to initialize Python SDK bootstrap", e)
             try {
                 Updater.restoreSdkFromApk()
@@ -472,11 +497,15 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         }
         try {
             if (!initSdk()) {
+                if (lastSdkError == null) {
+                    recordSdkError("Python SDK bootstrap returned false")
+                }
                 setSdkState(SdkState.START_FAILED)
                 callback.run()
                 return
             }
         } catch (e: Throwable) {
+            recordSdkError("Failed to initialize Python plugins engine", e)
             FileLog.e("Failed to initialize Python plugins engine", e)
             setSdkState(SdkState.INSTALL_FAILED)
             callback.run()

@@ -42,6 +42,9 @@ object PluginErrorReport {
             PluginsController.getEngines()[PluginsConstants.PYTHON]?.isEngineAvailable() == true
         }.getOrDefault(false)}")
         appendLine("SDK version: ${PythonPluginsEngine.SDK_VERSION ?: "null"}")
+        appendLine("SDK state: ${PythonPluginsEngine.getSdkStateName()}")
+        appendLine("python started: ${PythonPluginsEngine.isPythonStarted()}")
+        appendLine("SDK error: ${PythonPluginsEngine.getLastSdkError() ?: "none"}")
         if (PluginConfig.safeMode) {
             appendLine("NOTE: safe mode is ON — disable it in Yumigram settings → Ghost mode → Plugins")
         }
