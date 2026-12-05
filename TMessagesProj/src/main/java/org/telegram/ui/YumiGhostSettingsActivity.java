@@ -41,6 +41,14 @@ public class YumiGhostSettingsActivity extends UniversalFragment {
     private static final int ID_PLUGINS_SAFE_MODE = 21;
     private static final int ID_PLUGINS_LIST = 22;
 
+    private boolean isStoredBoolean(String key) {
+        try {
+            return getParentActivity().getSharedPreferences("yumigram_config", Context.MODE_PRIVATE).getBoolean(key, false);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     @Override
     protected CharSequence getTitle() {
         return YumiLocale.getString(R.string.YumiMenuGhost);
@@ -122,29 +130,22 @@ public class YumiGhostSettingsActivity extends UniversalFragment {
             case ID_GHOST_MODE:
                 boolean ghost = !YumiConfig.isGhostModeEnabled();
                 YumiConfig.setGhostModeEnabled(ghost);
-                if (ghost) {
-                    YumiConfig.setHideReadEnabled(true);
-                    YumiConfig.setHideTypingEnabled(true);
-                    YumiConfig.setHideStoriesSeenEnabled(true);
-                    YumiConfig.setHideVoiceListenEnabled(true);
-                    YumiConfig.setStayOfflineEnabled(true);
-                }
                 updateList();
                 break;
             case ID_HIDE_READ:
-                YumiConfig.setHideReadEnabled(!YumiConfig.isHideReadEnabled());
+                YumiConfig.setHideReadEnabled(!(YumiConfig.isGhostModeEnabled() || isStoredBoolean("yumi_hide_read")));
                 updateList();
                 break;
             case ID_HIDE_TYPING:
-                YumiConfig.setHideTypingEnabled(!YumiConfig.isHideTypingEnabled());
+                YumiConfig.setHideTypingEnabled(!(YumiConfig.isGhostModeEnabled() || isStoredBoolean("yumi_hide_typing")));
                 updateList();
                 break;
             case ID_HIDE_STORIES_SEEN:
-                YumiConfig.setHideStoriesSeenEnabled(!YumiConfig.isHideStoriesSeenEnabled());
+                YumiConfig.setHideStoriesSeenEnabled(!(YumiConfig.isGhostModeEnabled() || isStoredBoolean(org.telegram.messenger.yumigram.YumiConfig.KEY_HIDE_STORIES_SEEN)));
                 updateList();
                 break;
             case ID_HIDE_VOICE_LISTEN:
-                YumiConfig.setHideVoiceListenEnabled(!YumiConfig.isHideVoiceListenEnabled());
+                YumiConfig.setHideVoiceListenEnabled(!(YumiConfig.isGhostModeEnabled() || isStoredBoolean(org.telegram.messenger.yumigram.YumiConfig.KEY_HIDE_VOICE_LISTEN)));
                 updateList();
                 break;
             case ID_STAY_OFFLINE:

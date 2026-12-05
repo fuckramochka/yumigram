@@ -125,6 +125,14 @@ class PluginCatalogController private constructor(private val account: Int) :
 
     fun isSyncing(repositoryId: Long): Boolean = syncingRepositories.contains(repositoryId)
 
+    /**
+     * Makes sure the built-in Telegram folder repositories (the channels from the trusted
+     * chatlist) exist. Without them the catalog screen is empty for new users.
+     */
+    fun ensureDefaultRepositories() {
+        refreshFolderRepositories(false)
+    }
+
     fun isResolvingFolder(): Boolean = resolvingFolder
 
     fun isMetadataAvailable(): Boolean = pluginsEngine && !metadataUnavailable
@@ -133,7 +141,9 @@ class PluginCatalogController private constructor(private val account: Int) :
         if (resolvingFolder) {
             return
         }
-        if (!force && System.currentTimeMillis() - preferences.getLong(KEY_FOLDER_RESOLVED_AT, 0) < FOLDER_REFRESH_INTERVAL) {
+        if (!force && dao.getRepositories().any { it.source == PluginRepositoryEntity.SOURCE_FOLDER } &&
+            System.currentTimeMillis() - preferences.getLong(KEY_FOLDER_RESOLVED_AT, 0) < FOLDER_REFRESH_INTERVAL
+        ) {
             return
         }
         resolvingFolder = true

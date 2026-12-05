@@ -27,7 +27,6 @@ public class YumiConfig {
     public static final String KEY_AVATAR_RADIUS = "yumi_avatar_radius";
     public static final String KEY_UI_STYLE = "yumi_ui_style";
     public static final String KEY_UI_STYLE_SNAPSHOT = "yumi_ui_style_snapshot";
-    public static final String KEY_UI_STYLE_BASELINE_APPLIED = "yumi_ui_style_baseline_applied";
 
     // --- 2. Ghost Mode ---
     public static final String KEY_GHOST_MODE = "yumi_ghost_mode";
@@ -114,7 +113,16 @@ public class YumiConfig {
     public static void setGhostModeEnabled(boolean enabled) {
         SharedPreferences p = getPrefs();
         if (p != null) {
-            p.edit().putBoolean(KEY_GHOST_MODE, enabled).apply();
+            SharedPreferences.Editor editor = p.edit().putBoolean(KEY_GHOST_MODE, enabled);
+            if (!enabled) {
+                // Ghost off must really turn everything off, not just the master flag.
+                editor.putBoolean(KEY_HIDE_READ, false)
+                        .putBoolean(KEY_HIDE_TYPING, false)
+                        .putBoolean(KEY_HIDE_STORIES_SEEN, false)
+                        .putBoolean(KEY_HIDE_VOICE_LISTEN, false)
+                        .putBoolean(KEY_STAY_OFFLINE, false);
+            }
+            editor.apply();
         }
     }
 
@@ -278,18 +286,6 @@ public class YumiConfig {
         SharedPreferences p = getPrefs();
         if (p != null && style != null) {
             p.edit().putString(KEY_UI_STYLE, style.key).apply();
-        }
-    }
-
-    public static boolean isUiStyleBaselineApplied(InterfaceStyle style) {
-        SharedPreferences p = getPrefs();
-        return p != null && style != null && p.getBoolean(KEY_UI_STYLE_BASELINE_APPLIED + "_" + style.key, false);
-    }
-
-    public static void setUiStyleBaselineApplied(InterfaceStyle style, boolean applied) {
-        SharedPreferences p = getPrefs();
-        if (p != null && style != null) {
-            p.edit().putBoolean(KEY_UI_STYLE_BASELINE_APPLIED + "_" + style.key, applied).apply();
         }
     }
 
