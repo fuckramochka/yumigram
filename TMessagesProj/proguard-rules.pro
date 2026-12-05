@@ -88,6 +88,14 @@
 -keep class org.telegram.messenger.BuildVars { *; }
 # Nested callback interfaces are looked up from Python via Chaquopy reflection.
 -keep class org.telegram.messenger.Utilities$* { *; }
+# Nested observer/callback types referenced from the Python plugin SDK via Chaquopy.
+-keep class org.telegram.messenger.NotificationCenter$* { *; }
+-keep class org.telegram.messenger.MessageObject$* { *; }
+-keep class org.telegram.messenger.AndroidUtilities$* { *; }
+-keep class org.telegram.messenger.SharedConfig$* { *; }
+-keep class org.telegram.messenger.UserConfig$* { *; }
+-keep class org.telegram.messenger.SendMessagesHelper$* { *; }
+-keep class org.telegram.messenger.LocaleController$* { *; }
 
 # llama.cpp JNI exports are resolved through native registration and model handles.
 -keep class dev.ffmpegkit.llama.** { *; }
