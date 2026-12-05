@@ -107,5 +107,10 @@
 # org.telegram.messenger.yumigram.PluginConfig, ...). R8 obfuscation renames them,
 # which makes the Python SDK bootstrap fail with "No module named 'com'".
 # exteraGram ships with obfuscation disabled for the same reason.
+#
+# Shrinking is disabled as well: with minify enabled R8 still removes classes that
+# only Python references (Callback3Return, NotificationCenter$Delegate, ...),
+# one per rebuild. This app ships the full dex; plugin SDK correctness wins.
 -dontobfuscate
-#-dontoptimize
+-dontoptimize
+-dontshrink

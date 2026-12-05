@@ -65,8 +65,15 @@ def get_metadata(file_path):
         if os.path.getsize(file_path) > MAX_SOURCE_BYTES:
             raise ValueError("file is too large")
 
-        with open(file_path, 'r', encoding='utf-8') as f:
-            source = f.read()
+        # Plugin files are often CP1251/Windows-1251 encoded (Cyrillic comments,
+        # Windows line endings). Decoding as UTF-8 only made such plugins fail
+        # to parse at all. Fall back instead of erroring out.
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                source = f.read()
+        except UnicodeDecodeError:
+            with open(file_path, 'r', encoding='cp1251', errors='replace') as f:
+                source = f.read()
 
         for statement in _metadata_statements(source):
             try:
