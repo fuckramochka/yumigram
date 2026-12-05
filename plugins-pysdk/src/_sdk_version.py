@@ -15,6 +15,9 @@ version_str = __version__
 __beta__ = False
 beta = __beta__
 
+# Last traceback from __start__(), exposed to the Java host for diagnostics.
+LAST_ERROR = ""
+
 
 import importlib.abc
 import inspect
@@ -213,6 +216,8 @@ def setup_hooks():
     SafeModeImporter._hooks = unhooks
 
 def __start__():
+    global LAST_ERROR
+    LAST_ERROR = ""
     try:
         _remove_safe_mode_importers()
         _reset_state()
@@ -234,9 +239,12 @@ def __start__():
         return True
     except:
         import traceback
-        from com.exteragram.messenger.utils import AppUtils
-
-        AppUtils.log("[Plugins-PySdk] Failed to initialize sdk: " + traceback.format_exc())
+        LAST_ERROR = traceback.format_exc()
+        try:
+            from com.exteragram.messenger.utils import AppUtils
+            AppUtils.log("[Plugins-PySdk] Failed to initialize sdk: " + LAST_ERROR)
+        except Exception:
+            pass
         return False
 
 

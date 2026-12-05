@@ -407,6 +407,12 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         try {
             val sdkInfo = currentPython.getModule("_sdk_version")
             sdkInitialized = sdkInfo.callAttr("__start__")?.toBoolean() == true
+            val pythonError = runCatching {
+                sdkInfo["LAST_ERROR"]?.toJava(String::class.java)
+            }.getOrNull()
+            if (!pythonError.isNullOrBlank()) {
+                recordSdkError("SDK bootstrap error: ${pythonError.take(2000)}")
+            }
             val sdkVersion = sdkInfo["__version__"]
             SDK_VERSION = sdkVersion?.toJava(String::class.java) ?: SDK_VERSION
             val sdkIsBeta = sdkInfo["__beta__"]

@@ -1,13 +1,20 @@
 package org.telegram.ui;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.text.TextUtils;
 import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.YumiConfig;
+import org.telegram.messenger.yumigram.update.YumiDevUpdateManager;
 import org.telegram.messenger.yumigram.update.YumiUpdateManager;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.RecyclerListView;
@@ -28,6 +35,8 @@ public class YumiUpdateActivity extends UniversalFragment {
     private static final int ID_AUTO_CHECK = 1;
     private static final int ID_CHECK_NOW = 2;
     private static final int ID_DOWNLOAD_INSTALL = 3;
+    private static final int ID_DEV_TOKEN = 4;
+    private static final int ID_DEV_INSTALL = 5;
 
     private boolean isChecking = false;
     private YumiUpdateManager.UpdateInfo updateInfo;
@@ -36,6 +45,12 @@ public class YumiUpdateActivity extends UniversalFragment {
     private File readyApkFile = null;
     private int lastRenderedProgress = -1;
     private long lastProgressRenderTime;
+
+    private YumiDevUpdateManager.RunInfo devRun;
+    private File devApk;
+    private LinearLayout devProgressView;
+    private ProgressBar devProgressBar;
+    private TextView devProgressText;
 
     @Override
     protected CharSequence getTitle() {
@@ -59,6 +74,21 @@ public class YumiUpdateActivity extends UniversalFragment {
         if (updateInfo != null) {
             hasUpdateAvailable = updateInfo.isNewerThan(YumiUpdateManager.CURRENT_VERSION);
         }
+
+        devProgressView = new LinearLayout(context);
+        devProgressView.setOrientation(LinearLayout.VERTICAL);
+        int pad = AndroidUtilities.dp(16);
+        devProgressView.setPadding(pad, pad, pad, pad);
+        devProgressBar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
+        devProgressBar.setMax(100);
+        devProgressBar.setProgress(0);
+        devProgressView.addView(devProgressBar, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        devProgressText = new TextView(context);
+        devProgressText.setTextSize(14);
+        devProgressText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        devProgressText.setPadding(0, AndroidUtilities.dp(6), 0, 0);
+        devProgressView.addView(devProgressText, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        devProgressView.setVisibility(View.GONE);
 
         return fragmentView;
     }
@@ -112,6 +142,19 @@ public class YumiUpdateActivity extends UniversalFragment {
             } else {
                 items.add(UItem.asShadow(YumiLocale.formatString("YumiUpdateLatestInfo", R.string.YumiUpdateLatestInfo, YumiUpdateManager.CURRENT_VERSION)));
             }
+        }
+
+        // 5. Developer builds — GitHub token + latest Actions artifact, no release needed.
+        items.add(UItem.asHeader("Developer builds"));
+        items.add(UItem.asShadow("Authorize with a GitHub token to install the latest successful Actions APK directly, without publishing a release."));
+        String tokenState = TextUtils.isEmpty(YumiDevUpdateManager.getToken()) ? "Set GitHub token" : "GitHub token configured";
+        items.add(UItem.asButton(ID_DEV_TOKEN, R.drawable.msg_download_settings, tokenState));
+        String devTitle = devRun == null
+                ? "Install latest CI APK"
+                : "Install CI APK (" + devRun.sha.substring(0, Math.min(7, devRun.sha.length())) + ")";
+        items.add(UItem.asButton(ID_DEV_INSTALL, R.drawable.msg_download, devTitle));
+        if (devProgressView != null && devProgressView.getVisibility() == View.VISIBLE) {
+            items.add(UItem.asCustom(devProgressView));
         }
     }
 
@@ -217,6 +260,85 @@ public class YumiUpdateActivity extends UniversalFragment {
                         BulletinFactory.of(YumiUpdateActivity.this).createSimpleBulletin(
                                 R.raw.error,
                                 YumiLocale.formatString("YumiUpdateError", R.string.YumiUpdateError, error)
+                        ).show();
+                    }
+                });
+                break;
+
+            case ID_DEV_TOKEN:
+                Context ctx = getParentActivity();
+                EditTextBoldCursor input = new EditTextBoldCursor(ctx);
+                input.setHint("ghp_...");
+                input.setSingleLine(true);
+                input.setText(YumiDevUpdateManager.getToken());
+                input.setSelection(input.length());
+                new AlertDialog.Builder(ctx)
+                        .setTitle("GitHub token")
+                        .setMessage("Personal access token with repo/actions read access. Stored only on this device.")
+                        .setView(input)
+                        .setPositiveButton("Save", (dialog, which) -> {
+                            YumiDevUpdateManager.setToken(input.getText().toString());
+                            updateList();
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+                break;
+
+            case ID_DEV_INSTALL:
+                if (devApk != null && devApk.exists()) {
+                    YumiDevUpdateManager.install(getParentActivity(), devApk);
+                    return;
+                }
+                if (TextUtils.isEmpty(YumiDevUpdateManager.getToken())) {
+                    BulletinFactory.of(YumiUpdateActivity.this).createSimpleBulletin(
+                            R.raw.error,
+                            "Set a GitHub token first"
+                    ).show();
+                    return;
+                }
+                devProgressView.setVisibility(View.VISIBLE);
+                devProgressBar.setProgress(0);
+                devProgressText.setText("Looking for the latest successful CI run...");
+                updateList();
+                YumiDevUpdateManager.latestSuccessfulRun(new YumiDevUpdateManager.RunCallback() {
+                    @Override
+                    public void onSuccess(YumiDevUpdateManager.RunInfo run) {
+                        devRun = run;
+                        devProgressText.setText("Downloading APK from run " + run.id + "...");
+                        YumiDevUpdateManager.installLatestRun(run, new YumiDevUpdateManager.DownloadCallback() {
+                            @Override
+                            public void onProgress(int percent, long downloaded, long total) {
+                                devProgressBar.setProgress(percent);
+                                devProgressText.setText(percent + "%  " +
+                                        AndroidUtilities.formatFileSize(downloaded) + " / " + AndroidUtilities.formatFileSize(total));
+                            }
+
+                            @Override
+                            public void onSuccess(File apk) {
+                                devProgressText.setText("Installing...");
+                                devApk = apk;
+                                YumiDevUpdateManager.install(getParentActivity(), apk);
+                            }
+
+                            @Override
+                            public void onError(String error) {
+                                devProgressView.setVisibility(View.GONE);
+                                updateList();
+                                BulletinFactory.of(YumiUpdateActivity.this).createSimpleBulletin(
+                                        R.raw.error,
+                                        "Dev update failed: " + error
+                                ).show();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        devProgressView.setVisibility(View.GONE);
+                        updateList();
+                        BulletinFactory.of(YumiUpdateActivity.this).createSimpleBulletin(
+                                R.raw.error,
+                                "Dev update failed: " + error
                         ).show();
                     }
                 });
