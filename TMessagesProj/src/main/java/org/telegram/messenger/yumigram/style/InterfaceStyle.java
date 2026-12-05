@@ -3,9 +3,9 @@ package org.telegram.messenger.yumigram.style;
 /**
  * The four interface variants shipped by Yumigram.
  *
- * <p>An interface style is orthogonal to the color theme: it controls shapes, materials,
- * typography, motion and (optionally) a color overlay that is applied on top of the user's
- * {@code .attheme}. The style is persisted in {@link org.telegram.messenger.yumigram.YumiConfig}.</p>
+ * <p>An interface style is orthogonal to the color theme: it controls only shapes, sizes,
+ * positions, materials, typography and motion. Colors, accents and {@code .attheme} files are
+ * never modified. The style is persisted in {@link org.telegram.messenger.yumigram.YumiConfig}.</p>
  */
 public enum InterfaceStyle {
 
@@ -22,10 +22,6 @@ public enum InterfaceStyle {
 
     InterfaceStyle(String key) {
         this.key = key;
-    }
-
-    public boolean hasColorOverlay() {
-        return this == MD3_PIXEL || this == LIQUID_GLASS_IOS;
     }
 
     public static InterfaceStyle fromKey(String key, InterfaceStyle fallback) {

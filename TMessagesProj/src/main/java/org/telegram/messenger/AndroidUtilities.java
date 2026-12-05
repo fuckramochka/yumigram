@@ -2818,25 +2818,28 @@ public class AndroidUtilities {
         return new File("");
     }
 
+    /** Multiplier for all dp-based sizes and positions, driven by the interface style. */
+    public static volatile float dpScale = 1f;
+
     public static int dp(float value) {
         if (value == 0) {
             return 0;
         }
-        return (int) Math.ceil(density * value);
+        return (int) Math.ceil(density * value * dpScale);
     }
 
     public static int dpr(float value) {
         if (value == 0) {
             return 0;
         }
-        return Math.round(density * value);
+        return Math.round(density * value * dpScale);
     }
 
     public static int dp2(float value) {
         if (value == 0) {
             return 0;
         }
-        return (int) Math.floor(density * value);
+        return (int) Math.floor(density * value * dpScale);
     }
 
     public static int compare(int lhs, int rhs) {
@@ -2861,7 +2864,7 @@ public class AndroidUtilities {
         if (value == 0) {
             return 0;
         }
-        return density * value;
+        return density * value * dpScale;
     }
 
     public static void checkDisplaySize(Context context, Configuration newConfiguration) {

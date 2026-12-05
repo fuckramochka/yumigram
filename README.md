@@ -5,6 +5,9 @@ This repo contains the official source code for [Telegram App for Android](https
 
 This Yumigram fork includes a Python plugin system; see [PLUGIN_SYSTEM.md](PLUGIN_SYSTEM.md) for its runtime, ABI, SDK and signing notes.
 
+It also supports four switchable interface styles — MD3 Pixel OS, Liquid Glass iOS 27, Yumi and
+standard Telegram — see [INTERFACE_STYLES.md](INTERFACE_STYLES.md).
+
 ## Creating your Telegram Application
 
 We welcome all developers to use our API and source code to create applications on our platform.

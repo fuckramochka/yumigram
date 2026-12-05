@@ -100,7 +100,7 @@
     <string name="YumiStyleLiquidGlass">Liquid Glass iOS 27</string>
     <string name="YumiStyleYumi">Юми</string>
     <string name="YumiStyleStandard">Стандартный Telegram</string>
-    <string name="YumiStyleInfo">Меняет формы, материалы, шрифты и анимации. Ваша цветовая тема сохраняется.</string>
+    <string name="YumiStyleInfo">Изменяет только формы, размеры, отступы и анимации. Цвета и тема не меняются.</string>
     <string name="YumiSpotifyPlayer">Музыкальный плеер в стиле Spotify</string>
     <string name="YumiSpotifyPlayerInfo">Преображает аудиоплеер: большая обложка, круглые кнопки управления и стиль Spotify</string>
     <string name="YumiSpotifyDynamicColor">Динамические цвета обложки</string>

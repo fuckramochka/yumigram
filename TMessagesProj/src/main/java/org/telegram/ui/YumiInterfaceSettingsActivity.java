@@ -8,6 +8,7 @@ import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.style.InterfaceStyle;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.messenger.yumigram.util.YumiLocale;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -101,24 +102,44 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         return UItem.asRadio(id, YumiLocale.getString(titleRes)).setChecked(current == style);
     }
 
+    /** Uses the active style's motion tokens for the visible style-change feedback. */
+    private void animateStyleChange() {
+        if (listView == null) {
+            return;
+        }
+        listView.animate().cancel();
+        listView.setAlpha(0.8f);
+        listView.animate()
+                .alpha(1f)
+                .setDuration(UiStyleManager.duration(220))
+                .setInterpolator(UiStyleManager.motion().spring
+                        ? new CubicBezierInterpolator(0.2f, 1.25f, 0.3f, 1f)
+                        : CubicBezierInterpolator.EASE_OUT_QUINT)
+                .start();
+    }
+
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         switch (item.id) {
             case ID_STYLE_MD3:
                 UiStyleManager.setStyle(InterfaceStyle.MD3_PIXEL);
                 updateList();
+                animateStyleChange();
                 break;
             case ID_STYLE_GLASS:
                 UiStyleManager.setStyle(InterfaceStyle.LIQUID_GLASS_IOS);
                 updateList();
+                animateStyleChange();
                 break;
             case ID_STYLE_YUMI:
                 UiStyleManager.setStyle(InterfaceStyle.YUMI);
                 updateList();
+                animateStyleChange();
                 break;
             case ID_STYLE_STANDARD:
                 UiStyleManager.setStyle(InterfaceStyle.STANDARD_TELEGRAM);
                 updateList();
+                animateStyleChange();
                 break;
             case ID_SPOTIFY_PLAYER:
                 YumiConfig.setSpotifyPlayerEnabled(!YumiConfig.isSpotifyPlayerEnabled());
