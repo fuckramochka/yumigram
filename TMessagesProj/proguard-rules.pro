@@ -86,6 +86,8 @@
 -keep class com.exteragram.messenger.utils.AppUtils { *; }
 -keep class org.telegram.messenger.yumigram.PluginConfig { *; }
 -keep class org.telegram.messenger.BuildVars { *; }
+# Nested callback interfaces are looked up from Python via Chaquopy reflection.
+-keep class org.telegram.messenger.Utilities$* { *; }
 
 # llama.cpp JNI exports are resolved through native registration and model handles.
 -keep class dev.ffmpegkit.llama.** { *; }
