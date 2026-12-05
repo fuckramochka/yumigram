@@ -401,6 +401,23 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 throw RuntimeException("Failed to install Python SDK from APK", e)
             }
         }
+        // Developer hotfix channel: a patch zip placed in the app's external files dir
+        // overlays the bundled SDK on next start, so Python-side fixes don't need a new APK.
+        // Path: /sdcard/Android/data/<package>/files/plugins_sdk_patch.zip
+        ApplicationLoader.applicationContext.getExternalFilesDir(null)?.let { externalDir ->
+            val patch = File(externalDir, "plugins_sdk_patch.zip")
+            if (patch.isFile) {
+                runCatching {
+                    SimpliFiles.archive(patch)
+                        .withPolicy(SDK_ARCHIVE_POLICY)
+                        .extractToDirectory(sdkDir, SDK_ARCHIVE_OPTIONS)
+                    FileLog.d("Applied Python SDK patch from ${patch.absolutePath}")
+                }.onFailure {
+                    FileLog.e("Failed to apply Python SDK patch", it)
+                }
+            }
+        }
+
         val sys = currentPython.getModule("sys")
         sys["path"]?.callAttr("append", sdkDir.absolutePath)
 
