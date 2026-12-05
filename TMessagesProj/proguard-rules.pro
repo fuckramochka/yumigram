@@ -91,6 +91,8 @@
 -keep class com.exteragram.messenger.** { *; }
 -keep class de.robv.android.xposed.** { *; }
 -keep class org.mvel2.** { *; }
+-keep class com.android.dx.** { *; }
+-keep class com.chaquo.python.** { *; }
 
 # llama.cpp JNI exports are resolved through native registration and model handles.
 -keep class dev.ffmpegkit.llama.** { *; }
