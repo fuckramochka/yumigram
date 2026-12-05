@@ -82,6 +82,10 @@
 -dontwarn javax.script.**
 -dontwarn org.mvel2.jsr223.**
 -keep class com.exteragram.messenger.plugins.** { *; }
+# Java classes imported directly from the Python plugin SDK.
+-keep class com.exteragram.messenger.utils.AppUtils { *; }
+-keep class org.telegram.messenger.yumigram.PluginConfig { *; }
+-keep class org.telegram.messenger.BuildVars { *; }
 
 # llama.cpp JNI exports are resolved through native registration and model handles.
 -keep class dev.ffmpegkit.llama.** { *; }
@@ -91,6 +95,10 @@
 -keep class ru.noties.jlatexmath.** { *; }
 -dontwarn org.scilab.forge.jlatexmath.**
 
-# Use -keep to explicitly keep any other classes shrinking would remove
+# Chaquopy resolves Java classes from Python by their original package/class names
+# (com.exteragram.messenger.utils.AppUtils, org.telegram.messenger.BuildVars,
+# org.telegram.messenger.yumigram.PluginConfig, ...). R8 obfuscation renames them,
+# which makes the Python SDK bootstrap fail with "No module named 'com'".
+# exteraGram ships with obfuscation disabled for the same reason.
+-dontobfuscate
 #-dontoptimize
-#-dontobfuscate
