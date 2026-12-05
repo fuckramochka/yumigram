@@ -98,6 +98,33 @@ def collect_references(src_dir: Path):
     return direct, nested
 
 
+def dex_type_descriptors(data: bytes) -> set:
+    """Parse real type_ids from a dex blob (substring search also matches
+    mere string references to a stripped class, this does not)."""
+    import struct
+
+    if len(data) < 112 or data[:3] != b"dex":
+        return set()
+    string_ids_size, string_ids_off = struct.unpack_from("<II", data, 0x38)
+    type_ids_size, type_ids_off = struct.unpack_from("<II", data, 0x40)
+    strings = []
+    for i in range(string_ids_size):
+        (off,) = struct.unpack_from("<I", data, string_ids_off + i * 4)
+        # uleb128 length, then MUTF-8 bytes
+        pos = off
+        while data[pos] & 0x80:
+            pos += 1
+        pos += 1
+        end = data.index(b"\x00", pos)
+        strings.append(data[pos:end].decode("utf-8", "replace"))
+    out = set()
+    for i in range(type_ids_size):
+        (idx,) = struct.unpack_from("<I", data, type_ids_off + i * 4)
+        if idx < len(strings):
+            out.add(strings[idx])
+    return out
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print(__doc__, file=sys.stderr)
@@ -110,13 +137,15 @@ def main() -> int:
 
     with zipfile.ZipFile(apk) as z:
         dex_names = [n for n in z.namelist() if n.endswith(".dex")]
-        dex_bytes = b"".join(z.read(n) for n in dex_names)
+        types = set()
+        for n in dex_names:
+            types |= dex_type_descriptors(z.read(n))
     if not dex_names:
         print(f"No dex files in {apk}", file=sys.stderr)
         return 2
 
     def present(fqcn: str) -> bool:
-        return any(desc.encode() in dex_bytes for desc in candidates(fqcn))
+        return any(desc in types for desc in candidates(fqcn))
 
     direct, nested = collect_references(src_dir)
     missing = []

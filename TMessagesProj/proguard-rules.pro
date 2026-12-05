@@ -81,6 +81,10 @@
 # MVEL's optional JSR-223 adapter references Java scripting APIs not present on Android.
 -dontwarn javax.script.**
 -dontwarn org.mvel2.jsr223.**
+# With shrinking disabled, mp4parser's desktop-only JPEG track class is retained
+# and references AWT classes that do not exist on Android.
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
 # Chaquopy/Python resolves Java classes by name at runtime. Keep the whole
 # application namespace (including nested observer/callback interfaces) so no
 # class referenced only from Python can be shrunk away. This replaces the old
