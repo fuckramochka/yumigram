@@ -20,6 +20,10 @@ from org.telegram.messenger import LocaleController
 from org.telegram.ui.ActionBar import BaseFragment, Theme
 from org.telegram.ui.Components import BulletinFactory, Bulletin
 
+# Bulletin.BottomSheet does not exist in Yumigram/Telegram's Bulletin class;
+# guard the isinstance check instead of letting it raise AttributeError.
+_BOTTOM_SHEET_CLASS = getattr(Bulletin, "BottomSheet", None)
+
 
 class BulletinHelper:
     """
@@ -45,8 +49,8 @@ class BulletinHelper:
         safe_fragment = get_last_fragment()
         if safe_fragment:
             provider = safe_fragment.getResourceProvider()
-            if safe_fragment.visibleDialog is not None and isinstance(safe_fragment.visibleDialog,
-                                                                      Bulletin.BottomSheet):
+            if safe_fragment.visibleDialog is not None and _BOTTOM_SHEET_CLASS is not None and isinstance(safe_fragment.visibleDialog,
+                                                                      _BOTTOM_SHEET_CLASS):
                 return BulletinFactory.of(safe_fragment.visibleDialog.container, provider), provider
             return BulletinFactory.of(safe_fragment), provider
 
