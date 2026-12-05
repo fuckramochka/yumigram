@@ -27,6 +27,7 @@ public class YumiConfig {
     public static final String KEY_AVATAR_RADIUS = "yumi_avatar_radius";
     public static final String KEY_UI_STYLE = "yumi_ui_style";
     public static final String KEY_UI_STYLE_SNAPSHOT = "yumi_ui_style_snapshot";
+    public static final String KEY_UI_STYLE_BASELINE_PREFIX = "yumi_ui_style_baseline_";
 
     // --- 2. Ghost Mode ---
     public static final String KEY_GHOST_MODE = "yumi_ghost_mode";
@@ -286,6 +287,19 @@ public class YumiConfig {
         SharedPreferences p = getPrefs();
         if (p != null && style != null) {
             p.edit().putString(KEY_UI_STYLE, style.key).apply();
+        }
+    }
+
+    /** Whether the one-time baseline theme for a style has already been applied. */
+    public static boolean isUiStyleBaselineApplied(InterfaceStyle style) {
+        SharedPreferences p = getPrefs();
+        return p != null && style != null && p.getBoolean(KEY_UI_STYLE_BASELINE_PREFIX + style.key, false);
+    }
+
+    public static void setUiStyleBaselineApplied(InterfaceStyle style, boolean applied) {
+        SharedPreferences p = getPrefs();
+        if (p != null && style != null) {
+            p.edit().putBoolean(KEY_UI_STYLE_BASELINE_PREFIX + style.key, applied).apply();
         }
     }
 
