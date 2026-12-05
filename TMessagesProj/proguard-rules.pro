@@ -81,21 +81,16 @@
 # MVEL's optional JSR-223 adapter references Java scripting APIs not present on Android.
 -dontwarn javax.script.**
 -dontwarn org.mvel2.jsr223.**
--keep class com.exteragram.messenger.plugins.** { *; }
-# Java classes imported directly from the Python plugin SDK.
--keep class com.exteragram.messenger.utils.AppUtils { *; }
--keep class org.telegram.messenger.yumigram.PluginConfig { *; }
--keep class org.telegram.messenger.BuildVars { *; }
-# Nested callback interfaces are looked up from Python via Chaquopy reflection.
--keep class org.telegram.messenger.Utilities$* { *; }
-# Nested observer/callback types referenced from the Python plugin SDK via Chaquopy.
--keep class org.telegram.messenger.NotificationCenter$* { *; }
--keep class org.telegram.messenger.MessageObject$* { *; }
--keep class org.telegram.messenger.AndroidUtilities$* { *; }
--keep class org.telegram.messenger.SharedConfig$* { *; }
--keep class org.telegram.messenger.UserConfig$* { *; }
--keep class org.telegram.messenger.SendMessagesHelper$* { *; }
--keep class org.telegram.messenger.LocaleController$* { *; }
+# Chaquopy/Python resolves Java classes by name at runtime. Keep the whole
+# application namespace (including nested observer/callback interfaces) so no
+# class referenced only from Python can be shrunk away. This replaces the old
+# one-by-one -keep whitelist which kept breaking with each new SDK import.
+-keep class org.telegram.messenger.** { *; }
+-keep class org.telegram.ui.** { *; }
+-keep class org.telegram.tgnet.** { *; }
+-keep class com.exteragram.messenger.** { *; }
+-keep class de.robv.android.xposed.** { *; }
+-keep class org.mvel2.** { *; }
 
 # llama.cpp JNI exports are resolved through native registration and model handles.
 -keep class dev.ffmpegkit.llama.** { *; }
