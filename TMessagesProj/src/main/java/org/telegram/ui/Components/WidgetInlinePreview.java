@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -76,7 +78,7 @@ public final class WidgetInlinePreview implements WidgetSandboxPlayer.Host {
         if (message == null || widthPx <= 0) return;
         int height = heightPx(widthPx);
         // The bubble the result will be sent in has the chat's radius.
-        float radius = AndroidUtilities.dp(SharedConfig.bubbleRadius);
+        float radius = AndroidUtilities.dp(UiStyleManager.bubbleRadius());
         canvas.save();
         canvas.translate(x, y);
         clip.rewind();

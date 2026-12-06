@@ -1,5 +1,7 @@
 package org.telegram.ui.Cells;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.MessageObject.POSITION_FLAG_BOTTOM;
 import static org.telegram.messenger.MessageObject.POSITION_FLAG_LEFT;
@@ -224,7 +226,7 @@ public class GroupMedia {
         hidden = false;
         final int p = dp(1);
         final int minRad = dp(4);
-        final int rad = dp(SharedConfig.bubbleRadius - (SharedConfig.bubbleRadius > 2 ? 2 : 0));
+        final int rad = dp(UiStyleManager.bubbleRadius() - (UiStyleManager.bubbleRadius() > 2 ? 2 : 0));
         final int nearRad = Math.min(dp(3), rad);
         for (int i = 0; i < holders.size(); ++i) {
             final MediaHolder holder = holders.get(i);

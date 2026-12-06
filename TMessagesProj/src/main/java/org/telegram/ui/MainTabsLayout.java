@@ -365,18 +365,19 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     });
 
     {
+        final boolean reducedMotion = org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
         selectedTabPositionOffsetX.setSpring(new SpringForce(1)
-            .setStiffness(SpringForce.STIFFNESS_MEDIUM)
-            .setDampingRatio(SpringForce.DAMPING_RATIO_LOW_BOUNCY));
+            .setStiffness(reducedMotion ? 1000 : SpringForce.STIFFNESS_MEDIUM)
+            .setDampingRatio(reducedMotion ? SpringForce.DAMPING_RATIO_NO_BOUNCY : SpringForce.DAMPING_RATIO_LOW_BOUNCY));
         scaleX.setSpring(new SpringForce(1f)
-            .setStiffness(250)
-            .setDampingRatio(0.25f));
+            .setStiffness(reducedMotion ? 1000 : 250)
+            .setDampingRatio(reducedMotion ? SpringForce.DAMPING_RATIO_NO_BOUNCY : 0.25f));
         scaleY.setSpring(new SpringForce(1f)
-            .setStiffness(250)
-            .setDampingRatio(0.25f));
+            .setStiffness(reducedMotion ? 1000 : 250)
+            .setDampingRatio(reducedMotion ? SpringForce.DAMPING_RATIO_NO_BOUNCY : 0.25f));
         selectedTabPositionX.setSpring(new SpringForce(1f)
-            .setStiffness(SpringForce.STIFFNESS_MEDIUM)
-            .setDampingRatio(SpringForce.DAMPING_RATIO_LOW_BOUNCY));
+            .setStiffness(reducedMotion ? 1000 : SpringForce.STIFFNESS_MEDIUM)
+            .setDampingRatio(reducedMotion ? SpringForce.DAMPING_RATIO_NO_BOUNCY : SpringForce.DAMPING_RATIO_LOW_BOUNCY));
     }
 
     private float animatedLongSelectedViewCenterX;
@@ -447,7 +448,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private final BoolAnimator animatorIsScaled = new BoolAnimator(0, (a, factor, c, g) -> {
         setScaleX(lerp(1, 1.019f, factor));
         setScaleY(lerp(1, 1.019f, factor));
-    }, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
+    }, CubicBezierInterpolator.EASE_OUT_QUINT, org.telegram.messenger.yumigram.style.UiStyleManager.duration(380));
 
     private final ClickHelper clickHelper = new ClickHelper(new ClickHelper.Delegate() {
         @Override

@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.MessageObject.POSITION_FLAG_BOTTOM;
 import static org.telegram.messenger.MessageObject.POSITION_FLAG_LEFT;
@@ -2094,7 +2096,7 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                     scale = 1f;
                     rect.set(x, y, x + w, y + h);
                     final float r = AndroidUtilities.dp(2),
-                                R = AndroidUtilities.dp(SharedConfig.bubbleRadius - 1);
+                                R = AndroidUtilities.dp(UiStyleManager.bubbleRadius() - 1);
                     roundRadiuses.set(
                         (positionFlags & (POSITION_FLAG_TOP | POSITION_FLAG_LEFT)) == (POSITION_FLAG_TOP | POSITION_FLAG_LEFT) ? R : r,
                         (positionFlags & (POSITION_FLAG_TOP | POSITION_FLAG_RIGHT)) == (POSITION_FLAG_TOP | POSITION_FLAG_RIGHT) ? R : r,
@@ -2330,7 +2332,7 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                         return false;
                     }
                     RectF drawingRect = this.drawingRect();
-                    float R = AndroidUtilities.dp(SharedConfig.bubbleRadius - 1);
+                    float R = AndroidUtilities.dp(UiStyleManager.bubbleRadius() - 1);
                     float tl = roundRadiuses.left, tr = roundRadiuses.top, br = roundRadiuses.right, bl = roundRadiuses.bottom;
                     if (t < 1f && fromRoundRadiuses != null) {
                         tl = AndroidUtilities.lerp(fromRoundRadiuses.left, tl, t);

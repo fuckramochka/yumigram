@@ -87,9 +87,13 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     public BlurredBackgroundDrawable blurredBackgroundDrawable;
     private BlurredBackgroundDrawable underKeyboardBackgroundDrawable;
     public void setInputIslandBubbleDrawable(BlurredBackgroundDrawable drawable) {
+        setInputIslandBubbleDrawable(drawable, INPUT_BUBBLE_RADIUS, 7);
+    }
+
+    public void setInputIslandBubbleDrawable(BlurredBackgroundDrawable drawable, int radius, int padding) {
         blurredBackgroundDrawable = drawable;
-        blurredBackgroundDrawable.setPadding(dp(7));
-        blurredBackgroundDrawable.setRadius(dp(INPUT_BUBBLE_RADIUS));
+        blurredBackgroundDrawable.setPadding(dp(padding));
+        blurredBackgroundDrawable.setRadius(dp(radius));
     }
 
     public void setUnderKeyboardBackgroundDrawable(BlurredBackgroundDrawable drawable) {

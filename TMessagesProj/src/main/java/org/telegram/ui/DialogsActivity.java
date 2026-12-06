@@ -2719,15 +2719,24 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             iBlur3SourceGlassFrosted.setUnderSource(iBlur3SourceColor);
             iBlur3SourceGlassFrosted.setScrollableNoiseSuppressor(scrollableViewNoiseSuppressor, DownscaleScrollableNoiseSuppressor.DRAW_FROSTED_GLASS);
 
-            iBlur3FactoryLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlass);
-            iBlur3FactoryLiquidGlass.setLiquidGlassEffectAllowed(true);
+            boolean useVariantBlur = usesLegacyTelegramMaterial()
+                    || org.telegram.messenger.yumigram.style.UiStyleManager.material().blurEnabled
+                    && SharedConfig.chatBlurEnabled()
+                    && org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed();
+            iBlur3FactoryLiquidGlass = new BlurredBackgroundDrawableViewFactory(
+                    useVariantBlur ? iBlur3SourceGlass : iBlur3SourceColor);
+            iBlur3FactoryLiquidGlass.setLiquidGlassEffectAllowed(usesLegacyTelegramMaterial()
+                    || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
             iBlur3FactoryLiquidGlass.setOutset(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? dp(8) : dp(48));
 
-            iBlur3FactoryFrostedLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlassFrosted);
-            iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(true);
+            iBlur3FactoryFrostedLiquidGlass = new BlurredBackgroundDrawableViewFactory(
+                    useVariantBlur ? iBlur3SourceGlassFrosted : iBlur3SourceColor);
+            iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(usesLegacyTelegramMaterial()
+                    || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
             iBlur3FactoryFrostedLiquidGlass.setOutset(dp(48));
 
-            iBlur3FactoryBlur = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlassFrosted);
+            iBlur3FactoryBlur = new BlurredBackgroundDrawableViewFactory(
+                    useVariantBlur ? iBlur3SourceGlassFrosted : iBlur3SourceColor);
         } else {
             scrollableViewNoiseSuppressor = null;
             iBlur3SourceGlassFrosted = null;
@@ -4812,8 +4821,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             chatInputViewsContainer = new ChatInputViewsContainer(context);
             chatInputViewsContainer.setClipChildren(false);
             chatInputViewsContainer.setWindowInsetsProvider(windowInsetsStateHolder);
+            boolean standardInterface = usesLegacyTelegramMaterial();
+            int inputRadius = standardInterface
+                    ? ChatInputViewsContainer.INPUT_BUBBLE_RADIUS
+                    : org.telegram.messenger.yumigram.style.UiStyleManager.shapes().inputRadius;
             chatInputViewsContainer.setInputIslandBubbleDrawable(
-                iBlur3FactoryLiquidGlass.create(chatInputViewsContainer, BlurredBackgroundProviderImpl.inputFieldDialogActivity(resourceProvider)));
+                iBlur3FactoryLiquidGlass.create(chatInputViewsContainer, BlurredBackgroundProviderImpl.inputFieldDialogActivity(resourceProvider)),
+                inputRadius, standardInterface ? 7 : Math.max(4, inputRadius / 3));
             chatInputViewsContainer.setUnderKeyboardBackgroundDrawable(
                 iBlur3FactoryFrostedLiquidGlass.create(chatInputViewsContainer, BlurredBackgroundProviderImpl.inputFieldDialogActivity(resourceProvider)));
 
@@ -5091,9 +5105,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (filterTabsView != null) {
             BlurredBackgroundDrawable filterTabsViewBackground = iBlur3FactoryLiquidGlass.create(filterTabsView, BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider));
-            filterTabsViewBackground.setRadius(dp(18));
-            filterTabsViewBackground.setPadding(dp(6.666f));
-            filterTabsView.setPadding(0, dp(7), 0, dp(7));
+            boolean standardInterface = usesLegacyTelegramMaterial();
+            int sectionRadius = standardInterface ? 18
+                    : org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sectionRadius;
+            float sectionInset = standardInterface ? 6.666f
+                    : org.telegram.messenger.yumigram.style.UiStyleManager.spacing().sectionInset;
+            filterTabsViewBackground.setRadius(dp(sectionRadius));
+            filterTabsViewBackground.setPadding(dp(sectionInset));
+            filterTabsView.setPadding(0, dp(standardInterface ? 7 : sectionInset), 0,
+                    dp(standardInterface ? 7 : sectionInset));
             filterTabsView.setBlurredBackground(filterTabsViewBackground);
             filterTabsView.setOnUnreadOnlyBannerListeners(() -> {
                 getMessagesController().setFilterUnreadOnly(getUnreadOnlyBannerFilter(), false);
@@ -5604,6 +5624,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);
         return fragmentView;
+    }
+
+    private static boolean usesLegacyTelegramMaterial() {
+        return org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
     }
 
     private void setStoriesOvercroll(ViewPage viewPage, float storiesOverscroll) {

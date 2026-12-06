@@ -1,0 +1,48 @@
+package org.telegram.messenger.yumigram.style;
+
+/** Component-local measurements for the conversation list. Values are in dp. */
+public final class ChatListMetrics {
+
+    public final int rowHeight;
+    public final int threeLineRowHeight;
+    public final int forumRowHeight;
+    public final int threeLineForumRowHeight;
+    public final int avatarSize;
+
+    public ChatListMetrics(int rowHeight, int threeLineRowHeight, int forumRowHeight,
+                           int threeLineForumRowHeight, int avatarSize) {
+        this.rowHeight = rowHeight;
+        this.threeLineRowHeight = threeLineRowHeight;
+        this.forumRowHeight = forumRowHeight;
+        this.threeLineForumRowHeight = threeLineForumRowHeight;
+        this.avatarSize = avatarSize;
+    }
+
+    public static ChatListMetrics telegram() {
+        return new ChatListMetrics(70, 76, 91, 86, 52);
+    }
+
+    public static ChatListMetrics md3() {
+        return new ChatListMetrics(74, 82, 94, 90, 50);
+    }
+
+    public static ChatListMetrics glass() {
+        return new ChatListMetrics(78, 86, 98, 94, 54);
+    }
+
+    public static ChatListMetrics yumi() {
+        return new ChatListMetrics(74, 82, 94, 90, 50);
+    }
+
+    public ChatListMetrics withDensity(UiVariantProfile.Density density) {
+        float scale = density == UiVariantProfile.Density.COMPACT ? 0.9f
+                : density == UiVariantProfile.Density.SPACIOUS ? 1.1f : 1f;
+        return new ChatListMetrics(
+                Math.round(rowHeight * scale),
+                Math.round(threeLineRowHeight * scale),
+                Math.round(forumRowHeight * scale),
+                Math.round(threeLineForumRowHeight * scale),
+                Math.round(avatarSize * scale)
+        );
+    }
+}

@@ -22,6 +22,10 @@ public final class MotionTokens {
         return new MotionTokens(false, 100, 0.97f);
     }
 
+    public static MotionTokens reduced() {
+        return new MotionTokens(false, 1, 1f);
+    }
+
     /** Short, restrained motion for switching Yumi spaces and expanding modules. */
     public static MotionTokens yumi() {
         return new MotionTokens(true, 105, 0.96f);

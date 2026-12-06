@@ -4,6 +4,14 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStylePreset;
+import org.telegram.messenger.yumigram.style.UiVariantProfile;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.UUID;
 
 /**
  * Yumigram (Юмиграм) central configuration and preferences manager.
@@ -26,8 +34,12 @@ public class YumiConfig {
     public static final String KEY_BOTTOM_NAV = "yumi_bottom_nav";
     public static final String KEY_AVATAR_RADIUS = "yumi_avatar_radius";
     public static final String KEY_UI_STYLE = "yumi_ui_style";
+    public static final String KEY_UI_STYLE_DEFAULT_MIGRATED = "yumi_ui_style_default_migrated";
+    public static final String KEY_UI_VARIANT_PROFILE_PREFIX = "yumi_ui_variant_profile_";
     public static final String KEY_UI_STYLE_SNAPSHOT = "yumi_ui_style_snapshot";
+    public static final String KEY_UI_STYLE_SNAPSHOT_MIGRATED = "yumi_ui_style_snapshot_migrated";
     public static final String KEY_UI_STYLE_BASELINE_PREFIX = "yumi_ui_style_baseline_";
+    public static final String KEY_UI_STYLE_PRESETS = "yumi_ui_style_presets_v1";
 
     // --- 2. Ghost Mode ---
     public static final String KEY_GHOST_MODE = "yumi_ghost_mode";
@@ -276,17 +288,151 @@ public class YumiConfig {
     }
 
     // --- Interface style ---
-    // Default is YUMI: existing installs keep exactly the look they had before styles existed.
 
     public static InterfaceStyle getInterfaceStyle() {
         SharedPreferences p = getPrefs();
         return InterfaceStyle.fromKey(p == null ? null : p.getString(KEY_UI_STYLE, null), InterfaceStyle.YUMI);
     }
 
+    /**
+     * Assigns a default only after account preferences have loaded. Existing installs that never
+     * chose a style keep the old baseline; a fresh install starts in Yumi. This is idempotent and
+     * does not touch theme, account, or conversation preferences.
+     */
+    public static InterfaceStyle migrateMissingInterfaceStyle(boolean hasExistingAccount) {
+        SharedPreferences p = getPrefs();
+        if (p == null) {
+            return InterfaceStyle.YUMI;
+        }
+        if (p.contains(KEY_UI_STYLE)) {
+            return InterfaceStyle.fromKey(p.getString(KEY_UI_STYLE, null), InterfaceStyle.YUMI);
+        }
+        boolean hasLegacyYumiSettings = false;
+        for (String key : p.getAll().keySet()) {
+            if (!KEY_UI_STYLE_DEFAULT_MIGRATED.equals(key)
+                    && !key.startsWith(KEY_UI_VARIANT_PROFILE_PREFIX)
+                    && !key.startsWith(KEY_UI_STYLE_BASELINE_PREFIX)
+                    && !KEY_UI_STYLE_SNAPSHOT_MIGRATED.equals(key)) {
+                hasLegacyYumiSettings = true;
+                break;
+            }
+        }
+        InterfaceStyle initialStyle = hasExistingAccount || hasLegacyYumiSettings
+                ? InterfaceStyle.STANDARD_TELEGRAM : InterfaceStyle.YUMI;
+        p.edit()
+                .putString(KEY_UI_STYLE, initialStyle.key)
+                .putBoolean(KEY_UI_STYLE_DEFAULT_MIGRATED, true)
+                .apply();
+        return initialStyle;
+    }
+
     public static void setInterfaceStyle(InterfaceStyle style) {
         SharedPreferences p = getPrefs();
         if (p != null && style != null) {
             p.edit().putString(KEY_UI_STYLE, style.key).apply();
+        }
+    }
+
+    /** Returns the saved theme-independent customization for one interface variant. */
+    public static org.telegram.messenger.yumigram.style.UiVariantProfile getUiVariantProfile(InterfaceStyle style) {
+        InterfaceStyle variant = style == null ? InterfaceStyle.YUMI : style;
+        SharedPreferences p = getPrefs();
+        String json = p == null ? null : p.getString(KEY_UI_VARIANT_PROFILE_PREFIX + variant.key, null);
+        return org.telegram.messenger.yumigram.style.UiVariantProfile.fromJson(variant, json);
+    }
+
+    public static void setUiVariantProfile(org.telegram.messenger.yumigram.style.UiVariantProfile profile) {
+        SharedPreferences p = getPrefs();
+        if (p != null && profile != null) {
+            p.edit().putString(KEY_UI_VARIANT_PROFILE_PREFIX + profile.variant.key, profile.toJson()).apply();
+        }
+    }
+
+    public static ArrayList<UiStylePreset> getUiStylePresets(InterfaceStyle style) {
+        ArrayList<UiStylePreset> result = new ArrayList<>();
+        SharedPreferences p = getPrefs();
+        if (p == null || style == null) return result;
+        try {
+            JSONArray presets = new JSONArray(p.getString(KEY_UI_STYLE_PRESETS, "[]"));
+            for (int i = 0; i < presets.length(); i++) {
+                UiStylePreset preset = UiStylePreset.fromJson(presets.optJSONObject(i));
+                if (preset != null && preset.variant == style) result.add(preset);
+            }
+        } catch (Exception ignored) {
+        }
+        return result;
+    }
+
+    public static boolean saveUiStylePreset(InterfaceStyle style, String name, UiVariantProfile profile) {
+        SharedPreferences p = getPrefs();
+        if (p == null || style == null || profile == null || profile.variant != style || name == null) return false;
+        String normalizedName = name.trim();
+        if (normalizedName.isEmpty() || normalizedName.length() > 32) return false;
+        try {
+            JSONArray presets = new JSONArray(p.getString(KEY_UI_STYLE_PRESETS, "[]"));
+            int count = 0;
+            for (int i = 0; i < presets.length(); i++) {
+                UiStylePreset saved = UiStylePreset.fromJson(presets.optJSONObject(i));
+                if (saved != null && saved.variant == style) {
+                    count++;
+                    if (saved.name.toLowerCase(Locale.ROOT).equals(normalizedName.toLowerCase(Locale.ROOT))) return false;
+                }
+            }
+            if (count >= 20) return false;
+            String id = UUID.randomUUID().toString();
+            presets.put(new UiStylePreset(id, normalizedName, style, profile).toJson());
+            p.edit().putString(KEY_UI_STYLE_PRESETS, presets.toString()).apply();
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public static void deleteUiStylePreset(String id) {
+        SharedPreferences p = getPrefs();
+        if (p == null || id == null) return;
+        try {
+            JSONArray oldPresets = new JSONArray(p.getString(KEY_UI_STYLE_PRESETS, "[]"));
+            JSONArray newPresets = new JSONArray();
+            for (int i = 0; i < oldPresets.length(); i++) {
+                JSONObject json = oldPresets.optJSONObject(i);
+                if (json != null && !id.equals(json.optString("id"))) newPresets.put(json);
+            }
+            p.edit().putString(KEY_UI_STYLE_PRESETS, newPresets.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static boolean renameUiStylePreset(String id, String name) {
+        SharedPreferences p = getPrefs();
+        if (p == null || id == null || name == null) return false;
+        String normalizedName = name.trim();
+        if (normalizedName.isEmpty() || normalizedName.length() > 32) return false;
+        try {
+            JSONArray oldPresets = new JSONArray(p.getString(KEY_UI_STYLE_PRESETS, "[]"));
+            UiStylePreset target = null;
+            for (int i = 0; i < oldPresets.length(); i++) {
+                UiStylePreset saved = UiStylePreset.fromJson(oldPresets.optJSONObject(i));
+                if (saved != null && id.equals(saved.id)) target = saved;
+            }
+            if (target == null) return false;
+            for (int i = 0; i < oldPresets.length(); i++) {
+                UiStylePreset saved = UiStylePreset.fromJson(oldPresets.optJSONObject(i));
+                if (saved != null && !id.equals(saved.id) && saved.variant == target.variant
+                        && saved.name.equalsIgnoreCase(normalizedName)) return false;
+            }
+            JSONArray renamed = new JSONArray();
+            for (int i = 0; i < oldPresets.length(); i++) {
+                JSONObject json = oldPresets.optJSONObject(i);
+                UiStylePreset saved = UiStylePreset.fromJson(json);
+                renamed.put(saved != null && id.equals(saved.id)
+                        ? new UiStylePreset(saved.id, normalizedName, saved.variant, saved.profile).toJson()
+                        : json);
+            }
+            p.edit().putString(KEY_UI_STYLE_PRESETS, renamed.toString()).apply();
+            return true;
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
@@ -306,6 +452,18 @@ public class YumiConfig {
     public static boolean hasUiStyleSnapshot() {
         SharedPreferences p = getPrefs();
         return p != null && p.contains(KEY_UI_STYLE_SNAPSHOT);
+    }
+
+    public static boolean isUiStyleSnapshotMigrated() {
+        SharedPreferences p = getPrefs();
+        return p == null || p.getBoolean(KEY_UI_STYLE_SNAPSHOT_MIGRATED, false);
+    }
+
+    public static void markUiStyleSnapshotMigrated() {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit().putBoolean(KEY_UI_STYLE_SNAPSHOT_MIGRATED, true).apply();
+        }
     }
 
     /** Snapshot of the user's settings before the first non-standard style was applied. */

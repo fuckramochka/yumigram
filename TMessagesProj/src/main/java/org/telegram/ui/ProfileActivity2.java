@@ -213,6 +213,11 @@ public class ProfileActivity2 extends BaseFragment implements
     private AvatarImage avatarImage;
     private SharedMediaLayout sharedMediaLayout;
 
+    private int expandedHeaderSpace = 152;
+    private int collapsedHeaderSpace = 122;
+    private int mediaHeaderHeight = 400;
+    private int profileTitleSize = 25;
+
     private boolean[] isOnline = new boolean[1];
     private int onlineCount = -1;
     private SimpleTextView title;
@@ -225,6 +230,24 @@ public class ProfileActivity2 extends BaseFragment implements
 
     @Override
     public View createView(Context context) {
+        org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader profileHeader =
+                org.telegram.messenger.yumigram.style.UiStyleManager.layout().profileHeader;
+        if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.IDENTITY_CARD) {
+            expandedHeaderSpace = 168;
+            collapsedHeaderSpace = 132;
+            mediaHeaderHeight = 380;
+            profileTitleSize = 24;
+        } else if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.COLLAPSING_MEDIA) {
+            expandedHeaderSpace = 180;
+            collapsedHeaderSpace = 138;
+            mediaHeaderHeight = 440;
+            profileTitleSize = 27;
+        } else if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.YUMI_IDENTITY) {
+            expandedHeaderSpace = 160;
+            collapsedHeaderSpace = 126;
+            mediaHeaderHeight = 400;
+            profileTitleSize = 25;
+        }
         actionBar.setCastShadows(false);
         actionBar.setAddToContainer(false);
         actionBar.setClipContent(true);
@@ -344,10 +367,10 @@ public class ProfileActivity2 extends BaseFragment implements
         container.addView(avatarsViewPager, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL));
 
         avatarImage = new AvatarImage(context, resourceProvider);
-        container.addView(avatarImage, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 400, Gravity.FILL_HORIZONTAL | Gravity.TOP));
+        container.addView(avatarImage, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, mediaHeaderHeight, Gravity.FILL_HORIZONTAL | Gravity.TOP));
 
         title = new SimpleTextView(context);
-        title.setTextSize(25);
+        title.setTextSize(profileTitleSize);
         title.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         title.setGravity(Gravity.LEFT);
         title.setTypeface(AndroidUtilities.bold());
@@ -438,14 +461,14 @@ public class ProfileActivity2 extends BaseFragment implements
         final float width = fragmentView == null ? AndroidUtilities.displaySize.x : fragmentView.getWidth();
 
         float top = getRelativeScrollTop();
-        float h = lerp3(actionBarHeight, actionBarHeight + dpf2(122), actionBarHeight + dpf2(152 + 122), top);
+        float h = lerp3(actionBarHeight, actionBarHeight + dpf2(collapsedHeaderSpace), actionBarHeight + dpf2(expandedHeaderSpace + collapsedHeaderSpace), top);
         final float expanded = this.expanded.set(top > 0.25f);
         top = top <= 0 ? top : expanded;
 
         avatarImage.setRelativeScrollTop(top);
         avatarImage.setExpandedHeight(h);
 
-        final float titleScale = lerp3(dpf2(18), dpf2(22), dpf2(25), top) / dpf2(25);
+        final float titleScale = lerp3(dpf2(profileTitleSize - 7), dpf2(profileTitleSize - 3), dpf2(profileTitleSize), top) / dpf2(profileTitleSize);
         title.setScaleX(titleScale);
         title.setScaleY(titleScale);
         final float titleWidth = Math.min(title.getTextWidth(), title.getMeasuredWidth()) * titleScale;
@@ -502,8 +525,8 @@ public class ProfileActivity2 extends BaseFragment implements
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asSpace(ID_TOP_EXPANDED, dp(152)));
-        items.add(UItem.asSpace(ID_TOP_DEFAULT, dp(122)));
+        items.add(UItem.asSpace(ID_TOP_EXPANDED, dp(expandedHeaderSpace)));
+        items.add(UItem.asSpace(ID_TOP_DEFAULT, dp(collapsedHeaderSpace)));
         items.add(UItem.asSpace(ID_BUTTONS, dp(58)));
         items.add(UItem.asSpace(ID_MUSIC, dp(30)));
 
@@ -918,6 +941,10 @@ public class ProfileActivity2 extends BaseFragment implements
     public void drawBackgroundRect(Canvas canvas, RectF rect, float r, float alpha) {
         sectionPaint.setShadowLayer(dpf2(1.5f), 0, 0, multAlpha(Color.BLACK & 0x20FFFFFF, alpha));
         sectionPaint.setColor(multAlpha(getThemedColor(Theme.key_windowBackgroundWhite), alpha));
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            r = Math.min(r, dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius));
+        }
         canvas.drawRoundRect(rect, r, r, sectionPaint);
     }
 
@@ -1008,7 +1035,13 @@ public class ProfileActivity2 extends BaseFragment implements
             final float avatarCy =     lerp3(dpf2(28), dpf2(59), expandedHeight / 2.0f, relativeTop);
             final float avatarW =      lerp3(dpf2(42), dpf2(90), getWidth(), relativeTop);
             final float avatarH =      lerp3(dpf2(42), dpf2(90), expandedHeight, relativeTop);
-            final float avatarRadius = lerp3(avatarW / 2.0f, avatarW / 2.0f, 0, relativeTop);
+            final float avatarRadius = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                    == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                    ? lerp3(avatarW / 2.0f, avatarW / 2.0f, 0, relativeTop)
+                    : lerp3(
+                            dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(21)),
+                            dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(45)),
+                            0, relativeTop);
 
             avatarRect.set(
                 avatarCx - avatarW / 2.0f,

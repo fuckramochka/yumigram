@@ -309,6 +309,7 @@ import org.telegram.ui.Components.chat.ChatListViewPaddingsAnimator;
 import org.telegram.ui.Components.chat.ViewPositionWatcher;
 import org.telegram.ui.Components.chat.WallpaperBitmapProvider;
 import org.telegram.utils.glass.source.GlassSource;
+import org.telegram.utils.glass.source.GlassSourceColor;
 import org.telegram.utils.glass.source.GlassSourceBitmap;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
@@ -447,6 +448,7 @@ public class ChatActivity extends BaseFragment implements
     private final @Nullable GlassSourceRenderNode glassBackgroundSourceFrostedRenderNode;
     private @NonNull BlurredBackgroundDrawableViewFactory glassBackgroundDrawableFactory;
     private @NonNull BlurredBackgroundDrawableViewFactory glassBackgroundDrawableFactoryFrosted;
+    private GlassSourceColor flatMaterialSource;
 
     private final @NonNull GlassSourceWrapped navbarContentSourceWallpaper;
     private @NonNull BlurredBackgroundDrawableViewFactory navbarContentDrawableFactory;
@@ -2593,12 +2595,16 @@ public class ChatActivity extends BaseFragment implements
         if (headerItem == null || inPreviewMode || isInsideContainer || parentChatActivity != null || !(fragmentView instanceof FrameLayout)) {
             return;
         }
-        if (glassBackgroundSourceFrostedRenderNode != null) {
+        if (glassBackgroundSourceFrostedRenderNode != null && (isStandardInterface()
+                || org.telegram.messenger.yumigram.style.UiStyleManager.material().blurEnabled
+                && SharedConfig.chatBlurEnabled()
+                && org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed())) {
             final GlassSourceCrossfade menuSource = new GlassSourceCrossfade(
                 glassBackgroundSourceRenderNode != null ? glassBackgroundSourceRenderNode : glassBackgroundSourceFrostedRenderNode,
                 glassBackgroundSourceFrostedRenderNode);
             final BlurredBackgroundDrawableViewFactory menuFactory = new BlurredBackgroundDrawableViewFactory(menuSource);
-            menuFactory.setLiquidGlassEffectAllowed(true);
+            menuFactory.setLiquidGlassEffectAllowed(isStandardInterface()
+                    || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
             menuFactory.setGlassEngine(getGlassEngine());
             menuFactory.setSourceRootView(viewPositionWatcher, parentView);
             menuFactory.setLinkedViewsRef(glassAttachedViews);
@@ -2612,10 +2618,45 @@ public class ChatActivity extends BaseFragment implements
     public boolean reversed;
     private long wallpaperRandomSeed;
 
+    private boolean isStandardInterface() {
+        return org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+    }
+
+    private void configureChatMaterialFactories() {
+        boolean standardInterface = isStandardInterface();
+        boolean useBlur = standardInterface || org.telegram.messenger.yumigram.style.UiStyleManager.material().blurEnabled
+                && SharedConfig.chatBlurEnabled()
+                && glassBackgroundSourceFrostedRenderNode != null
+                && org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed();
+        flatMaterialSource = new GlassSourceColor();
+        flatMaterialSource.setColor(getThemedColor(Theme.key_chat_messagePanelBackground));
+        GlassSource glassSource = useBlur
+                ? (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) && glassBackgroundSourceRenderNode != null
+                    ? glassBackgroundSourceRenderNode
+                    : glassBackgroundSourceFrostedRenderNode != null
+                        ? glassBackgroundSourceFrostedRenderNode
+                        : navbarContentSourceWallpaper)
+                : flatMaterialSource;
+        GlassSource frostedSource = useBlur && glassBackgroundSourceFrostedRenderNode != null
+                ? glassBackgroundSourceFrostedRenderNode : flatMaterialSource;
+        glassBackgroundDrawableFactory = new BlurredBackgroundDrawableViewFactory(glassSource);
+        glassBackgroundDrawableFactoryFrosted = new BlurredBackgroundDrawableViewFactory(frostedSource);
+        boolean allowLiquid = glassBackgroundSourceFrostedRenderNode != null
+                && (standardInterface || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
+        glassBackgroundDrawableFactory.setLiquidGlassEffectAllowed(allowLiquid);
+        glassBackgroundDrawableFactoryFrosted.setLiquidGlassEffectAllowed(allowLiquid);
+        glassBackgroundDrawableFactory.setLinkedViewsRef(glassAttachedViews);
+        glassBackgroundDrawableFactoryFrosted.setLinkedViewsRef(glassAttachedViews);
+        glassBackgroundDrawableFactory.setLinkedDrawablesRef(glassAttachedDrawables);
+        glassBackgroundDrawableFactoryFrosted.setLinkedDrawablesRef(glassAttachedDrawables);
+    }
+
     public ChatActivity(Bundle args) {
         super(args);
 
         navbarContentSourceWallpaper = new GlassSourceWrapped();
+        boolean standardInterface = isStandardInterface();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SharedConfig.chatBlurEnabled()) {
             scrollableViewNoiseSuppressor = new DownscaleScrollableNoiseSuppressor();
 
@@ -2626,14 +2667,16 @@ public class ChatActivity extends BaseFragment implements
             glassBackgroundSourceFrostedRenderNode.setUnderSource(navbarContentSourceWallpaper);
 
             glassBackgroundDrawableFactoryFrosted = new BlurredBackgroundDrawableViewFactory(glassBackgroundSourceFrostedRenderNode);
-            glassBackgroundDrawableFactoryFrosted.setLiquidGlassEffectAllowed(true);
+            glassBackgroundDrawableFactoryFrosted.setLiquidGlassEffectAllowed(standardInterface
+                    || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
 
             if (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) {
                 glassBackgroundSourceRenderNode = new GlassSourceRenderNode(navbarContentSourceWallpaper);
                 glassBackgroundSourceRenderNode.setScrollableNoiseSuppressor(scrollableViewNoiseSuppressor, DownscaleScrollableNoiseSuppressor.DRAW_GLASS);
                 glassBackgroundSourceRenderNode.setUnderSource(navbarContentSourceWallpaper);
                 glassBackgroundDrawableFactory = new BlurredBackgroundDrawableViewFactory(glassBackgroundSourceRenderNode);
-                glassBackgroundDrawableFactory.setLiquidGlassEffectAllowed(true);
+                glassBackgroundDrawableFactory.setLiquidGlassEffectAllowed(standardInterface
+                        || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
             } else {
                 glassBackgroundSourceRenderNode = null;
                 glassBackgroundDrawableFactory = glassBackgroundDrawableFactoryFrosted;
@@ -3639,6 +3682,7 @@ public class ChatActivity extends BaseFragment implements
 
         final GlassEngine glassEngine = getGlassEngine();
         if (parentChatActivity == null) {
+            configureChatMaterialFactories();
             glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
             glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
             if (scrollableViewNoiseSuppressor != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -4707,8 +4751,14 @@ public class ChatActivity extends BaseFragment implements
         chatInputViewsContainer = new ChatInputViewsContainer(context);
         chatInputViewsContainer.setClipChildren(false);
         chatInputViewsContainer.setWindowInsetsProvider(windowInsetsStateHolder);
+        boolean standardInterface = isStandardInterface();
+        int inputRadius = standardInterface
+                ? ChatInputViewsContainer.INPUT_BUBBLE_RADIUS
+                : org.telegram.messenger.yumigram.style.UiStyleManager.shapes().inputRadius;
         chatInputViewsContainer.setInputIslandBubbleDrawable(
-            glassBackgroundDrawableFactory.create(chatInputViewsContainer, blurredBackgroundColorProvider));
+            glassBackgroundDrawableFactory.create(chatInputViewsContainer, blurredBackgroundColorProvider),
+            inputRadius,
+            standardInterface ? 7 : Math.max(4, inputRadius / 3));
         chatInputViewsContainer.setUnderKeyboardBackgroundDrawable(
             glassBackgroundDrawableFactoryFrosted.create(chatInputViewsContainer, blurredBackgroundColorProvider));
 
@@ -17691,12 +17741,16 @@ public class ChatActivity extends BaseFragment implements
         if (overlay == null || getParentActivity() == null) return null;
         GlassSourceCrossfade menuSource = null;
         final BlurredBackgroundDrawableViewFactory menuFactory;
-        if (glassBackgroundSourceFrostedRenderNode != null) {
+        if (glassBackgroundSourceFrostedRenderNode != null && (isStandardInterface()
+                || org.telegram.messenger.yumigram.style.UiStyleManager.material().blurEnabled
+                && SharedConfig.chatBlurEnabled()
+                && org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed())) {
             menuSource = new GlassSourceCrossfade(
                 glassBackgroundSourceRenderNode != null ? glassBackgroundSourceRenderNode : glassBackgroundSourceFrostedRenderNode,
                 glassBackgroundSourceFrostedRenderNode);
             menuFactory = new BlurredBackgroundDrawableViewFactory(menuSource);
-            menuFactory.setLiquidGlassEffectAllowed(true);
+            menuFactory.setLiquidGlassEffectAllowed(isStandardInterface()
+                    || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
             menuFactory.setGlassEngine(getGlassEngine());
             menuFactory.setSourceRootView(viewPositionWatcher, parentChatActivity != null ? parentChatActivity.contentView : contentView);
             menuFactory.setLinkedViewsRef(glassAttachedViews);
@@ -17723,12 +17777,16 @@ public class ChatActivity extends BaseFragment implements
             // the menu's glass: the pill's glass going over to the frosted one as the menu opens (its own crossfade)
             GlassSourceCrossfade menuSource = null;
             final BlurredBackgroundDrawableViewFactory menuFactory;
-            if (glassBackgroundSourceFrostedRenderNode != null) {
+            if (glassBackgroundSourceFrostedRenderNode != null && (isStandardInterface()
+                    || org.telegram.messenger.yumigram.style.UiStyleManager.material().blurEnabled
+                    && SharedConfig.chatBlurEnabled()
+                    && org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed())) {
                 menuSource = new GlassSourceCrossfade(
                     glassBackgroundSourceRenderNode != null ? glassBackgroundSourceRenderNode : glassBackgroundSourceFrostedRenderNode,
                     glassBackgroundSourceFrostedRenderNode);
                 menuFactory = new BlurredBackgroundDrawableViewFactory(menuSource);
-                menuFactory.setLiquidGlassEffectAllowed(true);
+                menuFactory.setLiquidGlassEffectAllowed(isStandardInterface()
+                        || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
                 menuFactory.setGlassEngine(getGlassEngine());
                 menuFactory.setSourceRootView(viewPositionWatcher, parentChatActivity != null ? parentChatActivity.contentView : contentView);
                 menuFactory.setLinkedViewsRef(glassAttachedViews);
@@ -49006,6 +49064,9 @@ public class ChatActivity extends BaseFragment implements
     private void selectedBackgroundDelegateThemeColors() {
         if (themeDelegate != null) {
             themeDelegate.updateCompactResources();
+        }
+        if (flatMaterialSource != null) {
+            flatMaterialSource.setColor(getThemedColor(Theme.key_chat_messagePanelBackground));
         }
         if (blurredBackgroundButtonsColorProvider != null) {
             blurredBackgroundButtonsColorProvider.updateColors();

@@ -15,7 +15,7 @@ public enum InterfaceStyle {
     LIQUID_GLASS_IOS("liquid_glass_ios"),
     /** The current Yumigram look, captured as a first class style. */
     YUMI("yumi"),
-    /** Untouched Telegram look: built-in themes, no fork-specific overrides. */
+    /** The existing Standard baseline, with the new variant-specific presentation disabled. */
     STANDARD_TELEGRAM("standard_telegram");
 
     public final String key;

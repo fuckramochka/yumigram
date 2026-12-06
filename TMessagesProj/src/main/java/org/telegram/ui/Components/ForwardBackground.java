@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.graphics.Canvas;
@@ -34,9 +36,9 @@ public class ForwardBackground {
     public void set(StaticLayout[] layout, boolean topLeftRad) {
         final int h = dp(4) + (int) Theme.chat_forwardNamePaint.getTextSize() * 2;
 
-        float pinnedR = Math.max(0, Math.min(6, SharedConfig.bubbleRadius) - 1);
-        float R = Math.min(9, SharedConfig.bubbleRadius);
-        float joinR = Math.min(3, SharedConfig.bubbleRadius);
+        float pinnedR = Math.max(0, Math.min(6, UiStyleManager.bubbleRadius()) - 1);
+        float R = Math.min(9, UiStyleManager.bubbleRadius());
+        float joinR = Math.min(3, UiStyleManager.bubbleRadius());
 
         float pad = 4 + R / 9f * 2.66f;
         float l = -dp(pad);
@@ -50,7 +52,7 @@ public class ForwardBackground {
 
         path.rewind();
 
-        D = 2 * dp(topLeftRad ? pinnedR : SharedConfig.bubbleRadius / 2f);
+        D = 2 * dp(topLeftRad ? pinnedR : UiStyleManager.bubbleRadius() / 2f);
         r.set(l, t, l + D, t + D);
         path.arcTo(r, 180, 90);
 

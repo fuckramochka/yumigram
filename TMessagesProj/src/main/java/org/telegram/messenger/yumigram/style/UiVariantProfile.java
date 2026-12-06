@@ -1,0 +1,135 @@
+package org.telegram.messenger.yumigram.style;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Persistable, theme-independent customization belonging to one interface variant. */
+public final class UiVariantProfile {
+
+    public static final int SCHEMA_VERSION = 1;
+
+    public enum Density { COMPACT, COMFORTABLE, SPACIOUS }
+    public enum GlassEffects { AUTO, OFF }
+    public enum AvatarShape { STYLE_DEFAULT, CIRCLE, SOFT_SQUARE }
+    public enum MessageShape { STYLE_DEFAULT, COMPACT, ROUNDED }
+
+    public final InterfaceStyle variant;
+    public final Density density;
+    public final boolean reducedMotion;
+    public final GlassEffects glassEffects;
+    public final AvatarShape avatarShape;
+    public final MessageShape messageShape;
+
+    public UiVariantProfile(InterfaceStyle variant, Density density, boolean reducedMotion,
+                            GlassEffects glassEffects) {
+        this(variant, density, reducedMotion, glassEffects, AvatarShape.STYLE_DEFAULT, MessageShape.STYLE_DEFAULT);
+    }
+
+    public UiVariantProfile(InterfaceStyle variant, Density density, boolean reducedMotion,
+                            GlassEffects glassEffects, AvatarShape avatarShape) {
+        this(variant, density, reducedMotion, glassEffects, avatarShape, MessageShape.STYLE_DEFAULT);
+    }
+
+    public UiVariantProfile(InterfaceStyle variant, Density density, boolean reducedMotion,
+                            GlassEffects glassEffects, AvatarShape avatarShape, MessageShape messageShape) {
+        this.variant = variant == null ? InterfaceStyle.YUMI : variant;
+        this.density = density == null ? Density.COMFORTABLE : density;
+        this.reducedMotion = reducedMotion;
+        this.glassEffects = glassEffects == null ? defaultGlassEffects(this.variant) : glassEffects;
+        this.avatarShape = avatarShape == null ? AvatarShape.STYLE_DEFAULT : avatarShape;
+        this.messageShape = messageShape == null ? MessageShape.STYLE_DEFAULT : messageShape;
+    }
+
+    public static UiVariantProfile defaults(InterfaceStyle variant) {
+        InterfaceStyle style = variant == null ? InterfaceStyle.YUMI : variant;
+        return new UiVariantProfile(style, Density.COMFORTABLE, false, defaultGlassEffects(style));
+    }
+
+    public UiVariantProfile withDensity(Density value) {
+        return new UiVariantProfile(variant, value, reducedMotion, glassEffects, avatarShape, messageShape);
+    }
+
+    public UiVariantProfile withReducedMotion(boolean value) {
+        return new UiVariantProfile(variant, density, value, glassEffects, avatarShape, messageShape);
+    }
+
+    public UiVariantProfile withGlassEffects(GlassEffects value) {
+        return new UiVariantProfile(variant, density, reducedMotion, value, avatarShape, messageShape);
+    }
+
+    public UiVariantProfile withAvatarShape(AvatarShape value) {
+        return new UiVariantProfile(variant, density, reducedMotion, glassEffects, value, messageShape);
+    }
+
+    public UiVariantProfile withMessageShape(MessageShape value) {
+        return new UiVariantProfile(variant, density, reducedMotion, glassEffects, avatarShape, value);
+    }
+
+    public String toJson() {
+        JSONObject json = new JSONObject();
+        try {
+            json.put("schema", SCHEMA_VERSION);
+            json.put("variant", variant.key);
+            json.put("density", density.name().toLowerCase(java.util.Locale.ROOT));
+            json.put("reduced_motion", reducedMotion);
+            json.put("glass_effects", glassEffects.name().toLowerCase(java.util.Locale.ROOT));
+            json.put("avatar_shape", avatarShape.name().toLowerCase(java.util.Locale.ROOT));
+            json.put("message_shape", messageShape.name().toLowerCase(java.util.Locale.ROOT));
+            return json.toString();
+        } catch (JSONException ignored) {
+            return "{}";
+        }
+    }
+
+    public static UiVariantProfile fromJson(InterfaceStyle expectedVariant, String value) {
+        InterfaceStyle style = expectedVariant == null ? InterfaceStyle.YUMI : expectedVariant;
+        UiVariantProfile defaults = defaults(style);
+        if (value == null || value.isEmpty()) {
+            return defaults;
+        }
+        try {
+            JSONObject json = new JSONObject(value);
+            if (json.optInt("schema", 0) != SCHEMA_VERSION
+                    || !style.key.equals(json.optString("variant", ""))) {
+                return defaults;
+            }
+            return new UiVariantProfile(
+                    style,
+                    enumValue(Density.class, json.optString("density", ""), defaults.density),
+                    json.optBoolean("reduced_motion", defaults.reducedMotion),
+                    enumValue(GlassEffects.class, json.optString("glass_effects", ""), defaults.glassEffects),
+                    enumValue(AvatarShape.class, json.optString("avatar_shape", ""), defaults.avatarShape),
+                    enumValue(MessageShape.class, json.optString("message_shape", ""), defaults.messageShape)
+            );
+        } catch (Exception ignored) {
+            return defaults;
+        }
+    }
+
+    public static boolean isCompatibleJson(InterfaceStyle expectedVariant, String value) {
+        if (value == null || value.length() > 4096) {
+            return false;
+        }
+        try {
+            JSONObject json = new JSONObject(value);
+            return json.optInt("schema", 0) == SCHEMA_VERSION
+                    && (expectedVariant == null || expectedVariant.key.equals(json.optString("variant", "")))
+                    && Density.valueOf(json.optString("density", "").toUpperCase(java.util.Locale.ROOT)) != null
+                    && json.has("reduced_motion");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static GlassEffects defaultGlassEffects(InterfaceStyle style) {
+        return style == InterfaceStyle.LIQUID_GLASS_IOS ? GlassEffects.AUTO : GlassEffects.OFF;
+    }
+
+    private static <T extends Enum<T>> T enumValue(Class<T> type, String value, T fallback) {
+        try {
+            return Enum.valueOf(type, value.toUpperCase(java.util.Locale.ROOT));
+        } catch (Exception ignored) {
+            return fallback;
+        }
+    }
+}

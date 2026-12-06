@@ -483,7 +483,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean fragmentViewAttached;
 
     private boolean isProfileV2User() {
-        return userId != 0 && !isTopic && YumiConfig.isProfileV2Enabled();
+        return userId != 0 && !isTopic && (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                || YumiConfig.isProfileV2Enabled());
     }
 
     private boolean isProfileV2HeaderActive() {
@@ -6697,8 +6699,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int getHeaderOnlyExtraHeight() {
         if (isProfileV2User()) {
-            // Buttons start 192 below the row centre; their view has 8 of top padding.
-            return dp(184) - ActionBar.getCurrentActionBarHeight() / 2 + getProfileV2NameExtraHeight();
+            int headerOffset = 184;
+            org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader profileHeader =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.layout().profileHeader;
+            if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.IDENTITY_CARD) {
+                headerOffset = 176;
+            } else if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.COLLAPSING_MEDIA) {
+                headerOffset = 204;
+            } else if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.YUMI_IDENTITY) {
+                headerOffset = 188;
+            }
+            return dp(headerOffset) - ActionBar.getCurrentActionBarHeight() / 2 + getProfileV2NameExtraHeight();
         }
         if (getActionsExtraHeight() == 0) {
             return dp(168f);
@@ -6708,7 +6719,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int getActionsRowHeight() {
         // First card is 99 below the circles, whose view has 8 of top padding.
-        return dp(isProfileV2User() ? 107 : 74);
+        if (!isProfileV2User()) {
+            return dp(74);
+        }
+        org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader profileHeader =
+                org.telegram.messenger.yumigram.style.UiStyleManager.layout().profileHeader;
+        if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.IDENTITY_CARD) {
+            return dp(102);
+        } else if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.COLLAPSING_MEDIA) {
+            return dp(116);
+        }
+        return dp(107);
     }
 
     private int getActionsExtraHeight() {
@@ -7117,10 +7138,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (chatId != 0) {
             TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
             if (ChatObject.isForum(chatLocal)) {
-                return dp(needInsetForStories() ? 24 : 38);
+                return dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(needInsetForStories() ? 24 : 38));
             }
         }
-        return dp(50);
+        return dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(50));
     }
 
     private void updateTtlIcon() {
@@ -16915,6 +16936,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (!isProfileV2User() || topView == null || !topView.hasColorById) {
                 super.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha);
                 return;
+            }
+            if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                    != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+                float maxRadius = dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius);
+                topRadius = Math.min(topRadius, maxRadius);
+                bottomRadius = Math.min(bottomRadius, maxRadius);
             }
             final int edgeColor = topView.color1;
             final float screenY = listView != null ? listView.getY() : getY();

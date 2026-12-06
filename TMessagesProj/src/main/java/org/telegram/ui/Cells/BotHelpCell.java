@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Cells;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
@@ -109,7 +111,7 @@ public class BotHelpCell extends View {
         imageReceiver.setCrossfadeWithOldImage(true);
         imageReceiver.setCrossfadeDuration(300);
 
-        selectorDrawable = Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), selectorDrawableRadius = SharedConfig.bubbleRadius, SharedConfig.bubbleRadius);
+        selectorDrawable = Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), selectorDrawableRadius = UiStyleManager.bubbleRadius(), UiStyleManager.bubbleRadius());
         selectorDrawable.setCallback(this);
     }
 
@@ -150,7 +152,7 @@ public class BotHelpCell extends View {
                 currentPhotoKey = "setup";
                 imageReceiver.setImageBitmap(new ClipRoundedDrawable(new BotIntroDrawable(getContext())));
 
-                int topRadius = dp(SharedConfig.bubbleRadius) - dp(2), bottomRadius = dp(4);
+                int topRadius = dp(UiStyleManager.bubbleRadius()) - dp(2), bottomRadius = dp(4);
                 if (!isTextVisible) {
                     bottomRadius = topRadius;
                 }
@@ -177,7 +179,7 @@ public class BotHelpCell extends View {
                     imageReceiver.setImage(ImageLocation.getForDocument(doc), ImageLoader.AUTOPLAY_FILTER, ImageLocation.getForDocument(MessageObject.getDocumentVideoThumb(doc), doc), null, ImageLocation.getForDocument(photoThumb, doc), "86_86_b", strippedThumb, doc.size, "mp4", botInfo, 0);
                 }
 
-                int topRadius = dp(SharedConfig.bubbleRadius) - dp(2), bottomRadius = dp(4);
+                int topRadius = dp(UiStyleManager.bubbleRadius()) - dp(2), bottomRadius = dp(4);
                 if (!isTextVisible) {
                     bottomRadius = topRadius;
                 }
@@ -378,8 +380,8 @@ public class BotHelpCell extends View {
         drawable.draw(canvas);
 
         if (selectorDrawable != null) {
-            if (selectorDrawableRadius != SharedConfig.bubbleRadius) {
-                selectorDrawableRadius = SharedConfig.bubbleRadius;
+            if (selectorDrawableRadius != UiStyleManager.bubbleRadius()) {
+                selectorDrawableRadius = UiStyleManager.bubbleRadius();
                 Theme.setMaskDrawableRad(selectorDrawable, selectorDrawableRadius, selectorDrawableRadius);
             }
             selectorDrawable.setBounds(x + dp(2), dp(2), width + x - dp(2), height - dp(2));

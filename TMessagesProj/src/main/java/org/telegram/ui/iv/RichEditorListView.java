@@ -1,5 +1,7 @@
 package org.telegram.ui.iv;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -3832,7 +3834,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         final int left = dp(RichBlockChrome.QUOTE_GUTTER_DP) + step;
         final int right = getWidth() - dp(RichBlockChrome.QUOTE_GUTTER_DP) - step;
         if (right - left <= dp(8)) return;
-        final float rad = (float) Math.floor(SharedConfig.bubbleRadius / 3f);
+        final float rad = (float) Math.floor(UiStyleManager.bubbleRadius() / 3f);
         AndroidUtilities.rectTmp.set(left, top + topInset, right, bottom - bottomInset);
         quoteLine.drawBackground(canvas, AndroidUtilities.rectTmp, rad, rad, rad, alpha);
         quoteLine.drawLine(canvas, AndroidUtilities.rectTmp, alpha);

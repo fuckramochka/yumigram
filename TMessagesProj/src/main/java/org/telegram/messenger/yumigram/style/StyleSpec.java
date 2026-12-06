@@ -13,31 +13,43 @@ public final class StyleSpec {
     public final MaterialTokens material;
     public final TypeTokens type;
     public final MotionTokens motion;
+    public final InterfaceLayout layout;
+    public final SpacingTokens spacing;
+    public final ChatListMetrics chatList;
+    public final ComposerMetrics composer;
+    public final PlayerMetrics player;
 
     public StyleSpec(InterfaceStyle style, ShapeTokens shapes, MaterialTokens material,
-                     TypeTokens type, MotionTokens motion) {
+                     TypeTokens type, MotionTokens motion, InterfaceLayout layout,
+                     SpacingTokens spacing, ChatListMetrics chatList, ComposerMetrics composer,
+                     PlayerMetrics player) {
         this.style = style;
         this.shapes = shapes;
         this.material = material;
         this.type = type;
         this.motion = motion;
+        this.layout = layout;
+        this.spacing = spacing;
+        this.chatList = chatList;
+        this.composer = composer;
+        this.player = player;
     }
 
     public static StyleSpec of(InterfaceStyle style) {
         switch (style) {
             case MD3_PIXEL:
                 return new StyleSpec(style, ShapeTokens.md3(), MaterialTokens.md3(),
-                        TypeTokens.md3(), MotionTokens.md3());
+                        TypeTokens.md3(), MotionTokens.md3(), InterfaceLayout.md3(), SpacingTokens.md3(), ChatListMetrics.md3(), ComposerMetrics.md3(), PlayerMetrics.md3());
             case LIQUID_GLASS_IOS:
                 return new StyleSpec(style, ShapeTokens.glass(), MaterialTokens.glass(),
-                        TypeTokens.glass(), MotionTokens.glass());
+                        TypeTokens.glass(), MotionTokens.glass(), InterfaceLayout.glass(), SpacingTokens.glass(), ChatListMetrics.glass(), ComposerMetrics.glass(), PlayerMetrics.glass());
             case STANDARD_TELEGRAM:
                 return new StyleSpec(style, ShapeTokens.telegram(), MaterialTokens.plain(),
-                        TypeTokens.telegram(), MotionTokens.telegram());
+                        TypeTokens.telegram(), MotionTokens.telegram(), InterfaceLayout.telegram(), SpacingTokens.telegram(), ChatListMetrics.telegram(), ComposerMetrics.telegram(), PlayerMetrics.telegram());
             case YUMI:
             default:
                 return new StyleSpec(InterfaceStyle.YUMI, ShapeTokens.yumi(), MaterialTokens.plain(),
-                        TypeTokens.telegram(), MotionTokens.yumi());
+                        TypeTokens.yumi(), MotionTokens.yumi(), InterfaceLayout.yumi(), SpacingTokens.yumi(), ChatListMetrics.yumi(), ComposerMetrics.yumi(), PlayerMetrics.yumi());
         }
     }
 }

@@ -673,12 +673,21 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     /** Inside the window: the time left until its end (so the height always finishes with the rebuild). */
     public long getLineAnimationDuration(long def) {
-        return dictWindowActive() ? Math.max(16, dictWinEnd - SystemClock.uptimeMillis()) : def;
+        return dictWindowActive()
+                ? Math.max(16, dictWinEnd - SystemClock.uptimeMillis())
+                : org.telegram.messenger.yumigram.style.UiStyleManager.duration(def);
     }
 
     public android.view.animation.Interpolator getLineAnimationInterpolator(android.view.animation.Interpolator def) {
-        return dictWindowActive() && dictWinCurve != null ? dictWinCurve : def;
-    }    // [DICTATION] fade the first visible line while the dictated text scrolls
+        if (dictWindowActive() && dictWinCurve != null) {
+            return dictWinCurve;
+        }
+        return org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled()
+                ? new android.view.animation.LinearInterpolator()
+                : def;
+    }
+
+    // [DICTATION] fade the first visible line while the dictated text scrolls
     private long sendAppearSuppressUntil; // [DICTATION] a morph lands on the send button: skip its own fly-in
 
     /** [DICTATION] the native send circle + icon in window coords: {cx, cy, r, iconLeft, iconTop}; false if unknown. */
@@ -3992,14 +4001,17 @@ public class ChatActivityEnterView extends FrameLayout implements
         };
         textFieldContainer.setClipChildren(false);
         textFieldContainer.setClipToPadding(false);
-        textFieldContainer.setPadding(0, dp(1), 0, 0);
-        addView(textFieldContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, 0, 1, 0, 0));
+        int composerInset = org.telegram.messenger.yumigram.style.UiStyleManager.composer().verticalInset;
+        textFieldContainer.setPadding(0, dp(1 + composerInset), 0, 0);
+        addView(textFieldContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.LEFT | Gravity.BOTTOM, 0, 1 + composerInset, 0, 0));
 
         FrameLayout frameLayout = messageEditTextContainer = new FrameLayout(context) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                final int height = Math.max(dp(44), getMeasuredHeight());
+                final int minimumInputHeight = org.telegram.messenger.yumigram.style.UiStyleManager.composer().minimumInputHeight;
+                final int height = Math.max(dp(minimumInputHeight), getMeasuredHeight());
                 if (animatorInputFieldHeight.getFactor() > 0) {
                     // [DICTATION] during an Enhance rebuild the field height runs on the rebuild's clock / curve
                     if (animatorInputFieldHeight.getToFactor() != height) {
@@ -20605,10 +20617,10 @@ public class ChatActivityEnterView extends FrameLayout implements
     private static final int ANIMATOR_ID_BLOCKED_BY_BOT_TYPING = 2;
     private static final int ANIMATOR_ID_EPHEMERAL_MESSAGE_VISIBILITY = 3;
 
-    private final FactorAnimator animatorInputFieldHeight = new FactorAnimator(ANIMATOR_ID_INPUT_FIELD_HEIGHT, this, ChatListItemAnimator.DEFAULT_INTERPOLATOR, ChatListItemAnimator.DEFAULT_DURATION);
-    private final BoolAnimator animatorTopViewVisibility = new BoolAnimator(ANIMATOR_ID_TOP_VIEW_VISIBILITY, this, ChatListItemAnimator.DEFAULT_INTERPOLATOR, ChatListItemAnimator.DEFAULT_DURATION);
-    private final BoolAnimator animatorIsBlockedByStreaming = new BoolAnimator(ANIMATOR_ID_BLOCKED_BY_BOT_TYPING, this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
-    private final BoolAnimator animatorEphemeralMessageVisibility = new BoolAnimator(ANIMATOR_ID_EPHEMERAL_MESSAGE_VISIBILITY, this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
+    private final FactorAnimator animatorInputFieldHeight = new FactorAnimator(ANIMATOR_ID_INPUT_FIELD_HEIGHT, this, ChatListItemAnimator.DEFAULT_INTERPOLATOR, org.telegram.messenger.yumigram.style.UiStyleManager.duration(ChatListItemAnimator.DEFAULT_DURATION));
+    private final BoolAnimator animatorTopViewVisibility = new BoolAnimator(ANIMATOR_ID_TOP_VIEW_VISIBILITY, this, ChatListItemAnimator.DEFAULT_INTERPOLATOR, org.telegram.messenger.yumigram.style.UiStyleManager.duration(ChatListItemAnimator.DEFAULT_DURATION));
+    private final BoolAnimator animatorIsBlockedByStreaming = new BoolAnimator(ANIMATOR_ID_BLOCKED_BY_BOT_TYPING, this, CubicBezierInterpolator.EASE_OUT_QUINT, org.telegram.messenger.yumigram.style.UiStyleManager.duration(320));
+    private final BoolAnimator animatorEphemeralMessageVisibility = new BoolAnimator(ANIMATOR_ID_EPHEMERAL_MESSAGE_VISIBILITY, this, CubicBezierInterpolator.EASE_OUT_QUINT, org.telegram.messenger.yumigram.style.UiStyleManager.duration(320));
 
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {

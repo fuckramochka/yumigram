@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.graphics.Canvas;
@@ -107,7 +109,7 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
      * plus ChatMessageCell's extra text inset) less the 2 dp photos keep, see RichMediaBlock.
      */
     public static int bleed() {
-        int extra = SharedConfig.bubbleRadius >= 15 ? dp(2) : SharedConfig.bubbleRadius >= 11 ? dp(1) : 0;
+        int extra = UiStyleManager.bubbleRadius() >= 15 ? dp(2) : UiStyleManager.bubbleRadius() >= 11 ? dp(1) : 0;
         return dp(9) + extra - dp(2);
     }
 
@@ -180,7 +182,7 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
 
     /** The backing's padding on each side of the time (ChatMessageCell#drawTimeInternal over media). */
     public static int timePadding() {
-        return dp(SharedConfig.bubbleRadius >= 10 ? 6 : 4);
+        return dp(UiStyleManager.bubbleRadius() >= 10 ? 6 : 4);
     }
 
     /**
@@ -443,7 +445,7 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
 
     /** Photo corners (RichMediaBlock): the bubble's radius on top when first, small elsewhere. */
     private void cornerRadii() {
-        int radius = SharedConfig.bubbleRadius > 2 ? dp(SharedConfig.bubbleRadius - 2) : dp(SharedConfig.bubbleRadius);
+        int radius = UiStyleManager.bubbleRadius() > 2 ? dp(UiStyleManager.bubbleRadius() - 2) : dp(UiStyleManager.bubbleRadius());
         int near = Math.min(dp(3), radius);
         float topLeft = first && !root.hasNameOffset() && (root.isOut() || !root.isPinnedTop()) ? radius : near;
         float topRight = first && (!root.isOut() || !root.isPinnedTop()) ? radius : near;
