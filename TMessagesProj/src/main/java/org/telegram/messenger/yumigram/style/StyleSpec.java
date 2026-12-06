@@ -36,8 +36,8 @@ public final class StyleSpec {
                         TypeTokens.telegram(), MotionTokens.telegram());
             case YUMI:
             default:
-                return new StyleSpec(InterfaceStyle.YUMI, ShapeTokens.telegram(), MaterialTokens.plain(),
-                        TypeTokens.telegram(), MotionTokens.telegram());
+                return new StyleSpec(InterfaceStyle.YUMI, ShapeTokens.yumi(), MaterialTokens.plain(),
+                        TypeTokens.telegram(), MotionTokens.yumi());
         }
     }
 }

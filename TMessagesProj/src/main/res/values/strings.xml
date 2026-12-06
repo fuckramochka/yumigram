@@ -97,10 +97,10 @@
     <string name="YumiSectionUI">Interface &amp; Player</string>
     <string name="YumiStyleTitle">Interface Style</string>
     <string name="YumiStyleMd3Pixel">MD3 Pixel OS</string>
-    <string name="YumiStyleLiquidGlass">Liquid Glass iOS 27</string>
+    <string name="YumiStyleLiquidGlass">Liquid Glass</string>
     <string name="YumiStyleYumi">Yumi</string>
     <string name="YumiStyleStandard">Standard Telegram</string>
-    <string name="YumiStyleInfo">Changes only shapes, sizes, spacing and motion. Colors and your theme are never changed.</string>
+    <string name="YumiStyleInfo">Choose a complete interface layout. Your Telegram theme and colors stay in control.</string>
     <string name="YumiSpotifyPlayer">Spotify-Style Music Player</string>
     <string name="YumiSpotifyPlayerInfo">Redesigns audio player with prominent album cover, circular controls and Spotify aesthetic</string>
     <string name="YumiSpotifyDynamicColor">Dynamic Album Colors</string>

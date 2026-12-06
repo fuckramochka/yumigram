@@ -1,5 +1,9 @@
 # Interface styles (Yumigram)
 
+This file describes the current token-based implementation. The proposed move to complete,
+independent interfaces is documented in [the interface variants implementation plan](INTERFACE_VARIANTS_PLAN.md).
+That plan is not implemented functionality.
+
 Yumigram supports four switchable interface styles. **A style never changes colors, accents or
 the color theme.** It only changes shapes, sizes, spacing/positions, materials, typography and
 motion. The user's `.attheme`, accent, day/night mode and wallpaper stay exactly as chosen.

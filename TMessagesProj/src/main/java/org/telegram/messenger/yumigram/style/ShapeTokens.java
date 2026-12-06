@@ -51,6 +51,11 @@ public final class ShapeTokens {
         return new ShapeTokens(1f, 17, 6, 1f, 12, 16, 12, 18, 16, 8, 1, 16);
     }
 
+    /** Yumi's modular surfaces use clipped module corners and compact message groups. */
+    public static ShapeTokens yumi() {
+        return new ShapeTokens(1f, 18, 5, 0.82f, 14, 20, 18, 14, 24, 18, 1, 18);
+    }
+
     /** Material Design 3 shape scale with a slightly more spacious layout. */
     public static ShapeTokens md3() {
         return new ShapeTokens(1.04f, 20, 8, 0.5f, 14, 16, 16, 999, 28, 16, 1, 16);
