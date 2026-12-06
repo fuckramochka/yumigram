@@ -27,6 +27,7 @@ import androidx.annotation.NonNull;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.Utilities;
@@ -349,6 +350,26 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
         profileGiftOrbitsEnabled = enabled;
         invalidate();
+    }
+
+    private boolean isProfileV2StyleEnabled() {
+        return org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                || YumiConfig.isProfileV2Enabled();
+    }
+
+    private boolean supportsProfileGiftOrbits() {
+        if (!profileGiftOrbitsEnabled || !isProfileV2StyleEnabled()) {
+            return false;
+        }
+        if (dialogId > 0) {
+            return true;
+        }
+        if (dialogId < 0) {
+            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            return ChatObject.isChannelAndNotMegaGroup(chat);
+        }
+        return false;
     }
 
     public void setSpinAreaBottom(float bottom) {
@@ -905,7 +926,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     public int maxCount;
 
     public void update() {
-        if (dialogId <= 0 || !YumiConfig.isProfileV2Enabled()) {
+        if (!supportsProfileGiftOrbits()) {
             clearGifts();
             return;
         }
@@ -921,11 +942,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         giftIds.clear();
 
         final TLRPC.EmojiStatus emojiStatus;
-        if (dialogId >= 0) {
+        if (dialogId > 0) {
             final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             emojiStatus = user == null ? null : user.emoji_status;
         } else {
-            final TLRPC.User chat = MessagesController.getInstance(currentAccount).getUser(-dialogId);
+            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             emojiStatus = chat == null ? null : chat.emoji_status;
         }
         if (emojiStatus instanceof TLRPC.TL_emojiStatusCollectible) {
@@ -1074,14 +1095,14 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             gift.frameDrawn = false;
             gift.bounds.setEmpty();
         }
-        if (!active || !profileGiftOrbitsEnabled || !YumiConfig.isProfileV2Enabled() || dialogId <= 0 || gifts.isEmpty() || expandProgress >= 1.0f || collapseProgress <= 0f) return;
+        if (!active || !supportsProfileGiftOrbits() || gifts.isEmpty() || expandProgress >= 1.0f || collapseProgress <= 0f) return;
 
         final float realX = avatarContainer.getX();
         final float realY = avatarContainer.getY();
         final float realW = (avatarContainer.getWidth()) * avatarContainer.getScaleX();
         final float realH = (avatarContainer.getHeight()) * avatarContainer.getScaleY();
 
-        final float sz = dpf2(YumiConfig.isProfileV2Enabled() ? 60 : 96);
+        final float sz = dpf2(60);
         final float ax = Math.min(realX, (getWidth() - sz) / 2f);
         final float ay = Math.max(realY, (maxExpandY - sz) / 2f);
         final float aw = Math.max(realW, sz);
@@ -1256,7 +1277,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 } else {
                     animateVisibleGifts = true;
                 }
-            } else if (YumiConfig.isProfileV2Enabled()) {
+            } else if (supportsProfileGiftOrbits()) {
                 final float phase = angle + i * .37f;
                 final float beat = (float) Math.sin(phase * 2.15f);
                 scale *= 1f + .045f * groove * beat;
@@ -1281,7 +1302,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             gift.frameDrawn = false;
         }
         framesPrepared = true;
-        if (animateVisibleGifts && active && YumiConfig.isProfileV2Enabled() && isAttachedToWindow()) {
+        if (animateVisibleGifts && active && supportsProfileGiftOrbits() && isAttachedToWindow()) {
             postInvalidateDelayed(34);
         }
     }
@@ -1332,7 +1353,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (!active || headerAlpha <= .01f || !YumiConfig.isProfileV2Enabled() || dialogId <= 0 || expandProgress >= .02f || profileScroll >= dp(18f) || collapseProgress <= 0f || actionBarProgress >= 1f) return false;
+        if (!active || headerAlpha <= .01f || !supportsProfileGiftOrbits() || expandProgress >= .02f || profileScroll >= dp(18f) || collapseProgress <= 0f || actionBarProgress >= 1f) return false;
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             pressedGift = getGiftUnder(event.getX(), event.getY());

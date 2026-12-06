@@ -272,7 +272,10 @@ public class ProfileActionsView extends View {
     }
 
     private boolean isProfileV2() {
-        return YumiConfig.isProfileV2Enabled() && (mode == MODE_USER || mode == MODE_MY_PROFILE || mode == MODE_BOT);
+        final boolean profileV2Style = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                || YumiConfig.isProfileV2Enabled();
+        return profileV2Style && (mode == MODE_USER || mode == MODE_MY_PROFILE || mode == MODE_BOT);
     }
 
     public boolean hasVisibleActions() {
