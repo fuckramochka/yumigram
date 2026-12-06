@@ -110,7 +110,7 @@
     <string name="YumiDensityComfortable">Comfortable chat list</string>
     <string name="YumiDensitySpacious">Spacious chat list</string>
     <string name="YumiReducedMotion">Reduce interface motion</string>
-    <string name="YumiAvatarStyleDefault">Use this interface's avatar style</string>
+    <string name="YumiAvatarStyleDefault">Use the avatar style set by this interface</string>
     <string name="YumiAvatarStyleCircle">Circular avatars</string>
     <string name="YumiAvatarStyleSoftSquare">Soft square avatars</string>
     <string name="YumiMessageShape">Message shape</string>
