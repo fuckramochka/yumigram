@@ -48,6 +48,11 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     private boolean needDivider;
     private boolean contentDescriptionValueFirst;
     private boolean multiline;
+    private boolean profileV2Layout;
+    private boolean profileV2Colored;
+    private boolean profileV2SecondaryLine;
+    private int profileV2LabelColor;
+    private final Paint profileV2DividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private Theme.ResourcesProvider resourcesProvider;
 
@@ -169,6 +174,37 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         addView(imageView, LayoutHelper.createFrameRelatively(48, 48, Gravity.END | Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
     }
 
+    /** Uses the Profile v2 order: secondary label above the primary value. */
+    public void setProfileV2Layout(boolean hasSecondaryLine, boolean colored, int labelColor) {
+        if (profileV2Layout && profileV2SecondaryLine == hasSecondaryLine && profileV2Colored == colored && profileV2LabelColor == labelColor) return;
+        profileV2Layout = true;
+        profileV2SecondaryLine = hasSecondaryLine;
+        profileV2Colored = colored;
+        profileV2LabelColor = labelColor;
+        profileV2DividerPaint.setColor(Color.argb(38, 255, 255, 255));
+        profileV2DividerPaint.setStrokeWidth(dp(.66f));
+        setMinimumHeight(dp(64));
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        textView.setPadding(dp(6), 0, dp(6), 0);
+        valueTextView.setPadding(0, 0, 0, 0);
+        FrameLayout.LayoutParams textParams = (FrameLayout.LayoutParams) textView.getLayoutParams();
+        textParams.gravity = Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        textParams.topMargin = dp(32);
+        textParams.leftMargin = dp(10);
+        textParams.rightMargin = dp(10);
+        textParams.bottomMargin = dp(hasSecondaryLine ? 34 : 10);
+        textView.setLayoutParams(textParams);
+        FrameLayout.LayoutParams labelParams = (FrameLayout.LayoutParams) valueTextView.getLayoutParams();
+        labelParams.gravity = Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        labelParams.topMargin = dp(11);
+        labelParams.leftMargin = dp(16);
+        labelParams.rightMargin = dp(16);
+        labelParams.bottomMargin = 0;
+        valueTextView.setLayoutParams(labelParams);
+        updateColors();
+    }
+
     protected int processColor(int color) {
         return color;
     }
@@ -189,16 +225,35 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-            multiline ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(dp(60) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY)
+            multiline ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(Math.max(dp(60), getSuggestedMinimumHeight()) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY)
         );
+        if (profileV2Layout) {
+            FrameLayout.LayoutParams textParams = (FrameLayout.LayoutParams) textView.getLayoutParams();
+            int top = dp(11) + valueTextView.getMeasuredHeight() + dp(3);
+            if (textParams.topMargin != top || !multiline) {
+                textParams.topMargin = top;
+                super.onMeasure(
+                    MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
+                    multiline ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(Math.max(dp(64), top + textView.getMeasuredHeight() + dp(10)) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY)
+                );
+            }
+        }
+    }
+
+    public void setNeedDivider(boolean divider) {
+        if (needDivider != divider) {
+            needDivider = divider;
+            setWillNotDraw(!divider);
+            requestLayout();
+            invalidate();
+        }
     }
 
     public void setTextAndValue(CharSequence text, CharSequence value, boolean divider) {
         textView.setText(text);
         valueTextView.setText(value);
         rightValueTextView.setVisibility(View.GONE);
-        needDivider = divider;
-        setWillNotDraw(!needDivider);
+        setNeedDivider(divider);
     }
 
     public void setTextAndValue(CharSequence text, CharSequence value, CharSequence value2, boolean divider) {
@@ -206,8 +261,7 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setText(value);
         rightValueTextView.setVisibility(View.VISIBLE);
         rightValueTextView.setText(value2);
-        needDivider = divider;
-        setWillNotDraw(!needDivider);
+        setNeedDivider(divider);
     }
 
     public void setImage(Drawable drawable) {
@@ -215,8 +269,19 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setImage(Drawable drawable, CharSequence imageContentDescription) {
-        ((MarginLayoutParams) valueTextView.getLayoutParams()).rightMargin = !LocaleController.isRTL && drawable != null ? dp(28 + 12 + 12 + 6) : dp(23);
+        MarginLayoutParams labelParams = (MarginLayoutParams) valueTextView.getLayoutParams();
+        if (profileV2Layout) {
+            final int inset = dp(16);
+            final int trailing = dp(drawable == null ? 16 : 64);
+            labelParams.leftMargin = LocaleController.isRTL ? trailing : inset;
+            labelParams.rightMargin = LocaleController.isRTL ? inset : trailing;
+        } else {
+            labelParams.rightMargin = !LocaleController.isRTL && drawable != null ? dp(28 + 12 + 12 + 6) : dp(23);
+        }
         imageView.setImageDrawable(drawable);
+        final boolean qrCode = imageContentDescription != null && imageContentDescription.toString().equals(LocaleController.getString(org.telegram.messenger.R.string.GetQRCode));
+        imageView.setScaleX(profileV2Layout && qrCode ? 1.25f : 1f);
+        imageView.setScaleY(profileV2Layout && qrCode ? 1.25f : 1f);
         imageView.setFocusable(drawable != null);
         imageView.setContentDescription(imageContentDescription);
         if (drawable == null) {
@@ -226,13 +291,14 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
             ThemeBind.selectorBackground(imageView, Theme.createSimpleSelectorCircleDrawable(dp(48), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector, resourcesProvider)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
             imageView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         }
-        int margin = dp(23) + (drawable == null ? 0 : dp(48));
+        int margin = dp(profileV2Layout ? 10 : 23) + (drawable == null ? 0 : dp(48));
         if (LocaleController.isRTL) {
             ((MarginLayoutParams) textView.getLayoutParams()).leftMargin = margin;
         } else {
             ((MarginLayoutParams) textView.getLayoutParams()).rightMargin = margin;
         }
         textView.requestLayout();
+        valueTextView.requestLayout();
     }
 
     public boolean hasImage() {
@@ -253,8 +319,8 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     public void setTextWithEmojiAndValue(CharSequence text, CharSequence value, boolean divider) {
         textView.setText(Emoji.replaceEmoji(text, textView.getPaint().getFontMetricsInt(), false));
         valueTextView.setText(value);
-        needDivider = divider;
-        setWillNotDraw(!divider);
+        rightValueTextView.setVisibility(View.GONE);
+        setNeedDivider(divider);
     }
 
     public void setContentDescriptionValueFirst(boolean contentDescriptionValueFirst) {
@@ -270,12 +336,12 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     @Override
     protected void onDraw(Canvas canvas) {
         if (needDivider) {
-            Paint paint = resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : Theme.dividerPaint;
+            Paint paint = profileV2Colored ? profileV2DividerPaint : resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : Theme.dividerPaint;
             if (paint == null) paint = Theme.dividerPaint;
             canvas.drawLine(
-                LocaleController.isRTL ? 0 : dp(20),
+                profileV2Layout ? dp(16) : (LocaleController.isRTL ? 0 : dp(20)),
                 getMeasuredHeight() - 1,
-                getMeasuredWidth() - (LocaleController.isRTL ? dp(20) : 0),
+                getMeasuredWidth() - (profileV2Layout ? dp(16) : (LocaleController.isRTL ? dp(20) : 0)),
                 getMeasuredHeight() - 1,
                 paint
             );
@@ -295,11 +361,11 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         textView.setLinkTextColor(processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider)));
-        textView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        textView.setTextColor(profileV2Colored ? Color.WHITE : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         textView.invalidate();
         valueTextView.setLinkTextColor(processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider)));
-        valueTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
-        rightValueTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+        valueTextView.setTextColor(profileV2Colored ? profileV2LabelColor : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+        rightValueTextView.setTextColor(profileV2Colored ? profileV2LabelColor : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
         valueTextView.invalidate();
     }
 

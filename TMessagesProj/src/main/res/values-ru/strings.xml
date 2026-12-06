@@ -115,6 +115,7 @@
     <string name="YumiHideSponsoredInfo">Скрывает рекламные посты в публичных каналах</string>
     <string name="YumiConfirmVoiceCall">Подтверждение перед звонком</string>
     <string name="YumiConfirmVoiceCallInfo">Запрашивать подтверждение перед звонком во избежание случайных нажатий</string>
+    <string name="YumiProfileMore">Ещё</string>
     <string name="YumiProfileV2">Профиль V2</string>
     <string name="YumiAiInputHint">Спросите ИИ Агента или дайте команду…</string>
     <string name="YumiAiGreeting">Привет! Я твой личный ИИ Агент Yumi Copilot ✨\n\nЯ могу:\n• Пересказать любой твой чат или канал\n• Прочитать беседу и найти ответы\n• Отправить сообщение за тебя («Напиши [Имя]: [Текст]»)\n• Ответить на любой вопрос и перевести текст.</string>
@@ -425,4 +426,5 @@
     <string name="YumiAiAssistantLabel">Yumi AI</string>
     <string name="YumiAiAssistantWorking">Yumi AI · работает</string>
     <string name="YumiExteraGramAttribution">Система плагинов на основе exteraGram</string>
+    <string name="StatusHiddenShow">когда?</string>
 </resources>

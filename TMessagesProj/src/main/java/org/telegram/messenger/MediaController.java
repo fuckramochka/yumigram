@@ -140,6 +140,10 @@ import java.util.concurrent.CountDownLatch;
 
 public class MediaController implements AudioManager.OnAudioFocusChangeListener, NotificationCenter.NotificationCenterDelegate, SensorEventListener {
 
+    public interface ProfileAudioBeatListener {
+        void onProfileAudioBeat(int account, long dialogId, float beat, float bass, float energy, boolean analyzed);
+    }
+
     private native int startRecord(String path, int sampleRate);
 
     private native int writeFrame(ByteBuffer frame, int len);
@@ -1097,6 +1101,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     private boolean isPaused = false;
     private boolean wasPlayingAudioBeforePause = false;
     private VideoPlayer audioPlayer = null;
+    private volatile Object profileAudioBeatListenerOwner;
+    private volatile ProfileAudioBeatListener profileAudioBeatListener;
     private VideoPlayer emojiSoundPlayer = null;
     private int emojiSoundPlayerNum = 0;
     private boolean isStreamingCurrentAudio;
@@ -1494,6 +1500,21 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             }
         }
         return localInstance;
+    }
+
+    public void setProfileAudioBeatListener(Object owner, ProfileAudioBeatListener listener) {
+        if (owner == null) {
+            return;
+        }
+        profileAudioBeatListenerOwner = listener == null ? null : owner;
+        profileAudioBeatListener = listener;
+    }
+
+    public void clearProfileAudioBeatListener(Object owner) {
+        if (owner != null && profileAudioBeatListenerOwner == owner) {
+            profileAudioBeatListener = null;
+            profileAudioBeatListenerOwner = null;
+        }
     }
 
     public MediaController() {
@@ -4013,14 +4034,30 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     }
                 });
                 audioPlayer.setAudioVisualizerDelegate(new VideoPlayer.AudioVisualizerDelegate() {
+                    private float previousAudioEnergy;
+                    private float audioBeatPulse;
+                    private boolean hasPreviousAudioEnergy;
+
                     @Override
                     public void onVisualizerUpdate(boolean playing, boolean animate, float[] values) {
                         Theme.getCurrentAudiVisualizerDrawable().setWaveform(playing, animate, values);
+                        float energy = playing && values != null && values.length > 8 ? values[8] : 0f;
+                        float onset = playing && hasPreviousAudioEnergy ? Math.max(0f, energy - previousAudioEnergy) : 0f;
+                        previousAudioEnergy = energy;
+                        hasPreviousAudioEnergy = playing && values != null;
+                        audioBeatPulse = playing ? Math.max(Math.min(onset * 5f, 1f), audioBeatPulse * .82f) : 0f;
+                        ProfileAudioBeatListener listener = profileAudioBeatListener;
+                        if (listener != null) {
+                            float bass = playing && values != null && values.length > 7
+                                    ? values[7]
+                                    : 0f;
+                            listener.onProfileAudioBeat(messageObject.currentAccount, messageObject.getDialogId(), audioBeatPulse, bass, energy, playing && values != null && values.length > 8);
+                        }
                     }
 
                     @Override
                     public boolean needUpdate() {
-                        return Theme.getCurrentAudiVisualizerDrawable().getParentView() != null;
+                        return Theme.getCurrentAudiVisualizerDrawable().getParentView() != null || profileAudioBeatListener != null;
                     }
                 });
                 if (exists) {

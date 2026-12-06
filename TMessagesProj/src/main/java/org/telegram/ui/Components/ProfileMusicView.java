@@ -20,6 +20,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -30,6 +31,8 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.MediaController;
+import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -48,7 +51,19 @@ public class ProfileMusicView extends View {
 
     private Text author, title;
     private CharSequence authorText, titleText;
+    private CharSequence trackArtistText, trackTitleText;
+    private boolean hasMusicDocument;
     private boolean profileV2;
+    private boolean profileV2MusicPlaying;
+    private final float[] profileV2BarHeights = {12f, 8f, 4f};
+    private final float[] profileV2BarVelocities = {0f, 0f, 0f};
+    private final float[] profileV2BarTargets = {12f, 8f, 4f};
+    private long profileV2BarsLastTime;
+    private float profileV2BarsTime;
+    private float profileV2AudioBeat;
+    private float profileV2AudioBass;
+    private float profileV2AudioEnergy;
+    private boolean profileV2PulseAnalyzed;
     private ProfileMusicView trailingView;
     private ProfileMusicView leadingView;
 
@@ -75,13 +90,29 @@ public class ProfileMusicView extends View {
     }
 
     private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path clipPath = new Path();
 
     private final ButtonBounce bounce = new ButtonBounce(this);
+    private boolean touchCaptured;
+    private boolean scrubStarted, gestureMoved, longPressTriggered;
+    private float touchDownX, touchDownY, scrubStart, scrubFraction = -1f;
+    private MessageObject profilePlaybackMessage;
+    private float playbackProgress;
+    private float playbackProgressAnchor;
+    private long playbackProgressAnchorTime;
+    private final int touchSlop;
+    private final Runnable longPressRunnable = () -> {
+        if (touchCaptured && !gestureMoved && profileV2) {
+            longPressTriggered = performLongClick();
+            if (longPressTriggered) bounce.setPressed(false);
+        }
+    };
 
     public ProfileMusicView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        touchSlop = android.view.ViewConfiguration.get(context).getScaledTouchSlop();
 
         icon = context.getResources().getDrawable(R.drawable.files_music).mutate();
 
@@ -142,7 +173,7 @@ public class ProfileMusicView extends View {
     }
 
     private void checkTextColor() {
-        final boolean useBlackText = parentExpanded < 0.8f && isButtonColorLight();
+        final boolean useBlackText = !hasColorById && parentExpanded < 0.8f && isButtonColorLight();
         textColor = useBlackText ? Color.BLACK : Color.WHITE;
         icon.setColorFilter(useBlackText ? filterColorBlack : filterColorWhite);
         iconPaint.setColor(textColor);
@@ -162,21 +193,10 @@ public class ProfileMusicView extends View {
 
 
     public void setMusicDocument(TLRPC.Document document) {
-        CharSequence author = getAuthor(document);
-        CharSequence title = getTitle(document);
-        if (TextUtils.isEmpty(author)) {
-            if (TextUtils.isEmpty(title)) {
-                author = getString(R.string.AudioUnknownArtist);
-                title = " - " + getString(R.string.AudioUnknownTitle);
-            } else {
-                author = "";
-            }
-        } else if (!TextUtils.isEmpty(title)) {
-            title = " - " + title;
-        } else {
-            title = "";
-        }
-        setText(author, title);
+        trackArtistText = getAuthor(document);
+        trackTitleText = getTitle(document);
+        hasMusicDocument = true;
+        updateMusicText();
     }
 
     public static CharSequence getTitle(TLRPC.Document document) {
@@ -219,19 +239,97 @@ public class ProfileMusicView extends View {
     public void setText(CharSequence author, CharSequence title) {
         authorText = author;
         titleText = title;
-        this.author = new Text(author, profileV2 ? 12 : 11, AndroidUtilities.bold());
-        this.title = new Text(title, profileV2 ? 12 : 11);
+        this.author = new Text(author, profileV2 ? 12 : 11, profileV2 ? AndroidUtilities.medium() : AndroidUtilities.bold());
+        this.title = new Text(title, profileV2 ? 12 : 11, profileV2 ? AndroidUtilities.regular() : null);
 
-        setContentDescription(getString(R.string.AccDescrProfileMusic) + " " + author + " — " + title);
+        setContentDescription(getString(R.string.AccDescrProfileMusic) + " " + author + (profileV2 ? title : " — " + title));
     }
 
     public void setProfileV2(boolean enabled) {
         if (profileV2 == enabled) return;
         profileV2 = enabled;
-        if (authorText != null && titleText != null) {
+        radialGradient = null;
+        if (hasMusicDocument) {
+            updateMusicText();
+        } else if (authorText != null && titleText != null) {
             setText(authorText, titleText);
         }
         invalidate();
+    }
+
+    public void setMusicPlaying(boolean playing) {
+        if (profileV2MusicPlaying == playing) return;
+        playbackProgressAnchor = getProfilePlaybackProgress();
+        playbackProgressAnchorTime = SystemClock.uptimeMillis();
+        profileV2MusicPlaying = playing;
+        if (!playing) {
+            profileV2AudioBeat = 0f;
+            profileV2AudioBass = 0f;
+            profileV2AudioEnergy = 0f;
+            profileV2PulseAnalyzed = false;
+        }
+        profileV2BarsLastTime = SystemClock.uptimeMillis();
+        if (playing) profileV2BarsTime = 0f;
+        invalidate();
+    }
+
+    public void setMusicPulse(float bass, float beat, float energy, boolean analyzed) {
+        bass = Utilities.clamp01(bass);
+        beat = Utilities.clamp01(beat);
+        energy = Utilities.clamp01(energy);
+        if (Math.abs(profileV2AudioBass - bass) < .01f && Math.abs(profileV2AudioBeat - beat) < .01f && Math.abs(profileV2AudioEnergy - energy) < .01f && profileV2PulseAnalyzed == analyzed) return;
+        profileV2AudioBass = bass;
+        profileV2AudioBeat = beat;
+        profileV2AudioEnergy = energy;
+        profileV2PulseAnalyzed = analyzed;
+        invalidate();
+    }
+
+    public void setProfilePlayback(MessageObject messageObject, float progress) {
+        profilePlaybackMessage = messageObject;
+        playbackProgress = Utilities.clamp01(progress);
+        playbackProgressAnchor = playbackProgress;
+        playbackProgressAnchorTime = SystemClock.uptimeMillis();
+        if (scrubFraction < 0f) {
+            invalidate();
+        }
+    }
+
+    private float getProfilePlaybackProgress() {
+        if (scrubFraction >= 0f) {
+            return Utilities.clamp01(scrubFraction);
+        }
+        float progress = playbackProgress;
+        if (profileV2 && profileV2MusicPlaying && profilePlaybackMessage != null && profilePlaybackMessage.getDuration() > 0 && playbackProgressAnchorTime > 0L) {
+            final float duration = profilePlaybackMessage.getDuration();
+            final float elapsed = Math.max(0f, (SystemClock.uptimeMillis() - playbackProgressAnchorTime) / 1000f);
+            progress = Math.min(1f, playbackProgressAnchor + elapsed / duration);
+        }
+        return Utilities.clamp01(progress);
+    }
+
+    private void updateMusicText() {
+        CharSequence artist = trackArtistText;
+        CharSequence track = trackTitleText;
+        if (profileV2) {
+            if (TextUtils.isEmpty(track)) track = getString(R.string.AudioUnknownTitle);
+            if (TextUtils.isEmpty(artist)) artist = getString(R.string.AudioUnknownArtist);
+            setText(track, " - " + artist);
+            return;
+        }
+        if (TextUtils.isEmpty(artist)) {
+            if (TextUtils.isEmpty(track)) {
+                artist = getString(R.string.AudioUnknownArtist);
+                track = " - " + getString(R.string.AudioUnknownTitle);
+            } else {
+                artist = "";
+            }
+        } else if (!TextUtils.isEmpty(track)) {
+            track = " - " + track;
+        } else {
+            track = "";
+        }
+        setText(artist, track);
     }
 
     /** The pill's glass, like the action buttons'; without it the pill is filled with their color. */
@@ -268,26 +366,71 @@ public class ProfileMusicView extends View {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
-        final float alpha = Utilities.clamp01((currentHeight) / dp(21));
-        if (alpha <= 0) return false;
-        if (event.getAction() == MotionEvent.ACTION_DOWN) {
-            bounce.setPressed(rect.contains(event.getX(), event.getY()));
-        } else if (event.getAction() == MotionEvent.ACTION_MOVE && bounce.isPressed()) {
-            if (!rect.contains(event.getX(), event.getY())) {
-                bounce.setPressed(false);
-            }
-        } else if (event.getAction() == MotionEvent.ACTION_CANCEL) {
-            bounce.setPressed(false);
-        } else if (event.getAction() == MotionEvent.ACTION_UP) {
-            if (bounce.isPressed()) {
-                performClick();
-            }
-            bounce.setPressed(false);
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            touchCaptured = currentHeight > 0 && rect.contains(event.getX(), event.getY());
+            scrubStarted = gestureMoved = false;
+            touchDownX = event.getX();
+            touchDownY = event.getY();
+            scrubStart = getProfilePlaybackProgress();
+            scrubFraction = -1f;
+            longPressTriggered = false;
+            bounce.setPressed(touchCaptured);
+            if (touchCaptured && profileV2) postDelayed(longPressRunnable, 400);
+            return touchCaptured;
         }
-        return bounce.isPressed();
+        if (!touchCaptured) return false;
+        if (action == MotionEvent.ACTION_MOVE) {
+            float dx = event.getX() - touchDownX;
+            float dy = event.getY() - touchDownY;
+            if (!gestureMoved && Math.hypot(dx, dy) > touchSlop) {
+                gestureMoved = true;
+                removeCallbacks(longPressRunnable);
+                if (profileV2 && profilePlaybackMessage != null && Math.abs(dx) > Math.abs(dy) * 1.1f) {
+                    scrubStarted = true;
+                    scrubStart = getProfilePlaybackProgress();
+                    bounce.setPressed(false);
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                } else if (Math.abs(dy) > Math.abs(dx) * 1.1f) {
+                    bounce.setPressed(false);
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                } else {
+                    bounce.setPressed(false);
+                }
+            }
+            if (scrubStarted) {
+                scrubFraction = Utilities.clamp01(scrubStart + dx / Math.max(1f, rect.width()));
+                invalidate();
+            } else if (!gestureMoved) {
+                bounce.setPressed(currentHeight > 0 && rect.contains(event.getX(), event.getY()));
+            }
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            removeCallbacks(longPressRunnable);
+            final boolean clicked = action == MotionEvent.ACTION_UP && !gestureMoved && !longPressTriggered && currentHeight > 0 && bounce.isPressed()
+                    && rect.contains(event.getX(), event.getY());
+            if (action == MotionEvent.ACTION_UP && scrubStarted && profilePlaybackMessage != null) {
+                playbackProgress = scrubFraction < 0f ? getProfilePlaybackProgress() : scrubFraction;
+                MediaController.getInstance().seekToProgress(profilePlaybackMessage, playbackProgress);
+                playbackProgressAnchor = playbackProgress;
+                playbackProgressAnchorTime = SystemClock.uptimeMillis();
+            }
+            bounce.setPressed(false);
+            touchCaptured = false;
+            scrubStarted = gestureMoved = false;
+            scrubFraction = -1f;
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            if (clicked) performClick();
+        }
+        return true;
     }
 
     protected float getContentWidth(float maxWidth) {
+        if (profileV2) {
+            final float textWidth = Math.max(0, maxWidth - dp(16));
+            this.author.ellipsize(textWidth);
+            this.title.ellipsize(Math.max(0, textWidth - this.author.getWidth()));
+            return dp(16) + this.author.getWidth() + this.title.getWidth();
+        }
         final float textWidth = Math.max(0, maxWidth - dp(16) - dp(16.6f) - dp(8));
         this.author.ellipsize(textWidth / 2f);
         this.title.ellipsize(Math.max(0, textWidth - this.author.getWidth()));
@@ -296,6 +439,52 @@ public class ProfileMusicView extends View {
 
     protected void drawContent(Canvas canvas, float alpha) {
         final float cy = getHeight() / 2f;
+
+        if (profileV2) {
+            final long now = SystemClock.uptimeMillis();
+            final float dt = profileV2BarsLastTime == 0L ? 0f : Math.min(1f / 30f, Math.max(0f, (now - profileV2BarsLastTime) / 1000f));
+            profileV2BarsLastTime = now;
+            profileV2BarsTime += dt;
+            final float[] targets = profileV2BarTargets;
+            if (profileV2MusicPlaying) {
+                if (profileV2PulseAnalyzed) {
+                    targets[0] = 4f + 8f * profileV2AudioBass;
+                    targets[1] = 4f + 8f * Math.min(.35f * profileV2AudioEnergy + .8f * profileV2AudioBeat, 1f);
+                    targets[2] = 4f + 8f * profileV2AudioEnergy * (.55f + .45f * (float) Math.sin(Math.PI * profileV2BarsTime * 2f));
+                } else {
+                    final float t = profileV2BarsTime;
+                    final float bass = .5f + .5f * (float) Math.sin(t * 2f * (float) Math.PI * 1.7f);
+                    final float beat = Math.max(0f, (float) Math.sin(t * 2f * (float) Math.PI * 2f));
+                    final float energy = .55f + .35f * (float) Math.sin(t * 2f * (float) Math.PI * .9f + 1f);
+                    targets[0] = 4f + 8f * bass;
+                    targets[1] = 4f + 8f * Math.min(.35f * energy + .8f * beat, 1f);
+                    targets[2] = 4f + 8f * energy * (.55f + .45f * (float) Math.sin((float) Math.PI * t * 2f));
+                }
+            } else {
+                targets[0] = 12f;
+                targets[1] = 8f;
+                targets[2] = 4f;
+            }
+            final int wasAlpha = iconPaint.getAlpha();
+            iconPaint.setAlpha((int) (wasAlpha * alpha));
+            boolean barsMoving = profileV2MusicPlaying;
+            for (int i = 0; i < profileV2BarHeights.length; i++) {
+                profileV2BarVelocities[i] += (380f * (targets[i] - profileV2BarHeights[i]) - 30f * profileV2BarVelocities[i]) * dt;
+                profileV2BarHeights[i] += profileV2BarVelocities[i] * dt;
+                barsMoving |= Math.abs(targets[i] - profileV2BarHeights[i]) > .05f || Math.abs(profileV2BarVelocities[i]) > .05f;
+                final float height = dp(Math.max(2f, Math.min(12f, profileV2BarHeights[i])));
+                final float left = dp(i * 3);
+                final float barTop = cy - height / 2f;
+                canvas.drawRoundRect(left, barTop, left + dp(2), barTop + height, dp(1), dp(1), iconPaint);
+            }
+            iconPaint.setAlpha(wasAlpha);
+            if (barsMoving && isAttachedToWindow()) postInvalidateDelayed(33);
+            canvas.translate(dp(16), 0);
+            this.author.draw(canvas, 0, cy, textColor, alpha);
+            canvas.translate(this.author.getWidth(), 0);
+            this.title.draw(canvas, 0, cy, textColor, 0.65f * alpha);
+            return;
+        }
 
         final int iconSz = dp(13);
         icon.setBounds(0, (int) cy - iconSz / 2, iconSz, (int) cy + iconSz / 2);
@@ -312,13 +501,26 @@ public class ProfileMusicView extends View {
         canvas.drawPath(arrowPath, arrowPaint);
     }
 
+    /** Scale a pill's full content when its frame is narrower than its natural size. */
+    protected float getProfileV2ContentScale(float availableWidth) {
+        return 1f;
+    }
+
+    protected float getProfileV2ContentInset() {
+        return dp(14);
+    }
+
     private boolean hasVisibleCompanion() {
         ProfileMusicView companion = trailingView != null ? trailingView : leadingView;
         return companion != null && companion.getVisibility() == VISIBLE;
     }
 
-    private float getPillWidth(float maxWidth) {
-        return dp(16) + getContentWidth(maxWidth);
+    protected float getPillWidth(float maxWidth) {
+        if (profileV2) {
+            final float inset = dp(28);
+            return Math.min(Math.max(0, maxWidth), inset + getContentWidth(Math.max(0, maxWidth - inset)));
+        }
+        return Math.min(Math.max(0, maxWidth), dp(16) + getContentWidth(Math.max(0, maxWidth)));
     }
 
     @Override
@@ -334,8 +536,8 @@ public class ProfileMusicView extends View {
             return;
         }
 
-        final int padding = dp(12);
-        final int maxWidth = getWidth() - padding * 2;
+        final int padding = dp(profileV2 ? 16 : 12);
+        final int maxWidth = Math.max(0, getWidth() - padding * 2);
 
         float containerWidth;
         float left;
@@ -343,18 +545,18 @@ public class ProfileMusicView extends View {
             ProfileMusicView leading = leadingView != null ? leadingView : this;
             ProfileMusicView trailing = trailingView != null ? trailingView : this;
             // Reserve the balance first so long song titles cannot push it offscreen.
-            float trailingWidth = trailing.getPillWidth(maxWidth / 2f);
-            float leadingWidth = leading.getPillWidth(Math.max(0, maxWidth - trailingWidth - dp(6)));
-            left = (getWidth() - leadingWidth - dp(6) - trailingWidth) / 2f;
+            float trailingWidth = trailing.getPillWidth(profileV2 ? Math.max(0, maxWidth - dp(8)) : maxWidth / 2f);
+            float leadingWidth = leading.getPillWidth(Math.max(0, maxWidth - trailingWidth - dp(profileV2 ? 8 : 6)));
+            left = (getWidth() - leadingWidth - dp(profileV2 ? 8 : 6) - trailingWidth) / 2f;
             containerWidth = leadingView != null ? trailingWidth : leadingWidth;
-            if (leadingView != null) left += leadingWidth + dp(6);
+            if (leadingView != null) left += leadingWidth + dp(profileV2 ? 8 : 6);
         } else {
             containerWidth = getPillWidth(maxWidth);
             left = (getWidth() - containerWidth) / 2f;
         }
 
-        final float pillHeight = dp(profileV2 ? 20 : 17);
-        final float pillTop = dp(profileV2 ? 8.5f : 10);
+        final float pillHeight = dp(profileV2 ? 24 : 17);
+        final float pillTop = dp(profileV2 ? 6.5f : 10);
         rect.set(left, pillTop, left + containerWidth, pillTop + pillHeight * alpha);
         canvas.save();
         canvas.scale(scale, scale, rect.centerX(), getHeight() / 2f);
@@ -379,7 +581,7 @@ public class ProfileMusicView extends View {
                 if (radialGradient == null || radialGradientWidth != rect.width()) {
                     radialGradientWidth = rect.width();
                     radialGradient = new RadialGradient(
-                        rect.width() / 2f, dp(17) / 2f, rect.width() * 0.65f,
+                        rect.width() / 2f, pillHeight / 2f, Math.max(1f, rect.width() * 0.65f),
                         Theme.multAlpha(buttonColor, 0.8f), buttonColor,
                         Shader.TileMode.CLAMP
                     );
@@ -395,9 +597,39 @@ public class ProfileMusicView extends View {
         clipPath.rewind();
         clipPath.addRoundRect(rect, rect.height() / 2f, rect.height() / 2f, Path.Direction.CW);
 
+        if (profileV2) {
+            final float fraction = getProfilePlaybackProgress();
+            if (fraction > 0f) {
+                float[] hsv = new float[3];
+                Color.colorToHSV(buttonColor == 0 ? Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider) : buttonColor, hsv);
+                hsv[1] = Math.min(1f, hsv[1] * 1.15f);
+                hsv[2] = 1f;
+                final int fill = Color.HSVToColor((int) ((Theme.isCurrentThemeDark() ? 102 : 56) * alpha), hsv);
+                progressPaint.setColor(fill);
+                canvas.save();
+                canvas.clipPath(clipPath);
+                canvas.drawRect(rect.left, rect.top, rect.left + rect.width() * fraction, rect.bottom, progressPaint);
+                canvas.restore();
+            }
+            if (scrubFraction < 0f && profileV2MusicPlaying && fraction < 1f && isAttachedToWindow()) {
+                postInvalidateDelayed(16);
+            }
+        }
+
         canvas.save();
         canvas.clipPath(clipPath);
-        canvas.translate(rect.left + dp(8), 0);
+        final float contentInset = profileV2 ? getProfileV2ContentInset() : dp(8);
+        canvas.translate(rect.left + contentInset, 0);
+        if (profileV2) {
+            final float availableContentWidth = Math.max(0f, rect.width() - contentInset * 2f);
+            final float contentScale = Utilities.clamp01(getProfileV2ContentScale(availableContentWidth));
+            if (contentScale < .999f) {
+                final float naturalContentWidth = availableContentWidth / Math.max(.001f, contentScale);
+                canvas.translate(availableContentWidth * .5f, getHeight() * .5f);
+                canvas.scale(contentScale, contentScale);
+                canvas.translate(-naturalContentWidth * .5f, -getHeight() * .5f);
+            }
+        }
         drawContent(canvas, alpha);
 
         canvas.restore();
