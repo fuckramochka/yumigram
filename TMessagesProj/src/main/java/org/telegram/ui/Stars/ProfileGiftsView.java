@@ -840,7 +840,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 float flowX = -y * swirl;
                 float flowY = x * swirl;
                 if (sparkleStir > .02f) {
-                    final float eddy = (float) Math.sin(x * 5f + sparklePhases[i] * 3f) * Math.cos(y * 4f - sparklePhases[i]);
+                    final float eddy = (float) (Math.sin(x * 5f + sparklePhases[i] * 3f) * Math.cos(y * 4f - sparklePhases[i]));
                     flowX += eddy * 1.2f * sparkleStir;
                     flowY += (float) Math.cos(x * 4f + sparklePhases[i]) * 1.2f * sparkleStir;
                 }
@@ -1237,10 +1237,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 final long now = SystemClock.uptimeMillis();
                 final float dt = Math.min(.04f, Math.max(.001f, (now - gift.physicsTime) / 1000f));
                 gift.physicsTime = now;
-                final float dx = gx - gift.dragX;
-                final float dy = gy - gift.dragY;
-                gift.velocityX += (dx * 32f - gift.velocityX * 8.8f) * dt;
-                gift.velocityY += (dy * 32f - gift.velocityY * 8.8f) * dt;
+                final float returnDx = gx - gift.dragX;
+                final float returnDy = gy - gift.dragY;
+                gift.velocityX += (returnDx * 32f - gift.velocityX * 8.8f) * dt;
+                gift.velocityY += (returnDy * 32f - gift.velocityY * 8.8f) * dt;
                 gift.dragX += gift.velocityX * dt;
                 gift.dragY += gift.velocityY * dt;
                 gx = gift.dragX;

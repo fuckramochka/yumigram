@@ -77,7 +77,7 @@ public class ProfileBalanceView extends ProfileMusicView {
         if (profileV2Layout && separator >= 0 && separator + 1 < formattedBalance.length()) {
             amountText.setSpan(new RelativeSizeSpan(.75f), separator, formattedBalance.length(), 0);
         }
-        amount = new Text(amountText, textSize, profileV2Layout ? AndroidUtilities.medium() : AndroidUtilities.bold());
+        amount = new Text(amountText, textSize, AndroidUtilities.bold());
     }
 
     @Override

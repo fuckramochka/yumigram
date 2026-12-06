@@ -11,6 +11,8 @@ import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 
+import androidx.core.graphics.drawable.DrawableCompat;
+
 import com.google.zxing.common.detector.MathUtils;
 
 import androidx.core.graphics.ColorUtils;
@@ -551,16 +553,16 @@ public class StarGiftPatterns {
                     final float upperGlow = .4f * upperStep * upperStep;
                     final float localGlow = glowAlpha * shown * (lowerGlow + (upperGlow - lowerGlow) * (glowPosition - lower));
                     final int lit = ColorUtils.blendARGB(backdrop.colorAt(y), Color.WHITE, localGlow);
-                    pattern.setColor(Color.rgb(blackOverlayChannel(Color.red(lit)), blackOverlayChannel(Color.green(lit)), blackOverlayChannel(Color.blue(lit))));
+                    DrawableCompat.setTint(pattern, Color.rgb(blackOverlayChannel(Color.red(lit)), blackOverlayChannel(Color.green(lit)), blackOverlayChannel(Color.blue(lit))));
                 } else {
-                    pattern.setColor(originalTint);
+                    DrawableCompat.setTint(pattern, originalTint);
                 }
                 pattern.setBounds(Math.round(x) - half, Math.round(y) - half, Math.round(x) + half, Math.round(y) + half);
                 pattern.setAlpha(itemAlpha);
                 pattern.draw(canvas);
             }
         }
-        pattern.setColor(originalTint);
+        DrawableCompat.setTint(pattern, originalTint);
         pattern.setAlpha(255);
     }
 

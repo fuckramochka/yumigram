@@ -239,7 +239,7 @@ public class ProfileMusicView extends View {
     public void setText(CharSequence author, CharSequence title) {
         authorText = author;
         titleText = title;
-        this.author = new Text(author, profileV2 ? 12 : 11, profileV2 ? AndroidUtilities.medium() : AndroidUtilities.bold());
+        this.author = new Text(author, profileV2 ? 12 : 11, AndroidUtilities.bold());
         this.title = new Text(title, profileV2 ? 12 : 11, profileV2 ? AndroidUtilities.regular() : null);
 
         setContentDescription(getString(R.string.AccDescrProfileMusic) + " " + author + (profileV2 ? title : " — " + title));
@@ -301,7 +301,7 @@ public class ProfileMusicView extends View {
         }
         float progress = playbackProgress;
         if (profileV2 && profileV2MusicPlaying && profilePlaybackMessage != null && profilePlaybackMessage.getDuration() > 0 && playbackProgressAnchorTime > 0L) {
-            final float duration = profilePlaybackMessage.getDuration();
+            final float duration = (float) profilePlaybackMessage.getDuration();
             final float elapsed = Math.max(0f, (SystemClock.uptimeMillis() - playbackProgressAnchorTime) / 1000f);
             progress = Math.min(1f, playbackProgressAnchor + elapsed / duration);
         }

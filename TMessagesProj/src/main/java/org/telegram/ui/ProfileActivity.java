@@ -525,7 +525,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         final int soft = overlayColor(overlayColor(card, Color.WHITE, 1f), Color.WHITE, .5f);
         int label = soft;
         float saturation = colorSaturation(label);
-        float contrast = ColorUtils.calculateContrast(label, card);
+        double contrast = ColorUtils.calculateContrast(label, card);
         for (float amount = .02f; (saturation > .3f || contrast < 3.5f) && amount <= .7f; amount += .02f) {
             label = ColorUtils.blendARGB(soft, Color.WHITE, amount);
             saturation = colorSaturation(label);
@@ -5995,7 +5995,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         nameTextView.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(4));
         nameTextView.setTextSizePx(dp(17.5f));
         nameTextView.setGravity(Gravity.LEFT);
-        nameTextView.setTypeface(isProfileV2User() ? AndroidUtilities.medium() : AndroidUtilities.bold());
+        nameTextView.setTypeface(AndroidUtilities.bold());
         if (isProfileV2User()) {
             // iOS keeps long names on two lines instead of squeezing them into the header.
             nameTextView.setMaxLines(2);
