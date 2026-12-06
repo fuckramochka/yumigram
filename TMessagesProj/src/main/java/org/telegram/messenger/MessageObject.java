@@ -1086,7 +1086,7 @@ public class MessageObject {
             if (hasCodeCopyButton) {
                 copyIcon = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.msg_copy).mutate();
                 copyIcon.setColorFilter(new PorterDuffColorFilter(copyIconColor, PorterDuff.Mode.SRC_IN));
-                copySelector = Theme.createRadSelectorDrawable(copySelectorColor, 0, 0, Math.min(5, SharedConfig.bubbleRadius), 0);
+                copySelector = Theme.createRadSelectorDrawable(copySelectorColor, 0, 0, org.telegram.messenger.yumigram.style.UiStyleManager.bubbleTightRadius(), 0);
             }
             language = TextUtils.isEmpty(lng) ? null : lng;
             languageLayout = language == null ? null : new Text(language, Math.max(8, SharedConfig.fontSize - 4));
@@ -1145,7 +1145,7 @@ public class MessageObject {
                 copyText = new Text(getString(R.string.CopyCode).toUpperCase(), SharedConfig.fontSize - 3, AndroidUtilities.bold());
                 copyIcon = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.msg_copy).mutate();
                 copyIcon.setColorFilter(new PorterDuffColorFilter(copyIconColor, PorterDuff.Mode.SRC_IN));
-                copySelector = Theme.createRadSelectorDrawable(copySelectorColor, 0, 0, Math.min(5, SharedConfig.bubbleRadius), 0);
+                copySelector = Theme.createRadSelectorDrawable(copySelectorColor, 0, 0, org.telegram.messenger.yumigram.style.UiStyleManager.bubbleTightRadius(), 0);
                 copySeparator = new Paint(Paint.ANTI_ALIAS_FLAG);
             }
             if (TextUtils.isEmpty(lng)) {

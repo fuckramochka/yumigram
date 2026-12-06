@@ -64,9 +64,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private static final int ANIMATOR_ID_COUNTER_VISIBLE = 1;
     private static final int ANIMATOR_ID_COUNTER_ERROR = 2;
 
-    private final BoolAnimator isSelectedAnimator = new BoolAnimator(ANIMATOR_ID_IS_SELECTED, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 320);
-    private final BoolAnimator isHasCounterAnimator = new BoolAnimator(ANIMATOR_ID_COUNTER_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
-    private final BoolAnimator isHasCounterErrorAnimator = new BoolAnimator(ANIMATOR_ID_COUNTER_ERROR, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
+    private final BoolAnimator isSelectedAnimator = new BoolAnimator(ANIMATOR_ID_IS_SELECTED, this, AnimatorUtils.DECELERATE_INTERPOLATOR, org.telegram.messenger.yumigram.style.UiStyleManager.duration(320));
+    private final BoolAnimator isHasCounterAnimator = new BoolAnimator(ANIMATOR_ID_COUNTER_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, org.telegram.messenger.yumigram.style.UiStyleManager.duration(380));
+    private final BoolAnimator isHasCounterErrorAnimator = new BoolAnimator(ANIMATOR_ID_COUNTER_ERROR, this, CubicBezierInterpolator.EASE_OUT_QUINT, org.telegram.messenger.yumigram.style.UiStyleManager.duration(380));
     private int colorSelected;
     private int colorSelectedText;
     private int colorDefault;
@@ -155,8 +155,22 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             final float alpha = AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(selectedFactor);
 
             paintCounterBackground.setColor(Theme.multAlpha(colorSelected, 0.09f * alpha));
-            tmpRectF.set(0, 0, viewWidth, getHeight());
-            final float r = Math.min(tmpRectF.width(), tmpRectF.height()) / 2f;
+            org.telegram.messenger.yumigram.style.InterfaceLayout.Navigation navigation =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.layout().navigation;
+            if (navigation == org.telegram.messenger.yumigram.style.InterfaceLayout.Navigation.LABELED_BAR) {
+                float indicatorWidth = Math.min(dp(40), Math.max(dp(28), viewWidth - dp(12)));
+                tmpRectF.set((viewWidth - indicatorWidth) / 2f, dp(2),
+                        (viewWidth + indicatorWidth) / 2f, Math.min(getHeight() - dp(22), dp(34)));
+            } else if (navigation == org.telegram.messenger.yumigram.style.InterfaceLayout.Navigation.YUMI_DOCK) {
+                tmpRectF.set(dp(3), dp(2), viewWidth - dp(3), getHeight() - dp(2));
+            } else {
+                tmpRectF.set(0, 0, viewWidth, getHeight());
+            }
+            final float r = navigation == org.telegram.messenger.yumigram.style.InterfaceLayout.Navigation.LABELED_BAR
+                    ? Math.min(dp(16), tmpRectF.height() / 2f)
+                    : navigation == org.telegram.messenger.yumigram.style.InterfaceLayout.Navigation.YUMI_DOCK
+                    ? dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sectionRadius)
+                    : Math.min(tmpRectF.width(), tmpRectF.height()) / 2f;
             final float s = lerp(0.6f, 1, selectedFactor) * MathUtils.clamp(attachScale, 0, 1);
             canvas.save();
             canvas.scale(s, s, tmpRectF.centerX(), tmpRectF.centerY());

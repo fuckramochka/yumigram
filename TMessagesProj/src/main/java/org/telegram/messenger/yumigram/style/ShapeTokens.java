@@ -1,13 +1,16 @@
 package org.telegram.messenger.yumigram.style;
 
 /**
- * Geometry tokens, in density-independent pixels. Values are consumed through
- * {@link UiStyleManager#shapes()} so screens never have to hard-code their own radii.
- * The defaults are exactly the values used before interface styles were introduced, therefore
- * {@link InterfaceStyle#YUMI} and {@link InterfaceStyle#STANDARD_TELEGRAM} are no-ops.
+ * Geometry and size tokens, in density-independent pixels.
+ *
+ * <p>Values are read through {@link UiStyleManager#shapes()}. Component owners apply their own
+ * metrics. {@link #sizeScale} is retained for compatibility but never scales global dp
+ * conversion, which would also resize unrelated and system-facing UI.</p>
  */
 public final class ShapeTokens {
 
+    /** Legacy compatibility value. Component-local metrics supersede global size scaling. */
+    public final float sizeScale;
     public final int bubbleRadius;
     public final int bubbleNearRadius;
     /** 1f = full circle, smaller values = squircle. */
@@ -21,9 +24,10 @@ public final class ShapeTokens {
     public final int strokeWidth;
     public final int fabRadius;
 
-    public ShapeTokens(int bubbleRadius, int bubbleNearRadius, float avatarCornerFraction,
+    public ShapeTokens(float sizeScale, int bubbleRadius, int bubbleNearRadius, float avatarCornerFraction,
                        int sectionPadding, int sectionRadius, int cardRadius, int buttonRadius,
                        int sheetRadius, int inputRadius, int strokeWidth, int fabRadius) {
+        this.sizeScale = sizeScale;
         this.bubbleRadius = bubbleRadius;
         this.bubbleNearRadius = bubbleNearRadius;
         this.avatarCornerFraction = avatarCornerFraction;
@@ -42,16 +46,21 @@ public final class ShapeTokens {
     }
 
     public static ShapeTokens telegram() {
-        return new ShapeTokens(17, 6, 1f, 12, 16, 12, 18, 16, 8, 1, 16);
+        return new ShapeTokens(1f, 17, 5, 1f, 12, 16, 12, 18, 16, 8, 1, 16);
     }
 
-    /** Material Design 3 shape scale: large cards/sheets, capsule buttons. */
+    /** Yumi's modular surfaces use clipped module corners and compact message groups. */
+    public static ShapeTokens yumi() {
+        return new ShapeTokens(1f, 18, 5, 0.82f, 14, 20, 18, 14, 24, 18, 1, 18);
+    }
+
+    /** Material Design 3 shape scale with a slightly more spacious layout. */
     public static ShapeTokens md3() {
-        return new ShapeTokens(20, 8, 0.5f, 12, 16, 16, 999, 28, 16, 1, 16);
+        return new ShapeTokens(1f, 20, 8, 0.5f, 14, 16, 16, 999, 28, 16, 1, 16);
     }
 
-    /** Liquid Glass: generous rounding, reduced bubble radius, capsule controls. */
+    /** Liquid Glass: generous rounding, capsule controls and roomier spacing. */
     public static ShapeTokens glass() {
-        return new ShapeTokens(22, 8, 1f, 12, 24, 24, 999, 32, 20, 1, 999);
+        return new ShapeTokens(1f, 22, 8, 1f, 16, 24, 24, 999, 32, 20, 1, 999);
     }
 }

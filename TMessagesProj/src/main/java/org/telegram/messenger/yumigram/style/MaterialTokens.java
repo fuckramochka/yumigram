@@ -1,34 +1,28 @@
 package org.telegram.messenger.yumigram.style;
 
-/** Material/elevation tokens. Glass flags are mirrored into LiteMode in {@link UiStyleManager}. */
+/** Material tokens. Only blur/glass behavior is changed — never theme or accent colors. */
 public final class MaterialTokens {
 
     public final boolean glassEnabled;
     public final boolean blurEnabled;
-    /** Alpha applied to glass surfaces (0..255). */
-    public final int surfaceAlpha;
+    /** Multiplier for blur saturation/intensity; does not touch color keys. */
     public final float blurSaturation;
-    /** Tonal elevation in OKLCH lightness steps, used by the MD3 palette. */
-    public final float tonalElevation;
 
-    public MaterialTokens(boolean glassEnabled, boolean blurEnabled, int surfaceAlpha,
-                          float blurSaturation, float tonalElevation) {
+    public MaterialTokens(boolean glassEnabled, boolean blurEnabled, float blurSaturation) {
         this.glassEnabled = glassEnabled;
         this.blurEnabled = blurEnabled;
-        this.surfaceAlpha = surfaceAlpha;
         this.blurSaturation = blurSaturation;
-        this.tonalElevation = tonalElevation;
     }
 
     public static MaterialTokens plain() {
-        return new MaterialTokens(false, false, 255, 1f, 0f);
+        return new MaterialTokens(false, false, 1f);
     }
 
     public static MaterialTokens md3() {
-        return new MaterialTokens(false, false, 255, 1f, 0.06f);
+        return new MaterialTokens(false, false, 1f);
     }
 
     public static MaterialTokens glass() {
-        return new MaterialTokens(true, true, 0xE6, 1.4f, 0f);
+        return new MaterialTokens(true, true, 1.4f);
     }
 }

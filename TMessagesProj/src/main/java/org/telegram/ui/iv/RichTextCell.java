@@ -1,5 +1,7 @@
 package org.telegram.ui.iv;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -1478,7 +1480,7 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
             }
             AndroidUtilities.rectTmp.set(dp(16), dp(QUOTE_BACKGROUND_OUTER_VPAD_DP), getWidth() - dp(16),
                 getHeight() - dp(QUOTE_BACKGROUND_OUTER_VPAD_DP));
-            final float rad = (float) Math.floor(SharedConfig.bubbleRadius / 3f);
+            final float rad = (float) Math.floor(UiStyleManager.bubbleRadius() / 3f);
             quoteLine.drawBackground(canvas, AndroidUtilities.rectTmp, rad, rad, rad, 1.0f);
             quoteLine.drawLine(canvas, AndroidUtilities.rectTmp, 1.0f);
         } else if (currentRow != null && currentRow.block instanceof TL_iv.pageBlockPullquote) {
@@ -1522,7 +1524,7 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
             if (left < right) {
                 left -= dp(30);
                 right += dp(30);
-                final float rad = (float) Math.floor(SharedConfig.bubbleRadius / 2f);
+                final float rad = (float) Math.floor(UiStyleManager.bubbleRadius() / 2f);
                 final int backgroundTop = dp(QUOTE_BACKGROUND_OUTER_VPAD_DP);
                 final int backgroundBottom = getHeight() - dp(QUOTE_BACKGROUND_OUTER_VPAD_DP);
                 AndroidUtilities.rectTmp.set(left, backgroundTop, right, backgroundBottom);

@@ -262,8 +262,11 @@ public class AndroidUtilities {
     public static ThreadLocal<byte[]> bufferLocal = new ThreadLocal<>();
 
     public static Typeface regular() {
-        String asset = org.telegram.messenger.yumigram.style.UiStyleManager.regularFontAsset();
-        return getTypeface(asset != null ? asset : TYPEFACE_ROBOTO_REGULAR);
+        org.telegram.messenger.yumigram.style.TypeTokens tokens = org.telegram.messenger.yumigram.style.UiStyleManager.type();
+        if (tokens.systemFont) {
+            return Typeface.DEFAULT;
+        }
+        return getTypeface(tokens.regularAsset != null ? tokens.regularAsset : TYPEFACE_ROBOTO_REGULAR);
     }
 
     public static Typeface bold() {
@@ -272,7 +275,9 @@ public class AndroidUtilities {
             if (tokens.systemFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 mediumTypeface = Typeface.create(null, tokens.mediumWeight, false);
             } else if (tokens.mediumAsset != null) {
-                mediumTypeface = getTypeface(tokens.mediumAsset);
+                Typeface bundled = getTypeface(tokens.mediumAsset);
+                mediumTypeface = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && tokens.mediumWeight != 500
+                        ? Typeface.create(bundled, tokens.mediumWeight, false) : bundled;
             } else if (SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 mediumTypeface = Typeface.create(null, 500, false);
             } else {

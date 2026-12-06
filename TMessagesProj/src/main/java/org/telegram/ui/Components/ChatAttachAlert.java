@@ -1309,7 +1309,12 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
         glassEngine.addColorSource(iBlur3SourceColor, () -> getThemedColor(Theme.key_windowBackgroundWhite));
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SharedConfig.chatBlurEnabled()) {
+        boolean standardInterface = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+        boolean useVariantBlur = standardInterface
+                || org.telegram.messenger.yumigram.style.UiStyleManager.material().blurEnabled
+                && org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SharedConfig.chatBlurEnabled() && useVariantBlur) {
             scrollableViewNoiseSuppressor = new DownscaleScrollableNoiseSuppressor();
             glassEngine.addNoiseSuppressor(scrollableViewNoiseSuppressor);
 
@@ -1322,11 +1327,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             iBlur3SourceGlassFrosted.setScrollableNoiseSuppressor(scrollableViewNoiseSuppressor, DownscaleScrollableNoiseSuppressor.DRAW_FROSTED_GLASS);
 
             iBlur3FactoryLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlass);
-            iBlur3FactoryLiquidGlass.setLiquidGlassEffectAllowed(true);
+            iBlur3FactoryLiquidGlass.setLiquidGlassEffectAllowed(standardInterface
+                    || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
             iBlur3FactoryLiquidGlass.setOutset(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? dp(8) : dp(48));
 
             iBlur3FactoryFrostedLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlassFrosted);
-            iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(true);
+            iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(standardInterface
+                    || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
             iBlur3FactoryFrostedLiquidGlass.setOutset(dp(48));
         } else {
             scrollableViewNoiseSuppressor = null;
@@ -2732,8 +2739,10 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         containerView.addView(bottomFadeView, LayoutHelper.createFrameMatchParent());
 
         BlurredBackgroundDrawable tabsViewBackground = iBlur3FactoryLiquidGlass.create(buttonsRecyclerViewWrapper, BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
-        tabsViewBackground.setRadius(dp(56 / 2f));
-        tabsViewBackground.setPadding(dp(7));
+        int attachTabsRadius = standardInterface ? 56 / 2
+                : Math.min(56 / 2, org.telegram.messenger.yumigram.style.UiStyleManager.shapes().buttonRadius);
+        tabsViewBackground.setRadius(dp(attachTabsRadius));
+        tabsViewBackground.setPadding(dp(standardInterface ? 7 : Math.max(5, attachTabsRadius / 3)));
         buttonsRecyclerViewWrapper.setBackground(tabsViewBackground);
         buttonsRecyclerView.setPadding(dp(11), dp(11), dp(11), dp(11));
         buttonsRecyclerView.setClipToOutline(true);

@@ -22,13 +22,18 @@ public final class TypeTokens {
         return new TypeTokens(null, null, false, 500, 1f);
     }
 
+    /** Yumi uses the bundled text family with a little more room in dense conversations. */
+    public static TypeTokens yumi() {
+        return new TypeTokens("fonts/rregular.ttf", "fonts/rmedium.ttf", false, 500, 1.02f);
+    }
+
     /** Pixel/MD3: bundled Roboto with a slightly heavier emphasis weight. */
     public static TypeTokens md3() {
-        return new TypeTokens("fonts/rregular.ttf", "fonts/rmedium.ttf", false, 600, 1f);
+        return new TypeTokens("fonts/rregular.ttf", "fonts/rmedium.ttf", false, 600, 1.01f);
     }
 
     /** iOS-like: system typeface (SF on Apple platforms, Roboto on Android), medium weight. */
     public static TypeTokens glass() {
-        return new TypeTokens(null, null, true, 600, 1f);
+        return new TypeTokens(null, null, true, 500, 1.02f);
     }
 }

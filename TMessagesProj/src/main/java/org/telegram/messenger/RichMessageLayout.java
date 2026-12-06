@@ -1,5 +1,7 @@
 package org.telegram.messenger;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.tgnet.TLObject.hasFlag;
@@ -1361,7 +1363,7 @@ public class RichMessageLayout {
                 canvas.save();
                 canvas.scale(scale, scale, AndroidUtilities.rectTmp.centerX(), AndroidUtilities.rectTmp.centerY());
 //                if (q.level == 0) {
-                    float rad = (float) Math.floor(SharedConfig.bubbleRadius / 3f);
+                    float rad = (float) Math.floor(UiStyleManager.bubbleRadius() / 3f);
                     quoteLine.drawBackground(canvas, AndroidUtilities.rectTmp, rad, rad, rad, 1.0f, false, false);
 //                }
                 quoteLine.drawLine(canvas, AndroidUtilities.rectTmp);
@@ -1397,7 +1399,7 @@ public class RichMessageLayout {
         if (bottom <= top) return;
 
         AndroidUtilities.rectTmp.set(left, top, right, bottom);
-        final float rad = (float) Math.floor(SharedConfig.bubbleRadius / 2f);
+        final float rad = (float) Math.floor(UiStyleManager.bubbleRadius() / 2f);
         quoteLine.drawBackground(canvas, AndroidUtilities.rectTmp, rad, rad, rad, alpha, false, false);
 
         if (pullquoteIcon == null) {
@@ -6932,10 +6934,10 @@ public class RichMessageLayout {
                 return;
             }
             int rad;
-            if (SharedConfig.bubbleRadius > 2) {
-                rad = dp(SharedConfig.bubbleRadius - 2);
+            if (UiStyleManager.bubbleRadius() > 2) {
+                rad = dp(UiStyleManager.bubbleRadius() - 2);
             } else {
-                rad = dp(SharedConfig.bubbleRadius);
+                rad = dp(UiStyleManager.bubbleRadius());
             }
             final int nearRad = Math.min(dp(3), rad);
             if (root.isCompactIn()) {
@@ -8801,10 +8803,10 @@ public class RichMessageLayout {
                 return;
             }
             int rad;
-            if (SharedConfig.bubbleRadius > 2) {
-                rad = dp(SharedConfig.bubbleRadius - 2);
+            if (UiStyleManager.bubbleRadius() > 2) {
+                rad = dp(UiStyleManager.bubbleRadius() - 2);
             } else {
-                rad = dp(SharedConfig.bubbleRadius);
+                rad = dp(UiStyleManager.bubbleRadius());
             }
             final int nearRad = Math.min(dp(3), rad);
             if (root.isCompactIn()) {
@@ -8974,10 +8976,10 @@ public class RichMessageLayout {
                 canvas.clipPath(clipPath);
             } else if (first) {
                 int rad;
-                if (SharedConfig.bubbleRadius > 2) {
-                    rad = dp(SharedConfig.bubbleRadius - 2);
+                if (UiStyleManager.bubbleRadius() > 2) {
+                    rad = dp(UiStyleManager.bubbleRadius() - 2);
                 } else {
-                    rad = dp(SharedConfig.bubbleRadius);
+                    rad = dp(UiStyleManager.bubbleRadius());
                 }
                 final int nearRad = Math.min(dp(3), rad);
                 clipTl = (root.isOut() || !root.isPinnedTop()) && !root.hasNameOffset() ? rad : nearRad;

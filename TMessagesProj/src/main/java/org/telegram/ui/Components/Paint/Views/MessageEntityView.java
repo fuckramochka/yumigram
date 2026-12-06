@@ -1,5 +1,7 @@
 package org.telegram.ui.Components.Paint.Views;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.app.Activity;
@@ -1065,7 +1067,7 @@ public class MessageEntityView extends EntityView {
             }
         }
         rect.set(left, top, right, bottom);
-        return dp(SharedConfig.bubbleRadius);
+        return dp(UiStyleManager.bubbleRadius());
     }
 
     public void invalidateAll() {

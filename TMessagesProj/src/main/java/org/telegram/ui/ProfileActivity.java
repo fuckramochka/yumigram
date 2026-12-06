@@ -463,7 +463,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean fragmentViewAttached;
 
     private boolean isProfileV2User() {
-        return userId != 0 && !isTopic && YumiConfig.isProfileV2Enabled();
+        return userId != 0 && !isTopic && (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                || YumiConfig.isProfileV2Enabled());
     }
 
     private boolean isProfileV2HeaderActive() {
@@ -6376,6 +6378,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private int getHeaderOnlyExtraHeight() {
+        if (isProfileV2User() && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader profileHeader =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.layout().profileHeader;
+            int headerOffset = profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.IDENTITY_CARD ? 176
+                    : profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.COLLAPSING_MEDIA ? 204 : 188;
+            return dp(headerOffset) - ActionBar.getCurrentActionBarHeight() / 2;
+        }
         if (getActionsExtraHeight() == 0) {
             return dp(168f);
         }
@@ -6786,10 +6796,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (chatId != 0) {
             TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
             if (ChatObject.isForum(chatLocal)) {
-                return dp(needInsetForStories() ? 24 : 38);
+                return dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(needInsetForStories() ? 24 : 38));
             }
         }
-        return dp(50);
+        return dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(50));
     }
 
     private void updateTtlIcon() {

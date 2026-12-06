@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Cells;
 
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.replaceTags;
 import static org.telegram.messenger.LocaleController.formatNumber;
@@ -4071,12 +4073,12 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             if (s != 1) {
                 canvas.scale(s, s, rect.centerX(), rect.centerY());
             }
-            Arrays.fill(botButtonRadii, dp(Math.min(6.75f, SharedConfig.bubbleRadius)));
+            Arrays.fill(botButtonRadii, dp(Math.min(6.75f, UiStyleManager.bubbleRadius())));
             if (button.hasPositionFlag(MessageObject.POSITION_FLAG_LEFT | MessageObject.POSITION_FLAG_BOTTOM)) {
-                botButtonRadii[6] = botButtonRadii[7] = dp(SharedConfig.bubbleRadius);
+                botButtonRadii[6] = botButtonRadii[7] = dp(UiStyleManager.bubbleRadius());
             }
             if (button.hasPositionFlag(MessageObject.POSITION_FLAG_RIGHT | MessageObject.POSITION_FLAG_BOTTOM)) {
-                botButtonRadii[4] = botButtonRadii[5] = dp(SharedConfig.bubbleRadius);
+                botButtonRadii[4] = botButtonRadii[5] = dp(UiStyleManager.bubbleRadius());
             }
 
             botButtonPath.rewind();

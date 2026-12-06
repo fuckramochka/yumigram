@@ -13,6 +13,9 @@
 [submodule "TMessagesProj/lib/jlatexmath"]
 	path = TMessagesProj_Modules/jlatexmath
 	url = https://github.com/dkaraush/jlatexmath-android.git
+[submodule "TMessagesProj_Modules/jlatexmath"]
+	path = TMessagesProj/lib/jlatexmath
+	url = https://github.com/dkaraush/jlatexmath-android.git
 [submodule "TMessagesProj/jni/third_party/xiph/ogg"]
 	path = TMessagesProj/jni/third_party/xiph/ogg
 	url = https://github.com/xiph/ogg.git
@@ -81,3 +84,9 @@
 [submodule "TMessagesProj/jni/third_party/sqlite"]
 	path = TMessagesProj/jni/third_party/sqlite
 	url = https://github.com/sqlite/sqlite.git
+[submodule "TMessagesProj/jni/third_party/wamr"]
+	path = TMessagesProj/jni/third_party/wamr
+	url = https://github.com/bytecodealliance/wasm-micro-runtime.git
+[submodule "exteraGram"]
+	path = exteraGram
+	url = https://github.com/exteraSquad/exteraGram.git

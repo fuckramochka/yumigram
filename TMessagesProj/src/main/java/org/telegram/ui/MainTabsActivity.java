@@ -128,7 +128,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private static final int ANIMATOR_ID_TABS_VISIBLE = 0;
     private final BoolAnimator animatorTabsVisible = new BoolAnimator(ANIMATOR_ID_TABS_VISIBLE,
-        this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, true);
+        this, CubicBezierInterpolator.EASE_OUT_QUINT, org.telegram.messenger.yumigram.style.UiStyleManager.duration(380), true);
 
 
     private IUpdateLayout updateLayout;
@@ -349,10 +349,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         super.createView(context);
         tabletLayout = false;
 
+        boolean standardInterface = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+        int tabInset = standardInterface ? DialogsActivity.MAIN_TABS_MARGIN + 4
+                : org.telegram.messenger.yumigram.style.UiStyleManager.spacing().navigationInset;
+
         tabsView = new MainTabsLayout(context, resourceProvider);
         tabsView.setClipChildren(false);
-        tabsView.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4));
-        tabsView.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
+        tabsView.setPadding(dp(tabInset), dp(tabInset), dp(tabInset), dp(tabInset));
+        tabsView.setMaxWidth(dp(standardInterface ? 328 + DialogsActivity.MAIN_TABS_MARGIN * 2
+                : 328 + tabInset * 2));
 
         tabs = new GlassTabView[INDEX_PROFILE + 1];
         tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats);
@@ -400,20 +406,32 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         selectTab(viewPager.getCurrentPosition(), false);
 
-        iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        iBlur3SourceColor.setColor(
+                org.telegram.messenger.yumigram.style.UiStyleManager.theme(resourceProvider).background);
 
         final ViewPositionWatcher viewPositionWatcher = new ViewPositionWatcher(contentView);
 
-        BlurredBackgroundDrawableViewFactory iBlur3FactoryGlass = new BlurredBackgroundDrawableViewFactory(
-            iBlur3SourceTabGlass != null ? iBlur3SourceTabGlass : iBlur3SourceColor,
-            iBlur3SourceTabFrosted != null ? iBlur3SourceTabFrosted : iBlur3SourceColor,
-            iBlur3SourceColor);
+        boolean useVariantBlur = standardInterface
+                || org.telegram.messenger.yumigram.style.UiStyleManager.material().blurEnabled
+                && SharedConfig.chatBlurEnabled()
+                && org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed();
+        BlurredBackgroundDrawableViewFactory iBlur3FactoryGlass = useVariantBlur
+                ? new BlurredBackgroundDrawableViewFactory(
+                        iBlur3SourceTabGlass != null ? iBlur3SourceTabGlass : iBlur3SourceColor,
+                        iBlur3SourceTabFrosted != null ? iBlur3SourceTabFrosted : iBlur3SourceColor,
+                        iBlur3SourceColor)
+                : new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
         iBlur3FactoryGlass.setSourceRootView(viewPositionWatcher, contentView);
-        iBlur3FactoryGlass.setLiquidGlassEffectAllowed(true);
+        iBlur3FactoryGlass.setLiquidGlassEffectAllowed(standardInterface
+                || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed());
 
         tabsViewBackground = iBlur3FactoryGlass.create(tabsView, BlurredBackgroundProviderImpl.mainTabs(resourceProvider));
-        tabsViewBackground.setRadius(dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f));
-        tabsViewBackground.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f));
+        int dockRadius = standardInterface ? DialogsActivity.MAIN_TABS_HEIGHT / 2
+                : org.telegram.messenger.yumigram.style.UiStyleManager.shapes().buttonRadius;
+        dockRadius = Math.min(dockRadius, DialogsActivity.MAIN_TABS_HEIGHT / 2);
+        tabsViewBackground.setRadius(dp(dockRadius));
+        tabsViewBackground.setPadding(standardInterface
+                ? dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f) : dp(tabInset));
         tabsView.setBackground(tabsViewBackground);
 
         BlurredBackgroundDrawableViewFactory iBlur3FactoryFade = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
