@@ -27,6 +27,8 @@ These are structural directions, not a claim that all corresponding screens are 
 - `ThemeRoles` resolves semantic colors through Telegram's current theme provider.
 - `StyleComponentFactory` builds card, module and message surfaces from theme roles plus the active
   shape contract; preview cards request a target variant without swapping the live UI.
+- Shared action-menu rows follow the active variant's hit-height, inset, corner and type metrics;
+  Standard keeps Telegram's existing menu rows.
 - `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`. Yumi
   rows render on theme-backed modular surfaces; Liquid Glass rows use individually inset floating
   surfaces; MD3 keeps structured flat rows. Standard retains Telegram's original unboxed rows.
