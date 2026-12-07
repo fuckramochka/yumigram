@@ -110,7 +110,7 @@
     <string name="YumiDensityComfortable">Comfortable chat list</string>
     <string name="YumiDensitySpacious">Spacious chat list</string>
     <string name="YumiReducedMotion">Reduce interface motion</string>
-    <string name="YumiAvatarStyleDefault">Use this interface's avatar style</string>
+    <string name="YumiAvatarStyleDefault">Use this interface\'s avatar style</string>
     <string name="YumiAvatarStyleCircle">Circular avatars</string>
     <string name="YumiAvatarStyleSoftSquare">Soft square avatars</string>
     <string name="YumiMessageShape">Message shape</string>
@@ -6196,8 +6196,8 @@
     <string name="TopicClosedByAdmin">The topic is closed</string>
     <string name="AlmostDone">Almost done</string>
     <string name="TopicEmptyViewDescription">Send first message to start the topic</string>
-    <string name="NotificationTopicExceptionsDesctription_one">%s, %d exception</string>
-    <string name="NotificationTopicExceptionsDesctription_other">%s, %d exceptions</string>
+    <string name="NotificationTopicExceptionsDesctription_one">%1$s, %2$d exception</string>
+    <string name="NotificationTopicExceptionsDesctription_other">%1$s, %2$d exceptions</string>
     <string name="FloatingDebugEnable">Enable floating debug</string>
     <string name="FloatingDebugDisable">Disable floating debug</string>
     <string name="DebugClearLocalDatabaseSuccess">Cleared local database.</string>
