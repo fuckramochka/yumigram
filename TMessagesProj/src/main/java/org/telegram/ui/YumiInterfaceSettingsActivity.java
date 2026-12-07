@@ -251,7 +251,8 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             GradientDrawable portraitSurface = new GradientDrawable();
             portraitSurface.setColor(colors.selection);
             portraitSurface.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(
-                    style == InterfaceStyle.STANDARD_TELEGRAM ? 18 : spec.shapes.avatarRadius(18)));
+                    style == current ? UiStyleManager.avatarRadius(18)
+                            : style == InterfaceStyle.STANDARD_TELEGRAM ? 18 : spec.shapes.avatarRadius(18)));
             portrait.setBackground(portraitSurface);
             identity.addView(portrait, LayoutHelper.createLinear(34, 34, 0, 0, 7, 0, 0));
             LinearLayout identityText = new LinearLayout(context);
@@ -340,6 +341,11 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        org.telegram.messenger.yumigram.style.StyleSpec spec =
+                org.telegram.messenger.yumigram.style.StyleSpec.of(style);
+        org.telegram.messenger.yumigram.style.ChatListMetrics listMetrics = style == UiStyleManager.getCurrent()
+                ? UiStyleManager.chatList() : spec.chatList;
+        float densityScale = listMetrics.avatarSize / (float) spec.chatList.avatarSize;
         TextView avatar = new TextView(context);
         avatar.setText(avatarLetter);
         avatar.setTextSize(10);
@@ -348,15 +354,16 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         GradientDrawable avatarSurface = new GradientDrawable();
         avatarSurface.setColor(colors.selection);
         avatarSurface.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(style == InterfaceStyle.STANDARD_TELEGRAM
-                ? 16 : org.telegram.messenger.yumigram.style.StyleSpec.of(style).shapes.avatarRadius(16)));
+                ? 16 : style == UiStyleManager.getCurrent() ? UiStyleManager.avatarRadius(16) : spec.shapes.avatarRadius(16)));
         avatar.setBackground(avatarSurface);
-        row.addView(avatar, LayoutHelper.createLinear(30, 30, 0, 0, 7, 0, 0));
+        int avatarSize = Math.round(30 * densityScale);
+        row.addView(avatar, LayoutHelper.createLinear(avatarSize, avatarSize, 0, 0, 7, 0, 0));
 
         LinearLayout copy = new LinearLayout(context);
         copy.setOrientation(LinearLayout.VERTICAL);
         TextView name = new TextView(context);
         name.setText(title);
-        name.setTextSize(11 * org.telegram.messenger.yumigram.style.StyleSpec.of(style).type.textScale);
+        name.setTextSize(11 * spec.type.textScale);
         name.setTextColor(colors.primaryText);
         name.setSingleLine(true);
         TextView preview = new TextView(context);
