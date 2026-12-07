@@ -65,6 +65,10 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
     private static final int ID_RESET_PROFILE = 44;
     private static final int ID_SAVE_PRESET = 45;
     private static final int ID_APPLY_INTERFACE_STYLE = 46;
+    private static final int ID_PROFILE_HEADER_DEFAULT = 47;
+    private static final int ID_PROFILE_HEADER_COMPACT = 48;
+    private static final int ID_PROFILE_HEADER_IDENTITY = 49;
+    private static final int ID_PROFILE_HEADER_COVER = 50;
     private static final int ID_PRESET_BASE = 1000;
 
     private InterfaceStyle stagedStyle;
@@ -134,6 +138,15 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                     profile.avatarShape == UiVariantProfile.AvatarShape.CIRCLE, R.string.YumiAvatarStyleCircle));
             items.add(radioStyle(ID_AVATAR_SOFT_SQUARE,
                     profile.avatarShape == UiVariantProfile.AvatarShape.SOFT_SQUARE, R.string.YumiAvatarStyleSoftSquare));
+            items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiProfileHeader)));
+            items.add(radioStyle(ID_PROFILE_HEADER_DEFAULT,
+                    profile.profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.STYLE_DEFAULT, R.string.YumiProfileHeaderDefault));
+            items.add(radioStyle(ID_PROFILE_HEADER_COMPACT,
+                    profile.profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.COMPACT, R.string.YumiProfileHeaderCompact));
+            items.add(radioStyle(ID_PROFILE_HEADER_IDENTITY,
+                    profile.profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.IDENTITY, R.string.YumiProfileHeaderIdentity));
+            items.add(radioStyle(ID_PROFILE_HEADER_COVER,
+                    profile.profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.COVER, R.string.YumiProfileHeaderCover));
             items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiMessageShape)));
             items.add(radioStyle(ID_MESSAGE_SHAPE_DEFAULT,
                     profile.messageShape == UiVariantProfile.MessageShape.STYLE_DEFAULT, R.string.YumiMessageShapeDefault));
@@ -241,37 +254,49 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             sample.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
                     getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE));
             LinearLayout identity = new LinearLayout(context);
-            identity.setOrientation(LinearLayout.HORIZONTAL);
-            identity.setGravity(Gravity.CENTER_VERTICAL);
+            UiVariantProfile.ProfileHeaderStyle profileHeaderStyle = style == current
+                    ? UiStyleManager.profileHeaderStyle() : UiVariantProfile.ProfileHeaderStyle.STYLE_DEFAULT;
+            boolean coverHeader = profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.COVER;
+            boolean compactHeader = profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.COMPACT;
+            identity.setOrientation(coverHeader ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            identity.setGravity(coverHeader ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
             TextView portrait = new TextView(context);
             portrait.setText("A");
-            portrait.setTextSize(11 * spec.type.textScale);
+            portrait.setTextSize((compactHeader ? 9 : 11) * spec.type.textScale);
             portrait.setGravity(Gravity.CENTER);
             portrait.setTextColor(text);
             GradientDrawable portraitSurface = new GradientDrawable();
             portraitSurface.setColor(colors.selection);
+            int portraitSize = compactHeader ? 27 : coverHeader ? 40 : 34;
             portraitSurface.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(
-                    style == current ? UiStyleManager.avatarRadius(18)
-                            : style == InterfaceStyle.STANDARD_TELEGRAM ? 18 : spec.shapes.avatarRadius(18)));
+                    style == current ? UiStyleManager.avatarRadius(portraitSize / 2)
+                            : style == InterfaceStyle.STANDARD_TELEGRAM ? portraitSize / 2 : spec.shapes.avatarRadius(portraitSize / 2)));
             portrait.setBackground(portraitSurface);
-            identity.addView(portrait, LayoutHelper.createLinear(34, 34, 0, 0, 7, 0, 0));
+            identity.addView(portrait, LayoutHelper.createLinear(portraitSize, portraitSize,
+                    coverHeader ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL,
+                    0, 0, coverHeader ? 0 : 7, 0, coverHeader ? 4 : 0));
             LinearLayout identityText = new LinearLayout(context);
             identityText.setOrientation(LinearLayout.VERTICAL);
             TextView profileName = new TextView(context);
             profileName.setText(YumiLocale.getString(R.string.YumiStylePreviewProfileName));
-            profileName.setTextSize(11 * spec.type.textScale);
+            profileName.setTextSize((compactHeader ? 10 : coverHeader ? 12 : 11) * spec.type.textScale);
             profileName.setTextColor(text);
             profileName.setSingleLine(true);
             TextView profileStatus = new TextView(context);
             profileStatus.setText(YumiLocale.getString(R.string.Online) + "  ·  "
                     + YumiLocale.getString(R.string.Message) + "   "
                     + YumiLocale.getString(R.string.Call));
-            profileStatus.setTextSize(9 * spec.type.textScale);
+            profileStatus.setTextSize((compactHeader ? 8 : 9) * spec.type.textScale);
             profileStatus.setTextColor(secondary);
             profileStatus.setSingleLine(true);
             identityText.addView(profileName, LayoutHelper.createLinear(-1, -2));
             identityText.addView(profileStatus, LayoutHelper.createLinear(-1, -2));
-            identity.addView(identityText, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (coverHeader) {
+                identityText.setGravity(Gravity.CENTER_HORIZONTAL);
+                identity.addView(identityText, LayoutHelper.createLinear(-1, -2));
+            } else {
+                identity.addView(identityText, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
             sample.addView(identity, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 0, 5));
             sample.addView(createPreviewConversationRow(context, style, colors,
                     "Mira", YumiLocale.getString(R.string.YumiStylePreviewChat), "M", false));
@@ -505,6 +530,21 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                         : item.id == ID_MESSAGE_SHAPE_ROUNDED
                         ? UiVariantProfile.MessageShape.ROUNDED : UiVariantProfile.MessageShape.STYLE_DEFAULT;
                 YumiConfig.setUiVariantProfile(UiStyleManager.profile().withMessageShape(shape));
+                UiStyleManager.applyProfileChanges();
+                updateList();
+                break;
+            }
+            case ID_PROFILE_HEADER_DEFAULT:
+            case ID_PROFILE_HEADER_COMPACT:
+            case ID_PROFILE_HEADER_IDENTITY:
+            case ID_PROFILE_HEADER_COVER: {
+                UiVariantProfile.ProfileHeaderStyle header = item.id == ID_PROFILE_HEADER_COMPACT
+                        ? UiVariantProfile.ProfileHeaderStyle.COMPACT
+                        : item.id == ID_PROFILE_HEADER_IDENTITY
+                        ? UiVariantProfile.ProfileHeaderStyle.IDENTITY
+                        : item.id == ID_PROFILE_HEADER_COVER
+                        ? UiVariantProfile.ProfileHeaderStyle.COVER : UiVariantProfile.ProfileHeaderStyle.STYLE_DEFAULT;
+                YumiConfig.setUiVariantProfile(UiStyleManager.profile().withProfileHeaderStyle(header));
                 UiStyleManager.applyProfileChanges();
                 updateList();
                 break;

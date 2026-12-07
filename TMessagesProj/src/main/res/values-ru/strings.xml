@@ -119,6 +119,11 @@
     <string name="YumiAvatarStyleDefault">Форма аватаров этого интерфейса</string>
     <string name="YumiAvatarStyleCircle">Круглые аватары</string>
     <string name="YumiAvatarStyleSoftSquare">Мягкие квадратные аватары</string>
+    <string name="YumiProfileHeader">Шапка профиля</string>
+    <string name="YumiProfileHeaderDefault">Вариант этого интерфейса</string>
+    <string name="YumiProfileHeaderCompact">Компактная идентичность</string>
+    <string name="YumiProfileHeaderIdentity">Карточка профиля</string>
+    <string name="YumiProfileHeaderCover">Большая обложка с медиа</string>
     <string name="YumiMessageShape">Форма сообщений</string>
     <string name="YumiMessageShapeDefault">Форма этого интерфейса</string>
     <string name="YumiMessageShapeCompact">Компактная</string>

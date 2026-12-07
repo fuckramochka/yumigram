@@ -55,7 +55,8 @@ These are structural directions, not a claim that all corresponding screens are 
   varies header spacing, action-row height and card radius by the profile contract.
 - `ProfileActivity2` also reads the profile-header and card-shape contracts when directly used.
 - `UiVariantProfile` stores versioned per-variant list density, avatar and message shape, reduced-motion
-  preference and Glass-effects preference. The interface settings screen exposes these controls;
+  preference, Glass-effects preference and profile-header layout. Schema 2 reads schema-1 profiles and
+  defaults the new field; the interface settings screen exposes these controls;
   changing them reapplies the active UI while preserving all Telegram theme settings.
 - Reduced motion shortens the main navigation, profile search and list transitions, chat action
   mode, sheet presentation, story visibility, chat-space/folder selection, unread-banner and
@@ -74,7 +75,9 @@ These are structural directions, not a claim that all corresponding screens are 
   with the selected variant's typography and geometry; the active profile's density, avatar and
   message-shape overrides also appear in its miniature. Choosing a miniature only stages the preview;
   the separate Apply action changes the active variant. Per-variant message shape can be set to default, compact or
-  rounded. A profile can be reset independently, exported as JSON, and imported only when its
+  rounded. Profile headers support each style's default, compact identity, identity card and large
+  media cover; both profile implementations consume the setting and the miniature previews it.
+  A profile can be reset independently, exported as JSON, and imported only when its
   schema and variant match; import never carries theme, account or chat data. Local named presets
   can be saved, applied, renamed, duplicated by saving under another name, deleted and shared as a profile.
 

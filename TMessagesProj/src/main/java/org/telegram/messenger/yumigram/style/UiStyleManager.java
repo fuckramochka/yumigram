@@ -102,6 +102,12 @@ public final class UiStyleManager {
         return cachedProfile;
     }
 
+    /** Returns the profile header customization for this variant; Standard remains untouched. */
+    public static UiVariantProfile.ProfileHeaderStyle profileHeaderStyle() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? UiVariantProfile.ProfileHeaderStyle.STYLE_DEFAULT : profile().profileHeaderStyle;
+    }
+
     public static boolean isGlassEffectAllowed() {
         if (getCurrent() == InterfaceStyle.STANDARD_TELEGRAM) {
             return true;

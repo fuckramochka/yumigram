@@ -248,6 +248,29 @@ public class ProfileActivity2 extends BaseFragment implements
             mediaHeaderHeight = 400;
             profileTitleSize = 25;
         }
+        switch (org.telegram.messenger.yumigram.style.UiStyleManager.profileHeaderStyle()) {
+            case COMPACT:
+                expandedHeaderSpace = 142;
+                collapsedHeaderSpace = 116;
+                mediaHeaderHeight = 340;
+                profileTitleSize = 23;
+                break;
+            case IDENTITY:
+                expandedHeaderSpace = 168;
+                collapsedHeaderSpace = 132;
+                mediaHeaderHeight = 380;
+                profileTitleSize = 25;
+                break;
+            case COVER:
+                expandedHeaderSpace = 190;
+                collapsedHeaderSpace = 142;
+                mediaHeaderHeight = 460;
+                profileTitleSize = 27;
+                break;
+            case STYLE_DEFAULT:
+            default:
+                break;
+        }
         actionBar.setCastShadows(false);
         actionBar.setAddToContainer(false);
         actionBar.setClipContent(true);

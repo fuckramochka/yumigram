@@ -6384,6 +6384,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     org.telegram.messenger.yumigram.style.UiStyleManager.layout().profileHeader;
             int headerOffset = profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.IDENTITY_CARD ? 176
                     : profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.COLLAPSING_MEDIA ? 204 : 188;
+            switch (org.telegram.messenger.yumigram.style.UiStyleManager.profileHeaderStyle()) {
+                case COMPACT: headerOffset = 148; break;
+                case IDENTITY: headerOffset = 184; break;
+                case COVER: headerOffset = 220; break;
+                case STYLE_DEFAULT: default: break;
+            }
             return dp(headerOffset) - ActionBar.getCurrentActionBarHeight() / 2;
         }
         if (getActionsExtraHeight() == 0) {

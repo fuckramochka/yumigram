@@ -119,6 +119,11 @@
     <string name="YumiAvatarStyleDefault">Use this interface\'s avatar style</string>
     <string name="YumiAvatarStyleCircle">Circular avatars</string>
     <string name="YumiAvatarStyleSoftSquare">Soft square avatars</string>
+    <string name="YumiProfileHeader">Profile header</string>
+    <string name="YumiProfileHeaderDefault">Use this interface’s profile header</string>
+    <string name="YumiProfileHeaderCompact">Compact identity</string>
+    <string name="YumiProfileHeaderIdentity">Identity card</string>
+    <string name="YumiProfileHeaderCover">Large media cover</string>
     <string name="YumiMessageShape">Message shape</string>
     <string name="YumiMessageShapeDefault">Use this interface’s shape</string>
     <string name="YumiMessageShapeCompact">Compact</string>
