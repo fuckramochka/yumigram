@@ -619,7 +619,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         private float orbitAngle, orbitOffset, orbitSpeed, frameOrbitAngle, frameOrbitSpeed, photoVanish;
         private float orbitRadius, orbitTilt, orbitRoll, orbitCenterX, orbitCenterY;
         private boolean orbitAngleInitialized;
-        private boolean dragging, returning, launched, scatterInitialized;
+        private boolean dragging, returning, launched, scatterInitialized, leaving;
         private boolean photoVanishInitialized;
         private boolean profileStickerPlaying;
         private long profileStickerReleasedAt;
@@ -682,6 +682,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             returning = b.returning;
             launched = b.launched;
             scatterInitialized = b.scatterInitialized;
+            leaving = b.leaving;
             photoVanish = b.photoVanish;
             photoVanishInitialized = b.photoVanishInitialized;
             profileStickerPlaying = b.profileStickerPlaying;
@@ -1129,6 +1130,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
             if (oldGift != null && oldGift.equals(g)) {
                 g.copy(oldGift);
+                g.leaving = false;
             } else {
                 if (oldGift != null) {
                     g.position = oldGift.position;
@@ -1138,6 +1140,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                     g.orbitSpeed = oldGift.orbitSpeed;
                     g.presence = oldGift.presence;
                     g.presenceVelocity = oldGift.presenceVelocity;
+                    g.leaving = false;
                     if (oldGift.starGiftDrawable != null && oldGift.starGiftDrawableAttached) {
                         oldGift.starGiftDrawable.onDetachedToWindow();
                         oldGift.starGiftDrawableAttached = false;
@@ -1167,13 +1170,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 }
             }
             if (newGift == null) {
-                if (g.starGiftDrawable != null && g.starGiftDrawableAttached) {
-                    g.starGiftDrawable.onDetachedToWindow();
-                    g.starGiftDrawableAttached = false;
-                }
-                g.starGiftDrawable = null;
-                g.gradient = null;
-            } else {
+                g.leaving = true;
+                gifts.add(g);
+            } else if (!g.leaving) {
                 positions.remove((Object) g.position);
             }
         }
@@ -1181,7 +1180,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         if (!positions.isEmpty()) {
             for (int i = 0; i < gifts.size(); ++i) {
                 final Gift g = gifts.get(i);
-                if (g.position == -1) {
+                if (!g.leaving && g.position == -1) {
                     g.position = positions.remove(0);
                 }
             }
@@ -1377,7 +1376,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         if (!reduceMotion) {
             giftAnimationTime += orbitDt;
         }
-        final float crowdTarget = gifts.size() <= 3 ? 1f : Math.max(.5f, .92f - .06f * (gifts.size() - 4));
+        int presentGiftCount = 0;
+        for (Gift gift : gifts) {
+            if (!gift.leaving) presentGiftCount++;
+        }
+        final float crowdTarget = presentGiftCount <= 3 ? 1f : Math.max(.5f, .92f - .06f * (presentGiftCount - 4));
         if (reduceMotion) {
             orbitCrowdScale = crowdTarget;
             spinVelocity = 0f;
@@ -1392,15 +1395,21 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         if (Math.abs(spinVelocity) <= .01f && !spinning) {
             spinVelocity = 0f;
         }
+        final ArrayList<Gift> finishedLeavingGifts = new ArrayList<>();
         for (int i = 0; i < gifts.size(); ++i) {
             final Gift gift = gifts.get(i);
-            if (reduceMotion) {
-                gift.presence = 1f;
-                gift.presenceVelocity = 0f;
-            } else if (orbitDt > 0f) {
+            if (orbitDt > 0f) {
                 final float presenceDt = Math.min(1f / 30f, orbitDt);
-                gift.presenceVelocity += (160f * (1f - gift.presence) - 9.5f * gift.presenceVelocity) * presenceDt;
+                final float presenceTarget = gift.leaving ? 0f : 1f;
+                final float presenceDamping = reduceMotion ? 2.2f * (float) Math.sqrt(160f) : gift.leaving ? 14f : 9.5f;
+                gift.presenceVelocity += (160f * (presenceTarget - gift.presence) - presenceDamping * gift.presenceVelocity) * presenceDt;
                 gift.presence += gift.presenceVelocity * presenceDt;
+                if (gift.leaving) {
+                    gift.presence = Math.max(0f, gift.presence);
+                }
+            }
+            if (gift.leaving && gift.presence < .02f) {
+                finishedLeavingGifts.add(gift);
             }
             float scale = 1f;
             final int orbitPosition = gift.position >= 0 ? gift.position : i;
@@ -1663,6 +1672,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             gift.frameSquashX = gift.squashX;
             gift.frameSquashY = gift.squashY;
         }
+        for (Gift gift : finishedLeavingGifts) {
+            if (gift.starGiftDrawable != null && gift.starGiftDrawableAttached) {
+                gift.starGiftDrawable.onDetachedToWindow();
+                gift.starGiftDrawableAttached = false;
+            }
+            gifts.remove(gift);
+        }
         framesPrepared = true;
         if (animateVisibleGifts && active && supportsProfileGiftOrbits() && isAttachedToWindow()) {
             postInvalidateDelayed(34);
@@ -1718,7 +1734,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     public Gift getGiftUnder(float x, float y) {
         Gift hit = null;
         for (Gift gift : gifts) {
-            if (!gift.frameFront) {
+            if (gift.leaving || gift.presence <= .5f || !gift.frameFront) {
                 continue;
             }
             final float dx = x - gift.bounds.centerX();
