@@ -258,8 +258,16 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                     ? UiStyleManager.profileHeaderStyle() : UiVariantProfile.ProfileHeaderStyle.STYLE_DEFAULT;
             boolean coverHeader = profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.COVER;
             boolean compactHeader = profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.COMPACT;
+            boolean identityCardHeader = profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.IDENTITY;
             identity.setOrientation(coverHeader ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
             identity.setGravity(coverHeader ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
+            if (identityCardHeader) {
+                identity.setPadding(org.telegram.messenger.AndroidUtilities.dp(7),
+                        org.telegram.messenger.AndroidUtilities.dp(5), org.telegram.messenger.AndroidUtilities.dp(7),
+                        org.telegram.messenger.AndroidUtilities.dp(5));
+                identity.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                        getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD));
+            }
             TextView portrait = new TextView(context);
             portrait.setText("A");
             portrait.setTextSize((compactHeader ? 9 : 11) * spec.type.textScale);
