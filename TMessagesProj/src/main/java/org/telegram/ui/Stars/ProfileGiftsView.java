@@ -60,6 +60,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             "uniform float held;\n" +
             "uniform float beat;\n" +
             "uniform float bass;\n" +
+            "uniform float glow;\n" +
             "uniform float fill;\n" +
             "uniform float opacity;\n" +
             "uniform float dim;\n" +
@@ -101,7 +102,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             "    float3 body = smokeColor * liquidAlpha * (1.0 - dim);\n" +
             "    float bodyAlpha = 1.0 - (1.0 - liquidAlpha) * (1.0 - dim);\n" +
             "    float haloWidth = clamp(uRadius * 0.12, 2.0, 4.5);\n" +
-            "    float halo = exp(-max(edge, 0.0) * uRadius / haloWidth) * (0.18 + 0.18 * beat) * (1.0 - mask);\n" +
+            "    float halo = exp(-max(edge, 0.0) * uRadius / (haloWidth * (1.0 + 1.2 * glow))) * (0.18 + 0.18 * glow) * (1.0 - mask);\n" +
+            "    body += smokeColor * glow * (0.07 + 0.11 * (1.0 - rho * rho));\n" +
             "    float3 bodyColor = body * mask + tint.rgb * halo;\n" +
             "    float alpha = (bodyAlpha * mask + halo) * opacity;\n" +
             "    return half4(half3(bodyColor * opacity), half(alpha));\n" +
@@ -125,11 +127,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             "  float2 bouncePoint = q * uRadius - float2(0.42, 0.52) * currentRadius;\n" +
             "  float bounceLight = exp(-dot(bouncePoint, bouncePoint) / pow(clamp(currentRadius * 0.22, 3.0, 10.0), 2.0)) * 0.05;\n" +
             "  float fresnel = exp(-edgeDepth / 5.0) * 0.06 * (1.0 - 0.5 * held);\n" +
-            "  float shine = (rimLight + glint + specular + bounceLight + fresnel) * (1.0 + 0.25 * beat);\n" +
+            "  float shine = rimLight + glint + specular + bounceLight + fresnel;\n" +
             "  float shade = 0.1 * rho * rho * clamp(dot(direction, float2(0.45, 0.89)), 0.0, 1.0) + 0.05 * groove * (1.0 - 0.6 * lit);\n" +
             // The collectible sticker is a separate layer between the liquid body and this glass rim. Unlike the body,
             // the front pass must not lay a smoke veil across its centre.
             "  float3 color = clamp(float3(shine) * (1.0 - dim), 0.0, 1.0);\n" +
+            "  color += tint.rgb * glow * (0.18 * exp(-rho * rho * 2.5) + 0.04);\n" +
             "  float alpha = mask * max(max(max(color.r, color.g), color.b), shade) * opacity;\n" +
             "  return half4(half3(color * mask * opacity), half(alpha));\n" +
             "}\n";
@@ -675,7 +678,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.restore();
             }
             if (dropShader != null) {
-                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, alpha, dim, wobbleScale, sparkleGrow, musicBeat, musicBass, liquidPullX, liquidPullY, 0f);
+                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, alpha, dim, wobbleScale, sparkleGrow, musicBeat, musicBass, musicClub, liquidPullX, liquidPullY, 0f);
             }
             canvas.save();
             canvas.translate(cx, cy);
@@ -732,7 +735,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
             canvas.restore();
             if (dropShader != null) {
-                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, alpha, dim, wobbleScale, sparkleGrow, musicBeat, musicBass, liquidPullX, liquidPullY, 1f);
+                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, alpha, dim, wobbleScale, sparkleGrow, musicBeat, musicBass, musicClub, liquidPullX, liquidPullY, 1f);
             }
             canvas.save();
             canvas.translate(cx, cy);
@@ -905,7 +908,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
         }
 
-        private void drawDropShader(Canvas canvas, RuntimeShader shader, float cx, float cy, float radius, float stretchX, float stretchY, float rotation, int color, float time, float alpha, float dim, float wobbleScale, float held, float beat, float bass, float pullX, float pullY, float layer) {
+        private void drawDropShader(Canvas canvas, RuntimeShader shader, float cx, float cy, float radius, float stretchX, float stretchY, float rotation, int color, float time, float alpha, float dim, float wobbleScale, float held, float beat, float bass, float musicOn, float pullX, float pullY, float layer) {
             if (radius <= 0f || alpha <= 0f) return;
             shader.setFloatUniform("center", cx, cy);
             shader.setFloatUniform("uRadius", radius);
@@ -918,6 +921,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             shader.setFloatUniform("held", held);
             shader.setFloatUniform("beat", beat);
             shader.setFloatUniform("bass", bass);
+            shader.setFloatUniform("glow", Math.min(0.25f * musicOn * bass + 0.55f * musicOn * beat, 1f));
             shader.setFloatUniform("fill", 1f + held);
             shader.setFloatUniform("opacity", alpha);
             shader.setFloatUniform("dim", dim);
