@@ -1,117 +1,108 @@
-name: Yumigram CI & Auto-Release
+name: Build Yumigram
 
 on:
   push:
-    branches: [ master, main ]
+    branches:
+      - yumigram
+      - master
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - yumigram
+      - master
   workflow_dispatch:
 
 permissions:
   contents: write
 
+# Keep only the newest build for each ref. This avoids spending runner time on
+# commits that have already been superseded while a previous APK is compiling.
+concurrency:
+  group: yumigram-build-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test-core:
-    name: Rust Core Tests
+  build:
+    name: Build Yumigram APK
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-gnu
-
-      - name: Run Core Unit Tests
-        run: |
-          cargo test --manifest-path core/Cargo.toml --verbose
-
-  build-release:
-    name: Build APK & Publish Release
-    runs-on: ubuntu-latest
-    needs: test-core
-    steps:
-      - name: Checkout repository
+      - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          submodules: recursive
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Verify release tag version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="$(sed -n 's/^YUMI_VERSION=//p' gradle.properties | head -n 1)"
+          expected_tag="v${version}"
+          if [ "${GITHUB_REF_NAME}" != "${expected_tag}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match YUMI_VERSION=${version}"
+            exit 1
+          fi
+
+      - name: Cache native and Gradle outputs
+        uses: actions/cache@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          path: |
+            ${{ runner.temp }}/yumigram-cache/gradle
+            ${{ runner.temp }}/yumigram-cache/ccache
+            ${{ runner.temp }}/yumigram-cache/cxx
+          key: yumigram-build-${{ hashFiles('**/*.gradle', '**/CMakeLists.txt', 'gradle.properties', 'Dockerfile', 'Tools/download_analyzer.py', 'Tools/analyzer/analyzer.zip') }}
+          restore-keys: yumigram-build-
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x android/gradlew
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Build and cache the Android builder image
+        uses: docker/build-push-action@v6
         with:
-          targets: aarch64-linux-android
+          context: .
+          file: ./Dockerfile
+          tags: yumigram-builder
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
-      - name: Build Native Rust Library (libyumigram_core.so)
+      - name: Build Yumigram with Docker
         run: |
-          export ANDROID_NDK_HOME=$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | tail -n 1)
-          if [ -z "$ANDROID_NDK_HOME" ] || [ ! -d "$ANDROID_NDK_HOME" ]; then
-            echo "Installing NDK via sdkmanager..."
-            yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --install "ndk;27.2.12479018" || true
-            export ANDROID_NDK_HOME=$(ls -d /usr/local/lib/android/sdk/ndk/* | tail -n 1)
-          fi
-          echo "Using Android NDK at: $ANDROID_NDK_HOME"
-          export PATH=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android35-clang
-          export CC_aarch64_unknown_linux_android=aarch64-linux-android35-clang
-          export CXX_aarch64_unknown_linux_android=aarch64-linux-android35-clang++
-          cargo build --manifest-path core/Cargo.toml --target aarch64-linux-android --release
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp core/target/aarch64-linux-android/release/libyumigram_core.so android/app/src/main/jniLibs/arm64-v8a/libyumigram_core.so
-          ls -lh android/app/src/main/jniLibs/arm64-v8a/libyumigram_core.so
+          mkdir -p "${{ runner.temp }}/yumigram-cache/gradle" \
+                   "${{ runner.temp }}/yumigram-cache/ccache" \
+                   "${{ runner.temp }}/yumigram-cache/cxx"
+          chmod -R 777 "${{ runner.temp }}/yumigram-cache"
+          docker run --rm \
+            -e GH_TOKEN="${{ secrets.GITHUB_TOKEN }}" \
+            -e GITHUB_TOKEN="${{ secrets.GITHUB_TOKEN }}" \
+            -e EXTERA_ANALYZER_DIR=/home/gradle/Tools/analyzer \
+            -v ${{ github.workspace }}:/home/source \
+            -v ${{ runner.temp }}/yumigram-cache/gradle:/home/gradle/.gradle \
+            -v ${{ runner.temp }}/yumigram-cache/ccache:/home/gradle/.ccache \
+            -v ${{ runner.temp }}/yumigram-cache/cxx:/home/gradle/TMessagesProj/.cxx \
+            yumigram-builder
 
-      - name: Build Signed Release and Debug APKs
+      - name: Find & list generated APK
         run: |
-          cd android
-          ./gradlew assembleRelease assembleDebug --stacktrace
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
+          echo "Generated APK:"
+          find TMessagesProj/build/outputs/apk -type f -name "*.apk" -exec ls -lh {} +
 
-      - name: Prepare Release Artifacts
-        run: |
-          mkdir -p release-artifacts
-          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release.apk release-artifacts/yumigram-release.apk
-          fi
-          if [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
-            cp android/app/build/outputs/apk/debug/app-debug.apk release-artifacts/yumigram-debug.apk
-          fi
-          ls -lh release-artifacts/
-
-      - name: Upload Artifacts to Workflow Run
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: yumigram-apks
-          path: release-artifacts/*
-          retention-days: 14
+          name: Yumigram-arm64-v8a
+          path: TMessagesProj/build/outputs/apk/**/*.apk
+          if-no-files-found: error
 
-      - name: Determine Release Tag
-        id: release_info
-        run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG_NAME="${{ github.ref_name }}"
-          else
-            TAG_NAME="v1.0.${{ github.run_number }}"
-          fi
-          echo "tag_name=${TAG_NAME}" >> $GITHUB_OUTPUT
-          echo "release_title=Yumigram ${TAG_NAME}" >> $GITHUB_OUTPUT
-
-      - name: Create or Update GitHub Release
+      - name: Release APK
         uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
-          tag_name: ${{ steps.release_info.outputs.tag_name }}
-          name: ${{ steps.release_info.outputs.release_title }}
-          files: release-artifacts/*
-          generate_release_notes: true
-          make_latest: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          name: "Yumigram ${{ github.ref_name }} (arm64-v8a)"
+          body: "Yumigram Android ${{ github.ref_name }}. Built from ${{ github.sha }}."
+          files: |
+            TMessagesProj/build/outputs/apk/**/*.apk
+          draft: false
+          prerelease: false

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="Links">連結</string>
+    <string name="ResetSettings">重置設定</string>
+    <string name="UpdateAvailable">有可用的更新！</string>
+    <string name="RestartRequired">重新啟動應用程式以生效。</string>
+</resources>

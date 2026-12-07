@@ -1,24 +1,16 @@
-# Gradle and Android
+.idea/
 .gradle/
 build/
-*/build/
-app/build/
-local.properties
-.idea/
+obj/
 *.iml
-.DS_Store
-
-# Rust and Cargo
-core/target/
-*.pdb
-
-# Local test databases
-*.db
-*.db-journal
-test_session.session
-
-# Target and local files
-target/
-.cargo/
-photo_*.jpg
-
+local.properties
+TMessagesProj/.cxx/
+TMessagesProj/jniLibs/
+TMessagesProj/jniRes/
+**/.DS_Store
+TMessagesProj/afat/
+TMessagesProj_App/afat/
+TMessagesProj_AppHockeyApp/afat/
+TMessagesProj_AppStandalone/afat/
+TMessagesProj_AppHuawei/afat/
+TMessagesProj/jni/ffmpeg/build_android

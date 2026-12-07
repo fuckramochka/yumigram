@@ -1,108 +1,51 @@
-# 🌌 Yumigram
+## Telegram messenger for Android
 
-> **Next-Generation Autonomous Telegram Client for Android**  
-> *Engineered with Rust, Jetpack Compose, Material 3 Expressive, and Edge AI Intelligence.*
+[Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
+This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
 
----
+This Yumigram fork includes a Python plugin system; see [PLUGIN_SYSTEM.md](PLUGIN_SYSTEM.md) for its runtime, ABI, SDK and signing notes.
 
-## 🚀 Key Features
+It also supports four switchable interface styles — MD3 Pixel OS, Liquid Glass iOS 27, Yumi and
+standard Telegram — see [INTERFACE_STYLES.md](INTERFACE_STYLES.md).
 
-### 👻 Ghost Mode & Anti-Features
-* **Granular Ghost Mode**: Completely silent online presence. Block typing indicators, read receipts, and online status individually or in combination.
-* **Anti-Delete Engine**: Intercepts Telegram `Update::MessageDeleted` and flags messages with `[Видалено]`, preserving original text and local media in SQLite database.
-* **Anti-Edit History**: Preserves the original message text when an edited update is received (`Update::MessageEdited`), displaying the edit delta and timestamp.
-* **Custom Read Indicators**: Choose from 4 visual styles in Settings:
-  * Dots (`•` / `••`)
-  * Checkmarks (`✓` / `✓✓`)
-  * Hearts (`♡` / `♥`)
-  * Slashes (`/` / `//`)
+## Creating your Telegram Application
 
-### 🤖 AI Agent Connector & Privacy Guard
-* **Privacy Guard**: Regex-powered PII sanitizer running inside Rust Core before any data leaves the device:
-  * Automatically masks phone numbers, emails, credit card numbers, authentication tokens, passwords, and participant names.
-* **Google Gemini & Local Edge AI**:
-  * **Google Gemini API**: Structured JSON analysis via secure Android HTTPS bridge.
-  * **Local Semantic Extractor**: 100% offline edge processing for summarizing discussions, extracting action items, and detecting unresolved questions without network access.
-* **Smart Summaries**: Structured chat summaries with topic tags, checkbox action items, unanswered questions, and executive summaries.
-* **AI Draft Reply**: Generates contextual replies with mandatory **User Confirmation Dialog** before sending.
+We welcome all developers to use our API and source code to create applications on our platform.
+There are several things we require from **all developers** for the moment.
 
-### 🧩 Plugin SDK Architecture
-* **Permission Isolation**: Plugins declare capabilities in `PluginManifest` (`ReadMessages`, `ModifyOutgoing`, `SendSilent`, `AccessLocalAi`).
-* **Message Transformation Pipeline**: Safe `on_outgoing_message` hooks allow extending message functionality without touching the core protocol code.
-* **Dynamic Management**: Dedicated in-app UI to enable, inspect, or disable plugins on the fly.
+1. [**Obtain your own api_id**](https://core.telegram.org/api/obtaining_api_id) for your application.
+2. Please **do not** use the name Telegram for your app — or make sure your users understand that it is unofficial.
+3. Kindly **do not** use our standard logo (white paper plane in a blue circle) as your app's logo.
+3. Please study our [**security guidelines**](https://core.telegram.org/mtproto/security_guidelines) and take good care of your users' data and privacy.
+4. Please remember to publish **your** code too in order to comply with the licences.
 
-### 🎨 Multimedia & UI/UX
-* **Pixel Material 3 Expressive**: Modern typography, rounded cards, dynamic colors, and fluid animations.
-* **Coil 3 Async Loading**: Efficient caching and lazy loading of user avatars and chat photo attachments.
-* **Media3 ExoPlayer Voice Player**: Voice message playback with interactive timeline, speed controls (**`1x` / `1.5x` / `2x`**), and waveform visualization.
-* **Media Viewer**: Fullscreen viewer with swipe-to-dismiss gesture and Anti-Delete media indicators.
+### API, Protocol documentation
 
----
+Telegram API manuals: https://core.telegram.org/api
 
-## 🛠️ Architecture
+MTproto protocol manuals: https://core.telegram.org/mtproto
 
-Yumigram uses a hybrid high-performance architecture:
-```
-┌────────────────────────────────────────────────────────┐
-│             Android UI (Jetpack Compose)               │
-│  Pixel MD3 Expressive • Coil 3 • Media3 ExoPlayer      │
-└──────────────────────────┬─────────────────────────────┘
-                           │ JNI (Java Native Interface)
-┌──────────────────────────▼─────────────────────────────┐
-│                 Rust Core Engine                       │
-│  ├─ MTProto Network (grammers-client & mtsender)       │
-│  ├─ SQLite Local Storage (rusqlite)                    │
-│  ├─ Ghost Privacy Interceptor                          │
-│  ├─ AI Agent & Privacy Guard Sanitizer                 │
-│  └─ Plugin SDK & Hooks Registry                        │
-└────────────────────────────────────────────────────────┘
-```
+### Compilation Guide
 
----
+**Note**: In order to support [reproducible builds](https://core.telegram.org/reproducible-builds), this repo contains dummy release.keystore,  google-services.json and filled variables inside BuildVars.java. Before publishing your own APKs please make sure to replace all these files with your own.
 
-## 📦 Building and Running
+You will require Android Studio 2025.1.4, Android NDK 27.2.12479018 and Android SDK 36.
 
-### Prerequisites
-* **Android SDK** (API Level 26+)
-* **JDK 17**
-* **Rust** 1.80+ with `aarch64-linux-android` target
-* **Android NDK** 27.x
+1. Clone the Telegram source code with its submodules:
+   ```bash
+   git clone --recursive --shallow-submodules https://github.com/DrKLO/Telegram.git Telegram
+   ```
+   In case you forgot the `--recursive` flag, change to the `Telegram` directory and run:
+   ```bash
+   git submodule init && git submodule update --init --recursive --depth=1
+   ```
+2. Copy your release.keystore into TMessagesProj/config
+3. Fill out RELEASE_KEY_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_STORE_PASSWORD in gradle.properties to access your  release.keystore
+4.  Go to https://console.firebase.google.com/, create two android apps with application IDs org.telegram.messenger and org.telegram.messenger.beta, turn on firebase messaging and download google-services.json, which should be copied to the same folder as TMessagesProj.
+5. Open the project in the Studio (note that it should be opened, NOT imported).
+6. Fill out values in TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java – there’s a link for each of the variables showing where and which data to obtain.
+7. You are ready to compile Telegram.
 
-### 1. Build Rust Core
-```bash
-# Run unit tests on host
-cargo test --manifest-path core/Cargo.toml
+### Localization
 
-# Build native library for Android arm64-v8a
-cargo build --manifest-path core/Cargo.toml --target aarch64-linux-android --release
-
-# Copy to Android jniLibs
-cp core/target/aarch64-linux-android/release/libyumigram_core.so android/app/src/main/jniLibs/arm64-v8a/
-```
-
-### 2. Build Android APK
-```bash
-cd android
-./gradlew assembleDebug
-```
-The output APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`.
-
----
-
-## 🧪 Automated Testing
-
-Yumigram includes a comprehensive test suite in Rust covering:
-* **Database tests** (`core/tests/db_tests.rs`): anti-delete, anti-edit, transaction isolation, media caching.
-* **Ghost & AI tests** (`core/tests/ghost_agent_tests.rs`): privacy guard PII sanitization, Gemini payload builder/parser, agent executor.
-* **Plugin tests** (`core/tests/plugin_tests.rs`): plugin registration, message modification hooks, permission enforcement.
-
-Run all tests:
-```bash
-cargo test --manifest-path core/Cargo.toml
-```
-
----
-
-## 📄 License
-
-GPL-3.0 License.
+We moved all translations to https://translations.telegram.org/en/android/. Please use it.

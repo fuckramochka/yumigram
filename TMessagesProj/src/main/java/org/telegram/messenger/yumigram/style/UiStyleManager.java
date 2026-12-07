@@ -1,0 +1,293 @@
+package org.telegram.messenger.yumigram.style;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LiteMode;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.yumigram.YumiConfig;
+import org.telegram.ui.LaunchActivity;
+import org.telegram.utils.glass.GlassEngine;
+
+/**
+ * Single entry point for applying an {@link InterfaceStyle}.
+ *
+ * <p><b>A style never changes colors or the color theme.</b> It only changes geometry, sizes,
+ * positions, materials, typography and motion:</p>
+ * <ul>
+ *   <li>component geometry is selected through {@link InterfaceLayout} and {@link ShapeTokens};
+ *       density conversion is not scaled by an interface variant;</li>
+ *   <li>variant radii are resolved at component render time; Standard reads the user's Telegram
+ *       {@link SharedConfig#bubbleRadius};</li>
+ *   <li>{@link MaterialTokens} describes requested material; existing LiteMode preferences and
+ *       device support decide which effects can be rendered;</li>
+ *   <li>typefaces and motion are exposed through {@link #type()} / {@link #motion()}.</li>
+ * </ul>
+ */
+public final class UiStyleManager {
+
+    private static volatile InterfaceStyle cachedStyle;
+    private static volatile StyleSpec cachedSpec;
+    private static volatile InterfaceStyle cachedProfileStyle;
+    private static volatile UiVariantProfile cachedProfile;
+
+    private UiStyleManager() {}
+
+    public static InterfaceStyle getCurrent() {
+        if (cachedStyle == null) {
+            cachedStyle = YumiConfig.getInterfaceStyle();
+        }
+        return cachedStyle;
+    }
+
+    public static StyleSpec spec() {
+        InterfaceStyle style = getCurrent();
+        if (cachedSpec == null || cachedSpec.style != style) {
+            cachedSpec = StyleSpec.of(style);
+        }
+        return cachedSpec;
+    }
+
+    public static ShapeTokens shapes() {
+        return spec().shapes;
+    }
+
+    public static MaterialTokens material() {
+        return spec().material;
+    }
+
+    public static TypeTokens type() {
+        return spec().type;
+    }
+
+    public static MotionTokens motion() {
+        return isReducedMotionEnabled()
+                ? MotionTokens.reduced() : spec().motion;
+    }
+
+    public static boolean isReducedMotionEnabled() {
+        return getCurrent() != InterfaceStyle.STANDARD_TELEGRAM && profile().reducedMotion;
+    }
+
+    public static InterfaceLayout layout() {
+        return spec().layout;
+    }
+
+    public static SpacingTokens spacing() {
+        return spec().spacing;
+    }
+
+    public static ChatListMetrics chatList() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? spec().chatList : spec().chatList.withDensity(profile().density);
+    }
+
+    public static ComposerMetrics composer() {
+        return spec().composer;
+    }
+
+    public static PlayerMetrics player() {
+        return spec().player;
+    }
+
+    public static FilterTabsMetrics filterTabs() {
+        return spec().filterTabs;
+    }
+
+    public static ProfileMetrics profileMetrics() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? spec().profile : spec().profile.withHeaderStyle(profile().profileHeaderStyle);
+    }
+
+    public static SettingsMetrics settingsMetrics() {
+        return spec().settings;
+    }
+
+    public static MenuMetrics menuMetrics() {
+        return spec().menu;
+    }
+
+    public static AppBarMetrics appBarMetrics() {
+        return spec().appBar;
+    }
+
+    public static UiVariantProfile profile() {
+        InterfaceStyle style = getCurrent();
+        if (cachedProfile == null || cachedProfileStyle != style) {
+            cachedProfile = YumiConfig.getUiVariantProfile(style);
+            cachedProfileStyle = style;
+        }
+        return cachedProfile;
+    }
+
+    /** Returns the profile header customization for this variant; Standard remains untouched. */
+    public static UiVariantProfile.ProfileHeaderStyle profileHeaderStyle() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? UiVariantProfile.ProfileHeaderStyle.STYLE_DEFAULT : profile().profileHeaderStyle;
+    }
+
+    public static boolean isGlassEffectAllowed() {
+        if (getCurrent() == InterfaceStyle.STANDARD_TELEGRAM) {
+            return true;
+        }
+        if (!material().glassEnabled) {
+            return false;
+        }
+        return profile().glassEffects != UiVariantProfile.GlassEffects.OFF
+                && LiteMode.isEnabledSetting(LiteMode.FLAG_LIQUID_GLASS);
+    }
+
+    /** Theme roles are resolved on demand to honor theme animations and chat-local providers. */
+    public static ThemeRoles theme(org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+        return ThemeRoles.resolve(provider);
+    }
+
+    public static String boldFontAsset() {
+        TypeTokens type = type();
+        return type.systemFont ? null : type.mediumAsset;
+    }
+
+    public static String regularFontAsset() {
+        TypeTokens type = type();
+        return type.systemFont ? null : type.regularAsset;
+    }
+
+    public static float scaledTextSize(float size) {
+        return size * type().textScale;
+    }
+
+    public static long duration(long base) {
+        return motion().duration(base);
+    }
+
+    /** Radius for 52dp avatars; fraction 1 keeps the current circle look. */
+    public static int avatarRadius(int defaultRadiusDp) {
+        if (getCurrent() != InterfaceStyle.STANDARD_TELEGRAM) {
+            UiVariantProfile.AvatarShape avatarShape = profile().avatarShape;
+            if (avatarShape == UiVariantProfile.AvatarShape.CIRCLE) {
+                return defaultRadiusDp;
+            } else if (avatarShape == UiVariantProfile.AvatarShape.SOFT_SQUARE) {
+                return Math.max(3, Math.round(defaultRadiusDp * 0.36f));
+            }
+        }
+        return shapes().avatarRadius(defaultRadiusDp);
+    }
+
+    public static int bubbleNearRadius() {
+        if (getCurrent() == InterfaceStyle.STANDARD_TELEGRAM) {
+            return Math.min(6, SharedConfig.bubbleRadius);
+        }
+        switch (profile().messageShape) {
+            case COMPACT: return Math.min(4, bubbleRadius());
+            case ROUNDED: return Math.max(shapes().bubbleNearRadius, bubbleRadius() - 10);
+            case STYLE_DEFAULT:
+            default: return shapes().bubbleNearRadius;
+        }
+    }
+
+    public static int bubbleTightRadius() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? Math.min(5, SharedConfig.bubbleRadius) : bubbleNearRadius();
+    }
+
+    /** Uses the user's Telegram value in Standard and a component-local radius in variants. */
+    public static int bubbleRadius() {
+        if (getCurrent() == InterfaceStyle.STANDARD_TELEGRAM) {
+            return SharedConfig.bubbleRadius;
+        }
+        switch (profile().messageShape) {
+            case COMPACT: return 12;
+            case ROUNDED: return getCurrent() == InterfaceStyle.LIQUID_GLASS_IOS ? 30 : 26;
+            case STYLE_DEFAULT:
+            default: return shapes().bubbleRadius;
+        }
+    }
+
+    /** Applies the style and rebuilds fragment views so new sizes/positions take effect. */
+    public static void setStyle(InterfaceStyle style) {
+        if (style == null) {
+            return;
+        }
+        migrateLegacySnapshot(getCurrent());
+        YumiConfig.setInterfaceStyle(style);
+        cachedStyle = style;
+        cachedSpec = StyleSpec.of(style);
+        refreshMaterial();
+        AndroidUtilities.mediumTypeface = null;
+        rebuildViews();
+    }
+
+    public static void applyProfileChanges() {
+        InterfaceStyle style = getCurrent();
+        cachedSpec = StyleSpec.of(style);
+        cachedProfile = YumiConfig.getUiVariantProfile(style);
+        cachedProfileStyle = style;
+        refreshMaterial();
+        AndroidUtilities.mediumTypeface = null;
+        rebuildViews();
+    }
+
+    /** Restores the persisted style during application startup. */
+    public static void restore() {
+        boolean hasExistingAccount = false;
+        for (int account = 0; account < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            if (org.telegram.messenger.UserConfig.getInstance(account).isClientActivated()) {
+                hasExistingAccount = true;
+                break;
+            }
+        }
+        InterfaceStyle style = YumiConfig.migrateMissingInterfaceStyle(hasExistingAccount);
+        migrateLegacySnapshot(style);
+        cachedStyle = style;
+        cachedSpec = StyleSpec.of(style);
+        refreshMaterial();
+    }
+
+    /** One-time migration for the previous manager, which wrote variant geometry into Telegram preferences. */
+    private static void migrateLegacySnapshot(InterfaceStyle style) {
+        if (YumiConfig.isUiStyleSnapshotMigrated()) {
+            return;
+        }
+        int[] snapshot = YumiConfig.getUiStyleSnapshot();
+        if (snapshot != null) {
+            boolean legacyStyleRadius = SharedConfig.bubbleRadius == ShapeTokens.yumi().bubbleRadius
+                    || SharedConfig.bubbleRadius == ShapeTokens.md3().bubbleRadius
+                    || SharedConfig.bubbleRadius == ShapeTokens.glass().bubbleRadius;
+            if (legacyStyleRadius && SharedConfig.bubbleRadius != snapshot[0]) {
+                SharedConfig.bubbleRadius = snapshot[0];
+                MessagesController.getGlobalMainSettings().edit().putInt("bubbleRadius", snapshot[0]).apply();
+            }
+            boolean liquidGlass = LiteMode.isEnabledSetting(LiteMode.FLAG_LIQUID_GLASS);
+            boolean chatBlur = LiteMode.isEnabledSetting(LiteMode.FLAG_CHAT_BLUR);
+            if (style == InterfaceStyle.LIQUID_GLASS_IOS && liquidGlass && chatBlur
+                    && (snapshot[1] == 0 || snapshot[2] == 0)) {
+                LiteMode.toggleFlag(LiteMode.FLAG_LIQUID_GLASS, snapshot[1] != 0);
+                LiteMode.toggleFlag(LiteMode.FLAG_CHAT_BLUR, snapshot[2] != 0);
+                LiteMode.loadPreference();
+            }
+        }
+        YumiConfig.markUiStyleSnapshotMigrated();
+    }
+
+    private static void refreshMaterial() {
+        // Interface variants may request materials, but must never override the user's LiteMode
+        // choices. Glass consumers resolve those choices and device capability at render time.
+        LiteMode.loadPreference();
+        GlassEngine.getCurrentGlassSettings();
+    }
+
+    private static void rebuildViews() {
+        // Keep the fragment stack, drafts, and a live voice recording intact. The new profile is
+        // persisted immediately; only view recreation waits for the recording's safe boundary.
+        AndroidUtilities.runOnUIThread(UiStyleManager::rebuildViewsWhenSafe, 150);
+    }
+
+    private static void rebuildViewsWhenSafe() {
+        if (org.telegram.messenger.MediaController.getInstance().isRecordingAudio()) {
+            AndroidUtilities.runOnUIThread(UiStyleManager::rebuildViewsWhenSafe, 500);
+            return;
+        }
+        if (LaunchActivity.instance != null) {
+            LaunchActivity.instance.rebuildAllFragments(true);
+        }
+    }
+}

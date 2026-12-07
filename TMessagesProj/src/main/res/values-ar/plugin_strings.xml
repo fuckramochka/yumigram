@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="Links">الروابط</string>
+    <string name="ResetSettings">إعادة تعيين الإعدادات</string>
+    <string name="PluginsEngine">محرك الإضافات</string>
+    <string name="EnablePluginsEngine">تمكين محرك الإضافات</string>
+    <string name="PluginDisableError">فشل في تعطيل **%1$s**.</string>
+    <string name="PluginIsNotResponding">الإضافة لا تستجيب.</string>
+    <string name="PluginIsNotRespondingAlert">%1$s لا تستجيب</string>
+    <string name="PluginsSafeMode">الوضع الآمن</string>
+    <string name="PluginsSafeModeInfo">تم تعطيل محرك المكون الإضافي بسبب حدوث عطل. قد يؤدي تعطيل الوضع الآمن إلى عواقب غير متوقعة.</string>
+    <string name="PluginsSafeModeInfo2">في الوضع الآمن ، تكون جميع المكونات الإضافية غير نشطة. يتيح لك ذلك العثور على مكون إضافي إشكالي وتعطيله بأمان.</string>
+    <string name="PluginsDevMode">وضع المطور</string>
+    <string name="PluginsCompactView">الإضافات عرض مضغوط</string>
+    <string name="PluginsDocumentation">الوثائق</string>
+    <string name="PluginsTrusted">الإضافات الموثوقة</string>
+    <string name="PluginsDevServerLaunched">بدأ خادم المطور.</string>
+    <string name="PluginsDevServerStopped">تم إيقاف خادم المطور.</string>
+    <string name="PluginNotFound">**%1$s** غير موجود.</string>
+    <string name="PluginHasNoSettings">**%1$s** ليس لديه إعدادات.</string>
+    <string name="PluginsPySdkAutoUpdate">تحديث تلقائي</string>
+    <string name="PluginsPySdkEnableBetaVersion">تثبيت الإصدارات التجريبية</string>
+    <string name="CheckingForUpdates">جاري التحقق من التحديثات…</string>
+    <string name="LatestVersionInstalled">آخر إصدار مثبت</string>
+    <string name="RestartPluginSystemToApplyUpdate">تم تحميل التحديث، أعد تشغيل محرك الإضافات لتطبيقه</string>
+    <string name="LoadingUpdate">جاري تحميل التحديث…</string>
+    <string name="RestoreSdkFromApk">استعادة SDK من APK</string>
+    <string name="EnableAutoUpdate">تفعيل التحديث التلقائي</string>
+    <string name="PluginsDisableArt">وضع التوافق</string>
+    <string name="PluginsDisableArtInfo">يمنع فشل خطافات الإضافات عن طريق تعطيل أداة حفظ ملفات تعريف ART.</string>
+    <string name="UpdateAvailable">يتوفر تحديث!</string>
+</resources>
