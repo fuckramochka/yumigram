@@ -487,7 +487,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         updateProfileV2Gradients(width, height);
         profileV2BackgroundPaint.setShader(profileV2BackgroundGradient);
         canvas.drawRect(0, 0, width, height, profileV2BackgroundPaint);
-        drawProfileV2CatPattern(canvas, width, height, Theme.isCurrentThemeDark() || (topView != null && topView.hasColorById) ? Color.WHITE : Color.BLACK, Theme.isCurrentThemeDark() ? 23 : 18, -listView.getY());
+        boolean dark = Theme.isCurrentThemeDark();
+        boolean variant = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+        int patternColor = variant ? getThemedColor(Theme.key_windowBackgroundWhiteBlackText)
+                : dark || (topView != null && topView.hasColorById) ? Color.WHITE : Color.BLACK;
+        drawProfileV2CatPattern(canvas, width, height, patternColor, dark ? 23 : 18, -listView.getY());
     }
 
     private void drawProfileV2HeaderBackground(Canvas canvas) {
