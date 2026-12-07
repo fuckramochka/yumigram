@@ -1228,11 +1228,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 || headerAlpha <= .01f || expandProgress >= .12f || collapseProgress <= 0f || actionBarProgress >= 1f) {
             return;
         }
-        float fade = 1f - giftLightSmoothstep(0f, .1f, expandProgress);
-        fade *= headerAlpha * collapseProgress;
-        float scrollFade = giftLightSmoothstep(dp(8f), dp(18f), profileScroll);
-        fade *= 1f - scrollFade;
-        if (fade <= .01f) return;
+        final float baseFade = headerAlpha * collapseProgress * (1f - actionBarProgress);
+        final float pageSuction = Utilities.clamp01(profileScroll / dp(135f));
+        final float suction = giftLightSmoothstep(0f, .7f, pageSuction);
+        final float rimFade = (1f - giftLightSmoothstep(0f, .1f, expandProgress)) * (1f - suction) * baseFade;
+        if (baseFade <= .01f) return;
         profileGiftLightPaint.setXfermode(PROFILE_GIFT_LIGHT_XFERMODE);
 
         final float avatarX = avatarContainer.getX() - getX();
@@ -1246,7 +1246,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             for (Gift gift : gifts) {
                 if (!gift.frameValid || gift.frameAlpha <= .01f) continue;
                 final float lightRadius = dp(27f) * Math.abs(gift.frameScale);
-                final float strength = gift.frameAlpha * (gift.frameFront ? 1f : .55f) * fade;
+                final float strength = gift.frameAlpha * (gift.frameFront ? 1f : .55f) * rimFade;
                 drawGiftLightOnCircle(canvas, avatarCx, avatarCy, avatarRadius, gift.frameX, gift.frameY, lightRadius, gift.color, strength, true);
             }
         }
@@ -1267,7 +1267,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             for (Gift gift : gifts) {
                 if (!gift.frameValid || gift.frameAlpha <= .01f) continue;
                 final float lightRadius = dp(27f) * Math.abs(gift.frameScale);
-                final float strength = gift.frameAlpha * (gift.frameFront ? 1f : .55f) * fade * spot.alpha;
+                final float strength = gift.frameAlpha * (gift.frameFront ? 1f : .55f) * baseFade * spot.alpha;
                 drawGiftLightOnCircle(canvas, cx, cy, radius, gift.frameX, gift.frameY, lightRadius, gift.color, strength, false);
             }
         }
