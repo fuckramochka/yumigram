@@ -41,16 +41,15 @@ public final class YumiSpaceOrder {
     public static boolean canMove(int account, int filterId, int direction,
                                   ArrayList<MessagesController.DialogFilter> filters) {
         ArrayList<Integer> ids = orderedFilterIds(account, filters);
-        int index = ids.indexOf(filterId);
-        return index >= 0 && index + direction >= 0 && index + direction < ids.size();
+        return findMoveTarget(account, filterId, direction, ids) >= 0;
     }
 
     public static boolean move(int account, int filterId, int direction,
                                ArrayList<MessagesController.DialogFilter> filters) {
         ArrayList<Integer> ids = orderedFilterIds(account, filters);
         int index = ids.indexOf(filterId);
-        int target = index + direction;
-        if (index < 0 || target < 0 || target >= ids.size()) {
+        int target = findMoveTarget(account, filterId, direction, ids);
+        if (index < 0 || target < 0) {
             return false;
         }
         Collections.swap(ids, index, target);
@@ -61,6 +60,21 @@ public final class YumiSpaceOrder {
         }
         MessagesController.getGlobalMainSettings().edit().putString(key(account), value.toString()).apply();
         return true;
+    }
+
+    private static int findMoveTarget(int account, int filterId, int direction, ArrayList<Integer> ids) {
+        int index = ids.indexOf(filterId);
+        if (index < 0 || direction == 0) {
+            return -1;
+        }
+        boolean visible = YumiSpaceLabels.isVisible(account, filterId);
+        for (int target = index + Integer.signum(direction); target >= 0 && target < ids.size();
+             target += Integer.signum(direction)) {
+            if (YumiSpaceLabels.isVisible(account, ids.get(target)) == visible) {
+                return target;
+            }
+        }
+        return -1;
     }
 
     private static ArrayList<Integer> orderedFilterIds(int account,
