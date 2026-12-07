@@ -16,6 +16,12 @@ on:
 permissions:
   contents: write
 
+# Keep only the newest build for each ref. This avoids spending runner time on
+# commits that have already been superseded while a previous APK is compiling.
+concurrency:
+  group: yumigram-build-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build Yumigram APK

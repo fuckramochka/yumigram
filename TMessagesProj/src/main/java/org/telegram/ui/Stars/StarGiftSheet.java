@@ -9126,6 +9126,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 
         private final ImageReceiver imageReceiver;
         private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable pattern;
+        private int profileSymbolColor = Color.WHITE;
         private RadialGradient gradient;
         private final Matrix matrix = new Matrix();
         private Text giftName;
@@ -9171,8 +9172,9 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                     this.pattern.set(pattern.document, false);
                 }
                 if (backdrop != null) {
+                    profileSymbolColor = backdrop.pattern_color | 0xFF000000;
                     gradient = new RadialGradient(0, 0, dpf2(sizeDp) / 2, new int[]{ backdrop.center_color | 0xFF000000, backdrop.edge_color | 0xFF000000 }, new float[] { 0, 1 }, Shader.TileMode.CLAMP);
-                    this.pattern.setColor(backdrop.pattern_color | 0xFF000000);
+                    this.pattern.setColor(profileSymbolColor);
                 }
                 if (model != null) {
                     setGiftImage(imageReceiver, model.document, (int) (sizeDp * .75f));
@@ -9263,6 +9265,47 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         private final Paint countdownPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         private int rounding = dp(16);
+
+        /** Draws the collectible's pattern as the white symbol used by the iOS gift snow globe. */
+        public boolean drawProfileGiftSymbol(Canvas canvas, float centerX, float centerY, float size, int alpha) {
+            if (pattern == null || pattern.getDrawable() == null || size <= 0f) {
+                return false;
+            }
+            final int half = Math.max(1, Math.round(size * .5f));
+            pattern.setColor(Color.WHITE);
+            pattern.setAlpha(Math.max(0, Math.min(255, alpha)));
+            pattern.setBounds(Math.round(centerX) - half, Math.round(centerY) - half, Math.round(centerX) + half, Math.round(centerY) + half);
+            pattern.draw(canvas);
+            pattern.setAlpha(255);
+            pattern.setColor(profileSymbolColor);
+            return true;
+        }
+
+        /** Draws only the collectible model sticker for the profile's liquid-gift layer. */
+        public boolean drawProfileGiftSticker(Canvas canvas, float centerX, float centerY, float size, int alpha) {
+            if (!imageReceiver.hasImageSet() || size <= 0f) {
+                return false;
+            }
+            final float oldX = imageReceiver.getImageX();
+            final float oldY = imageReceiver.getImageY();
+            final float oldWidth = imageReceiver.getImageWidth();
+            final float oldHeight = imageReceiver.getImageHeight();
+            final float oldAlpha = imageReceiver.getAlpha();
+            imageReceiver.setImageCoords(centerX - size * .5f, centerY - size * .5f, size, size);
+            imageReceiver.setAlpha(Math.max(0, Math.min(255, alpha)) / 255f);
+            imageReceiver.draw(canvas);
+            imageReceiver.setImageCoords(oldX, oldY, oldWidth, oldHeight);
+            imageReceiver.setAlpha(oldAlpha);
+            return true;
+        }
+
+        /** Play the profile sticker only while it is held, like iOS InlineStickerNode. */
+        public void setProfileGiftStickerPlaying(boolean playing) {
+            imageReceiver.setAutoRepeatCount(1);
+            imageReceiver.setAllowStartAnimation(playing);
+            imageReceiver.setAllowStartLottieAnimation(playing);
+        }
+
         public StarGiftDrawableIcon setRounding(int r) {
             this.rounding = r;
             return this;

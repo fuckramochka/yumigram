@@ -11,6 +11,8 @@ import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 
+import androidx.core.graphics.drawable.DrawableCompat;
+
 import com.google.zxing.common.detector.MathUtils;
 
 import androidx.core.graphics.ColorUtils;
@@ -21,6 +23,57 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.BatchParticlesDrawHelper;
 
 public class StarGiftPatterns {
+
+    public interface ProfileV2PatternBackdrop {
+        int colorAt(float y);
+    }
+
+    private static final float[] PROFILE_V2_ICON_SCALES = createProfileV2IconScales();
+
+    private static int profileV2TausStep(int z, int s1, int s2, int s3, int mask) {
+        final int b = (((z << s1) ^ z) >>> s2);
+        return ((z & mask) << s3) ^ b;
+    }
+
+    private static float profileV2UnsignedFloat(int value) {
+        return (value & 0xFFFFFFFFL) * 2.3283064365387e-10f;
+    }
+
+    private static float profileV2LokiValue(int seed) {
+        final int z1 = profileV2TausStep(seed, 13, 19, 12, 0x19999999);
+        final int z2 = profileV2TausStep(seed, 2, 25, 4, 0xFFFFFFF8);
+        final int z3 = profileV2TausStep(seed, 3, 11, 17, 0xFFFFFE58);
+        final int z4 = 1664525 * seed + 1013904223;
+        return profileV2UnsignedFloat(z1 ^ z2 ^ z3 ^ z4);
+    }
+
+    private static float[] createProfileV2IconScales() {
+        int seed = 123 * 1099087573;
+        final int seedB = 0;
+        final int seedC = 0;
+        int z1 = profileV2TausStep(seed, 13, 19, 12, 0x19999999);
+        int z2 = profileV2TausStep(seed, 2, 25, 4, 0xFFFFFFF8);
+        int z3 = profileV2TausStep(seed, 3, 11, 17, 0xFFFFFE58);
+        int z4 = 1664525 * seed + 1013904223;
+        int mixed = z1 ^ z2 ^ z3 ^ z4 ^ seedB;
+        z1 = profileV2TausStep(mixed, 13, 19, 12, 0x19999999);
+        z2 = profileV2TausStep(mixed, 2, 25, 4, 0xFFFFFFF8);
+        z3 = profileV2TausStep(mixed, 3, 11, 17, 0xFFFFFE58);
+        z4 = 1664525 * mixed + 1013904223;
+        mixed = z1 ^ z2 ^ z3 ^ z4 ^ seedC;
+        z1 = profileV2TausStep(mixed, 13, 19, 12, 0x19999999);
+        z2 = profileV2TausStep(mixed, 2, 25, 4, 0xFFFFFFF8);
+        z3 = profileV2TausStep(mixed, 3, 11, 17, 0xFFFFFE58);
+        z4 = 1664525 * mixed + 1013904223;
+        float value = profileV2UnsignedFloat(z1 ^ z2 ^ z3 ^ z4);
+        final float[] scales = new float[30];
+        for (int i = 0; i < scales.length; i++) {
+            scales[i] = .7f + value * .3f;
+            seed = (int) (value * 1099087573f);
+            value = profileV2LokiValue(seed);
+        }
+        return scales;
+    }
 
     public static final int TYPE_DEFAULT = 0;
     public static final int TYPE_ACTION = 1;
@@ -446,5 +499,90 @@ public class StarGiftPatterns {
                 }
             }*/
         }
+    }
+
+    /** The 5-by-6 profile colour pattern used by Telegram iOS Profile V2. */
+    public static void drawProfileV2AnimatedPattern(Canvas canvas, Drawable pattern, int width, float diff, float expand, View avatar, float alpha, boolean collectibleWithButtons, int originalTint, boolean tintFromBackdrop, float glowAlpha, ProfileV2PatternBackdrop backdrop) {
+        if (pattern == null || avatar == null || width <= 0) return;
+        final float realX = avatar.getX();
+        final float realY = avatar.getY();
+        final float realW = avatar.getWidth() * avatar.getScaleX();
+        final float realH = avatar.getHeight() * avatar.getScaleY();
+        if (realW <= 0 || realH <= 0) return;
+
+        final float centerX = realX + realW * .5f;
+        final float centerY = realY + realH * .5f;
+        final float avatarRadius = Math.min(realW, realH) * .5f;
+        final float firstDistance = avatarRadius + dp(22f);
+        final float fraction = Utilities.clamp01(diff) * 1.6f;
+        final float span = (float) (Math.PI * 2.0 / 6.0);
+        float photoFade = Utilities.clamp01(expand / .3f);
+        photoFade *= photoFade * (3f - 2f * photoFade);
+        final float shown = 1f - photoFade;
+        final float fadeHalfX = dp(190f);
+        final float fadeHalfY = dpf2((collectibleWithButtons ? 327f : 254f) * .5f);
+
+        for (int ring = 0; ring < 5; ring++) {
+            final float baseDistance = firstDistance + dp(28f) * ring;
+            final float t = Utilities.clamp01(baseDistance / (firstDistance * 2f));
+            final float windowPosition = (1f - fraction) * -.8f + fraction;
+            final float windowT = Utilities.clamp01((t - windowPosition) / .8f);
+            final float eased = profileV2BezierPoint(windowT, .6f, 0f, .4f, 1f);
+            final float closed = 1f - eased;
+            final float distance = baseDistance * (1f - closed) + dp(20f) * closed;
+
+            for (int icon = 0; icon < 6; icon++) {
+                float angle = (float) (-Math.PI * .5) + icon * span + (ring % 2 == 0 ? 0f : span * .5f);
+                final float dx = (float) Math.cos(angle) * distance;
+                final float dy = (float) Math.sin(angle) * distance;
+                final float x = centerX + dx;
+                final float y = centerY + dy;
+                final float reach = (float) Math.sqrt((dx * dx) / (fadeHalfX * fadeHalfX) + (dy * dy) / (fadeHalfY * fadeHalfY));
+                final float radialFade = Math.max(0f, 1f - reach);
+                final float size = (float) Math.floor(dpf2(26f * PROFILE_V2_ICON_SCALES[ring * 6 + icon]));
+                final int itemAlpha = Math.max(0, Math.min(255, Math.round(255f * alpha * shown * .8f * .6f * radialFade * (1f - closed))));
+                if (itemAlpha <= 0 || size <= 0) continue;
+                final int half = Math.round(size * .5f);
+                if (tintFromBackdrop && backdrop != null) {
+                    final float distanceFromAvatar = (float) Math.hypot(dx, dy);
+                    float glowPosition = Utilities.clamp01(distanceFromAvatar / dp(150f)) * 5f;
+                    final int lower = (int) Math.floor(glowPosition);
+                    final float lowerStep = 1f - lower / 5f;
+                    final float upperStep = 1f - Math.min(5, lower + 1) / 5f;
+                    final float lowerGlow = .4f * lowerStep * lowerStep;
+                    final float upperGlow = .4f * upperStep * upperStep;
+                    final float localGlow = glowAlpha * shown * (lowerGlow + (upperGlow - lowerGlow) * (glowPosition - lower));
+                    final int lit = ColorUtils.blendARGB(backdrop.colorAt(y), Color.WHITE, localGlow);
+                    DrawableCompat.setTint(pattern, Color.rgb(blackOverlayChannel(Color.red(lit)), blackOverlayChannel(Color.green(lit)), blackOverlayChannel(Color.blue(lit))));
+                } else {
+                    DrawableCompat.setTint(pattern, originalTint);
+                }
+                pattern.setBounds(Math.round(x) - half, Math.round(y) - half, Math.round(x) + half, Math.round(y) + half);
+                pattern.setAlpha(itemAlpha);
+                pattern.draw(canvas);
+            }
+        }
+        DrawableCompat.setTint(pattern, originalTint);
+        pattern.setAlpha(255);
+    }
+
+    private static int blackOverlayChannel(int channel) {
+        final float value = channel / 255f;
+        return Math.max(0, Math.min(255, Math.round((value <= .5f ? 0f : 2f * value - 1f) * 255f)));
+    }
+
+    private static float profileV2BezierPoint(float x, float x1, float y1, float x2, float y2) {
+        float low = 0f;
+        float high = 1f;
+        float t = x;
+        for (int i = 0; i < 12; i++) {
+            final float inverse = 1f - t;
+            final float curveX = 3f * inverse * inverse * t * x1 + 3f * inverse * t * t * x2 + t * t * t;
+            if (curveX < x) low = t;
+            else high = t;
+            t = (low + high) * .5f;
+        }
+        final float inverse = 1f - t;
+        return 3f * inverse * inverse * t * y1 + 3f * inverse * t * t * y2 + t * t * t;
     }
 }

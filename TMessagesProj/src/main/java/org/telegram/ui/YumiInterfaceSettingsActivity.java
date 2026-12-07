@@ -532,18 +532,95 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             case ID_STYLE_MD3:
                 stagedStyle = InterfaceStyle.MD3_PIXEL;
                 updateList();
+                animateStyleChange();
                 break;
             case ID_STYLE_GLASS:
                 stagedStyle = InterfaceStyle.LIQUID_GLASS_IOS;
                 updateList();
+                animateStyleChange();
                 break;
             case ID_STYLE_YUMI:
                 stagedStyle = InterfaceStyle.YUMI;
                 updateList();
+                animateStyleChange();
                 break;
             case ID_STYLE_STANDARD:
                 stagedStyle = InterfaceStyle.STANDARD_TELEGRAM;
                 updateList();
+                animateStyleChange();
+                break;
+            case ID_DENSITY_COMPACT:
+            case ID_DENSITY_COMFORTABLE:
+            case ID_DENSITY_SPACIOUS: {
+                UiVariantProfile.Density density = item.id == ID_DENSITY_COMPACT
+                        ? UiVariantProfile.Density.COMPACT
+                        : item.id == ID_DENSITY_SPACIOUS
+                        ? UiVariantProfile.Density.SPACIOUS : UiVariantProfile.Density.COMFORTABLE;
+                YumiConfig.setUiVariantProfile(UiStyleManager.profile().withDensity(density));
+                UiStyleManager.applyProfileChanges();
+                updateList();
+                break;
+            }
+            case ID_REDUCED_MOTION: {
+                UiVariantProfile profile = UiStyleManager.profile().withReducedMotion(!UiStyleManager.profile().reducedMotion);
+                YumiConfig.setUiVariantProfile(profile);
+                UiStyleManager.applyProfileChanges();
+                updateList();
+                break;
+            }
+            case ID_GLASS_EFFECTS: {
+                UiVariantProfile profile = UiStyleManager.profile();
+                UiVariantProfile.GlassEffects effects = profile.glassEffects == UiVariantProfile.GlassEffects.OFF
+                        ? UiVariantProfile.GlassEffects.AUTO : UiVariantProfile.GlassEffects.OFF;
+                YumiConfig.setUiVariantProfile(profile.withGlassEffects(effects));
+                UiStyleManager.applyProfileChanges();
+                updateList();
+                break;
+            }
+            case ID_AVATAR_DEFAULT:
+            case ID_AVATAR_CIRCLE:
+            case ID_AVATAR_SOFT_SQUARE: {
+                UiVariantProfile.AvatarShape shape = item.id == ID_AVATAR_CIRCLE
+                        ? UiVariantProfile.AvatarShape.CIRCLE
+                        : item.id == ID_AVATAR_SOFT_SQUARE
+                        ? UiVariantProfile.AvatarShape.SOFT_SQUARE : UiVariantProfile.AvatarShape.STYLE_DEFAULT;
+                YumiConfig.setUiVariantProfile(UiStyleManager.profile().withAvatarShape(shape));
+                UiStyleManager.applyProfileChanges();
+                updateList();
+                break;
+            }
+            case ID_MESSAGE_SHAPE_DEFAULT:
+            case ID_MESSAGE_SHAPE_COMPACT:
+            case ID_MESSAGE_SHAPE_ROUNDED: {
+                UiVariantProfile.MessageShape shape = item.id == ID_MESSAGE_SHAPE_COMPACT
+                        ? UiVariantProfile.MessageShape.COMPACT
+                        : item.id == ID_MESSAGE_SHAPE_ROUNDED
+                        ? UiVariantProfile.MessageShape.ROUNDED : UiVariantProfile.MessageShape.STYLE_DEFAULT;
+                YumiConfig.setUiVariantProfile(UiStyleManager.profile().withMessageShape(shape));
+                UiStyleManager.applyProfileChanges();
+                updateList();
+                break;
+            }
+            case ID_EXPORT_PROFILE: {
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("text/plain");
+                share.putExtra(Intent.EXTRA_TEXT, UiStyleManager.profile().toJson());
+                getParentActivity().startActivity(Intent.createChooser(share, YumiLocale.getString(R.string.YumiExportInterfaceProfile)));
+                break;
+            }
+            case ID_IMPORT_PROFILE:
+                showImportProfileDialog();
+                break;
+            case ID_RESET_PROFILE:
+                new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                        .setTitle(YumiLocale.getString(R.string.YumiResetInterfaceProfile))
+                        .setMessage(YumiLocale.getString(R.string.YumiResetInterfaceProfileConfirm))
+                        .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
+                        .setPositiveButton(YumiLocale.getString(R.string.Reset), (dialog, which) -> {
+                            YumiConfig.setUiVariantProfile(UiVariantProfile.defaults(UiStyleManager.getCurrent()));
+                            UiStyleManager.applyProfileChanges();
+                            updateList();
+                        }).show();
                 break;
             case ID_DENSITY_COMPACT:
             case ID_DENSITY_COMFORTABLE:

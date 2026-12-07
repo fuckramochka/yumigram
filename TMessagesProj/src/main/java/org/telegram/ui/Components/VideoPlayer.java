@@ -1905,8 +1905,19 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 }
                 float amplitude = (float) (Math.sqrt(sum / len));
 
-                float[] partsAmplitude = new float[7];
+                // Slots 0..6 retain the chat visualizer format; the profile uses raw RMS and a low-frequency band.
+                float[] partsAmplitude = new float[9];
                 partsAmplitude[6] = amplitude;
+                partsAmplitude[8] = amplitude;
+                float bassPower = 0f;
+                for (int i = 1; i <= 6; i++) {
+                    float r = fft.getSpectrumReal()[i];
+                    float img = fft.getSpectrumImaginary()[i];
+                    float peak = (float) Math.sqrt(r * r + img * img) / 30f;
+                    peak = Math.max(0f, Math.min(1f, peak));
+                    bassPower += peak * peak;
+                }
+                partsAmplitude[7] = (float) Math.sqrt(bassPower / 6f);
                 if (amplitude < 0.4f) {
                     for (int k = 0; k < 7; k++) {
                         partsAmplitude[k] = 0;

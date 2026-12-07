@@ -696,7 +696,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         playerLayout.addView(progressView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 2, Gravity.TOP | Gravity.LEFT, 21, 90, 21, 0));
 
         timeTextView = new SimpleTextView(context);
-        timeTextView.setTextSize((int) org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(12));
+        timeTextView.setTextSize(Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(12)));
         timeTextView.setText("0:00");
         ThemeBind.textColor(timeTextView, Theme.key_player_time, resourcesProvider);
         timeTextView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

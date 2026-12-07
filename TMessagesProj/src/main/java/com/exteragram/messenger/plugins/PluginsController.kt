@@ -927,7 +927,13 @@ class PluginsController private constructor() : PluginsHooks {
 
         FileLog.d("Execute scripts on app event $eventType")
         for (engine in getEngines().values) {
-            engine.executeOnAppEvent(eventType)
+            try {
+                engine.executeOnAppEvent(eventType)
+            } catch (t: Throwable) {
+                PluginConfig.safeMode = true
+                FileLog.e("Failed to execute plugin app event $eventType; continuing in safe mode", t)
+                break
+            }
         }
     }
 
