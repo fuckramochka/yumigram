@@ -28,6 +28,10 @@ These are structural directions, not a claim that all corresponding screens are 
 - `StyleComponentFactory` builds card, module and message surfaces from theme roles plus the active
   shape contract; preview cards request a target variant without swapping the live UI.
 - `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`.
+- The existing folder selector now takes per-variant item spacing, label size and selected-space
+  geometry from `FilterTabsMetrics`. Yumi treats these Telegram folders as spaces in its visual
+  language; chat membership, unread counts, folder editing and swipe navigation keep Telegram's
+  existing filter model and actions. Standard retains the previous selector metrics.
 - The selected-message indicator, grouped bubble corners and quote preview read the active
   variant's bubble-near radius while preserving Telegram's current theme colors.
 - `ComposerMetrics` drives the chat input's minimum height and vertical inset through

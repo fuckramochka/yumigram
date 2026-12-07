@@ -89,6 +89,10 @@ public final class UiStyleManager {
         return spec().player;
     }
 
+    public static FilterTabsMetrics filterTabs() {
+        return spec().filterTabs;
+    }
+
     public static UiVariantProfile profile() {
         InterfaceStyle style = getCurrent();
         if (cachedProfile == null || cachedProfileStyle != style) {
