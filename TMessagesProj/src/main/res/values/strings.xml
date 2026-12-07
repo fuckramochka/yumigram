@@ -102,7 +102,10 @@
     <string name="YumiStyleStandard">Standard Telegram</string>
     <string name="YumiStyleInfo">Choose a complete interface layout. Your Telegram theme and colors stay in control.</string>
     <string name="YumiStyleActive">Currently active</string>
-    <string name="YumiStylePreview">Tap to apply</string>
+    <string name="YumiStylePreview">Tap to preview</string>
+    <string name="YumiStylePreviewSelected">Preview selected</string>
+    <string name="YumiApplyInterfaceStyle">Apply interface</string>
+    <string name="YumiStyleApplyBeforeCustomizing">Apply this interface to customize its profile.</string>
     <string name="YumiStylePreviewChat">Mira · online</string>
     <string name="YumiStylePreviewMessage">See you soon ✨</string>
     <string name="YumiStylePreviewProfileName">Alex Morgan</string>

@@ -64,7 +64,10 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
     private static final int ID_IMPORT_PROFILE = 43;
     private static final int ID_RESET_PROFILE = 44;
     private static final int ID_SAVE_PRESET = 45;
+    private static final int ID_APPLY_INTERFACE_STYLE = 46;
     private static final int ID_PRESET_BASE = 1000;
+
+    private InterfaceStyle stagedStyle;
 
     @Override
     protected CharSequence getTitle() {
@@ -99,20 +102,26 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         // --- 0. Interface style ---
         InterfaceStyle currentStyle = UiStyleManager.getCurrent();
+        InterfaceStyle selectedStyle = stagedStyle == null ? currentStyle : stagedStyle;
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiStyleTitle)));
         Context previewContext = getParentActivity();
         if (previewContext != null) {
-            UItem previewItem = UItem.asCustomShadow(createVariantPreview(previewContext, currentStyle), 242);
+            UItem previewItem = UItem.asCustomShadow(createVariantPreview(previewContext, currentStyle, selectedStyle), 242);
             previewItem.id = ID_VARIANT_PREVIEW;
             items.add(previewItem);
         }
-        items.add(radioStyle(ID_STYLE_MD3, InterfaceStyle.MD3_PIXEL, R.string.YumiStyleMd3Pixel, currentStyle));
-        items.add(radioStyle(ID_STYLE_GLASS, InterfaceStyle.LIQUID_GLASS_IOS, R.string.YumiStyleLiquidGlass, currentStyle));
-        items.add(radioStyle(ID_STYLE_YUMI, InterfaceStyle.YUMI, R.string.YumiStyleYumi, currentStyle));
-        items.add(radioStyle(ID_STYLE_STANDARD, InterfaceStyle.STANDARD_TELEGRAM, R.string.YumiStyleStandard, currentStyle));
+        items.add(radioStyle(ID_STYLE_MD3, InterfaceStyle.MD3_PIXEL, R.string.YumiStyleMd3Pixel, selectedStyle));
+        items.add(radioStyle(ID_STYLE_GLASS, InterfaceStyle.LIQUID_GLASS_IOS, R.string.YumiStyleLiquidGlass, selectedStyle));
+        items.add(radioStyle(ID_STYLE_YUMI, InterfaceStyle.YUMI, R.string.YumiStyleYumi, selectedStyle));
+        items.add(radioStyle(ID_STYLE_STANDARD, InterfaceStyle.STANDARD_TELEGRAM, R.string.YumiStyleStandard, selectedStyle));
+        items.add(UItem.asButton(ID_APPLY_INTERFACE_STYLE, R.drawable.msg_check_s,
+                YumiLocale.getString(R.string.YumiApplyInterfaceStyle))
+                .setEnabled(selectedStyle != currentStyle));
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiStyleInfo)));
 
-        if (currentStyle != InterfaceStyle.STANDARD_TELEGRAM) {
+        if (selectedStyle != currentStyle) {
+            items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiStyleApplyBeforeCustomizing)));
+        } else if (currentStyle != InterfaceStyle.STANDARD_TELEGRAM) {
             UiVariantProfile profile = UiStyleManager.profile();
             items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiVariantCustomization)));
             items.add(radioStyle(ID_DENSITY_COMPACT, profile.density == UiVariantProfile.Density.COMPACT, R.string.YumiDensityCompact));
@@ -183,7 +192,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
     }
 
     /** Comparable miniature home, conversation, profile and navigation samples for each variant. */
-    private View createVariantPreview(Context context, InterfaceStyle current) {
+    private View createVariantPreview(Context context, InterfaceStyle current, InterfaceStyle selected) {
         HorizontalScrollView scroll = new HorizontalScrollView(context);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
@@ -204,8 +213,8 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             int accent = colors.accent;
             GradientDrawable background = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
                     getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
-            background.setStroke(org.telegram.messenger.AndroidUtilities.dp(current == style ? 2 : 1),
-                    current == style ? accent : colors.outline);
+            background.setStroke(org.telegram.messenger.AndroidUtilities.dp(selected == style ? 2 : 1),
+                    selected == style ? accent : colors.outline);
             card.setBackground(background);
 
             TextView name = new TextView(context);
@@ -215,7 +224,10 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             name.setTextColor(text);
             card.addView(name, LayoutHelper.createLinear(-1, -2));
             TextView caption = new TextView(context);
-            caption.setText(current == style ? "●  " + YumiLocale.getString(R.string.YumiStyleActive) : YumiLocale.getString(R.string.YumiStylePreview));
+            caption.setText(current == style
+                    ? "●  " + YumiLocale.getString(R.string.YumiStyleActive)
+                    : selected == style ? YumiLocale.getString(R.string.YumiStylePreviewSelected)
+                    : YumiLocale.getString(R.string.YumiStylePreview));
             caption.setTextSize(11);
             caption.setTextColor(secondary);
             card.addView(caption, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 5));
@@ -313,9 +325,8 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             }
             card.addView(navigation, LayoutHelper.createLinear(-1, 27, 0, 6, 0, 0));
             card.setOnClickListener(v -> {
-                UiStyleManager.setStyle(style);
+                stagedStyle = style;
                 updateList();
-                animateStyleChange();
             });
             row.addView(card, LayoutHelper.createLinear(214, 228, 0, 0, 8, 0));
         }
@@ -399,12 +410,23 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (item.id == ID_APPLY_INTERFACE_STYLE) {
+            InterfaceStyle style = stagedStyle;
+            if (style != null && style != UiStyleManager.getCurrent()) {
+                stagedStyle = null;
+                UiStyleManager.setStyle(style);
+                updateList();
+                animateStyleChange();
+            }
+            return;
+        }
         if (item.id == ID_SAVE_PRESET) {
             showSavePresetDialog();
             return;
         }
         if (item.id >= ID_PRESET_BASE && item.object instanceof UiStylePreset) {
             UiStylePreset preset = (UiStylePreset) item.object;
+            stagedStyle = null;
             YumiConfig.setUiVariantProfile(preset.profile);
             UiStyleManager.setStyle(preset.variant);
             updateList();
@@ -413,24 +435,20 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         }
         switch (item.id) {
             case ID_STYLE_MD3:
-                UiStyleManager.setStyle(InterfaceStyle.MD3_PIXEL);
+                stagedStyle = InterfaceStyle.MD3_PIXEL;
                 updateList();
-                animateStyleChange();
                 break;
             case ID_STYLE_GLASS:
-                UiStyleManager.setStyle(InterfaceStyle.LIQUID_GLASS_IOS);
+                stagedStyle = InterfaceStyle.LIQUID_GLASS_IOS;
                 updateList();
-                animateStyleChange();
                 break;
             case ID_STYLE_YUMI:
-                UiStyleManager.setStyle(InterfaceStyle.YUMI);
+                stagedStyle = InterfaceStyle.YUMI;
                 updateList();
-                animateStyleChange();
                 break;
             case ID_STYLE_STANDARD:
-                UiStyleManager.setStyle(InterfaceStyle.STANDARD_TELEGRAM);
+                stagedStyle = InterfaceStyle.STANDARD_TELEGRAM;
                 updateList();
-                animateStyleChange();
                 break;
             case ID_DENSITY_COMPACT:
             case ID_DENSITY_COMFORTABLE:

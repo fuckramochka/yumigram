@@ -102,7 +102,10 @@
     <string name="YumiStyleStandard">Стандартний Telegram</string>
     <string name="YumiStyleInfo">Оберіть повноцінний варіант інтерфейсу. Тема й кольори Telegram залишаться без змін.</string>
     <string name="YumiStyleActive">Зараз використовується</string>
-    <string name="YumiStylePreview">Натисніть, щоб застосувати</string>
+    <string name="YumiStylePreview">Натисніть для попереднього перегляду</string>
+    <string name="YumiStylePreviewSelected">Обрано для попереднього перегляду</string>
+    <string name="YumiApplyInterfaceStyle">Застосувати інтерфейс</string>
+    <string name="YumiStyleApplyBeforeCustomizing">Застосуйте інтерфейс, щоб налаштувати його профіль.</string>
     <string name="YumiStylePreviewChat">Міра · у мережі</string>
     <string name="YumiStylePreviewMessage">Скоро побачимось ✨</string>
     <string name="YumiStylePreviewProfileName">Олексій Морган</string>

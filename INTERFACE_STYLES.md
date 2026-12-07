@@ -69,8 +69,8 @@ These are structural directions, not a claim that all corresponding screens are 
   and device capability.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
   each miniature shows a conversation list, profile identity, message bubble and navigation sample,
-  with the selected variant's typography and geometry. Selecting a miniature applies that variant.
-  Per-variant message shape can be set to default, compact or
+  with the selected variant's typography and geometry. Choosing a miniature only stages the preview;
+  the separate Apply action changes the active variant. Per-variant message shape can be set to default, compact or
   rounded. A profile can be reset independently, exported as JSON, and imported only when its
   schema and variant match; import never carries theme, account or chat data. Local named presets
   can be saved, applied, renamed, duplicated by saving under another name, deleted and shared as a profile.
