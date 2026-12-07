@@ -74,6 +74,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
     private static final int ID_PRESET_BASE = 1000;
     private static final int ID_YUMI_SPACE_BASE = 10000;
     private static final int ID_YUMI_SPACE_VISIBLE_BASE = 20000;
+    private static final int ID_YUMI_SPACE_ICON_BASE = 30000;
 
     private InterfaceStyle stagedStyle;
 
@@ -193,6 +194,12 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                             hasAlias ? displayedName : YumiLocale.getString(R.string.YumiSpaceUseFolderName));
                     item.object = filter;
                     items.add(item);
+                    String icon = org.telegram.messenger.yumigram.style.YumiSpaceIcons.get(account, filter.id);
+                    UItem iconItem = UItem.asButton(ID_YUMI_SPACE_ICON_BASE + filter.id,
+                            R.drawable.msg_gallery, YumiLocale.formatString("YumiSpaceIconLabel", R.string.YumiSpaceIconLabel, displayedName),
+                            icon.isEmpty() ? YumiLocale.getString(R.string.YumiSpaceNoIcon) : icon);
+                    iconItem.object = filter;
+                    items.add(iconItem);
                     UItem visibilityItem = UItem.asCheck(ID_YUMI_SPACE_VISIBLE_BASE + filter.id,
                             YumiLocale.formatString("YumiSpaceVisibility", R.string.YumiSpaceVisibility, displayedName))
                             .setChecked(org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(account, filter.id));
@@ -479,7 +486,8 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id >= ID_YUMI_SPACE_VISIBLE_BASE && item.object instanceof MessagesController.DialogFilter) {
+        if (item.id >= ID_YUMI_SPACE_VISIBLE_BASE && item.id < ID_YUMI_SPACE_ICON_BASE
+                && item.object instanceof MessagesController.DialogFilter) {
             MessagesController.DialogFilter filter = (MessagesController.DialogFilter) item.object;
             int account = UserConfig.selectedAccount;
             org.telegram.messenger.yumigram.style.YumiSpaceLabels.setVisible(account, filter.id,
@@ -488,7 +496,12 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             updateList();
             return;
         }
-        if (item.id >= ID_YUMI_SPACE_BASE && item.object instanceof MessagesController.DialogFilter) {
+        if (item.id >= ID_YUMI_SPACE_ICON_BASE && item.object instanceof MessagesController.DialogFilter) {
+            showYumiSpaceIconDialog((MessagesController.DialogFilter) item.object);
+            return;
+        }
+        if (item.id >= ID_YUMI_SPACE_BASE && item.id < ID_YUMI_SPACE_VISIBLE_BASE
+                && item.object instanceof MessagesController.DialogFilter) {
             showYumiSpaceNameDialog((MessagesController.DialogFilter) item.object);
             return;
         }
@@ -791,6 +804,27 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                             input.getText().toString());
                     updateList();
                     UiStyleManager.applyProfileChanges();
+                }).show();
+    }
+
+    private void showYumiSpaceIconDialog(MessagesController.DialogFilter filter) {
+        Context context = getParentActivity();
+        if (context == null || filter == null) return;
+        int account = UserConfig.selectedAccount;
+        String[] icons = org.telegram.messenger.yumigram.style.YumiSpaceIcons.choices();
+        CharSequence[] choices = new CharSequence[icons.length];
+        choices[0] = YumiLocale.getString(R.string.YumiSpaceNoIcon);
+        for (int i = 1; i < icons.length; i++) {
+            choices[i] = icons[i];
+        }
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, getResourceProvider())
+                .setTitle(YumiLocale.formatString("YumiSpaceIconTitle", R.string.YumiSpaceIconTitle, filter.name))
+                .setItems(choices, (dialog, which) -> {
+                    if (which >= 0 && which < icons.length) {
+                        org.telegram.messenger.yumigram.style.YumiSpaceIcons.set(account, filter.id, icons[which]);
+                        updateList();
+                        UiStyleManager.applyProfileChanges();
+                    }
                 }).show();
     }
 }

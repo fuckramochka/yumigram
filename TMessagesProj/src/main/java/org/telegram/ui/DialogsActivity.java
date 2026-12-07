@@ -6890,10 +6890,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         if (yumiSpaces && !org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, filter.id)) {
                             continue;
                         }
-                        String title = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                                == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI
-                                ? org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(currentAccount, filter.id, filter.name)
-                                : filter.name;
+                        String title = filter.name;
+                        if (yumiSpaces) {
+                            title = org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(currentAccount, filter.id, filter.name);
+                            String icon = org.telegram.messenger.yumigram.style.YumiSpaceIcons.get(currentAccount, filter.id);
+                            if (!icon.isEmpty()) {
+                                title = icon + " " + title;
+                            }
+                        }
                         filterTabsView.addTab(a, filter.localId, title, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
                     }
                 }
