@@ -376,6 +376,49 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                     ? UiStyleManager.bubbleRadius() : spec.shapes.bubbleRadius));
             message.setBackground(bubble);
             sample.addView(message, LayoutHelper.createLinear(-2, -2, Gravity.END, 0, 5, 0, 0));
+            LinearLayout player = new LinearLayout(context);
+            player.setOrientation(LinearLayout.HORIZONTAL);
+            player.setGravity(Gravity.CENTER_VERTICAL);
+            player.setPadding(org.telegram.messenger.AndroidUtilities.dp(6),
+                    org.telegram.messenger.AndroidUtilities.dp(4),
+                    org.telegram.messenger.AndroidUtilities.dp(6),
+                    org.telegram.messenger.AndroidUtilities.dp(4));
+            player.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD));
+            int coverSize = Math.max(22, Math.min(30, Math.round(spec.player.coverSize * 0.58f)));
+            TextView cover = new TextView(context);
+            cover.setText("♫");
+            cover.setTextSize(12);
+            cover.setGravity(Gravity.CENTER);
+            cover.setTextColor(text);
+            GradientDrawable coverShape = new GradientDrawable();
+            coverShape.setColor(colors.selection);
+            coverShape.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(
+                    Math.round(spec.player.coverRadius * coverSize / (float) Math.max(1, spec.player.coverSize))));
+            cover.setBackground(coverShape);
+            player.addView(cover, LayoutHelper.createLinear(coverSize, coverSize, 0, 0, 6, 0, 0));
+            LinearLayout trackCopy = new LinearLayout(context);
+            trackCopy.setOrientation(LinearLayout.VERTICAL);
+            TextView trackTitle = new TextView(context);
+            trackTitle.setText(YumiLocale.getString(R.string.Music));
+            trackTitle.setTextSize(10 * previewTextScale);
+            trackTitle.setTextColor(text);
+            trackTitle.setSingleLine(true);
+            TextView trackArtist = new TextView(context);
+            trackArtist.setText(YumiLocale.getString(R.string.YumiStylePreviewProfileName));
+            trackArtist.setTextSize(8 * previewTextScale);
+            trackArtist.setTextColor(secondary);
+            trackArtist.setSingleLine(true);
+            trackCopy.addView(trackTitle, LayoutHelper.createLinear(-1, -2));
+            trackCopy.addView(trackArtist, LayoutHelper.createLinear(-1, -2));
+            player.addView(trackCopy, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView play = new TextView(context);
+            play.setText("▶");
+            play.setTextSize(11);
+            play.setGravity(Gravity.CENTER);
+            play.setTextColor(accent);
+            player.addView(play, LayoutHelper.createLinear(22, 26));
+            sample.addView(player, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
             card.addView(sample, LayoutHelper.createLinear(-1, 0, 1f));
 
             LinearLayout navigation = new LinearLayout(context);
@@ -411,7 +454,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                 stagedStyle = style;
                 updateList();
             });
-            row.addView(card, LayoutHelper.createLinear(214, 228, 0, 0, 8, 0));
+            row.addView(card, LayoutHelper.createLinear(214, 252, 0, 0, 8, 0));
         }
         return scroll;
     }
