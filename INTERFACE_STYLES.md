@@ -87,8 +87,9 @@ These are structural directions, not a claim that all corresponding screens are 
   preference, Glass-effects preference and profile-header layout. Schema 2 reads schema-1 profiles and
   defaults the new field; the interface settings screen exposes these controls;
   changing them reapplies the active UI while preserving all Telegram theme settings.
-- Reduced motion shortens the main navigation, profile search and list transitions, chat action
-  mode, sheet presentation, story visibility, chat-space/folder selection, unread-banner and
+- Reduced motion shortens the main navigation, profile search, media-header, profile page, avatar
+  progress and tab reorder transitions, chat action mode, sheet presentation, story visibility,
+  chat-space/folder selection, unread-banner and
   edit-state animations, tab counters, composer transitions and style-switch feedback. Other
   Telegram screen transitions still need accessibility integration.
 - Android `dp()` helpers perform density conversion only. Variant dimensions belong to their

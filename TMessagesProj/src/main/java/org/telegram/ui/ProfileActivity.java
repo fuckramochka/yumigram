@@ -3870,7 +3870,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             .animate()
                             .translationY(hidden ? BOTTOM_BUTTON_HIDDEN_SHIFT : 0)
                             .alpha(hidden ? 0f : 1f)
-                            .setDuration(320)
+                            .setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(320))
                             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
                             .setUpdateListener(anm -> updateBottomButtonY())
                             .withEndAction(() -> container.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE))
@@ -6189,7 +6189,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         bottomButton2Container.setVisibility(View.VISIBLE);
         bottomButton2Container.animate()
             .translationY(0)
-            .setDuration(180)
+            .setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(180))
             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
             .start();
     }
@@ -6200,7 +6200,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         sharedMediaLayout.updateTabs(true);
         bottomButton2Container.animate()
             .translationY(dp(69))
-            .setDuration(180)
+            .setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(180))
             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
             .withEndAction(() -> bottomButton2Container.setVisibility(View.GONE))
             .start();
@@ -8456,7 +8456,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (!mediaHeaderVisible) {
                         headerShadowAnimatorSet = new AnimatorSet();
                         headerShadowAnimatorSet.playTogether(ObjectAnimator.ofFloat(ProfileActivity.this, HEADER_SHADOW, 1.0f));
-                        headerShadowAnimatorSet.setDuration(100);
+                        headerShadowAnimatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(100));
                         headerShadowAnimatorSet.addListener(new AnimatorListenerAdapter() {
                             @Override
                             public void onAnimationEnd(Animator animation) {
@@ -8475,7 +8475,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 headerAnimatorSet = null;
             }
         });
-        headerAnimatorSet.setDuration(150);
+        headerAnimatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(150));
         headerAnimatorSet.start();
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needCheckSystemBarColors, true);
     }
@@ -8887,7 +8887,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                     ObjectAnimator.ofFloat(writeButton, View.ALPHA, 0.0f)
                             );
                         }
-                        writeButtonAnimation.setDuration(150);
+                        writeButtonAnimation.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(150));
                         writeButtonAnimation.addListener(new AnimatorListenerAdapter() {
                             @Override
                             public void onAnimationEnd(Animator animation) {
@@ -10487,7 +10487,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             updateStar();
         }
         final AnimatorSet animatorSet = new AnimatorSet();
-        animatorSet.setDuration(playProfileAnimation == 2 ? 250 : 180);
+        animatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(playProfileAnimation == 2 ? 250 : 180));
         listView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         // no stand-in for the chat's menu in the old action bar: the glass header comes in with the transition
 
@@ -13388,7 +13388,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else {
                 avatarAnimation.playTogether(ObjectAnimator.ofFloat(avatarProgressView, View.ALPHA, 0.0f));
             }
-            avatarAnimation.setDuration(180);
+            avatarAnimation.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(180));
             avatarAnimation.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -15762,7 +15762,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             scrimPaint.setAlpha((int) (255 * (float) a.getAnimatedValue()));
         });
         scrimAnimatorSet.playTogether(animators);
-        scrimAnimatorSet.setDuration(enable ? 150 : 220);
+        scrimAnimatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(enable ? 150 : 220));
         if (!enable) {
             scrimAnimatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
@@ -17067,7 +17067,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         collectibleHint.setBgColor(ColorUtils.blendARGB(collectibleHintBackgroundColor, 0x50000000, expanded));
         final boolean visible = extraHeight >= dp(82);
         if (collectibleHintVisible == null || collectibleHintVisible != visible) {
-            collectibleHint.animate().alpha((collectibleHintVisible = visible) ? 1.0f : 0.0f).setInterpolator(CubicBezierInterpolator.EASE_OUT).setDuration(200).start();
+            collectibleHint.animate().alpha((collectibleHintVisible = visible) ? 1.0f : 0.0f).setInterpolator(CubicBezierInterpolator.EASE_OUT)
+                    .setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(200)).start();
         }
     }
 
