@@ -66,6 +66,9 @@ These are structural directions, not a claim that all corresponding screens are 
   filter-width and close-button transitions follow the variant's motion profile.
 - The selected-message indicator, grouped bubble corners and quote preview read the active
   variant's bubble-near radius while preserving Telegram's current theme colors.
+- Connected message corners use each variant's near radius: MD3 has structured joins, Glass keeps
+  a tighter continuous seam, and Yumi keeps a distinct but compact modular join. Profile message
+  shape overrides still control these radii; Standard continues to use Telegram's saved radius.
 - `ComposerMetrics` drives the chat input's minimum height and vertical inset through
   `ChatActivityEnterView`; the input island uses each variant's input shape. Send, draft and
   recording actions still use Telegram's existing implementation. The text field follows the
