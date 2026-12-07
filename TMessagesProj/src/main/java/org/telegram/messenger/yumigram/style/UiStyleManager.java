@@ -211,6 +211,15 @@ public final class UiStyleManager {
         return motion().duration(base);
     }
 
+    /** Resolves motion for an inactive style without changing the live interface. */
+    public static long duration(InterfaceStyle style, long base) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        if (target != InterfaceStyle.STANDARD_TELEGRAM && profile(target).reducedMotion) {
+            return 1;
+        }
+        return StyleSpec.of(target).motion.duration(base);
+    }
+
     /** Radius for 52dp avatars; fraction 1 keeps the current circle look. */
     public static int avatarRadius(int defaultRadiusDp) {
         if (getCurrent() != InterfaceStyle.STANDARD_TELEGRAM) {

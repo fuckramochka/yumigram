@@ -132,7 +132,8 @@ These are structural directions, not a claim that all corresponding screens are 
 
 The interface settings now include an interactive five-screen sample studio for chats, conversation,
 profile, settings and the player. It uses isolated demonstration data and theme-bound style surfaces;
-it does not yet host the production screen views themselves. Message grouping still shares
+its screen transitions follow the target style's motion profile, including reduced motion. It does not
+yet host the production screen views themselves. Message grouping still shares
 Telegram's renderer and needs a full per-variant pass over media, reactions, replies, metadata and
 hit targets. Menus, media presentation, broader navigation and deeper profile personalization remain
 incomplete. A one-time compatibility migration restores legacy snapshot values only when the old
