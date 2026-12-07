@@ -6767,15 +6767,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return;
             }
         }
-        int index = filterTabsView.getTabsCount() - 1;
+        int tabId = -1;
         ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
         for (int i = 0; i < filters.size(); ++i) {
             if (filters.get(i).id == fid) {
-                index = i;
+                tabId = i;
                 break;
             }
         }
 
+        int index = tabId < 0 ? filterTabsView.getTabsCount() - 1
+                : filterTabsView.getPositionForTabId(tabId);
+        if (index < 0 && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
+            index = filterTabsView.getPositionForTabId(filterTabsView.getDefaultTabId());
+        }
         FilterTabsView.Tab tab = filterTabsView.getTab(index);
         if (tab != null) {
             if (viewPages != null && viewPages.length > 0 && viewPages[0].selectedType == tab.id) {
@@ -6895,14 +6901,22 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             continue;
                         }
                         String title = filter.name;
+                        ArrayList<TLRPC.MessageEntity> titleEntities = filter.entities;
+                        boolean noAnimateTitle = filter.title_noanimate;
                         if (yumiSpaces) {
+                            boolean customTitle = org.telegram.messenger.yumigram.style.YumiSpaceLabels.hasOverride(currentAccount, filter.id);
                             title = org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(currentAccount, filter.id, filter.name);
                             String icon = org.telegram.messenger.yumigram.style.YumiSpaceIcons.get(currentAccount, filter.id);
                             if (!icon.isEmpty()) {
                                 title = icon + " " + title;
+                                customTitle = true;
+                            }
+                            if (customTitle) {
+                                titleEntities = null;
+                                noAnimateTitle = true;
                             }
                         }
-                        filterTabsView.addTab(a, filter.localId, title, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
+                        filterTabsView.addTab(a, filter.localId, title, titleEntities, noAnimateTitle, false, filters.get(a).locked);
                     }
                 }
                 if (stableId >= 0) {

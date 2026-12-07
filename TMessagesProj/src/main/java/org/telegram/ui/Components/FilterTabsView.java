@@ -1521,6 +1521,10 @@ public class FilterTabsView extends FrameLayout {
         return positionToId.get(getTabsCount() - 1, 0);
     }
 
+    public int getPositionForTabId(int tabId) {
+        return idToPosition.get(tabId, -1);
+    }
+
     public int getSelectorColorKey() {
         return selectorColorKey;
     }
