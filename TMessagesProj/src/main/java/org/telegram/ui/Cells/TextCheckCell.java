@@ -104,7 +104,7 @@ public class TextCheckCell extends FrameLayout {
 
         textView = new TextView(context);
         ThemeBind.textColor(textView, dialog ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+        textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(16));
         textView.setLines(1);
         textView.setMaxLines(1);
@@ -115,7 +115,7 @@ public class TextCheckCell extends FrameLayout {
 
         valueTextView = new TextView(context);
         ThemeBind.textColor(valueTextView, dialog ? Theme.key_dialogIcon : Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+        valueTextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         valueTextView.setLines(1);

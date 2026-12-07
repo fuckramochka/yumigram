@@ -665,7 +665,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private int countWidthOld;
     private int countLeftOld;
     private boolean countAnimationIncrement;
-    private BoolAnimator animatorPollVotesMentionVisible = new BoolAnimator(this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
+    private BoolAnimator animatorPollVotesMentionVisible = new BoolAnimator(this, CubicBezierInterpolator.EASE_OUT_QUINT,
+            org.telegram.messenger.yumigram.style.UiStyleManager.duration(320));
     private ValueAnimator countAnimator;
     private ValueAnimator reactionsMentionsAnimator;
     private float countChangeProgress = 1f;
@@ -754,7 +755,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public DialogCell(DialogsActivity fragment, Context context, boolean needCheck, boolean forceThreeLines, int account, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         org.telegram.messenger.yumigram.style.ChatListMetrics listMetrics =
-                org.telegram.messenger.yumigram.style.UiStyleManager.chatList();
+                org.telegram.messenger.yumigram.style.UiStyleManager.chatList(context);
         heightDefault = listMetrics.rowHeight;
         heightThreeLines = listMetrics.threeLineRowHeight;
         if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
@@ -1083,7 +1084,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         int height;
         if (isForumCell() && !isTransitionSupport && !collapsed) {
             org.telegram.messenger.yumigram.style.ChatListMetrics listMetrics =
-                    org.telegram.messenger.yumigram.style.UiStyleManager.chatList();
+                    org.telegram.messenger.yumigram.style.UiStyleManager.chatList(getContext());
             height = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout
                     ? listMetrics.threeLineForumRowHeight : listMetrics.forumRowHeight);
             if (useSeparator) {
@@ -1326,7 +1327,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
 
         if (useForceThreeLines || SharedConfig.useThreeLinesLayout || true) {
-            float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.type().textScale;
+            float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 16f) / (16f * AndroidUtilities.density);
             Theme.dialogs_namePaint[0].setTextSize(dp(17 * textScale));
             Theme.dialogs_nameEncryptedPaint[0].setTextSize(dp(17 * textScale));
             Theme.dialogs_messagePaint[0].setTextSize(dp(16 * textScale));
@@ -1341,7 +1342,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             paintIndex = 1;
             thumbSize = 18;
         } else {
-            float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.type().textScale;
+            float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 16f) / (16f * AndroidUtilities.density);
             Theme.dialogs_namePaint[0].setTextSize(dp(17 * textScale));
             Theme.dialogs_nameEncryptedPaint[0].setTextSize(dp(17 * textScale));
             Theme.dialogs_messagePaint[0].setTextSize(dp(16 * textScale));
@@ -2511,7 +2512,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         int avatarLeft;
         int avatarTop;
         int thumbLeft;
-        int avatarSize = org.telegram.messenger.yumigram.style.UiStyleManager.chatList().avatarSize;
+        int avatarSize = org.telegram.messenger.yumigram.style.UiStyleManager.chatList(getContext()).avatarSize;
         int avatarLayoutSize = avatarSize + (useForceThreeLines || SharedConfig.useThreeLinesLayout ? 4 : 0);
         if (useForceThreeLines || SharedConfig.useThreeLinesLayout) {
             avatarTop = dp(org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
@@ -3724,13 +3725,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 });
                 if ((oldUnreadCount == 0 || markUnread) && !(!markUnread && oldMarkUnread)) {
-                    countAnimator.setDuration(220);
+                    countAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(220));
                     countAnimator.setInterpolator(new OvershootInterpolator());
                 } else if (unreadCount == 0) {
-                    countAnimator.setDuration(150);
+                    countAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(150));
                     countAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 } else {
-                    countAnimator.setDuration(430);
+                    countAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(430));
                     countAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 }
                 if (drawCount && drawCount2 && countLayout != null) {
@@ -3784,10 +3785,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 });
                 if (newHasReactionsMentions) {
-                    reactionsMentionsAnimator.setDuration(220);
+                    reactionsMentionsAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(220));
                     reactionsMentionsAnimator.setInterpolator(new OvershootInterpolator());
                 } else {
-                    reactionsMentionsAnimator.setDuration(150);
+                    reactionsMentionsAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(150));
                     reactionsMentionsAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 }
                 reactionsMentionsAnimator.start();
@@ -5564,7 +5565,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private void createStatusDrawableAnimator(int lastStatusDrawableParams, int currentStatus) {
         statusDrawableProgress = 0f;
         statusDrawableAnimator = ValueAnimator.ofFloat(0,1f);
-        statusDrawableAnimator.setDuration(220);
+        statusDrawableAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(220));
 
         statusDrawableAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         animateFromStatusDrawableParams = lastStatusDrawableParams;

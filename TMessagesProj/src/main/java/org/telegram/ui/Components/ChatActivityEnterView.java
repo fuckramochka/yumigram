@@ -8436,7 +8436,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         updateFieldHint(false);
         messageEditText.setSingleLine(false);
         messageEditText.setMaxLines(6);
-        messageEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+        messageEditText.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(18));
         messageEditText.setGravity(Gravity.BOTTOM);
         messageEditText.setPadding(0, dp(9), 0, dp(10));

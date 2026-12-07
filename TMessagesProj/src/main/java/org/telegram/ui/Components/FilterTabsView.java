@@ -934,7 +934,7 @@ public class FilterTabsView extends FrameLayout {
         styleMetrics = org.telegram.messenger.yumigram.style.UiStyleManager.filterTabs();
         textCounterPaint.setTextSize(dpf2(11f));
         textCounterPaint.setTypeface(AndroidUtilities.bold());
-        textPaint.setTextSize(dpf2(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(styleMetrics.labelSize)));
+        textPaint.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), styleMetrics.labelSize));
         textPaint.setTypeface(AndroidUtilities.bold());
         deletePaint.setStyle(Paint.Style.STROKE);
         deletePaint.setStrokeCap(Paint.Cap.ROUND);

@@ -16,6 +16,7 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -76,16 +77,20 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private TLRPC.TL_attachMenuBot tabAnimationBot;
 
     private final TextPaint defaultTextPaint;
+    private final org.telegram.messenger.yumigram.style.IconTokens iconTokens;
 
     public GlassTabView(@NonNull Context context) {
         super(context);
+        iconTokens = org.telegram.messenger.yumigram.style.UiStyleManager.spec().icons;
         imageView = new RLottieImageView(context);
-        addView(imageView, LayoutHelper.createFrame(44, 44, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, -6, 0, 0));
+        addView(imageView, LayoutHelper.createFrame(iconTokens.navigationIconSize,
+                iconTokens.navigationIconSize, Gravity.CENTER_HORIZONTAL | Gravity.TOP,
+                0, iconTokens.navigationIconTop, 0, 0));
 
         imageView.setColorFilter(new PorterDuffColorFilter(Color.BLACK, PorterDuff.Mode.SRC_IN));
 
         textView = new TextView(context);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+        textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(12f));
         textView.setSingleLine();
         textView.setLines(1);
@@ -94,7 +99,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         textView.setGravity(Gravity.CENTER);
 
         defaultTextPaint = new TextPaint(textView.getPaint());
-        addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 28.33f, 0, 0));
+        addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, iconTokens.navigationLabelTop, 0, 0));
 
         counter = new AnimatedTextView.AnimatedTextDrawable();
         counter.setTypeface(AndroidUtilities.bold());
@@ -239,6 +245,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         counter.setText(text, animated);
         isHasCounterAnimator.setValue(!TextUtils.isEmpty(text), animated);
         isHasCounterErrorAnimator.setValue(isError, animated);
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            CharSequence label = textView.getText();
+            setContentDescription(TextUtils.isEmpty(text) ? label : label + ", " + text);
+        }
     }
 
     public void setPremiumBadge(boolean usePremiumBadge) {
@@ -248,6 +259,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public void setSelected(boolean selected, boolean animated) {
         isSelectedAnimator.setValue(selected, animated);
         checkPlayAnimation(animated);
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            super.setSelected(selected);
+        }
 
         textView.setTypeface(selected ? AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD) : AndroidUtilities.bold());
     }
@@ -260,6 +275,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
         if (id == ANIMATOR_ID_IS_SELECTED) {
             applyColors();
+            float iconScale = 1f + (iconTokens.selectedIconScale - 1f) * factor;
+            imageView.setScaleX(iconScale * attachScale);
+            imageView.setScaleY(iconScale * attachScale);
         }
         invalidate();
     }
@@ -434,6 +452,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.resourcesProvider = resourcesProvider;
         tab.tabAnimation = tabAnimation;
         tab.textView.setText(LocaleController.getString(stringRes));
+        tab.configureAccessibilityLabel();
         tab.checkPlayAnimation(false);
         tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
         tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
@@ -446,6 +465,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public static GlassTabView createAvatar(Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
         tab.textView.setText(LocaleController.getString(stringRes));
+        tab.configureAccessibilityLabel();
         tab.imageView.setVisibility(GONE);
 
         TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
@@ -464,6 +484,16 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         return tab;
     }
 
+    private void configureAccessibilityLabel() {
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            return;
+        }
+        textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setFocusable(true);
+        setContentDescription(textView.getText());
+    }
+
     public void updateUserAvatar(int currentAccount) {
         TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
         AvatarDrawable avatarDrawable = new AvatarDrawable(user);
@@ -474,7 +504,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
         tab.selfMeasure = true;
-        tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+        tab.textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(11));
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
         tab.checkPlayAnimation(false);
@@ -490,7 +520,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
         tab.selfMeasure = true;
-        tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+        tab.textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(11));
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
         tab.imageView.setVisibility(GONE);
@@ -526,8 +556,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public void setAttachScale(float scale) {
         textView.setScaleX(scale);
         textView.setScaleY(scale);
-        imageView.setScaleX(scale);
-        imageView.setScaleY(scale);
+        float selectedScale = 1f + (iconTokens.selectedIconScale - 1f) * isSelectedAnimator.getFloatValue();
+        imageView.setScaleX(scale * selectedScale);
+        imageView.setScaleY(scale * selectedScale);
         if (backupImageView != null) {
             backupImageView.setScaleX(scale);
             backupImageView.setScaleY(scale);
@@ -558,16 +589,16 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (scaledTextPaint == null) {
             scaledTextPaint = new TextPaint(defaultTextPaint);
         }
-        scaledTextPaint.setTextSize(dp(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(textSizeDp)));
+        scaledTextPaint.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), textSizeDp));
         return scaledTextPaint.measureText(textView.getText().toString());
     }
 
     @Override
     public void setTextSizeDp(float textSizeDp) {
-        final float scaledSizeDp = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(textSizeDp);
-        final float px = dp(scaledSizeDp);
+        final float scaledSize = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(textSizeDp);
+        final float px = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), textSizeDp);
         if (textView.getTextSize() != px) {
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaledSizeDp);
+            textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(), scaledSize);
             defaultTextPaint.setTextSize(px);
         }
     }

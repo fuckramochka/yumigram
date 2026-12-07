@@ -6,26 +6,33 @@ public final class PlayerMetrics {
     public final int bottomPanelHeight;
     public final int coverSize;
     public final int horizontalInset;
+    public final int coverRadius;
+    public final int expandedCoverRadius;
+    public final int speedSliderRadius;
 
-    public PlayerMetrics(int bottomPanelHeight, int coverSize, int horizontalInset) {
+    public PlayerMetrics(int bottomPanelHeight, int coverSize, int horizontalInset,
+                         int coverRadius, int expandedCoverRadius, int speedSliderRadius) {
         this.bottomPanelHeight = bottomPanelHeight;
         this.coverSize = coverSize;
         this.horizontalInset = horizontalInset;
+        this.coverRadius = coverRadius;
+        this.expandedCoverRadius = expandedCoverRadius;
+        this.speedSliderRadius = speedSliderRadius;
     }
 
     public static PlayerMetrics telegram() {
-        return new PlayerMetrics(179, 44, 20);
+        return new PlayerMetrics(179, 44, 20, 4, 8, 6);
     }
 
     public static PlayerMetrics yumi() {
-        return new PlayerMetrics(184, 48, 18);
+        return new PlayerMetrics(184, 48, 18, 12, 20, 8);
     }
 
     public static PlayerMetrics md3() {
-        return new PlayerMetrics(184, 48, 20);
+        return new PlayerMetrics(184, 48, 20, 8, 16, 4);
     }
 
     public static PlayerMetrics glass() {
-        return new PlayerMetrics(194, 52, 20);
+        return new PlayerMetrics(194, 52, 20, 18, 28, 10);
     }
 }

@@ -6,14 +6,19 @@ import org.json.JSONObject;
 /** Persistable, theme-independent customization belonging to one interface variant. */
 public final class UiVariantProfile {
 
-    public static final int SCHEMA_VERSION = 2;
-    private static final int PREVIOUS_SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 3;
+    private static final int OLDEST_SCHEMA_VERSION = 1;
 
     public enum Density { COMPACT, COMFORTABLE, SPACIOUS }
     public enum GlassEffects { AUTO, OFF }
     public enum AvatarShape { STYLE_DEFAULT, CIRCLE, SOFT_SQUARE }
     public enum MessageShape { STYLE_DEFAULT, COMPACT, ROUNDED }
     public enum ProfileHeaderStyle { STYLE_DEFAULT, COMPACT, IDENTITY, COVER }
+    public enum TextScale {
+        COMPACT(0.92f), DEFAULT(1f), LARGE(1.12f);
+        public final float multiplier;
+        TextScale(float multiplier) { this.multiplier = multiplier; }
+    }
 
     public final InterfaceStyle variant;
     public final Density density;
@@ -22,6 +27,7 @@ public final class UiVariantProfile {
     public final AvatarShape avatarShape;
     public final MessageShape messageShape;
     public final ProfileHeaderStyle profileHeaderStyle;
+    public final TextScale textScale;
 
     public UiVariantProfile(InterfaceStyle variant, Density density, boolean reducedMotion,
                             GlassEffects glassEffects) {
@@ -41,6 +47,13 @@ public final class UiVariantProfile {
     public UiVariantProfile(InterfaceStyle variant, Density density, boolean reducedMotion,
                             GlassEffects glassEffects, AvatarShape avatarShape, MessageShape messageShape,
                             ProfileHeaderStyle profileHeaderStyle) {
+        this(variant, density, reducedMotion, glassEffects, avatarShape, messageShape,
+                profileHeaderStyle, TextScale.DEFAULT);
+    }
+
+    public UiVariantProfile(InterfaceStyle variant, Density density, boolean reducedMotion,
+                            GlassEffects glassEffects, AvatarShape avatarShape, MessageShape messageShape,
+                            ProfileHeaderStyle profileHeaderStyle, TextScale textScale) {
         this.variant = variant == null ? InterfaceStyle.YUMI : variant;
         this.density = density == null ? Density.COMFORTABLE : density;
         this.reducedMotion = reducedMotion;
@@ -48,6 +61,7 @@ public final class UiVariantProfile {
         this.avatarShape = avatarShape == null ? AvatarShape.STYLE_DEFAULT : avatarShape;
         this.messageShape = messageShape == null ? MessageShape.STYLE_DEFAULT : messageShape;
         this.profileHeaderStyle = profileHeaderStyle == null ? ProfileHeaderStyle.STYLE_DEFAULT : profileHeaderStyle;
+        this.textScale = textScale == null ? TextScale.DEFAULT : textScale;
     }
 
     public static UiVariantProfile defaults(InterfaceStyle variant) {
@@ -56,27 +70,31 @@ public final class UiVariantProfile {
     }
 
     public UiVariantProfile withDensity(Density value) {
-        return new UiVariantProfile(variant, value, reducedMotion, glassEffects, avatarShape, messageShape, profileHeaderStyle);
+        return new UiVariantProfile(variant, value, reducedMotion, glassEffects, avatarShape, messageShape, profileHeaderStyle, textScale);
     }
 
     public UiVariantProfile withReducedMotion(boolean value) {
-        return new UiVariantProfile(variant, density, value, glassEffects, avatarShape, messageShape, profileHeaderStyle);
+        return new UiVariantProfile(variant, density, value, glassEffects, avatarShape, messageShape, profileHeaderStyle, textScale);
     }
 
     public UiVariantProfile withGlassEffects(GlassEffects value) {
-        return new UiVariantProfile(variant, density, reducedMotion, value, avatarShape, messageShape, profileHeaderStyle);
+        return new UiVariantProfile(variant, density, reducedMotion, value, avatarShape, messageShape, profileHeaderStyle, textScale);
     }
 
     public UiVariantProfile withAvatarShape(AvatarShape value) {
-        return new UiVariantProfile(variant, density, reducedMotion, glassEffects, value, messageShape, profileHeaderStyle);
+        return new UiVariantProfile(variant, density, reducedMotion, glassEffects, value, messageShape, profileHeaderStyle, textScale);
     }
 
     public UiVariantProfile withMessageShape(MessageShape value) {
-        return new UiVariantProfile(variant, density, reducedMotion, glassEffects, avatarShape, value, profileHeaderStyle);
+        return new UiVariantProfile(variant, density, reducedMotion, glassEffects, avatarShape, value, profileHeaderStyle, textScale);
     }
 
     public UiVariantProfile withProfileHeaderStyle(ProfileHeaderStyle value) {
-        return new UiVariantProfile(variant, density, reducedMotion, glassEffects, avatarShape, messageShape, value);
+        return new UiVariantProfile(variant, density, reducedMotion, glassEffects, avatarShape, messageShape, value, textScale);
+    }
+
+    public UiVariantProfile withTextScale(TextScale value) {
+        return new UiVariantProfile(variant, density, reducedMotion, glassEffects, avatarShape, messageShape, profileHeaderStyle, value);
     }
 
     public String toJson() {
@@ -90,6 +108,7 @@ public final class UiVariantProfile {
             json.put("avatar_shape", avatarShape.name().toLowerCase(java.util.Locale.ROOT));
             json.put("message_shape", messageShape.name().toLowerCase(java.util.Locale.ROOT));
             json.put("profile_header", profileHeaderStyle.name().toLowerCase(java.util.Locale.ROOT));
+            json.put("text_scale", textScale.name().toLowerCase(java.util.Locale.ROOT));
             return json.toString();
         } catch (JSONException ignored) {
             return "{}";
@@ -105,7 +124,7 @@ public final class UiVariantProfile {
         try {
             JSONObject json = new JSONObject(value);
             int schema = json.optInt("schema", 0);
-            if ((schema != SCHEMA_VERSION && schema != PREVIOUS_SCHEMA_VERSION)
+            if ((schema < OLDEST_SCHEMA_VERSION || schema > SCHEMA_VERSION)
                     || !style.key.equals(json.optString("variant", ""))) {
                 return defaults;
             }
@@ -116,7 +135,8 @@ public final class UiVariantProfile {
                     enumValue(GlassEffects.class, json.optString("glass_effects", ""), defaults.glassEffects),
                     enumValue(AvatarShape.class, json.optString("avatar_shape", ""), defaults.avatarShape),
                     enumValue(MessageShape.class, json.optString("message_shape", ""), defaults.messageShape),
-                    enumValue(ProfileHeaderStyle.class, json.optString("profile_header", ""), defaults.profileHeaderStyle)
+                    enumValue(ProfileHeaderStyle.class, json.optString("profile_header", ""), defaults.profileHeaderStyle),
+                    enumValue(TextScale.class, json.optString("text_scale", ""), defaults.textScale)
             );
         } catch (Exception ignored) {
             return defaults;
@@ -130,10 +150,12 @@ public final class UiVariantProfile {
         try {
             JSONObject json = new JSONObject(value);
             int schema = json.optInt("schema", 0);
-            return (schema == SCHEMA_VERSION || schema == PREVIOUS_SCHEMA_VERSION)
+            return schema >= OLDEST_SCHEMA_VERSION && schema <= SCHEMA_VERSION
                     && (expectedVariant == null || expectedVariant.key.equals(json.optString("variant", "")))
                     && Density.valueOf(json.optString("density", "").toUpperCase(java.util.Locale.ROOT)) != null
-                    && json.has("reduced_motion");
+                    && json.has("reduced_motion")
+                    && (schema < SCHEMA_VERSION || enumValue(TextScale.class,
+                            json.optString("text_scale", ""), null) != null);
         } catch (Exception ignored) {
             return false;
         }

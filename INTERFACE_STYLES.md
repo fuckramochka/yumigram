@@ -23,7 +23,12 @@ These are structural directions, not a claim that all corresponding screens are 
 
 - `InterfaceStyle` retains the four persisted keys.
 - `StyleSpec` combines shape, material, type, motion, layout, spacing, chat-list, composer, player,
-  profile and settings metrics.
+  profile and settings metrics plus a navigation iconography contract for icon and label placement
+  and selected-state emphasis.
+- Variant TextViews and custom-painted navigation, folder, app-bar and profile labels now use
+  Android's system font scaling. Standard keeps Telegram's existing dp-based metrics, and chat message text
+  continues to follow Telegram's per-chat font-size setting. Neither changes the selected color
+  theme.
 - `ProfileMetrics` now owns each style's expanded/collapsed header spacing, media cover height,
   title scale, header offset and action-row height; user-selected profile-header modes override
   these dimensions through the same contract instead of scattering fixed dp values across screens.
@@ -33,14 +38,21 @@ These are structural directions, not a claim that all corresponding screens are 
   shape contract; preview cards request a target variant without swapping the live UI.
 - Shared action-menu rows follow the active variant's hit-height, inset, corner and type metrics;
   Standard keeps Telegram's existing menu rows.
+- Shared alert dialogs follow each variant's row height, inset, text scale and button silhouette,
+  including positive, negative and neutral actions; Standard retains Telegram's existing 48 dp rows,
+  23 dp inset, 20 dp button radius and dp-based typography.
 - Client-owned action-menu row geometry is held in `MenuMetrics`, so row hit-height, radius and
   horizontal inset stay part of each variant contract instead of being selected inline in the view.
 - The shared screen app bar reads title scale, subtitle scale and title vertical inset from
   `AppBarMetrics`; this reaches conversation, profile, settings and list pages through their common
   ActionBar. Standard retains its existing typography and padding.
+- The photo viewer's title, subtitle and counter use the active app-bar typography and motion
+  profile; Liquid Glass can also use its frosted back control when its effects are allowed, while
+  Standard keeps Telegram's sizing and control treatment.
 - Client-owned bottom sheets use each variant's sheet radius and theme-derived background;
   Standard retains Telegram's original shadow drawable and geometry.
-- `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`. Yumi
+- `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`; larger
+  interface or system text scales expand row height while retaining avatar size. Yumi
   rows render on theme-backed modular surfaces; Liquid Glass rows use individually inset floating
   surfaces; MD3 keeps structured flat rows. Standard retains Telegram's original unboxed rows.
 - The existing folder selector now takes per-variant item spacing, label size and selected-space
@@ -58,6 +70,18 @@ These are structural directions, not a claim that all corresponding screens are 
   filter-width and close-button transitions follow the variant's motion profile.
 - The selected-message indicator, grouped bubble corners and quote preview read the active
   variant's bubble-near radius while preserving Telegram's current theme colors.
+- Connected message corners use each variant's near radius: MD3 has structured joins, Glass keeps
+  a tighter continuous seam, and Yumi keeps a distinct but compact modular join. Profile message
+  shape overrides still control these radii; Standard continues to use Telegram's saved radius.
+- Reaction and saved-tag chips use per-style height, corner radius and line spacing. MD3 has compact
+  structured corners, Glass uses taller capsule chips and Yumi keeps a compact rounded-module shape;
+  reaction colors still resolve from the active Telegram theme. Standard retains the original 26 dp
+  chip height, 4 dp gap and pill radius.
+- Message reply, forward and comment context rows use each variant's own row size, inter-row rhythm,
+  icon spacing and avatar silhouette; compact-layout media cards also use a variant-specific image
+  radius. This keeps metadata and media attached to each style's visual language while content and
+  click targets still use Telegram's existing message implementation; Standard retains the existing
+  16 dp context row, spacing and 12 dp compact-media radius.
 - `ComposerMetrics` drives the chat input's minimum height and vertical inset through
   `ChatActivityEnterView`; the input island uses each variant's input shape. Send, draft and
   recording actions still use Telegram's existing implementation. The text field follows the
@@ -74,23 +98,38 @@ These are structural directions, not a claim that all corresponding screens are 
   `SpacingTokens`, while their labels and progress colors continue to resolve from Telegram's theme.
   Their visibility transitions also honor the per-style reduced-motion preference.
 - `PlayerMetrics` gives the persistent audio panel variant-specific panel height, cover size and
-  inset; its colors still come from the active Telegram theme.
+  inset, cover silhouette and speed-slider shape; its colors still come from the active Telegram
+  theme.
 - `MainTabsActivity` applies variant-specific dock insets and shape. Standard keeps its original
   tab-bar material behavior. Navigation labels follow the variant's type scale.
+- Non-standard dock tabs expose the localized destination, selected state and visible badge count
+  as one screen-reader control; Standard retains its original accessibility tree.
+- Navigation icon size, vertical rhythm and selected icon emphasis are variant metrics. MD3 uses a
+  tighter icon-and-label stack, Glass keeps a centered floating rhythm, and Yumi gives the dock a
+  slightly stronger selected icon. Standard keeps its original 44 dp icon and offsets.
 - `ProfileActivity` selects the redesigned profile composition for personal, group and channel
   profiles in non-standard variants and varies header spacing, action-row height and card radius by
   the profile contract. Topics and Standard retain their existing path.
+- Profile cover action buttons, music controls and gift treatments use glass only when the active
+  variant's effect policy allows it; MD3 and Yumi use their solid/high-contrast fallbacks, while
+  Standard preserves its existing treatment.
+- Profile shared-media headers, tab strip, action mode, search-tag surfaces and fast-scroll affordances
+  use Liquid Glass materials only when that style's effect policy allows them; MD3 and Yumi use
+  theme-backed solid surfaces, while Standard retains the existing glass treatment.
 - `ProfileActivity2` also reads the profile-header and card-shape contracts when directly used.
 - Profile section cards use theme-derived outlines with variant-specific emphasis; Yumi keeps its
   low-contrast pattern while MD3 and Liquid Glass use a quieter, unpatterned profile backdrop.
-- `UiVariantProfile` stores versioned per-variant list density, avatar and message shape, reduced-motion
-  preference, Glass-effects preference and profile-header layout. Schema 2 reads schema-1 profiles and
-  defaults the new field; the interface settings screen exposes these controls;
-  changing them reapplies the active UI while preserving all Telegram theme settings.
-- Reduced motion shortens the main navigation, profile search and list transitions, chat action
-  mode, sheet presentation, story visibility, chat-space/folder selection, unread-banner and
+- `UiVariantProfile` stores versioned per-variant list density, interface text scale, avatar and
+  message shape, reduced-motion preference, Glass-effects preference and profile-header layout.
+  Schema 3 reads schema-1 and schema-2 profiles and defaults the new text-scale field; the interface
+  settings screen exposes compact, default and large text scale; changing these controls reapplies
+  the active UI while preserving all Telegram theme settings.
+- Reduced motion shortens the main navigation, chat-header width changes, profile search, media-header, profile page, avatar
+  progress and tab reorder transitions, chat action mode, sheet presentation, story visibility,
+  chat-space/folder selection, unread-banner and
   edit-state animations, tab counters, composer transitions and style-switch feedback. Other
-  Telegram screen transitions still need accessibility integration.
+  chat-list unread/reaction counters and search-filter insertion/removal also use the reduced
+  duration. Other Telegram screen transitions still need accessibility integration.
 - Android `dp()` helpers perform density conversion only. Variant dimensions belong to their
   components; there is no application-wide style scale.
 - Variant message radii are resolved by their renderers. Switching styles no longer writes the
@@ -99,10 +138,13 @@ These are structural directions, not a claim that all corresponding screens are 
   customization controls are hidden while it is selected.
 - Glass material never force-enables LiteMode effects. The visual layer must respect user settings
   and device capability.
+- `BaseFragmentSimpleGlass` selects its render-node, frosted or static theme-color source through
+  the same effect policy. MD3 and Yumi use static theme-backed materials; Standard retains its
+  existing factory path.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
-  each miniature shows a conversation list, profile identity, message bubble and navigation sample,
-  with the selected variant's typography and geometry; the active profile's density, avatar and
-  message-shape overrides also appear in its miniature. Choosing a miniature only stages the preview;
+  each miniature shows a conversation list, profile identity, message bubble, compact player and navigation sample,
+  with the selected variant's typography and geometry; each variant's saved density, text-scale,
+  avatar, profile-header and message-shape overrides appear in its miniature. Choosing a miniature only stages the preview;
   the separate Apply action changes the active variant. Per-variant message shape can be set to default, compact or
   rounded. Profile headers support each style's default, compact identity, identity card and large
   media cover; both profile implementations consume the setting and the miniature previews it.
@@ -110,11 +152,15 @@ These are structural directions, not a claim that all corresponding screens are 
   schema and variant match; import never carries theme, account or chat data. Local named presets
   can be saved, applied, renamed, duplicated by saving under another name, deleted and shared as a profile.
 
-Message grouping still shares Telegram's renderer and needs a full per-variant pass over media,
-reactions, replies, metadata and hit targets. Menus, media presentation, broader navigation,
-profile personalization and an in-app preview studio still need implementation. A one-time
-compatibility migration restores legacy snapshot values only when the old style manager's forced
-defaults are still present. The remaining work follows the implementation plan.
+The interface settings now include an interactive five-screen sample studio for chats, conversation,
+profile, settings and the player. It uses isolated demonstration data and theme-bound style surfaces;
+its screen transitions follow the target style's motion profile, including reduced motion. It does not
+yet host the production screen views themselves. Message grouping still shares
+Telegram's renderer and needs a full per-variant pass over media, reactions, replies, metadata and
+hit targets. Menus, media presentation, broader navigation and deeper profile personalization remain
+incomplete. A one-time compatibility migration restores legacy snapshot values only when the old
+style manager's forced defaults are still present. The remaining work follows the implementation
+plan.
 
 ## Verification status
 

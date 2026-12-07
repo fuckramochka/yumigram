@@ -599,7 +599,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             protected TextView createTextView() {
                 final TextView textView = new MarqueeTextView(context);
                 ThemeBind.textColor(textView, Theme.key_player_actionBarTitle, AudioPlayerAlert.this.resourcesProvider);
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(17));
+                textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(), org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(17));
                 textView.setTypeface(AndroidUtilities.bold());
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
@@ -614,7 +614,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             protected TextView createTextView() {
                 final TextView textView = new MarqueeTextView(context);
                 ThemeBind.textColor(textView, Theme.key_player_time, AudioPlayerAlert.this.resourcesProvider);
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
+                textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(), org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
                 textView.setPadding(dp(6), 0, dp(6), dp(1));
@@ -696,14 +696,14 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         playerLayout.addView(progressView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 2, Gravity.TOP | Gravity.LEFT, 21, 90, 21, 0));
 
         timeTextView = new SimpleTextView(context);
-        timeTextView.setTextSize(Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(12)));
+        timeTextView.setTextSize(Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 12) / AndroidUtilities.density));
         timeTextView.setText("0:00");
         ThemeBind.textColor(timeTextView, Theme.key_player_time, resourcesProvider);
         timeTextView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         playerLayout.addView(timeTextView, LayoutHelper.createFrame(100, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, 20, 98, 0, 0));
 
         durationTextView = new TextView(context);
-        durationTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(12));
+        durationTextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(), org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(12));
         ThemeBind.textColor(durationTextView, Theme.key_player_time, resourcesProvider);
         durationTextView.setGravity(Gravity.CENTER);
         durationTextView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -724,7 +724,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         playbackSpeedButton.setIcon(speedIcon = new SpeedIconDrawable(true));
         final float[] toggleSpeeds = new float[] { 1.0F, 1.5F, 2F };
         speedSlider = new ActionBarMenuSlider.SpeedSlider(getContext(), resourcesProvider);
-        speedSlider.setRoundRadiusDp(6);
+        speedSlider.setRoundRadiusDp(org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                ? 6 : org.telegram.messenger.yumigram.style.UiStyleManager.player().speedSliderRadius);
         speedSlider.setDrawShadow(true);
         speedSlider.setOnValueChange((value, isFinal) -> {
             slidingSpeed = !isFinal;
@@ -1499,7 +1501,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
         bigAlbumConver = new BackupImageView(context);
         bigAlbumConver.setAspectFit(true);
-        bigAlbumConver.setRoundRadius(dp(8));
+        int expandedCoverRadius = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                ? 8 : org.telegram.messenger.yumigram.style.UiStyleManager.player().expandedCoverRadius;
+        bigAlbumConver.setRoundRadius(dp(expandedCoverRadius));
         bigAlbumConver.setScaleX(0.9f);
         bigAlbumConver.setScaleY(0.9f);
         blurredView.addView(bigAlbumConver, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 30, 30, 30, 30));
@@ -3249,7 +3254,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                         onImageUpdated(imageReceiver);
                     }
                 });
-                imageViews[i].setRoundRadius(dp(org.telegram.messenger.yumigram.YumiConfig.isSpotifyPlayerEnabled() ? 8 : 4));
+                int coverRadius = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                        == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                        ? (org.telegram.messenger.yumigram.YumiConfig.isSpotifyPlayerEnabled() ? 8 : 4)
+                        : org.telegram.messenger.yumigram.style.UiStyleManager.player().coverRadius;
+                imageViews[i].setRoundRadius(dp(coverRadius));
                 if (i == 1) {
                     imageViews[i].setVisibility(GONE);
                 }

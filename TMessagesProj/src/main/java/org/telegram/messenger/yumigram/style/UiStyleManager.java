@@ -1,5 +1,8 @@
 package org.telegram.messenger.yumigram.style;
 
+import android.content.Context;
+import android.util.TypedValue;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.MessagesController;
@@ -81,6 +84,41 @@ public final class UiStyleManager {
                 ? spec().chatList : spec().chatList.withDensity(profile().density);
     }
 
+    public static ChatListMetrics chatList(Context context) {
+        ChatListMetrics metrics = chatList();
+        if (getCurrent() == InterfaceStyle.STANDARD_TELEGRAM || context == null) {
+            return metrics;
+        }
+        float textScale = scaledTextSizePx(context, 16f)
+                / (16f * context.getResources().getDisplayMetrics().density);
+        return metrics.withTextScale(textScale);
+    }
+
+    /** Returns the saved customization for any variant, including one that is only being previewed. */
+    public static UiVariantProfile profile(InterfaceStyle style) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        return target == getCurrent() ? profile() : YumiConfig.getUiVariantProfile(target);
+    }
+
+    /** Chat-list metrics for an isolated preview without activating the target variant. */
+    public static ChatListMetrics chatList(Context context, InterfaceStyle style) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        StyleSpec targetSpec = StyleSpec.of(target);
+        if (target == InterfaceStyle.STANDARD_TELEGRAM) {
+            return targetSpec.chatList;
+        }
+        UiVariantProfile targetProfile = profile(target);
+        ChatListMetrics metrics = targetSpec.chatList.withDensity(targetProfile.density);
+        if (context != null) {
+            float scale = targetSpec.type.textScale * targetProfile.textScale.multiplier;
+            float textScale = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f * scale,
+                    context.getResources().getDisplayMetrics())
+                    / (16f * context.getResources().getDisplayMetrics().density);
+            metrics = metrics.withTextScale(textScale);
+        }
+        return metrics;
+    }
+
     public static ComposerMetrics composer() {
         return spec().composer;
     }
@@ -152,11 +190,34 @@ public final class UiStyleManager {
     }
 
     public static float scaledTextSize(float size) {
-        return size * type().textScale;
+        float profileScale = getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? 1f : profile().textScale.multiplier;
+        return size * type().textScale * profileScale;
+    }
+
+    /** Uses Telegram's original dp text sizing in Standard; variants follow Android font scaling. */
+    public static int textSizeUnit() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? TypedValue.COMPLEX_UNIT_DIP : TypedValue.COMPLEX_UNIT_SP;
+    }
+
+    /** Pixel size for custom-painted text that cannot consume a TextView unit directly. */
+    public static float scaledTextSizePx(Context context, float size) {
+        return TypedValue.applyDimension(textSizeUnit(), scaledTextSize(size),
+                context.getResources().getDisplayMetrics());
     }
 
     public static long duration(long base) {
         return motion().duration(base);
+    }
+
+    /** Resolves motion for an inactive style without changing the live interface. */
+    public static long duration(InterfaceStyle style, long base) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        if (target != InterfaceStyle.STANDARD_TELEGRAM && profile(target).reducedMotion) {
+            return 1;
+        }
+        return StyleSpec.of(target).motion.duration(base);
     }
 
     /** Radius for 52dp avatars; fraction 1 keeps the current circle look. */
@@ -170,6 +231,20 @@ public final class UiStyleManager {
             }
         }
         return shapes().avatarRadius(defaultRadiusDp);
+    }
+
+    public static int avatarRadius(InterfaceStyle style, int defaultRadiusDp) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        if (target == InterfaceStyle.STANDARD_TELEGRAM) {
+            return StyleSpec.of(target).shapes.avatarRadius(defaultRadiusDp);
+        }
+        UiVariantProfile.AvatarShape avatarShape = profile(target).avatarShape;
+        if (avatarShape == UiVariantProfile.AvatarShape.CIRCLE) {
+            return defaultRadiusDp;
+        } else if (avatarShape == UiVariantProfile.AvatarShape.SOFT_SQUARE) {
+            return Math.max(3, Math.round(defaultRadiusDp * 0.36f));
+        }
+        return StyleSpec.of(target).shapes.avatarRadius(defaultRadiusDp);
     }
 
     public static int bubbleNearRadius() {
@@ -288,6 +363,20 @@ public final class UiStyleManager {
         }
         if (LaunchActivity.instance != null) {
             LaunchActivity.instance.rebuildAllFragments(true);
+        }
+    }
+
+    public static int bubbleRadius(InterfaceStyle style) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        if (target == InterfaceStyle.STANDARD_TELEGRAM) {
+            return SharedConfig.bubbleRadius;
+        }
+        UiVariantProfile.MessageShape messageShape = profile(target).messageShape;
+        switch (messageShape) {
+            case COMPACT: return 12;
+            case ROUNDED: return target == InterfaceStyle.LIQUID_GLASS_IOS ? 30 : 26;
+            case STYLE_DEFAULT:
+            default: return StyleSpec.of(target).shapes.bubbleRadius;
         }
     }
 }

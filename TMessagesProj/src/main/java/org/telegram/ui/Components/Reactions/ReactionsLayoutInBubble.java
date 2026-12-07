@@ -350,6 +350,8 @@ public class ReactionsLayoutInBubble {
         int currentX = 0;
         int currentY = 0;
         int lineOffset = 0;
+        org.telegram.messenger.yumigram.style.ReactionMetrics styleMetrics = org.telegram.messenger.yumigram.style.UiStyleManager.spec().reactions;
+        int chipGap = dp(styleMetrics.chipGap);
         for (int i = 0; i < reactionButtons.size(); i++) {
             ReactionButton button = reactionButtons.get(i);
             if (button.isSmall) {
@@ -357,7 +359,7 @@ public class ReactionsLayoutInBubble {
                 button.height = dp(14);
             } else if (button.isTag) {
                 button.width = dp(42);
-                button.height = dp(26);
+                button.height = dp(styleMetrics.chipHeight);
                 if (button.hasName) {
                     button.width += button.textDrawable.getAnimateToWidth() + dp(8);
                 } else if (button.counterDrawable != null && button.count > 1) {
@@ -370,7 +372,7 @@ public class ReactionsLayoutInBubble {
                     int c1 = 1;
                     int c2 = button.users.size() > 1 ? button.users.size() - 1 : 0;
                     button.width += dp(2) + c1 * dp(20) + c2 * dp(20) * 0.8f + dp(1);
-                    button.avatarsDrawable.height = dp(26);
+                    button.avatarsDrawable.height = dp(styleMetrics.chipHeight);
                 } else if (button.hasName) {
                     button.width += button.textDrawable.getAnimateToWidth() + dp(8);
                 } else if (button.counterDrawable.getCurrentWidth() > 0) {
@@ -378,19 +380,19 @@ public class ReactionsLayoutInBubble {
                 } else {
                     button.width -= dp(1);
                 }
-                button.height = dp(26);
+                button.height = dp(styleMetrics.chipHeight);
             }
 
             if (currentX + button.width > availableWidth) {
                 reactionLineWidths.add(currentX);
                 currentX = 0;
-                currentY += button.height + dp(4);
+                currentY += button.height + chipGap;
                 lineOffset++;
             }
             button.x = currentX;
             button.y = currentY;
             button.top = lineOffset;
-            currentX += button.width + dp(4);
+            currentX += button.width + chipGap;
             if (currentX > maxWidth) {
                 maxWidth = currentX;
             }
@@ -426,7 +428,7 @@ public class ReactionsLayoutInBubble {
         } else {
             width = maxWidth;
         }
-        height = currentY + (reactionButtons.size() == 0 ? 0 : dp(26));
+        height = currentY + (reactionButtons.size() == 0 ? 0 : dp(styleMetrics.chipHeight));
         drawServiceShaderBackground = 0f;
     }
 
@@ -995,7 +997,7 @@ public class ReactionsLayoutInBubble {
             if (!LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS) || !LiteMode.isEnabled(LiteMode.FLAG_PARTICLES)) return false;
 
             AndroidUtilities.rectTmp.set(x, y, x + width, y + height);
-            float rad = height / 2f;
+            float rad = Math.min(height / 2f, dp(org.telegram.messenger.yumigram.style.UiStyleManager.spec().reactions.chipRadius));
 
             particles.bounds.set(AndroidUtilities.rectTmp);
             particles.bounds.inset(-dp(4), -dp(4));
@@ -1121,7 +1123,7 @@ public class ReactionsLayoutInBubble {
                 canvas.save();
                 canvas.scale(bounceScale, bounceScale, x + w / 2f, y + height / 2f);
             }
-            float rad = height / 2f;
+            float rad = Math.min(height / 2f, dp(org.telegram.messenger.yumigram.style.UiStyleManager.spec().reactions.chipRadius));
             if (getDrawServiceShaderBackground() > 0 && !drawBgOnlyIfChosen) {
                 Paint paint1 = Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider);
                 Paint paint2 = Theme.getThemePaint(Theme.key_paint_chatActionBackgroundDarken, resourcesProvider);
