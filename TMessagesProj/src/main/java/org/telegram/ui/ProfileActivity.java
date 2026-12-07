@@ -1005,6 +1005,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private ImageReceiver fallbackImage;
     private FrameLayout bottomButtonsContainer;
     private FrameLayout[] bottomButtonContainer;
+    private Button2[] bottomButtonActionBackgrounds;
     private SpannableStringBuilder bottomButtonPostText;
     private SpannableStringBuilder bottomButtonPostTextAlbum;
     private ButtonWithCounterView[] bottomButton;
@@ -3624,12 +3625,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             bottomButtonContainer = new FrameLayout[2];
             bottomButton = new ButtonWithCounterView[2];
+            bottomButtonActionBackgrounds = new Button2[2];
             for (int a = 0; a < 2; ++a) {
                 Button2 button2 = new Button2(context);
-                BlurredBackgroundDrawable drawable = getBaseSimpleGlass().factory.create(button2, new BlurredBackgroundColorProviderThemed(resourcesProvider, Theme.key_windowBackgroundWhite));
-                drawable.setPadding(dp(8));
-                drawable.setRadius(dp(22));
-                button2.setBackground(drawable);
+                bottomButtonActionBackgrounds[a] = button2;
+                if (org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()) {
+                    BlurredBackgroundDrawable drawable = getBaseSimpleGlass().factory.create(button2, new BlurredBackgroundColorProviderThemed(resourcesProvider, Theme.key_windowBackgroundWhite));
+                    drawable.setPadding(dp(8));
+                    drawable.setRadius(dp(22));
+                    button2.setBackground(drawable);
+                } else {
+                    int buttonRadius = Math.min(28, org.telegram.messenger.yumigram.style.UiStyleManager.shapes().buttonRadius);
+                    button2.setBackground(Theme.createRoundRectDrawable(dp(buttonRadius), getThemedColor(Theme.key_windowBackgroundWhite)));
+                }
 
                 bottomButtonContainer[a] = new FrameLayout(context);
 
@@ -5977,7 +5985,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             .setInnerPadding(11, 6, 11, 7)
             .setAnchorGap(dp(4));
         fwdRestrictedHint.setPadding(dp(8), 0, dp(8), 0);
-        fwdRestrictedHint.setGlass(getBaseSimpleGlass().factory);
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()) {
+            fwdRestrictedHint.setGlass(getBaseSimpleGlass().factory);
+        }
         frameLayout.addView(fwdRestrictedHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 150, Gravity.TOP | Gravity.FILL_HORIZONTAL));
         sharedMediaLayout.setForwardRestrictedHint(fwdRestrictedHint);
 
@@ -8302,6 +8312,23 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void setupHeaderGlass() {
+        if (!org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()) {
+            if (giftsView != null) {
+                giftsView.setGlassFactory(null);
+            }
+            if (actionsView != null) {
+                actionsView.setGlassFactory(null);
+            }
+            if (musicView != null) {
+                musicView.setGlassFactory(null);
+            }
+            if (simpleActionBar != null) {
+                simpleActionBar.setButtonsGlass(null);
+                simpleActionBar.setMenuGlass(null, null);
+            }
+            buttonsGlass = null;
+            return;
+        }
         final BaseFragmentSimpleGlass glass = getBaseSimpleGlass();
         buttonsGlass = new ProfileButtonsGlass(glassEngine, glass);
         if (giftsView != null) {
@@ -12451,6 +12478,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private void updatedPeerColor() {
         adaptedColors.clear();
+        updateBottomButtonActionColors();
         if (topView != null) {
             topView.setBackgroundColorId(peerColor, true);
         }
@@ -12524,6 +12552,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         if (giftsView != null) {
             giftsView.update();
+        }
+    }
+
+    private void updateBottomButtonActionColors() {
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()
+                || bottomButtonActionBackgrounds == null) {
+            return;
+        }
+        for (Button2 button : bottomButtonActionBackgrounds) {
+            if (button != null) {
+                Theme.setDrawableColor(button.getBackground(), getThemedColor(Theme.key_windowBackgroundWhite));
+            }
         }
     }
 

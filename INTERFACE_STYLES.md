@@ -110,6 +110,9 @@ These are structural directions, not a claim that all corresponding screens are 
 - `ProfileActivity` selects the redesigned profile composition for personal, group and channel
   profiles in non-standard variants and varies header spacing, action-row height and card radius by
   the profile contract. Topics and Standard retain their existing path.
+- Profile cover action buttons, music controls and gift treatments use glass only when the active
+  variant's effect policy allows it; MD3 and Yumi use their solid/high-contrast fallbacks, while
+  Standard preserves its existing treatment.
 - Profile shared-media headers, tab strip, action mode, search-tag surfaces and fast-scroll affordances
   use Liquid Glass materials only when that style's effect policy allows them; MD3 and Yumi use
   theme-backed solid surfaces, while Standard retains the existing glass treatment.
