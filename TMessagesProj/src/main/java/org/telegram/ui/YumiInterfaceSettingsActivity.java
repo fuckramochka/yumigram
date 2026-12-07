@@ -307,12 +307,14 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             }
             sample.addView(identity, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 0, 5));
             sample.addView(createPreviewConversationRow(context, style, colors,
-                    "Mira", YumiLocale.getString(R.string.YumiStylePreviewChat), "M", false));
+                    YumiLocale.getString(R.string.YumiStylePreviewProfileName),
+                    YumiLocale.getString(R.string.YumiStylePreviewChat), "M", false));
             View divider = new View(context);
             divider.setBackgroundColor(colors.outline);
             sample.addView(divider, LayoutHelper.createLinear(-1, 1, 0, 4, 0, 4));
             sample.addView(createPreviewConversationRow(context, style, colors,
-                    "Studio", YumiLocale.getString(R.string.YumiStylePreviewMessage), "S", true));
+                    YumiLocale.getString(R.string.Settings),
+                    YumiLocale.getString(R.string.YumiStylePreviewMessage), "S", true));
 
             TextView message = new TextView(context);
             message.setText(YumiLocale.getString(R.string.YumiStylePreviewMessage));

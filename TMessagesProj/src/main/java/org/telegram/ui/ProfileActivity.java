@@ -463,10 +463,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean fragmentViewAttached;
 
     private boolean isVariantProfileEnabled() {
-        return (userId != 0 || chatId != 0) && !isTopic
-                && (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
-                || YumiConfig.isProfileV2Enabled());
+        org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        boolean standard = style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+        boolean hasSupportedPeer = userId != 0 || !standard && chatId != 0;
+        return hasSupportedPeer && !isTopic && (!standard || YumiConfig.isProfileV2Enabled());
     }
 
     private boolean isProfileV2HeaderActive() {
