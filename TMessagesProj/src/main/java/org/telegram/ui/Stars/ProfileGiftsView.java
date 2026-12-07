@@ -170,6 +170,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     }
 
     private float getVisibleMusicGroove() {
+        if (isReducedMotionEnabled()) {
+            return 0f;
+        }
         float photo = Utilities.clamp01((Utilities.clamp01(expandProgress) - .05f) / .55f);
         photo = photo * photo * (3f - 2f * photo);
         final float goneScroll = dp(135f * .72f);
@@ -370,6 +373,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             return ChatObject.isChannelAndNotMegaGroup(chat);
         }
         return false;
+    }
+
+    private boolean isReducedMotionEnabled() {
+        return org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled()
+                || Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled();
     }
 
     public void setSpinAreaBottom(float bottom) {
@@ -1131,7 +1139,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         float suction = Utilities.clamp01(pageSuction / .7f);
         suction = suction * suction * (3f - 2f * suction);
         suction = isOpening ? 1f - collapseProgress : suction;
-        final float visibleGroove = getVisibleMusicGroove();
+        final boolean reduceMotion = isReducedMotionEnabled();
+        final float visibleGroove = reduceMotion ? 0f : getVisibleMusicGroove();
         notifyMusicGrooveChanged();
 
         boolean animateVisibleGifts = false;
@@ -1141,7 +1150,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final float orbitDt = lastOrbitFrameTime == 0L ? 0f : Math.min(.04f, Math.max(0f, (frameTime - lastOrbitFrameTime) / 1000f));
         lastOrbitFrameTime = frameTime;
         final float crowdTarget = gifts.size() <= 3 ? 1f : Math.max(.5f, .92f - .06f * (gifts.size() - 4));
-        orbitCrowdScale += (crowdTarget - orbitCrowdScale) * (1f - (float) Math.exp(-orbitDt / .4f));
+        if (reduceMotion) {
+            orbitCrowdScale = crowdTarget;
+            spinVelocity = 0f;
+        } else {
+            orbitCrowdScale += (crowdTarget - orbitCrowdScale) * (1f - (float) Math.exp(-orbitDt / .4f));
+        }
         if (!spinning && !spinGesture && Math.abs(spinVelocity) > .01f) {
             spinOffset += spinVelocity * spinDt;
             spinVelocity *= (float) Math.exp(-spinDt / .55f);
@@ -1152,9 +1166,15 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
         for (int i = 0; i < gifts.size(); ++i) {
             final Gift gift = gifts.get(i);
+            if (reduceMotion) {
+                gift.animatedFloat.force(1f);
+            }
             final float enter = gift.animatedFloat.set(1.0f);
             float scale = lerp(0.5f, 1.0f, enter);
-            if (!gift.photoVanishInitialized || photoFadeTarget > gift.photoVanish) {
+            if (reduceMotion) {
+                gift.photoVanish = photoFadeTarget;
+                gift.photoVanishInitialized = true;
+            } else if (!gift.photoVanishInitialized || photoFadeTarget > gift.photoVanish) {
                 gift.photoVanish = photoFadeTarget;
                 gift.photoVanishInitialized = true;
             } else if (orbitDt > 0f) {
@@ -1163,7 +1183,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             final float photoFade = gift.photoVanish;
             float alpha = enter * (1f - photoFade) * (1.0f - actionBarProgress) * closedAlpha;
             final float dragScaleTarget = (gift == pressedGift || gift.dragging) ? 3f : 1f;
-            if (orbitDt > 0f) {
+            if (reduceMotion) {
+                gift.dragScale = dragScaleTarget;
+                gift.dragScaleVelocity = 0f;
+            } else if (orbitDt > 0f) {
                 gift.dragScaleVelocity += (200f * (dragScaleTarget - gift.dragScale) - 15f * gift.dragScaleVelocity) * orbitDt;
                 gift.dragScale += gift.dragScaleVelocity * orbitDt;
             }
@@ -1196,7 +1219,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
             final float groove = visibleGroove;
             // iOS adds its music groove to the 0.35 rad/s cruise in proportion to live audio energy.
-            final float baseOrbitSpeed = .35f + .1225f * groove * musicEnergy;
+            final float baseOrbitSpeed = reduceMotion ? 0f : .35f + .1225f * groove * musicEnergy;
             final float baseAngle = .6f + orbitSlot * (float) (Math.PI * 2.0 / 3.0)
                     + (orbitPosition / 3) * (float) Math.PI;
             if (!gift.orbitAngleInitialized) {
@@ -1248,7 +1271,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             float giftSuctionFade = Utilities.clamp01((sucked - .8f) / .2f);
             giftSuctionFade = giftSuctionFade * giftSuctionFade * (3f - 2f * giftSuctionFade);
             alpha *= 1f - giftSuctionFade;
-            animateVisibleGifts |= alpha > 0.01f;
+            animateVisibleGifts |= alpha > 0.01f && !reduceMotion;
 
             float musicTilt = 0f;
             if (gift.dragging) {
@@ -1296,7 +1319,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             gift.frameAlpha = alpha;
             gift.frameDepth = depth;
             gift.frameNight = musicNight;
-            gift.frameTimeSeconds = (frameTime - giftAnimationStartTime) / 1000f;
+            gift.frameTimeSeconds = reduceMotion ? 0f : (frameTime - giftAnimationStartTime) / 1000f;
             gift.frameFront = depth >= 0f;
             gift.frameValid = alpha > 0f;
             gift.frameDrawn = false;

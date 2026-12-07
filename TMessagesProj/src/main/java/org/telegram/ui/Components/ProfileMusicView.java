@@ -21,8 +21,10 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.os.SystemClock;
+import android.os.Build;
 import android.view.MotionEvent;
 import android.view.View;
+import android.animation.ValueAnimator;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -66,6 +68,11 @@ public class ProfileMusicView extends View {
     private boolean profileV2PulseAnalyzed;
     private ProfileMusicView trailingView;
     private ProfileMusicView leadingView;
+
+    private boolean isReducedMotionEnabled() {
+        return org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled()
+                || Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled();
+    }
 
     // The two pills share a centered row and the same profile/blur animation state.
     public void setTrailingView(ProfileMusicView view) {
@@ -447,7 +454,12 @@ public class ProfileMusicView extends View {
             profileV2BarsTime += dt;
             final float[] targets = profileV2BarTargets;
             if (profileV2MusicPlaying) {
-                if (profileV2PulseAnalyzed) {
+                if (isReducedMotionEnabled()) {
+                    // Telegram iOS keeps the playing glyph readable, but holds its bars steady under Reduce Motion.
+                    targets[0] = 8f;
+                    targets[1] = 8.6f;
+                    targets[2] = 8f;
+                } else if (profileV2PulseAnalyzed) {
                     targets[0] = 4f + 8f * profileV2AudioBass;
                     targets[1] = 4f + 8f * Math.min(.35f * profileV2AudioEnergy + .8f * profileV2AudioBeat, 1f);
                     targets[2] = 4f + 8f * profileV2AudioEnergy * (.55f + .45f * (float) Math.sin(Math.PI * profileV2BarsTime * 2f));
