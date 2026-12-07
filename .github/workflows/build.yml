@@ -82,9 +82,6 @@ jobs:
             -v ${{ runner.temp }}/yumigram-cache/ccache:/home/gradle/.ccache \
             -v ${{ runner.temp }}/yumigram-cache/cxx:/home/gradle/TMessagesProj/.cxx \
             yumigram-builder
-          # The container writes cache files as the gradle user. Make them
-          # readable by the runner before actions/cache archives the volumes.
-          chmod -R a+rX "${{ runner.temp }}/yumigram-cache"
 
       - name: Find & list generated APK
         run: |
