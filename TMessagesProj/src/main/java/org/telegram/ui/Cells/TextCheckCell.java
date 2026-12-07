@@ -406,7 +406,11 @@ public class TextCheckCell extends FrameLayout {
             Paint dividerPaint = resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : Theme.dividerPaint;
             if (dividerPaint != null) {
                 if (imageView != null) {
-                    canvas.drawLine(LocaleController.isRTL ? 0 : padding, getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? padding : 0), getMeasuredHeight() - 1, dividerPaint);
+                    int inset = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                            == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                            ? padding : Math.max(padding, org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().dividerInset);
+                    int pixelInset = AndroidUtilities.dp(inset);
+                    canvas.drawLine(LocaleController.isRTL ? 0 : pixelInset, getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? pixelInset : 0), getMeasuredHeight() - 1, dividerPaint);
                 } else {
                     int inset = org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().dividerInset;
                     canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(inset), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(inset) : 0), getMeasuredHeight() - 1, dividerPaint);

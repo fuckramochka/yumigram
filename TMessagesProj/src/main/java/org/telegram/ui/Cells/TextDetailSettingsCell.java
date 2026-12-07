@@ -140,7 +140,7 @@ public class TextDetailSettingsCell extends FrameLayout {
     protected void onDraw(Canvas canvas) {
         if (needDivider && Theme.dividerPaint != null) {
             int inset = org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().dividerInset;
-            int imageInset = imageView.getVisibility() == VISIBLE ? Math.max(inset, 71) : inset;
+            int imageInset = imageView.getVisibility() == VISIBLE ? 71 + inset - 20 : inset;
             canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(imageInset), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(imageInset) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
         }
     }
