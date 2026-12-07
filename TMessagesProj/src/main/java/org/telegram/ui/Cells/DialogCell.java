@@ -5063,7 +5063,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private void drawInterfaceRowSurface(Canvas canvas) {
         if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
-                || customDialog != null || currentDialogId == 0) {
+                || customDialog != null || currentDialogId == 0
+                || translationX != 0f || cornerProgress != 0f) {
             return;
         }
         org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList layout =
