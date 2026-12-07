@@ -9281,6 +9281,24 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             return true;
         }
 
+        /** Draws only the collectible model sticker for the profile's liquid-gift layer. */
+        public boolean drawProfileGiftSticker(Canvas canvas, float centerX, float centerY, float size, int alpha) {
+            if (!imageReceiver.hasImageSet() || size <= 0f) {
+                return false;
+            }
+            final float oldX = imageReceiver.getImageX();
+            final float oldY = imageReceiver.getImageY();
+            final float oldWidth = imageReceiver.getImageWidth();
+            final float oldHeight = imageReceiver.getImageHeight();
+            final float oldAlpha = imageReceiver.getAlpha();
+            imageReceiver.setImageCoords(centerX - size * .5f, centerY - size * .5f, size, size);
+            imageReceiver.setAlpha(Math.max(0, Math.min(255, alpha)) / 255f);
+            imageReceiver.draw(canvas);
+            imageReceiver.setImageCoords(oldX, oldY, oldWidth, oldHeight);
+            imageReceiver.setAlpha(oldAlpha);
+            return true;
+        }
+
         public StarGiftDrawableIcon setRounding(int r) {
             this.rounding = r;
             return this;

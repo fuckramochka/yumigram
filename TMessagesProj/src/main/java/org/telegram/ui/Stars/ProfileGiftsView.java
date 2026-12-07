@@ -675,12 +675,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
             final float gsz = dp(54);
             bounds.set(cx - gsz / 2, cy - gsz / 2, cx + gsz / 2, cy + gsz / 2);
-            final float scale = ascale * bounce.getScale(0.1f);
+            float scale = ascale * bounce.getScale(0.1f);
+            scale *= 1f + musicClub * (.12f * musicBeat + .02f * musicBass);
             final RuntimeShader dropShader = Build.VERSION.SDK_INT >= 33 && profileGiftDropShader instanceof RuntimeShader
                     ? (RuntimeShader) profileGiftDropShader : null;
-            final float dropRadius = gsz * 0.5f * scale * (1f + .12f * musicBeat + .02f * musicBass);
+            final float dropRadius = gsz * 0.5f * scale;
             final float sparkleGrow = Utilities.clamp01((dragScale - 1f) * 0.5f);
-            final float wobbleScale = 1.05f * (1f - .45f * sparkleGrow) * (1f + .4f * musicBass);
+            final float wobbleScale = 1.05f * (1f - .45f * sparkleGrow) * (1f + .4f * musicClub * musicBass);
             final float dim = Math.min(.08f, Math.max(0f, -frameDepth / dp(100f) * .08f));
             stepProfileGiftLiquidPull(cx, cy, dropRadius, frameHomeX, frameHomeY, dragging || this == pressedGift);
             stepProfileGiftSparkles(cx, cy, dropRadius, frameTimeSeconds, sparkleGrow);
@@ -726,7 +727,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             final float localPullY = (-(float) Math.sin(rotationRadians) * renderedPullX + (float) Math.cos(rotationRadians) * renderedPullY) / Math.max(.01f, scale * stretchY);
             final float localSquashX = ((float) Math.cos(rotationRadians) * frameSquashX + (float) Math.sin(rotationRadians) * frameSquashY) / Math.max(.5f, stretchX);
             final float localSquashY = (-(float) Math.sin(rotationRadians) * frameSquashX + (float) Math.cos(rotationRadians) * frameSquashY) / Math.max(.5f, stretchY);
-            drawProfileGiftSparkles(canvas, false, alpha, gsz * 0.5f * (1f + .12f * musicBeat + .02f * musicBass), frameTimeSeconds, frameFlowSeconds, sparkleGrow, musicBeat, wobbleScale, localPullX, localPullY, localSquashX, localSquashY);
+            drawProfileGiftSparkles(canvas, false, alpha, gsz * 0.5f, frameTimeSeconds, frameFlowSeconds, sparkleGrow, musicBeat, wobbleScale, localPullX, localPullY, localSquashX, localSquashY);
             if (dropShader == null && glassFactory != null) {
                 if (glassDrawable == null) {
                     glassDrawable = glassFactory.create(ProfileGiftsView.this, ProfileButtonsGlass.NO_COLORS).setRadius(gsz / 2f);
@@ -759,10 +760,14 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.drawOval(gsz * .13f, gsz * .12f, gsz * .4f, gsz * .35f, bubblePaint);
             }
             if (starGiftDrawable != null) {
-                int halfGiftSize = Math.round(gsz / 2f);
-                starGiftDrawable.setBounds(-halfGiftSize, -halfGiftSize, halfGiftSize, halfGiftSize);
-                canvas.saveLayerAlpha(-gsz / 2f, -gsz / 2f, gsz / 2f, gsz / 2f, (int) (255 * alpha));
-                starGiftDrawable.draw(canvas);
+                final float stickerRadius = gsz * .5f * .95f * (1f + .2f * sparkleGrow);
+                final float stickerX = localPullX * .45f + gsz * .5f * .07f * (float) Math.sin(frameTimeSeconds * .43f);
+                final float stickerY = localPullY * .45f + gsz * .5f * (.06f * (float) Math.sin(frameTimeSeconds * .61f + 1f) + .03f * (float) Math.sin(frameTimeSeconds * 1.1f));
+                final float stickerAngle = 5f * (float) Math.sin(frameTimeSeconds * .5f);
+                canvas.save();
+                canvas.translate(stickerX, stickerY);
+                canvas.rotate(stickerAngle);
+                starGiftDrawable.drawProfileGiftSticker(canvas, 0f, 0f, stickerRadius * 2f, Math.round(alpha * 255f));
                 canvas.restore();
             }
             canvas.restore();
@@ -773,7 +778,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             canvas.translate(cx, cy);
             canvas.rotate(rotate);
             canvas.scale(scale * stretchX, scale * stretchY);
-            drawProfileGiftSparkles(canvas, true, alpha, gsz * 0.5f * (1f + .12f * musicBeat + .02f * musicBass), frameTimeSeconds, frameFlowSeconds, sparkleGrow, musicBeat, wobbleScale, localPullX, localPullY, localSquashX, localSquashY);
+            drawProfileGiftSparkles(canvas, true, alpha, gsz * 0.5f, frameTimeSeconds, frameFlowSeconds, sparkleGrow, musicBeat, wobbleScale, localPullX, localPullY, localSquashX, localSquashY);
             canvas.restore();
             final float hitRadiusX = gsz * .5f * Math.abs(scale * stretchX);
             final float hitRadiusY = gsz * .5f * Math.abs(scale * stretchY);
@@ -832,13 +837,17 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 final int alphaByte = Math.max(0, Math.min(255, Math.round((.35f + .55f * twinkle) * presence * alpha * 255f)));
                 profileGiftSparkleHaloPaint.setColor(Theme.multAlpha(color, .4f * twinkle * alpha));
                 canvas.drawCircle(x, y, size * 1.3f, profileGiftSparkleHaloPaint);
-                if (starGiftDrawable != null && starGiftDrawable.drawProfileGiftSymbol(canvas, x, y, size * 2f, alphaByte)) {
+                final float rotation = -(sparkleTilts[i] + sparkleSpins[i] * time);
+                final int symbolSave = canvas.save();
+                canvas.rotate((float) Math.toDegrees(rotation), x, y);
+                final boolean drewSymbol = starGiftDrawable != null && starGiftDrawable.drawProfileGiftSymbol(canvas, x, y, size * 2f, alphaByte);
+                canvas.restoreToCount(symbolSave);
+                if (drewSymbol) {
                     continue;
                 }
                 profileGiftSparklePaint.setColor(Color.WHITE);
                 profileGiftSparklePaint.setAlpha(alphaByte);
                 profileGiftSparklePath.rewind();
-                final float rotation = -(sparkleTilts[i] + sparkleSpins[i] * time);
                 for (int point = 0; point < 8; point++) {
                     final float pointAngle = rotation - (float) Math.PI * .5f + point * (float) Math.PI / 4f;
                     final float pointRadius = size * (point % 2 == 0 ? 1f : .34f);
