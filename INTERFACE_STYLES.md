@@ -22,8 +22,8 @@ These are structural directions, not a claim that all corresponding screens are 
 ## Current code
 
 - `InterfaceStyle` retains the four persisted keys.
-- `StyleSpec` combines shape, material, type, motion, layout, spacing, chat-list, composer, player
-  and profile metrics.
+- `StyleSpec` combines shape, material, type, motion, layout, spacing, chat-list, composer, player,
+  profile and settings metrics.
 - `ProfileMetrics` now owns each style's expanded/collapsed header spacing, media cover height,
   title scale, header offset and action-row height; user-selected profile-header modes override
   these dimensions through the same contract instead of scattering fixed dp values across screens.
@@ -57,6 +57,8 @@ These are structural directions, not a claim that all corresponding screens are 
   active variant's control shape.
 - `ChatAvatarContainer` uses variant typography and avatar geometry for the conversation header,
   while Standard keeps Telegram's exact title sizing and avatar radius.
+- Shared preference rows and section headings use `SettingsMetrics` plus the variant type scale;
+  Standard retains the existing 50/64 dp row heights and Telegram text sizes.
 - `PlayerMetrics` gives the persistent audio panel variant-specific panel height, cover size and
   inset; its colors still come from the active Telegram theme.
 - `MainTabsActivity` applies variant-specific dock insets and shape. Standard keeps its original

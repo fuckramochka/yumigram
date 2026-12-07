@@ -98,6 +98,10 @@ public final class UiStyleManager {
                 ? spec().profile : spec().profile.withHeaderStyle(profile().profileHeaderStyle);
     }
 
+    public static SettingsMetrics settingsMetrics() {
+        return spec().settings;
+    }
+
     public static UiVariantProfile profile() {
         InterfaceStyle style = getCurrent();
         if (cachedProfile == null || cachedProfileStyle != style) {
