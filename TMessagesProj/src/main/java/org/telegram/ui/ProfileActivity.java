@@ -6633,8 +6633,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         updateHeaderBlur();
     }
 
-    /** From anywhere in between to a stable state of the header: all of it, the action buttons only, none of it. */
+    /** Settle the header after a drag or fling. */
     private void settleHeader(View firstRow, float velocityY) {
+        if (isProfileV2User() && YumiConfig.isProfileV2Enabled() && !allowPullingDown && !isPulledDown) {
+            settleProfileV2Header(velocityY);
+            return;
+        }
         if (allowPullingDown) {
             if (isPulledDown) {
                 final int actionBarHeight = ActionBar.getCurrentActionBarHeight() + (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0);
@@ -6653,6 +6657,40 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (extraHeight > 0) {
                 listView.smoothScrollBy(0, firstRow.getTop() - getHeaderExtraHeight(), CubicBezierInterpolator.EASE_OUT_QUINT);
             }
+        }
+    }
+
+    /**
+     * Profile V2 has two resting points, like Telegram iOS: fully expanded, or far enough up that the
+     * action buttons are tucked under the collapsed header. The old Android profile's intermediate
+     * "buttons only" stop leaves the V2 header visibly half open.
+     */
+    private void settleProfileV2Header(float velocityY) {
+        final float headerHeight = getHeaderExtraHeight();
+        final float offset = Math.max(0f, headerHeight - extraHeight);
+        final float row = getProfileV2RowCenterY();
+        final float nameExtra = getProfileV2NameExtraHeight();
+        final float musicPush = hasMusic || hasBalance ? dp(40) : 0f;
+        final float contentTop = row + dp(165 + 27) + nameExtra + musicPush;
+        final float collapsedScroll = Math.max(
+                dp(141.8f) + nameExtra * .5f,
+                contentTop - (row + dp(26))
+        );
+        final boolean hasButtons = actionsView != null && actionsView.hasVisibleActions();
+        final float hiddenScroll = hasButtons
+                ? Math.max(collapsedScroll, contentTop + dp(99) - (row + dp(26)))
+                : collapsedScroll;
+
+        // VelocityTracker reports positive Y for a downward finger; profile scroll is positive upward.
+        final float projectedOffset = Math.max(0f, offset - .2f * velocityY);
+        if (offset >= hiddenScroll && projectedOffset >= hiddenScroll) {
+            return;
+        }
+
+        final float target = projectedOffset < collapsedScroll * .5f ? 0f : hiddenScroll;
+        final int distance = Math.round(target - offset);
+        if (distance != 0) {
+            listView.smoothScrollBy(0, distance, CubicBezierInterpolator.EASE_OUT_QUINT);
         }
     }
 
