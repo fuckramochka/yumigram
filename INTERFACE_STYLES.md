@@ -85,8 +85,8 @@ These are structural directions, not a claim that all corresponding screens are 
   `SpacingTokens`, while their labels and progress colors continue to resolve from Telegram's theme.
   Their visibility transitions also honor the per-style reduced-motion preference.
 - `PlayerMetrics` gives the persistent audio panel variant-specific panel height, cover size and
-  inset and controls the cover silhouette in the expanded player; its colors still come from the
-  active Telegram theme.
+  inset, cover silhouette and speed-slider shape; its colors still come from the active Telegram
+  theme.
 - `MainTabsActivity` applies variant-specific dock insets and shape. Standard keeps its original
   tab-bar material behavior. Navigation labels follow the variant's type scale.
 - Non-standard dock tabs expose the localized destination, selected state and visible badge count
@@ -130,11 +130,14 @@ These are structural directions, not a claim that all corresponding screens are 
   schema and variant match; import never carries theme, account or chat data. Local named presets
   can be saved, applied, renamed, duplicated by saving under another name, deleted and shared as a profile.
 
-Message grouping still shares Telegram's renderer and needs a full per-variant pass over media,
-reactions, replies, metadata and hit targets. Menus, media presentation, broader navigation,
-profile personalization and an in-app preview studio still need implementation. A one-time
-compatibility migration restores legacy snapshot values only when the old style manager's forced
-defaults are still present. The remaining work follows the implementation plan.
+The interface settings now include an interactive five-screen sample studio for chats, conversation,
+profile, settings and the player. It uses isolated demonstration data and theme-bound style surfaces;
+it does not yet host the production screen views themselves. Message grouping still shares
+Telegram's renderer and needs a full per-variant pass over media, reactions, replies, metadata and
+hit targets. Menus, media presentation, broader navigation and deeper profile personalization remain
+incomplete. A one-time compatibility migration restores legacy snapshot values only when the old
+style manager's forced defaults are still present. The remaining work follows the implementation
+plan.
 
 ## Verification status
 

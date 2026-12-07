@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -451,12 +452,258 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             }
             card.addView(navigation, LayoutHelper.createLinear(-1, 27, 0, 6, 0, 0));
             card.setOnClickListener(v -> {
-                stagedStyle = style;
-                updateList();
+                showVariantPreviewStudio(context, style);
             });
             row.addView(card, LayoutHelper.createLinear(214, 252, 0, 0, 8, 0));
         }
         return scroll;
+    }
+
+    private void showVariantPreviewStudio(Context context, InterfaceStyle style) {
+        final org.telegram.messenger.yumigram.style.ThemeRoles colors =
+                org.telegram.messenger.yumigram.style.UiStyleManager.theme(getResourceProvider());
+        final LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(org.telegram.messenger.AndroidUtilities.dp(16),
+                org.telegram.messenger.AndroidUtilities.dp(8),
+                org.telegram.messenger.AndroidUtilities.dp(16),
+                org.telegram.messenger.AndroidUtilities.dp(4));
+        TextView title = new TextView(context);
+        title.setText(styleTitle(style));
+        title.setTextSize(20 * org.telegram.messenger.yumigram.style.StyleSpec.of(style).type.textScale);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        title.setTextColor(colors.primaryText);
+        root.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+
+        HorizontalScrollView tabsScroll = new HorizontalScrollView(context);
+        tabsScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout tabs = new LinearLayout(context);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabsScroll.addView(tabs, new HorizontalScrollView.LayoutParams(-2, -1));
+        root.addView(tabsScroll, LayoutHelper.createLinear(-1, 42));
+
+        ScrollView pageScroll = new ScrollView(context);
+        pageScroll.setFillViewport(true);
+        pageScroll.setClipToPadding(false);
+        pageScroll.setPadding(0, org.telegram.messenger.AndroidUtilities.dp(8), 0,
+                org.telegram.messenger.AndroidUtilities.dp(8));
+        LinearLayout pageHost = new LinearLayout(context);
+        pageHost.setOrientation(LinearLayout.VERTICAL);
+        pageScroll.addView(pageHost, new ScrollView.LayoutParams(-1, -1));
+        root.addView(pageScroll, LayoutHelper.createLinear(-1, 330));
+
+        String[] labels = {
+                YumiLocale.getString(R.string.MainTabsChats),
+                YumiLocale.getString(R.string.Message),
+                YumiLocale.getString(R.string.MainTabsProfile),
+                YumiLocale.getString(R.string.Settings),
+                YumiLocale.getString(R.string.Music)
+        };
+        TextView[] tabViews = new TextView[labels.length];
+        int[] selectedPage = {0};
+        for (int index = 0; index < labels.length; index++) {
+            final int page = index;
+            TextView tab = new TextView(context);
+            tab.setText(labels[index]);
+            tab.setTextSize(12);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(org.telegram.messenger.AndroidUtilities.dp(12), 0,
+                    org.telegram.messenger.AndroidUtilities.dp(12), 0);
+            tab.setFocusable(true);
+            tab.setClickable(true);
+            tab.setOnClickListener(v -> {
+                selectedPage[0] = page;
+                updateStudioTabs(tabViews, selectedPage[0], style, colors);
+                pageHost.removeAllViews();
+                pageHost.addView(createStudioPage(context, style, page, colors),
+                        new LinearLayout.LayoutParams(-1, -2));
+            });
+            tabViews[index] = tab;
+            tabs.addView(tab, LayoutHelper.createLinear(-2, 36, 0, 0, 6, 0));
+        }
+        updateStudioTabs(tabViews, 0, style, colors);
+        pageHost.addView(createStudioPage(context, style, 0, colors),
+                new LinearLayout.LayoutParams(-1, -2));
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, getResourceProvider())
+                .setView(root)
+                .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
+                .setPositiveButton(YumiLocale.getString(R.string.Select), (dialog, which) -> {
+                    stagedStyle = style;
+                    updateList();
+                })
+                .show();
+    }
+
+    private void updateStudioTabs(TextView[] tabs, int selected, InterfaceStyle style,
+                                  org.telegram.messenger.yumigram.style.ThemeRoles colors) {
+        org.telegram.messenger.yumigram.style.StyleSpec spec =
+                org.telegram.messenger.yumigram.style.StyleSpec.of(style);
+        for (int i = 0; i < tabs.length; i++) {
+            boolean active = i == selected;
+            GradientDrawable background = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    getResourceProvider(), style, active
+                            ? org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE
+                            : org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+            tabs[i].setBackground(background);
+            tabs[i].setTextColor(active ? colors.primaryText : colors.secondaryText);
+            tabs[i].setTypeface(android.graphics.Typeface.create(
+                    active ? "sans-serif-medium" : "sans-serif", android.graphics.Typeface.NORMAL));
+            tabs[i].setSelected(active);
+            tabs[i].setContentDescription(tabs[i].getText() + (active ? ", "
+                    + YumiLocale.getString(R.string.YumiStyleActive) : ""));
+        }
+    }
+
+    private View createStudioPage(Context context, InterfaceStyle style, int page,
+                                  org.telegram.messenger.yumigram.style.ThemeRoles colors) {
+        org.telegram.messenger.yumigram.style.StyleSpec spec =
+                org.telegram.messenger.yumigram.style.StyleSpec.of(style);
+        LinearLayout surface = new LinearLayout(context);
+        surface.setOrientation(LinearLayout.VERTICAL);
+        int inset = Math.max(10, spec.shapes.sectionPadding);
+        surface.setPadding(org.telegram.messenger.AndroidUtilities.dp(inset),
+                org.telegram.messenger.AndroidUtilities.dp(inset),
+                org.telegram.messenger.AndroidUtilities.dp(inset),
+                org.telegram.messenger.AndroidUtilities.dp(inset));
+        surface.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD));
+        if (page == 0) {
+            String[] titles = {
+                    YumiLocale.getString(R.string.YumiStylePreviewProfileName),
+                    YumiLocale.getString(R.string.Settings),
+                    YumiLocale.getString(R.string.YumiStylePreviewChat),
+                    YumiLocale.getString(R.string.MainTabsChats),
+                    YumiLocale.getString(R.string.YumiStylePreviewProfileName)
+            };
+            String[] subtitles = {
+                    YumiLocale.getString(R.string.YumiStylePreviewChat),
+                    YumiLocale.getString(R.string.YumiStylePreviewMessage),
+                    YumiLocale.getString(R.string.YumiStylePreviewMessage),
+                    YumiLocale.getString(R.string.YumiStylePreviewChat),
+                    YumiLocale.getString(R.string.YumiStylePreviewMessage)
+            };
+            for (int i = 0; i < titles.length; i++) {
+                surface.addView(createPreviewConversationRow(context, style, colors,
+                        titles[i], subtitles[i], i == 0 ? "M" : i == 1 ? "S" : "Y", i == 0),
+                        LayoutHelper.createLinear(-1, -2, 0, 0, 0, i == titles.length - 1 ? 0 : 6));
+            }
+        } else if (page == 1) {
+            TextView contact = new TextView(context);
+            contact.setText(YumiLocale.getString(R.string.YumiStylePreviewProfileName) + "  ·  "
+                    + YumiLocale.getString(R.string.YumiStylePreviewChat));
+            contact.setTextSize(15 * spec.type.textScale);
+            contact.setTextColor(colors.primaryText);
+            surface.addView(contact, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+            addStudioBubble(surface, context, style, colors,
+                    YumiLocale.getString(R.string.YumiStylePreviewMessage), Gravity.START);
+            addStudioBubble(surface, context, style, colors,
+                    YumiLocale.getString(R.string.YumiStylePreviewChat), Gravity.END);
+            addStudioBubble(surface, context, style, colors,
+                    YumiLocale.getString(R.string.YumiStylePreviewMessage), Gravity.START);
+            TextView composer = new TextView(context);
+            composer.setText(YumiLocale.getString(R.string.Message));
+            composer.setTextSize(13 * spec.type.textScale);
+            composer.setTextColor(colors.secondaryText);
+            composer.setPadding(org.telegram.messenger.AndroidUtilities.dp(12),
+                    org.telegram.messenger.AndroidUtilities.dp(8),
+                    org.telegram.messenger.AndroidUtilities.dp(12),
+                    org.telegram.messenger.AndroidUtilities.dp(8));
+            composer.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.INPUT));
+            surface.addView(composer, LayoutHelper.createLinear(-1, -2, 0, 10, 0, 0));
+        } else if (page == 2) {
+            TextView identity = new TextView(context);
+            identity.setText("◉  " + YumiLocale.getString(R.string.YumiStylePreviewProfileName) + "\n"
+                    + YumiLocale.getString(R.string.YumiStylePreviewChat));
+            identity.setTextSize(17 * spec.type.textScale);
+            identity.setTextColor(colors.primaryText);
+            identity.setGravity(Gravity.CENTER_VERTICAL);
+            identity.setPadding(org.telegram.messenger.AndroidUtilities.dp(14),
+                    org.telegram.messenger.AndroidUtilities.dp(18),
+                    org.telegram.messenger.AndroidUtilities.dp(14),
+                    org.telegram.messenger.AndroidUtilities.dp(18));
+            identity.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE));
+            surface.addView(identity, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
+            for (int i = 0; i < 3; i++) {
+                surface.addView(createPreviewConversationRow(context, style, colors,
+                        i == 0 ? YumiLocale.getString(R.string.Message) : YumiLocale.getString(R.string.Settings),
+                        YumiLocale.getString(R.string.YumiStylePreviewMessage), "•", false),
+                        LayoutHelper.createLinear(-1, -2, 0, 0, 0, 4));
+            }
+        } else if (page == 3) {
+            for (int i = 0; i < 5; i++) {
+                TextView row = new TextView(context);
+                row.setText((i == 0 ? "◉  " : "○  ") + YumiLocale.getString(i % 2 == 0
+                        ? R.string.Settings : R.string.YumiStylePreviewHome));
+                row.setTextSize(14 * spec.type.textScale);
+                row.setTextColor(colors.primaryText);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(org.telegram.messenger.AndroidUtilities.dp(8), 0,
+                        org.telegram.messenger.AndroidUtilities.dp(8), 0);
+                surface.addView(row, LayoutHelper.createLinear(-1, spec.settings.rowHeight, 0, 0, 0,
+                        i == 4 ? 0 : spec.settings.dividerInset));
+                if (i != 4) {
+                    View divider = new View(context);
+                    divider.setBackgroundColor(colors.outline);
+                    surface.addView(divider, LayoutHelper.createLinear(-1, 1, 0,
+                            spec.settings.dividerInset, 0, spec.settings.dividerInset, 5));
+                }
+            }
+        } else {
+            LinearLayout player = new LinearLayout(context);
+            player.setOrientation(LinearLayout.VERTICAL);
+            player.setGravity(Gravity.CENTER_HORIZONTAL);
+            int size = Math.min(176, Math.max(120, spec.player.coverSize * 3));
+            TextView cover = new TextView(context);
+            cover.setText("♫");
+            cover.setTextSize(48);
+            cover.setGravity(Gravity.CENTER);
+            cover.setTextColor(colors.primaryText);
+            GradientDrawable art = new GradientDrawable();
+            art.setColor(colors.selection);
+            art.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(spec.player.expandedCoverRadius));
+            cover.setBackground(art);
+            player.addView(cover, LayoutHelper.createLinear(size, size, 0, 0, 0, 12));
+            TextView track = new TextView(context);
+            track.setText(YumiLocale.getString(R.string.Music) + "\n"
+                    + YumiLocale.getString(R.string.YumiStylePreviewProfileName));
+            track.setTextSize(16 * spec.type.textScale);
+            track.setGravity(Gravity.CENTER);
+            track.setTextColor(colors.primaryText);
+            player.addView(track, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 16));
+            View progress = new View(context);
+            progress.setBackgroundColor(colors.accent);
+            player.addView(progress, LayoutHelper.createLinear(-1, spec.player.speedSliderRadius,
+                    0, 0, 0, 18));
+            TextView controls = new TextView(context);
+            controls.setText("◀     ▶     ▶");
+            controls.setTextSize(22);
+            controls.setGravity(Gravity.CENTER);
+            controls.setTextColor(colors.primaryText);
+            player.addView(controls, LayoutHelper.createLinear(-1, 42));
+            surface.addView(player, new LinearLayout.LayoutParams(-1, -2));
+        }
+        return surface;
+    }
+
+    private void addStudioBubble(LinearLayout parent, Context context, InterfaceStyle style,
+                                 org.telegram.messenger.yumigram.style.ThemeRoles colors,
+                                 String text, int gravity) {
+        TextView bubble = new TextView(context);
+        bubble.setText(text);
+        bubble.setTextSize(14 * org.telegram.messenger.yumigram.style.StyleSpec.of(style).type.textScale);
+        bubble.setTextColor(colors.primaryText);
+        bubble.setPadding(org.telegram.messenger.AndroidUtilities.dp(12),
+                org.telegram.messenger.AndroidUtilities.dp(8),
+                org.telegram.messenger.AndroidUtilities.dp(12),
+                org.telegram.messenger.AndroidUtilities.dp(8));
+        GradientDrawable background = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MESSAGE);
+        background.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(
+                org.telegram.messenger.yumigram.style.StyleSpec.of(style).shapes.bubbleRadius));
+        bubble.setBackground(background);
+        parent.addView(bubble, LayoutHelper.createLinear(-2, -2, gravity, 0, 0, 0, 8));
     }
 
     private View createPreviewConversationRow(Context context, InterfaceStyle style,
