@@ -53,17 +53,33 @@ public final class StyleSpec {
         switch (style) {
             case MD3_PIXEL:
                 return new StyleSpec(style, ShapeTokens.md3(), MaterialTokens.md3(),
-                        TypeTokens.md3(), MotionTokens.md3(), InterfaceLayout.md3(), SpacingTokens.md3(), ChatListMetrics.md3(), ComposerMetrics.md3(), PlayerMetrics.md3(), FilterTabsMetrics.md3(), ProfileMetrics.md3(), SettingsMetrics.md3(), MenuMetrics.md3(), AppBarMetrics.md3(), IconTokens.md3());
+                        TypeTokens.md3(), MotionTokens.md3(), InterfaceLayout.md3(),
+                        SpacingTokens.md3(), ChatListMetrics.md3(), ComposerMetrics.md3(),
+                        PlayerMetrics.md3(), FilterTabsMetrics.md3(), ProfileMetrics.md3(),
+                        SettingsMetrics.md3(), MenuMetrics.md3(), AppBarMetrics.md3(),
+                        IconTokens.md3());
             case LIQUID_GLASS_IOS:
                 return new StyleSpec(style, ShapeTokens.glass(), MaterialTokens.glass(),
-                        TypeTokens.glass(), MotionTokens.glass(), InterfaceLayout.glass(), SpacingTokens.glass(), ChatListMetrics.glass(), ComposerMetrics.glass(), PlayerMetrics.glass(), FilterTabsMetrics.glass(), ProfileMetrics.glass(), SettingsMetrics.glass(), MenuMetrics.glass(), AppBarMetrics.glass(), IconTokens.glass());
+                        TypeTokens.glass(), MotionTokens.glass(), InterfaceLayout.glass(),
+                        SpacingTokens.glass(), ChatListMetrics.glass(), ComposerMetrics.glass(),
+                        PlayerMetrics.glass(), FilterTabsMetrics.glass(), ProfileMetrics.glass(),
+                        SettingsMetrics.glass(), MenuMetrics.glass(), AppBarMetrics.glass(),
+                        IconTokens.glass());
             case STANDARD_TELEGRAM:
                 return new StyleSpec(style, ShapeTokens.telegram(), MaterialTokens.plain(),
-                        TypeTokens.telegram(), MotionTokens.telegram(), InterfaceLayout.telegram(), SpacingTokens.telegram(), ChatListMetrics.telegram(), ComposerMetrics.telegram(), PlayerMetrics.telegram(), FilterTabsMetrics.telegram(), ProfileMetrics.telegram(), SettingsMetrics.telegram(), MenuMetrics.telegram(), AppBarMetrics.telegram(), IconTokens.telegram());
+                        TypeTokens.telegram(), MotionTokens.telegram(), InterfaceLayout.telegram(),
+                        SpacingTokens.telegram(), ChatListMetrics.telegram(), ComposerMetrics.telegram(),
+                        PlayerMetrics.telegram(), FilterTabsMetrics.telegram(), ProfileMetrics.telegram(),
+                        SettingsMetrics.telegram(), MenuMetrics.telegram(), AppBarMetrics.telegram(),
+                        IconTokens.telegram());
             case YUMI:
             default:
                 return new StyleSpec(InterfaceStyle.YUMI, ShapeTokens.yumi(), MaterialTokens.plain(),
-                        TypeTokens.yumi(), MotionTokens.yumi(), InterfaceLayout.yumi(), SpacingTokens.yumi(), ChatListMetrics.yumi(), ComposerMetrics.yumi(), PlayerMetrics.yumi(), FilterTabsMetrics.yumi(), ProfileMetrics.yumi(), SettingsMetrics.yumi(), MenuMetrics.yumi(), AppBarMetrics.yumi(), IconTokens.yumi());
+                        TypeTokens.yumi(), MotionTokens.yumi(), InterfaceLayout.yumi(),
+                        SpacingTokens.yumi(), ChatListMetrics.yumi(), ComposerMetrics.yumi(),
+                        PlayerMetrics.yumi(), FilterTabsMetrics.yumi(), ProfileMetrics.yumi(),
+                        SettingsMetrics.yumi(), MenuMetrics.yumi(), AppBarMetrics.yumi(),
+                        IconTokens.yumi());
         }
     }
 }
