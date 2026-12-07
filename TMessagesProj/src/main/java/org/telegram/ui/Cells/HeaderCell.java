@@ -42,7 +42,7 @@ public class HeaderCell extends FrameLayout {
     private TextView textView;
     private AnimatedTextView animatedTextView;
     private SimpleTextView textView2;
-    private int height = 40;
+    private int height = org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().sectionHeaderHeight;
     private final Theme.ResourcesProvider resourcesProvider;
     private final boolean animated;
 

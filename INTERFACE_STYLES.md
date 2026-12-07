@@ -58,7 +58,8 @@ These are structural directions, not a claim that all corresponding screens are 
 - `ChatAvatarContainer` uses variant typography and avatar geometry for the conversation header,
   while Standard keeps Telegram's exact title sizing and avatar radius.
 - Shared preference rows and section headings use `SettingsMetrics` plus the variant type scale;
-  Standard retains the existing 50/64 dp row heights and Telegram text sizes.
+  section header height and divider inset also follow the style. Standard retains the existing
+  50/64 dp row heights, 40 dp section heading and 20 dp divider inset.
 - `PlayerMetrics` gives the persistent audio panel variant-specific panel height, cover size and
   inset; its colors still come from the active Telegram theme.
 - `MainTabsActivity` applies variant-specific dock insets and shape. Standard keeps its original
