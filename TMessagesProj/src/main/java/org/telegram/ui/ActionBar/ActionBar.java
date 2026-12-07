@@ -665,7 +665,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         titleTextView[i].setEmojiColor(titleTextView[i].getTextColor());
         titleTextView[i].setTypeface(AndroidUtilities.bold());
         titleTextView[i].setDrawablePadding(dp(4));
-        titleTextView[i].setPadding(0, dp(8), 0, dp(8));
+        titleTextView[i].setPadding(0, dp(org.telegram.messenger.yumigram.style.UiStyleManager.appBarMetrics().titleVerticalInset),
+                0, dp(org.telegram.messenger.yumigram.style.UiStyleManager.appBarMetrics().titleVerticalInset));
         titleTextView[i].setRightDrawableTopPadding(-dp(1));
         if (useContainerForTitles) {
             titlesContainer.addView(titleTextView[i], 0, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
@@ -1631,25 +1632,32 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 availableWidth = Math.max(availableWidth, 0);
 
                 if (((fromBottom && i == 0) || (!fromBottom && i == 1)) && overlayTitleAnimation && titleAnimationRunning) {
-                    titleTextView[i].setTextSize(glassMode ? 17 : !AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20);
+                    titleTextView[i].setTextSize((glassMode ? 17 : !AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20)
+                            * org.telegram.messenger.yumigram.style.UiStyleManager.appBarMetrics().titleScale);
                 } else {
                     if (titleTextView[0] != null && titleTextView[0].getVisibility() != GONE && subtitleTextView != null && subtitleTextView.getVisibility() != GONE) {
                         if (titleTextView[i] != null) {
-                            titleTextView[i].setTextSize(glassMode ? 17 : AndroidUtilities.isTablet() ? 20 : 18);
+                            titleTextView[i].setTextSize((glassMode ? 17 : AndroidUtilities.isTablet() ? 20 : 18)
+                                    * org.telegram.messenger.yumigram.style.UiStyleManager.appBarMetrics().titleScale);
                         }
-                        subtitleTextView.setTextSize(AndroidUtilities.isTablet() ? 16 : 14);
+                        subtitleTextView.setTextSize((AndroidUtilities.isTablet() ? 16 : 14)
+                                * org.telegram.messenger.yumigram.style.UiStyleManager.appBarMetrics().subtitleScale);
                         if (additionalSubtitleTextView != null) {
-                            additionalSubtitleTextView.setTextSize(AndroidUtilities.isTablet() ? 16 : 14);
+                            additionalSubtitleTextView.setTextSize((AndroidUtilities.isTablet() ? 16 : 14)
+                                    * org.telegram.messenger.yumigram.style.UiStyleManager.appBarMetrics().subtitleScale);
                         }
                     } else {
                         if (titleTextView[i] != null && titleTextView[i].getVisibility() != GONE) {
-                            titleTextView[i].setTextSize(glassMode ? 17 : !AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20);
+                            titleTextView[i].setTextSize((glassMode ? 17 : !AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20)
+                                    * org.telegram.messenger.yumigram.style.UiStyleManager.appBarMetrics().titleScale);
                         }
                         if (subtitleTextView != null && subtitleTextView.getVisibility() != GONE) {
-                            subtitleTextView.setTextSize(!AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 14 : 16);
+                            subtitleTextView.setTextSize((!AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 14 : 16)
+                                    * org.telegram.messenger.yumigram.style.UiStyleManager.appBarMetrics().subtitleScale);
                         }
                         if (additionalSubtitleTextView != null) {
-                            additionalSubtitleTextView.setTextSize(!AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 14 : 16);
+                            additionalSubtitleTextView.setTextSize((!AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 14 : 16)
+                                    * org.telegram.messenger.yumigram.style.UiStyleManager.appBarMetrics().subtitleScale);
                         }
                     }
                 }

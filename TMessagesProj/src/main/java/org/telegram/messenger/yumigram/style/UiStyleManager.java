@@ -106,6 +106,10 @@ public final class UiStyleManager {
         return spec().menu;
     }
 
+    public static AppBarMetrics appBarMetrics() {
+        return spec().appBar;
+    }
+
     public static UiVariantProfile profile() {
         InterfaceStyle style = getCurrent();
         if (cachedProfile == null || cachedProfileStyle != style) {

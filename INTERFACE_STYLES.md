@@ -35,6 +35,9 @@ These are structural directions, not a claim that all corresponding screens are 
   Standard keeps Telegram's existing menu rows.
 - Client-owned action-menu row geometry is held in `MenuMetrics`, so row hit-height, radius and
   horizontal inset stay part of each variant contract instead of being selected inline in the view.
+- The shared screen app bar reads title scale, subtitle scale and title vertical inset from
+  `AppBarMetrics`; this reaches conversation, profile, settings and list pages through their common
+  ActionBar. Standard retains its existing typography and padding.
 - Client-owned bottom sheets use each variant's sheet radius and theme-derived background;
   Standard retains Telegram's original shadow drawable and geometry.
 - `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`. Yumi
