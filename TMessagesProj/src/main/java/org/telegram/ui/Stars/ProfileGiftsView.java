@@ -1725,7 +1725,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             final float dy = y - gift.bounds.centerY();
             final float radiusX = Math.max(1f, gift.bounds.width() * .5f);
             final float radiusY = Math.max(1f, gift.bounds.height() * .5f);
-            if (gift.bounds.contains(x, y) && dx * dx / (radiusX * radiusX) + dy * dy / (radiusY * radiusY) <= 1f && (hit == null || gift.frameDepth > hit.frameDepth)) {
+            // ProfileOrbit.hit() accepts touches within 1.1 times the visible drop radius.
+            final float hitRadiusX = radiusX * 1.1f;
+            final float hitRadiusY = radiusY * 1.1f;
+            if (dx * dx / (hitRadiusX * hitRadiusX) + dy * dy / (hitRadiusY * hitRadiusY) <= 1f && (hit == null || gift.frameDepth > hit.frameDepth)) {
                 hit = gift;
             }
         }
