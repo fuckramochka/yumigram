@@ -283,11 +283,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         this.active = f;
         notifyMusicGrooveChanged();
         if (!f && pressedGift != null) {
-            pressedGift.bounce.setPressed(false);
-            pressedGift.dragging = false;
-            pressedGift.returning = false;
-            pressedGift.dragScale = pressedGift.stretchX = pressedGift.stretchY = 1f;
-            pressedGift.dragScaleVelocity = 0f;
+            final Gift interruptedGift = pressedGift;
+            interruptedGift.bounce.setPressed(false);
+            if (interruptedGift.dragging) {
+                cancelGiftDrag(interruptedGift);
+            } else {
+                continueGiftReturn(interruptedGift);
+            }
             pressedGift = null;
             gestureOwned = gestureDragged = false;
             activePointerId = MotionEvent.INVALID_POINTER_ID;
@@ -610,13 +612,14 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         private float dragX, dragY, velocityX, velocityY, dragOffsetX, dragOffsetY;
         private float liquidLastX, liquidLastY, liquidVelocityX, liquidVelocityY, liquidPullX, liquidPullY, liquidPullVelocityX, liquidPullVelocityY;
         private long liquidMotionTime;
-        private float frameHomeX, frameHomeY;
+        private float frameHomeX, frameHomeY, frameOrbitX, frameOrbitY, frameOrbitRadius;
+        private float offsetX, offsetY, offsetVelocityX, offsetVelocityY;
         private float tilt;
         private float dragScale = 1f, dragScaleVelocity, stretchX = 1f, stretchY = 1f;
         private float orbitAngle, orbitOffset, orbitSpeed, frameOrbitAngle, frameOrbitSpeed, photoVanish;
         private float orbitRadius, orbitTilt, orbitRoll, orbitCenterX, orbitCenterY;
         private boolean orbitAngleInitialized;
-        private boolean dragging, returning, scatterInitialized;
+        private boolean dragging, returning, launched, scatterInitialized;
         private boolean photoVanishInitialized;
         private boolean profileStickerPlaying;
         private long profileStickerReleasedAt;
@@ -624,7 +627,6 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         private float frameX, frameY, frameScale, frameRotation, frameAlpha, frameDepth, frameNight, frameTimeSeconds, frameFlowSeconds;
         private float frameSquashX, frameSquashY, squashX, squashY;
         private boolean frameFront, frameValid, frameDrawn;
-        private long physicsTime;
 
         public void copy(Gift b) {
             System.arraycopy(b.sparkleX, 0, sparkleX, 0, sparkleX.length);
@@ -654,6 +656,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             liquidMotionTime = b.liquidMotionTime;
             frameHomeX = b.frameHomeX;
             frameHomeY = b.frameHomeY;
+            frameOrbitX = b.frameOrbitX;
+            frameOrbitY = b.frameOrbitY;
+            frameOrbitRadius = b.frameOrbitRadius;
+            offsetX = b.offsetX;
+            offsetY = b.offsetY;
+            offsetVelocityX = b.offsetVelocityX;
+            offsetVelocityY = b.offsetVelocityY;
             gradient = b.gradient;
             starGiftDrawable = b.starGiftDrawable;
             starGiftDrawableAttached = b.starGiftDrawableAttached;
@@ -670,6 +679,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             orbitSpeed = b.orbitSpeed;
             scatter = b.scatter;
             scatterVelocity = b.scatterVelocity;
+            returning = b.returning;
+            launched = b.launched;
             scatterInitialized = b.scatterInitialized;
             photoVanish = b.photoVanish;
             photoVanishInitialized = b.photoVanishInitialized;
@@ -1361,7 +1372,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final long frameTime = SystemClock.uptimeMillis();
         final float spinDt = lastSpinFrameTime == 0L ? 0f : Math.min(.04f, Math.max(0f, (frameTime - lastSpinFrameTime) / 1000f));
         lastSpinFrameTime = frameTime;
-        final float orbitDt = lastOrbitFrameTime == 0L ? 0f : Math.min(.04f, Math.max(0f, (frameTime - lastOrbitFrameTime) / 1000f));
+        final float orbitDt = lastOrbitFrameTime == 0L ? 0f : Math.min(1f / 30f, Math.max(0f, (frameTime - lastOrbitFrameTime) / 1000f));
         lastOrbitFrameTime = frameTime;
         if (!reduceMotion) {
             giftAnimationTime += orbitDt;
@@ -1504,11 +1515,41 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             float gy = acy + orbitX * (float) Math.sin(orbitRoll) + orbitY * (float) Math.cos(orbitRoll);
             gift.frameHomeX = gx;
             gift.frameHomeY = gy;
+            if (gift.returning && !gift.dragging && orbitDt > 0f) {
+                final float springDamping = reduceMotion ? 2.2f * (float) Math.sqrt(90f) : 9f;
+                gift.offsetVelocityX += (-90f * gift.offsetX - springDamping * gift.offsetVelocityX) * orbitDt;
+                gift.offsetVelocityY += (-90f * gift.offsetY - springDamping * gift.offsetVelocityY) * orbitDt;
+                gift.offsetX += gift.offsetVelocityX * orbitDt;
+                gift.offsetY += gift.offsetVelocityY * orbitDt;
+                gift.stretchX = AndroidUtilities.lerp(gift.stretchX, 1f, Math.min(1f, orbitDt * 8f));
+                gift.stretchY = AndroidUtilities.lerp(gift.stretchY, 1f, Math.min(1f, orbitDt * 8f));
+                final boolean backOnRing = Math.hypot(gift.offsetX, gift.offsetY) < dp(3f)
+                        && Math.hypot(gift.offsetVelocityX, gift.offsetVelocityY) < dp(30f);
+                if (backOnRing) {
+                    gift.launched = false;
+                }
+                if (backOnRing
+                        && Math.abs(gift.dragScale - 1f) < .015f
+                        && Math.abs(gift.dragScaleVelocity) < .1f) {
+                    gift.offsetX = gift.offsetY = gift.offsetVelocityX = gift.offsetVelocityY = 0f;
+                    gift.returning = false;
+                    gift.dragScale = gift.stretchX = gift.stretchY = 1f;
+                    gift.dragScaleVelocity = 0f;
+                } else {
+                    animateVisibleGifts = true;
+                }
+            }
+            gx += gift.offsetX;
+            gy += gift.offsetY;
+            gift.frameOrbitX = gx;
+            gift.frameOrbitY = gy;
             final float normalizedDepth = (float) Math.sin(angle) * (float) Math.cos(orbitTilt);
             final boolean heldGift = gift == pressedGift || gift.dragging;
             final float depth = heldGift ? dp(500f) : normalizedDepth * orbitRadius;
             final float lift = Utilities.clamp01((gift.dragScale - 1f) * .5f);
             float orbitScale = (giftRadius * 2f / dp(54f)) * (1f + .32f * normalizedDepth * (1f - lift)) * orbitCrowdScale;
+            gift.frameOrbitRadius = giftRadius * orbitCrowdScale * (1f + 2f * lift)
+                    * (1f + .32f * normalizedDepth * (1f - lift)) * Math.max(0f, gift.presence);
             final float scatterDx = gx - acx;
             final float scatterDy = gy - acy;
             final float scatterLength = Math.max(dp(1f), (float) Math.hypot(scatterDx, scatterDy));
@@ -1535,29 +1576,6 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             if (gift.dragging) {
                 gx = gift.dragX;
                 gy = gift.dragY;
-            } else if (gift.returning) {
-                final long now = SystemClock.uptimeMillis();
-                final float dt = Math.min(.04f, Math.max(.001f, (now - gift.physicsTime) / 1000f));
-                gift.physicsTime = now;
-                final float returnDx = gx - gift.dragX;
-                final float returnDy = gy - gift.dragY;
-                gift.velocityX += (returnDx * 32f - gift.velocityX * 8.8f) * dt;
-                gift.velocityY += (returnDy * 32f - gift.velocityY * 8.8f) * dt;
-                gift.dragX += gift.velocityX * dt;
-                gift.dragY += gift.velocityY * dt;
-                gx = gift.dragX;
-                gy = gift.dragY;
-                gift.stretchX = AndroidUtilities.lerp(gift.stretchX, 1f, Math.min(1f, dt * 8f));
-                gift.stretchY = AndroidUtilities.lerp(gift.stretchY, 1f, Math.min(1f, dt * 8f));
-                if (Math.abs(dx) < dp(.8f) && Math.abs(dy) < dp(.8f) && Math.abs(gift.velocityX) + Math.abs(gift.velocityY) < dp(8)
-                        && Math.abs(gift.dragScale - 1f) < .015f && Math.abs(gift.dragScaleVelocity) < .1f) {
-                    gift.returning = false;
-                    gift.dragScale = gift.stretchX = gift.stretchY = 1f;
-                    gift.dragScaleVelocity = 0f;
-                    gift.velocityX = gift.velocityY = 0;
-                } else {
-                    animateVisibleGifts = true;
-                }
             } else if (supportsProfileGiftOrbits()) {
                 final float phase = angle + i * .37f;
                 final float beat = (float) Math.sin(phase * 2.15f);
@@ -1583,24 +1601,24 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             gift.frameValid = alpha > 0f;
             gift.frameDrawn = false;
         }
-        // Match the iOS orbit's collision dents while a released gift is flying
-        // back to its ring. The same spring state feeds the liquid-drop shader.
+        // The orbit's released drops push one another and the avatar, then carry their
+        // collision dents into the liquid-drop shader (ProfileOrbit.strike / push).
         final float[] squashTargetsX = new float[gifts.size()];
         final float[] squashTargetsY = new float[gifts.size()];
         for (int i = 0; i < gifts.size(); i++) {
             final Gift a = gifts.get(i);
-            if (!a.returning || a.dragging || !a.frameValid) continue;
-            final float radiusA = dp(27f) * Math.abs(a.frameScale);
+            if (!a.launched || a == pressedGift || a.dragging || !a.frameValid) continue;
+            final float radiusA = a.frameOrbitRadius;
             for (int j = 0; j < gifts.size(); j++) {
                 if (i == j) continue;
                 final Gift b = gifts.get(j);
-                if (b.dragging || !b.frameValid) continue;
-                final float radiusB = dp(27f) * Math.abs(b.frameScale);
+                if (b == pressedGift || b.dragging || !b.frameValid) continue;
+                final float radiusB = b.frameOrbitRadius;
                 final float gap = radiusA + radiusB + dp(4f);
                 final float depth = 1f - Math.min(Math.abs(a.frameDepth - b.frameDepth) / (gap * 1.5f), 1f);
                 if (depth <= 0f) continue;
-                float dx = b.frameX - a.frameX;
-                float dy = b.frameY - a.frameY;
+                float dx = b.frameOrbitX - a.frameOrbitX;
+                float dy = b.frameOrbitY - a.frameOrbitY;
                 float distance = (float) Math.hypot(dx, dy);
                 if (distance < .01f) {
                     dx = 1f;
@@ -1609,11 +1627,32 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 }
                 final float overlap = gap - distance;
                 if (overlap <= 0f) continue;
+                final float nx = dx / distance;
+                final float ny = dy / distance;
+                final float closing = (b.offsetVelocityX - a.offsetVelocityX) * nx
+                        + (b.offsetVelocityY - a.offsetVelocityY) * ny;
+                final float force = (260f * overlap - 40f * Math.min(closing, 0f)) * depth;
+                pushGift(a, -nx * force * .5f, -ny * force * .5f, orbitDt);
+                pushGift(b, nx * force * .5f, ny * force * .5f, orbitDt);
                 final float dent = Math.min(overlap / Math.max(Math.min(radiusA, radiusB), 1f), .3f);
-                squashTargetsX[i] += dx / distance * dent;
-                squashTargetsY[i] += dy / distance * dent;
-                squashTargetsX[j] -= dx / distance * dent;
-                squashTargetsY[j] -= dy / distance * dent;
+                squashTargetsX[i] += nx * dent;
+                squashTargetsY[i] += ny * dent;
+                squashTargetsX[j] -= nx * dent;
+                squashTargetsY[j] -= ny * dent;
+            }
+            final float avatarRadius = Math.max(dp(30f), Math.min(realW, realH) * .5f);
+            if (Math.abs(a.frameDepth) < avatarRadius) {
+                final float dx = a.frameOrbitX - acx;
+                final float dy = a.frameOrbitY - acy;
+                final float distance = Math.max((float) Math.hypot(dx, dy), .01f);
+                final float overlap = avatarRadius + radiusA * .7f - distance;
+                if (overlap > 0f) {
+                    final float nx = dx / distance;
+                    final float ny = dy / distance;
+                    final float closing = a.offsetVelocityX * nx + a.offsetVelocityY * ny;
+                    final float force = 260f * overlap - 40f * Math.min(closing, 0f);
+                    pushGift(a, nx * force, ny * force, orbitDt);
+                }
             }
         }
         final float squashBlend = 1f - (float) Math.exp(-orbitDt / .08f);
@@ -1628,6 +1667,27 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         if (animateVisibleGifts && active && supportsProfileGiftOrbits() && isAttachedToWindow()) {
             postInvalidateDelayed(34);
         }
+    }
+
+    private void pushGift(Gift gift, float forceX, float forceY, float dt) {
+        if (dt <= 0f) return;
+        final float angle = gift.frameOrbitAngle;
+        final float cosAngle = (float) Math.cos(angle);
+        final float sinAngle = (float) Math.sin(angle);
+        final float cosRoll = (float) Math.cos(gift.orbitRoll);
+        final float sinRoll = (float) Math.sin(gift.orbitRoll);
+        final float sinTilt = (float) Math.sin(gift.orbitTilt);
+        final float tangentX = -sinAngle * gift.orbitRadius * cosRoll - cosAngle * gift.orbitRadius * sinTilt * sinRoll;
+        final float tangentY = -sinAngle * gift.orbitRadius * sinRoll + cosAngle * gift.orbitRadius * sinTilt * cosRoll;
+        final float tangentLength = Math.max((float) Math.hypot(tangentX, tangentY), 1f);
+        final float tx = tangentX / tangentLength;
+        final float ty = tangentY / tangentLength;
+        final float along = forceX * tx + forceY * ty;
+        final float orbitSpeed = Math.max(-8f, Math.min(8f, gift.frameOrbitSpeed + gift.orbitSpeed + along / tangentLength * .5f * dt));
+        gift.orbitSpeed = orbitSpeed - gift.frameOrbitSpeed;
+        gift.offsetVelocityX += (forceX - tx * along * .5f) * dt;
+        gift.offsetVelocityY += (forceY - ty * along * .5f) * dt;
+        gift.returning = true;
     }
 
     private void drawGiftLayer(@NonNull Canvas canvas, boolean front) {
@@ -1791,17 +1851,16 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             return true;
         } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) && gestureOwned && pressedGift != null) {
             if (action == MotionEvent.ACTION_UP && !gestureDragged) {
+                continueGiftReturn(pressedGift);
                 onGiftClick(pressedGift);
                 pressedGift.bounce.setPressed(false);
             } else {
-                if (pressedGift.dragging) {
+                final boolean wasDragging = pressedGift.dragging;
+                if (wasDragging) {
                     alignGiftToFrontOrbit(pressedGift);
+                    beginGiftReturn(pressedGift);
                 }
                 pressedGift.dragging = false;
-                pressedGift.returning = true;
-                pressedGift.physicsTime = SystemClock.uptimeMillis();
-                pressedGift.velocityX *= .48f;
-                pressedGift.velocityY *= .48f;
             }
             pressedGift = null;
             gestureOwned = gestureDragged = false;
@@ -1819,10 +1878,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             if (pressedGift != null) {
                 pressedGift.bounce.setPressed(false);
                 if (pressedGift.dragging) {
-                    alignGiftToFrontOrbit(pressedGift);
-                    pressedGift.dragging = false;
-                    pressedGift.returning = true;
-                    pressedGift.physicsTime = SystemClock.uptimeMillis();
+                    cancelGiftDrag(pressedGift);
+                } else {
+                    continueGiftReturn(pressedGift);
                 }
                 pressedGift = null;
             }
@@ -1877,6 +1935,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         while (angleDelta > Math.PI) angleDelta -= (float) (Math.PI * 2.0);
         while (angleDelta < -Math.PI) angleDelta += (float) (Math.PI * 2.0);
         gift.orbitOffset += angleDelta;
+        final float alignedAngle = gift.frameOrbitAngle + angleDelta;
+        final float orbitX = (float) Math.cos(alignedAngle) * gift.orbitRadius;
+        final float orbitY = (float) Math.sin(alignedAngle) * gift.orbitRadius * (float) Math.sin(gift.orbitTilt);
+        final float alignedX = gift.orbitCenterX + orbitX * (float) Math.cos(gift.orbitRoll) - orbitY * (float) Math.sin(gift.orbitRoll);
+        final float alignedY = gift.orbitCenterY + orbitX * (float) Math.sin(gift.orbitRoll) + orbitY * (float) Math.cos(gift.orbitRoll);
+        gift.offsetX = gift.dragX - alignedX;
+        gift.offsetY = gift.dragY - alignedY;
 
         final float ahead = nearestAngle + .001f;
         final float behind = nearestAngle - .001f;
@@ -1887,6 +1952,32 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final float tangentLengthSquared = Math.max(1f, tangentX * tangentX + tangentY * tangentY);
         final float alongSpeed = (gift.velocityX * tangentX + gift.velocityY * tangentY) / tangentLengthSquared;
         gift.orbitSpeed = Math.max(-8f, Math.min(8f, alongSpeed)) - gift.frameOrbitSpeed;
+    }
+
+    private void beginGiftReturn(Gift gift) {
+        gift.offsetVelocityX = gift.velocityX * .48f;
+        gift.offsetVelocityY = gift.velocityY * .48f;
+        gift.velocityX *= .48f;
+        gift.velocityY *= .48f;
+        gift.returning = true;
+        gift.launched = true;
+    }
+
+    private void cancelGiftDrag(Gift gift) {
+        alignGiftToFrontOrbit(gift);
+        gift.offsetVelocityX = gift.offsetVelocityY = 0f;
+        gift.velocityX = gift.velocityY = 0f;
+        gift.orbitSpeed = -gift.frameOrbitSpeed;
+        gift.returning = true;
+        gift.launched = false;
+        gift.dragging = false;
+    }
+
+    private void continueGiftReturn(Gift gift) {
+        if (Math.hypot(gift.offsetX, gift.offsetY) > .01f
+                || Math.hypot(gift.offsetVelocityX, gift.offsetVelocityY) > .01f) {
+            gift.returning = true;
+        }
     }
 
     public void onGiftClick(Gift gift) {
