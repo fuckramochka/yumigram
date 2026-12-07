@@ -10269,7 +10269,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     tl = tr = br = bl = 0;
                 } else if (isCompactLayout()) {
                     // no bubble to fit into: every media item, album items included, is fully rounded
-                    tl = tr = br = bl = dp(COMPACT_MEDIA_RADIUS);
+                    tl = tr = br = bl = dp(UiStyleManager.spec().messages.compactMediaRadius);
                 }
                 photoImage.setRoundRadius(tl, tr, br, bl);
             }
@@ -24285,7 +24285,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return isCompactLayout() ? dp(ChatActivity.SIDE_MENU_WIDTH) * sideMenuAlpha : 0;
     }
 
-    private static final int COMPACT_MEDIA_RADIUS = 12;
 
     /** Albums laid out edge to edge in compact mode; ones with a tall item beside stacked ones keep the regular grid. */
     // a group of documents is a column of full-width rows: each is laid out as a single message

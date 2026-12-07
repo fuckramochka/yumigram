@@ -38,6 +38,9 @@ These are structural directions, not a claim that all corresponding screens are 
   shape contract; preview cards request a target variant without swapping the live UI.
 - Shared action-menu rows follow the active variant's hit-height, inset, corner and type metrics;
   Standard keeps Telegram's existing menu rows.
+- Shared alert dialogs follow each variant's row height, inset, text scale and button silhouette,
+  including positive, negative and neutral actions; Standard retains Telegram's existing 48 dp rows,
+  23 dp inset, 20 dp button radius and dp-based typography.
 - Client-owned action-menu row geometry is held in `MenuMetrics`, so row hit-height, radius and
   horizontal inset stay part of each variant contract instead of being selected inline in the view.
 - The shared screen app bar reads title scale, subtitle scale and title vertical inset from
@@ -75,9 +78,10 @@ These are structural directions, not a claim that all corresponding screens are 
   reaction colors still resolve from the active Telegram theme. Standard retains the original 26 dp
   chip height, 4 dp gap and pill radius.
 - Message reply, forward and comment context rows use each variant's own row size, inter-row rhythm,
-  icon spacing and avatar silhouette. This keeps metadata attached to each style's visual language
-  while its content and click targets still use Telegram's existing message implementation; Standard
-  retains the existing 16 dp row and spacing values.
+  icon spacing and avatar silhouette; compact-layout media cards also use a variant-specific image
+  radius. This keeps metadata and media attached to each style's visual language while content and
+  click targets still use Telegram's existing message implementation; Standard retains the existing
+  16 dp context row, spacing and 12 dp compact-media radius.
 - `ComposerMetrics` drives the chat input's minimum height and vertical inset through
   `ChatActivityEnterView`; the input island uses each variant's input shape. Send, draft and
   recording actions still use Telegram's existing implementation. The text field follows the
