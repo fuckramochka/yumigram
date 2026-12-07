@@ -44,7 +44,8 @@ These are structural directions, not a claim that all corresponding screens are 
   ActionBar. Standard retains its existing typography and padding.
 - Client-owned bottom sheets use each variant's sheet radius and theme-derived background;
   Standard retains Telegram's original shadow drawable and geometry.
-- `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`. Yumi
+- `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`; larger
+  interface or system text scales expand row height while retaining avatar size. Yumi
   rows render on theme-backed modular surfaces; Liquid Glass rows use individually inset floating
   surfaces; MD3 keeps structured flat rows. Standard retains Telegram's original unboxed rows.
 - The existing folder selector now takes per-variant item spacing, label size and selected-space

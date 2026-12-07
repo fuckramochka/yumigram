@@ -755,7 +755,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public DialogCell(DialogsActivity fragment, Context context, boolean needCheck, boolean forceThreeLines, int account, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         org.telegram.messenger.yumigram.style.ChatListMetrics listMetrics =
-                org.telegram.messenger.yumigram.style.UiStyleManager.chatList();
+                org.telegram.messenger.yumigram.style.UiStyleManager.chatList(context);
         heightDefault = listMetrics.rowHeight;
         heightThreeLines = listMetrics.threeLineRowHeight;
         if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
@@ -1084,7 +1084,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         int height;
         if (isForumCell() && !isTransitionSupport && !collapsed) {
             org.telegram.messenger.yumigram.style.ChatListMetrics listMetrics =
-                    org.telegram.messenger.yumigram.style.UiStyleManager.chatList();
+                    org.telegram.messenger.yumigram.style.UiStyleManager.chatList(getContext());
             height = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout
                     ? listMetrics.threeLineForumRowHeight : listMetrics.forumRowHeight);
             if (useSeparator) {
@@ -2512,7 +2512,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         int avatarLeft;
         int avatarTop;
         int thumbLeft;
-        int avatarSize = org.telegram.messenger.yumigram.style.UiStyleManager.chatList().avatarSize;
+        int avatarSize = org.telegram.messenger.yumigram.style.UiStyleManager.chatList(getContext()).avatarSize;
         int avatarLayoutSize = avatarSize + (useForceThreeLines || SharedConfig.useThreeLinesLayout ? 4 : 0);
         if (useForceThreeLines || SharedConfig.useThreeLinesLayout) {
             avatarTop = dp(org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()

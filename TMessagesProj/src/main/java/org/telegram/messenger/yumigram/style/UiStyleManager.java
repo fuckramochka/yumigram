@@ -84,6 +84,16 @@ public final class UiStyleManager {
                 ? spec().chatList : spec().chatList.withDensity(profile().density);
     }
 
+    public static ChatListMetrics chatList(Context context) {
+        ChatListMetrics metrics = chatList();
+        if (getCurrent() == InterfaceStyle.STANDARD_TELEGRAM || context == null) {
+            return metrics;
+        }
+        float textScale = scaledTextSizePx(context, 1f)
+                / context.getResources().getDisplayMetrics().density;
+        return metrics.withTextScale(textScale);
+    }
+
     public static ComposerMetrics composer() {
         return spec().composer;
     }

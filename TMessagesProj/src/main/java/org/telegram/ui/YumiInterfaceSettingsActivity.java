@@ -429,7 +429,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                 ? UiStyleManager.profile().textScale.multiplier : 1f;
         float previewTextScale = spec.type.textScale * profileTextScale;
         org.telegram.messenger.yumigram.style.ChatListMetrics listMetrics = style == UiStyleManager.getCurrent()
-                ? UiStyleManager.chatList() : spec.chatList;
+                ? UiStyleManager.chatList(context) : spec.chatList;
         float densityScale = listMetrics.avatarSize / (float) spec.chatList.avatarSize;
         TextView avatar = new TextView(context);
         avatar.setText(avatarLetter);
