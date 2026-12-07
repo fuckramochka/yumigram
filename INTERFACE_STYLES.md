@@ -22,7 +22,11 @@ These are structural directions, not a claim that all corresponding screens are 
 ## Current code
 
 - `InterfaceStyle` retains the four persisted keys.
-- `StyleSpec` combines shape, material, type, motion, layout, spacing, chat-list, composer and player metrics.
+- `StyleSpec` combines shape, material, type, motion, layout, spacing, chat-list, composer, player
+  and profile metrics.
+- `ProfileMetrics` now owns each style's expanded/collapsed header spacing, media cover height,
+  title scale, header offset and action-row height; user-selected profile-header modes override
+  these dimensions through the same contract instead of scattering fixed dp values across screens.
 - `InterfaceLayout` describes the structural choices above.
 - `ThemeRoles` resolves semantic colors through Telegram's current theme provider.
 - `StyleComponentFactory` builds card, module and message surfaces from theme roles plus the active

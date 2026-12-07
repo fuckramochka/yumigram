@@ -6381,17 +6381,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int getHeaderOnlyExtraHeight() {
         if (isVariantProfileEnabled() && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
-            org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader profileHeader =
-                    org.telegram.messenger.yumigram.style.UiStyleManager.layout().profileHeader;
-            int headerOffset = profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.IDENTITY_CARD ? 176
-                    : profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.COLLAPSING_MEDIA ? 204 : 188;
-            switch (org.telegram.messenger.yumigram.style.UiStyleManager.profileHeaderStyle()) {
-                case COMPACT: headerOffset = 148; break;
-                case IDENTITY: headerOffset = 184; break;
-                case COVER: headerOffset = 220; break;
-                case STYLE_DEFAULT: default: break;
-            }
-            return dp(headerOffset) - ActionBar.getCurrentActionBarHeight() / 2;
+            return dp(org.telegram.messenger.yumigram.style.UiStyleManager.profileMetrics().headerOffset)
+                    - ActionBar.getCurrentActionBarHeight() / 2;
         }
         if (getActionsExtraHeight() == 0) {
             return dp(168f);
@@ -6405,6 +6396,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int getActionsExtraHeight(boolean withPills) {
         if (userId != 0 && imageUpdater != null && !myProfile)
             return 0;
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            return dp(org.telegram.messenger.yumigram.style.UiStyleManager.profileMetrics().actionRowHeight
+                    + (withPills && (hasMusic || hasBalance) ? 25 : 0));
+        }
         return dp(74 + (withPills && (hasMusic || hasBalance) ? 25 : 0));
     }
 

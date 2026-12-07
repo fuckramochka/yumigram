@@ -93,6 +93,11 @@ public final class UiStyleManager {
         return spec().filterTabs;
     }
 
+    public static ProfileMetrics profileMetrics() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? spec().profile : spec().profile.withHeaderStyle(profile().profileHeaderStyle);
+    }
+
     public static UiVariantProfile profile() {
         InterfaceStyle style = getCurrent();
         if (cachedProfile == null || cachedProfileStyle != style) {

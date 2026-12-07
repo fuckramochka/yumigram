@@ -230,47 +230,12 @@ public class ProfileActivity2 extends BaseFragment implements
 
     @Override
     public View createView(Context context) {
-        org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader profileHeader =
-                org.telegram.messenger.yumigram.style.UiStyleManager.layout().profileHeader;
-        if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.IDENTITY_CARD) {
-            expandedHeaderSpace = 168;
-            collapsedHeaderSpace = 132;
-            mediaHeaderHeight = 380;
-            profileTitleSize = 24;
-        } else if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.COLLAPSING_MEDIA) {
-            expandedHeaderSpace = 180;
-            collapsedHeaderSpace = 138;
-            mediaHeaderHeight = 440;
-            profileTitleSize = 27;
-        } else if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.YUMI_IDENTITY) {
-            expandedHeaderSpace = 160;
-            collapsedHeaderSpace = 126;
-            mediaHeaderHeight = 400;
-            profileTitleSize = 25;
-        }
-        switch (org.telegram.messenger.yumigram.style.UiStyleManager.profileHeaderStyle()) {
-            case COMPACT:
-                expandedHeaderSpace = 142;
-                collapsedHeaderSpace = 116;
-                mediaHeaderHeight = 340;
-                profileTitleSize = 23;
-                break;
-            case IDENTITY:
-                expandedHeaderSpace = 168;
-                collapsedHeaderSpace = 132;
-                mediaHeaderHeight = 380;
-                profileTitleSize = 25;
-                break;
-            case COVER:
-                expandedHeaderSpace = 190;
-                collapsedHeaderSpace = 142;
-                mediaHeaderHeight = 460;
-                profileTitleSize = 27;
-                break;
-            case STYLE_DEFAULT:
-            default:
-                break;
-        }
+        org.telegram.messenger.yumigram.style.ProfileMetrics profileMetrics =
+                org.telegram.messenger.yumigram.style.UiStyleManager.profileMetrics();
+        expandedHeaderSpace = profileMetrics.expandedHeaderSpace;
+        collapsedHeaderSpace = profileMetrics.collapsedHeaderSpace;
+        mediaHeaderHeight = profileMetrics.mediaHeaderHeight;
+        profileTitleSize = profileMetrics.titleSize;
         actionBar.setCastShadows(false);
         actionBar.setAddToContainer(false);
         actionBar.setClipContent(true);
