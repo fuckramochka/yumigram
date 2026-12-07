@@ -65,6 +65,8 @@ These are structural directions, not a claim that all corresponding screens are 
   profiles in non-standard variants and varies header spacing, action-row height and card radius by
   the profile contract. Topics and Standard retain their existing path.
 - `ProfileActivity2` also reads the profile-header and card-shape contracts when directly used.
+- Profile section cards use theme-derived outlines with variant-specific emphasis; Yumi keeps its
+  low-contrast pattern while MD3 and Liquid Glass use a quieter, unpatterned profile backdrop.
 - `UiVariantProfile` stores versioned per-variant list density, avatar and message shape, reduced-motion
   preference, Glass-effects preference and profile-header layout. Schema 2 reads schema-1 profiles and
   defaults the new field; the interface settings screen exposes these controls;

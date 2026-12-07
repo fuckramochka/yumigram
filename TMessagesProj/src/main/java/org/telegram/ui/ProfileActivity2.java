@@ -929,11 +929,24 @@ public class ProfileActivity2 extends BaseFragment implements
     public void drawBackgroundRect(Canvas canvas, RectF rect, float r, float alpha) {
         sectionPaint.setShadowLayer(dpf2(1.5f), 0, 0, multAlpha(Color.BLACK & 0x20FFFFFF, alpha));
         sectionPaint.setColor(multAlpha(getThemedColor(Theme.key_windowBackgroundWhite), alpha));
-        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+        org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        if (style != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
             r = Math.min(r, dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius));
         }
         canvas.drawRoundRect(rect, r, r, sectionPaint);
+        if (style != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            float outlineAlpha = style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 0.28f
+                    : style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 0.18f : 0.12f;
+            sectionPaint.setStyle(Paint.Style.STROKE);
+            sectionPaint.setStrokeWidth(dp(1));
+            sectionPaint.setColor(multAlpha(
+                    org.telegram.messenger.yumigram.style.UiStyleManager.theme(getResourceProvider()).outline,
+                    outlineAlpha * alpha));
+            sectionPaint.clearShadowLayer();
+            canvas.drawRoundRect(rect, r, r, sectionPaint);
+            sectionPaint.setStyle(Paint.Style.FILL);
+        }
     }
 
     @Override
