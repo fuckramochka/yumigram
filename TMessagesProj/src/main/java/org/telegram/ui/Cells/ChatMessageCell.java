@@ -3777,13 +3777,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     // compact mode: incoming messages show forward and reply as single lines above the name instead of in a bubble
-    private static final int COMPACT_HEADER_ROW = 16;
-    private static final int COMPACT_HEADER_ROW_GAP = 8;
     private static final int COMPACT_HEADER_BOTTOM_GAP = 12;
     private static final int COMPACT_HEADER_BOTTOM_GAP_TEXT = 8;
-    private static final int COMPACT_HEADER_ICON_GAP = 6;
-    private static final int COMPACT_HEADER_AVATAR_GAP = 5;
-    private static final int COMPACT_HEADER_TEXT_GAP = 4;
+
+    private org.telegram.messenger.yumigram.style.MessageMetrics compactHeaderMetrics() {
+        return org.telegram.messenger.yumigram.style.UiStyleManager.spec().messages;
+    }
 
     private static TextPaint compactHeaderBoldPaint;
     private static TextPaint compactHeaderTextPaint;
@@ -3805,27 +3804,27 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
         CompactHeaderRow(boolean forward) {
             this.forward = forward;
-            avatar.setRoundRadius(dp(COMPACT_HEADER_ROW) / 2);
+            avatar.setRoundRadius(dp(Math.round(compactHeaderMetrics().contextRowSize * .5f * compactHeaderMetrics().contextAvatarCornerFraction)));
             if (attachedToWindow) {
                 avatar.onAttachedToWindow();
             }
         }
 
         void set(CharSequence label, TLObject peer, CharSequence name, TextPaint namePaint, CharSequence text, int maxWidth) {
-            int available = maxWidth - dp(COMPACT_HEADER_ROW + COMPACT_HEADER_ICON_GAP);
-            width = dp(COMPACT_HEADER_ROW);
+            int available = maxWidth - dp(compactHeaderMetrics().contextRowSize + compactHeaderMetrics().contextIconGap);
+            width = dp(compactHeaderMetrics().contextRowSize);
             this.label = makeCompactHeaderLine(label, compactHeaderBoldPaint, available);
             if (this.label != null) {
-                final int w = getCompactHeaderLineWidth(this.label) + dp(COMPACT_HEADER_TEXT_GAP);
+                final int w = getCompactHeaderLineWidth(this.label) + dp(compactHeaderMetrics().contextTextGap);
                 available -= w;
-                width += dp(COMPACT_HEADER_ICON_GAP) + w;
+                width += dp(compactHeaderMetrics().contextIconGap) + w;
             }
             hasAvatar = peer != null && hasCompactHeaderAvatar(peer);
             if (hasAvatar) {
                 avatarDrawable.setInfo(currentAccount, peer);
                 avatar.setForUserOrChat(peer, avatarDrawable);
-                available -= dp(COMPACT_HEADER_ROW + COMPACT_HEADER_AVATAR_GAP);
-                width += (this.label == null ? dp(COMPACT_HEADER_ICON_GAP) : 0) + dp(COMPACT_HEADER_ROW + COMPACT_HEADER_AVATAR_GAP);
+                available -= dp(compactHeaderMetrics().contextRowSize + compactHeaderMetrics().contextAvatarGap);
+                width += (this.label == null ? dp(compactHeaderMetrics().contextIconGap) : 0) + dp(compactHeaderMetrics().contextRowSize + compactHeaderMetrics().contextAvatarGap);
             } else {
                 avatar.clearImage();
             }
@@ -3833,17 +3832,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             final CharSequence textLine = toCompactHeaderSingleLine(text);
             final int textMaxWidth = maxWidth / 2;
             final int textWidth = textLine == null ? 0 : Math.min(textMaxWidth, (int) Math.ceil(compactHeaderTextPaint.measureText(textLine, 0, textLine.length())));
-            this.name = makeCompactHeaderLine(name, namePaint, available - (textLine != null ? textWidth + dp(COMPACT_HEADER_TEXT_GAP) : 0));
+            this.name = makeCompactHeaderLine(name, namePaint, available - (textLine != null ? textWidth + dp(compactHeaderMetrics().contextTextGap) : 0));
             if (this.name != null) {
-                final int w = getCompactHeaderLineWidth(this.name) + dp(COMPACT_HEADER_TEXT_GAP);
+                final int w = getCompactHeaderLineWidth(this.name) + dp(compactHeaderMetrics().contextTextGap);
                 available -= w;
-                width += (this.label == null && !hasAvatar ? dp(COMPACT_HEADER_ICON_GAP) : 0) + w;
+                width += (this.label == null && !hasAvatar ? dp(compactHeaderMetrics().contextIconGap) : 0) + w;
             }
             this.text = available > dp(24) ? makeCompactHeaderLine(textLine, compactHeaderTextPaint, Math.min(textMaxWidth, available)) : null;
             if (this.text != null) {
-                width += (this.label == null && !hasAvatar && this.name == null ? dp(COMPACT_HEADER_ICON_GAP) : 0) + getCompactHeaderLineWidth(this.text);
+                width += (this.label == null && !hasAvatar && this.name == null ? dp(compactHeaderMetrics().contextIconGap) : 0) + getCompactHeaderLineWidth(this.text);
             } else if (this.name != null || this.label != null) {
-                width -= dp(COMPACT_HEADER_TEXT_GAP);
+                width -= dp(compactHeaderMetrics().contextTextGap);
             }
         }
     }
@@ -4034,7 +4033,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         final int rows = (drawCompactForward ? 1 : 0) + (drawCompactReply ? 1 : 0);
         // a name or text below sits a bit closer than media
         final boolean textBelow = drawNameLayout && nameLayout != null || messageObject.type == MessageObject.TYPE_TEXT;
-        compactHeaderHeight = rows * dp(COMPACT_HEADER_ROW) + (rows - 1) * dp(COMPACT_HEADER_ROW_GAP) + dp(textBelow ? COMPACT_HEADER_BOTTOM_GAP_TEXT : COMPACT_HEADER_BOTTOM_GAP);
+        compactHeaderHeight = rows * dp(compactHeaderMetrics().contextRowSize) + (rows - 1) * dp(compactHeaderMetrics().contextRowGap) + dp(textBelow ? COMPACT_HEADER_BOTTOM_GAP_TEXT : COMPACT_HEADER_BOTTOM_GAP);
         namesOffset = namesOffsetBeforeForwardAndReply + compactHeaderHeight;
     }
 
@@ -4050,7 +4049,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         float y = dp(drawPinnedTop ? 9 : 10);
         if (drawCompactForward) {
             drawCompactHeaderRow(canvas, compactForwardRow, x, y, color);
-            y += dp(COMPACT_HEADER_ROW + COMPACT_HEADER_ROW_GAP);
+            y += dp(compactHeaderMetrics().contextRowSize + compactHeaderMetrics().contextRowGap);
         }
         if (drawCompactReply) {
             drawCompactHeaderRow(canvas, compactReplyRow, x, y, color);
@@ -4058,7 +4057,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private void drawCompactHeaderRow(Canvas canvas, CompactHeaderRow row, float x, float y, int color) {
-        final int size = dp(COMPACT_HEADER_ROW);
+        final int size = dp(compactHeaderMetrics().contextRowSize);
         row.bounds.set(x, y, x + row.width, y + size);
         canvas.save();
         final float scale = row.bounce.getScale(0.02f);
@@ -4094,18 +4093,18 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         compactHeaderIcon.draw(canvas);
         canvas.restore();
 
-        float cx = x + size + dp(COMPACT_HEADER_ICON_GAP);
+        float cx = x + size + dp(compactHeaderMetrics().contextIconGap);
         if (row.label != null) {
             compactHeaderBoldPaint.setColor(accentColor);
             drawCompactHeaderLine(canvas, row.label, cx, y);
             compactHeaderBoldPaint.setColor(color);
-            cx += getCompactHeaderLineWidth(row.label) + dp(COMPACT_HEADER_TEXT_GAP);
+            cx += getCompactHeaderLineWidth(row.label) + dp(compactHeaderMetrics().contextTextGap);
         }
         if (row.hasAvatar) {
             row.avatar.setImageCoords(cx, y, size, size);
             row.avatar.setAlpha(1f);
             row.avatar.draw(canvas);
-            cx += size + dp(COMPACT_HEADER_AVATAR_GAP);
+            cx += size + dp(compactHeaderMetrics().contextAvatarGap);
         }
         if (row.name != null) {
             if (row.forward) {
@@ -4116,7 +4115,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (row.forward) {
                 row.name.getPaint().setColor(color);
             }
-            cx += getCompactHeaderLineWidth(row.name) + dp(COMPACT_HEADER_TEXT_GAP);
+            cx += getCompactHeaderLineWidth(row.name) + dp(compactHeaderMetrics().contextTextGap);
         }
         if (row.text != null) {
             canvas.save();
@@ -4174,9 +4173,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         invalidate();
     }
 
-    private static void drawCompactHeaderLine(Canvas canvas, StaticLayout layout, float x, float y) {
+    private void drawCompactHeaderLine(Canvas canvas, StaticLayout layout, float x, float y) {
         canvas.save();
-        canvas.translate(x - layout.getLineLeft(0), y + (dp(COMPACT_HEADER_ROW) - layout.getHeight()) / 2f);
+        canvas.translate(x - layout.getLineLeft(0), y + (dp(compactHeaderMetrics().contextRowSize) - layout.getHeight()) / 2f);
         layout.draw(canvas);
         canvas.restore();
     }
@@ -20714,7 +20713,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         final int color = getThemedColor(Theme.key_chat_inPreviewInstantText);
         final int textColor = compactHeaderTextPaint.getColor();
         compactHeaderTextPaint.setColor(color);
-        final int size = dp(COMPACT_HEADER_ROW);
+        final int size = dp(compactHeaderMetrics().contextRowSize);
 
         float x = getCompactLeft() - (isCompactAlbum() ? compactAlbumCellLeft : 0);
         float y = layoutHeight + transitionParams.deltaBottom - dp(COMPACT_COMMENT_BOTTOM_PADDING) - size;
@@ -20736,8 +20735,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
         }
         final int avatarStep = dp(11);
-        final float avatarsWidth = avatars == 0 ? 0 : size + avatarStep * (avatars - 1) + dp(COMPACT_HEADER_AVATAR_GAP);
-        final float width = size + dp(COMPACT_HEADER_ICON_GAP) + avatarsWidth + (compactCommentLayout != null ? getCompactHeaderLineWidth(compactCommentLayout) : 0) - dp(COMPACT_COMMENT_ARROW_INSET) + size;
+        final float avatarsWidth = avatars == 0 ? 0 : size + avatarStep * (avatars - 1) + dp(compactHeaderMetrics().contextAvatarGap);
+        final float width = size + dp(compactHeaderMetrics().contextIconGap) + avatarsWidth + (compactCommentLayout != null ? getCompactHeaderLineWidth(compactCommentLayout) : 0) - dp(COMPACT_COMMENT_ARROW_INSET) + size;
         final CompactHeaderRow row = compactCommentRow;
         row.bounds.set(x, y, x + width, y + size);
         commentButtonRect.set((int) (x - dp(6)), (int) (y - dp(4)), (int) (x + width + dp(6)), (int) (y + size + dp(4)));
@@ -20769,7 +20768,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         icon.draw(canvas);
         icon.setColorFilter(null);
         icon.setAlpha(255);
-        float cx = x + size + dp(COMPACT_HEADER_ICON_GAP);
+        float cx = x + size + dp(compactHeaderMetrics().contextIconGap);
 
         if (avatars > 0) {
             final Paint borderPaint = Theme.chat_docBackPaint;

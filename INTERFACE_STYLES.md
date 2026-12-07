@@ -74,6 +74,10 @@ These are structural directions, not a claim that all corresponding screens are 
   structured corners, Glass uses taller capsule chips and Yumi keeps a compact rounded-module shape;
   reaction colors still resolve from the active Telegram theme. Standard retains the original 26 dp
   chip height, 4 dp gap and pill radius.
+- Message reply, forward and comment context rows use each variant's own row size, inter-row rhythm,
+  icon spacing and avatar silhouette. This keeps metadata attached to each style's visual language
+  while its content and click targets still use Telegram's existing message implementation; Standard
+  retains the existing 16 dp row and spacing values.
 - `ComposerMetrics` drives the chat input's minimum height and vertical inset through
   `ChatActivityEnterView`; the input island uses each variant's input shape. Send, draft and
   recording actions still use Telegram's existing implementation. The text field follows the
