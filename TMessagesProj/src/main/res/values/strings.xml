@@ -102,8 +102,9 @@
     <string name="YumiStyleStandard">Standard Telegram</string>
     <string name="YumiStyleInfo">Choose a complete interface layout. Your Telegram theme and colors stay in control.</string>
     <string name="YumiSpacesTitle">Yumi spaces</string>
-    <string name="YumiSpacesInfo">Rename each Yumi space below. Leave the name blank to use the Telegram folder name. Names are saved per account; folders still control which chats appear.</string>
+    <string name="YumiSpacesInfo">Rename spaces or hide ones you do not use. Leave a name blank to use the Telegram folder name. Names and visibility are saved per account; folders still control which chats appear.</string>
     <string name="YumiSpaceUseFolderName">Using folder name</string>
+    <string name="YumiSpaceVisibility">Show %1$s in Yumi spaces</string>
     <string name="YumiSpaceNameHint">Enter a name, or leave blank to use the folder name</string>
     <string name="YumiRenameSpace">Name for %1$s</string>
     <string name="YumiStyleActive">Currently active</string>

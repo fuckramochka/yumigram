@@ -47,7 +47,9 @@ These are structural directions, not a claim that all corresponding screens are 
   geometry from `FilterTabsMetrics`. Yumi treats these Telegram folders as spaces in its visual
   language and allows account-scoped display names keyed by Telegram's stable filter ID; chat
   membership, unread counts, folder editing and swipe navigation keep Telegram's existing filter
-  model and actions. Standard retains the previous selector metrics and names.
+  model and actions. Yumi can hide individual spaces from its selector per account; the underlying
+  Telegram folder remains intact, and hiding the selected space returns to All Chats. Standard
+  retains the previous selector metrics, names and visibility.
 - `FragmentSearchField` follows each variant's input radius and text scale. Blur is available only
   to Liquid Glass when its profile and Telegram's effect settings allow it; MD3 and Yumi use
   theme-backed solid surfaces, and Standard retains its existing search field. Search icon,

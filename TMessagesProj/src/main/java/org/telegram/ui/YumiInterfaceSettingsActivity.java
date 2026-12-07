@@ -73,6 +73,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
     private static final int ID_PROFILE_HEADER_COVER = 50;
     private static final int ID_PRESET_BASE = 1000;
     private static final int ID_YUMI_SPACE_BASE = 10000;
+    private static final int ID_YUMI_SPACE_VISIBLE_BASE = 20000;
 
     private InterfaceStyle stagedStyle;
 
@@ -192,6 +193,11 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                             hasAlias ? displayedName : YumiLocale.getString(R.string.YumiSpaceUseFolderName));
                     item.object = filter;
                     items.add(item);
+                    UItem visibilityItem = UItem.asCheck(ID_YUMI_SPACE_VISIBLE_BASE + filter.id,
+                            YumiLocale.formatString("YumiSpaceVisibility", R.string.YumiSpaceVisibility, displayedName))
+                            .setChecked(org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(account, filter.id));
+                    visibilityItem.object = filter;
+                    items.add(visibilityItem);
                 }
             }
         }
@@ -473,6 +479,15 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (item.id >= ID_YUMI_SPACE_VISIBLE_BASE && item.object instanceof MessagesController.DialogFilter) {
+            MessagesController.DialogFilter filter = (MessagesController.DialogFilter) item.object;
+            int account = UserConfig.selectedAccount;
+            org.telegram.messenger.yumigram.style.YumiSpaceLabels.setVisible(account, filter.id,
+                    !org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(account, filter.id));
+            UiStyleManager.applyProfileChanges();
+            updateList();
+            return;
+        }
         if (item.id >= ID_YUMI_SPACE_BASE && item.object instanceof MessagesController.DialogFilter) {
             showYumiSpaceNameDialog((MessagesController.DialogFilter) item.object);
             return;
@@ -663,6 +678,11 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                                     }).show();
                         }
                     }).show();
+            return true;
+        }
+        if (item.id >= ID_YUMI_SPACE_BASE && item.id < ID_YUMI_SPACE_VISIBLE_BASE
+                && item.object instanceof MessagesController.DialogFilter) {
+            showYumiSpaceNameDialog((MessagesController.DialogFilter) item.object);
             return true;
         }
         return false;

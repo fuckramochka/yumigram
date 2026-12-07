@@ -90,6 +90,11 @@ public class FilterTabsView extends FrameLayout {
         return positionToStableId.get(selectedType, -1);
     }
 
+    public int getStableIdForTabId(int tabId) {
+        int position = idToPosition.get(tabId, -1);
+        return position < 0 ? -1 : positionToStableId.get(position, -1);
+    }
+
     public boolean selectTabWithStableId(int stableId) {
         for (int i = 0; i < tabs.size(); i++) {
             if (positionToStableId.get(i, -1) == stableId) {

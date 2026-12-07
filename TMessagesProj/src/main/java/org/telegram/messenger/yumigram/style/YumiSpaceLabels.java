@@ -6,6 +6,7 @@ import org.telegram.messenger.MessagesController;
 public final class YumiSpaceLabels {
 
     private static final String PREFIX = "yumi_space_label_";
+    private static final String VISIBILITY_SUFFIX = "_visible";
 
     private YumiSpaceLabels() {}
 
@@ -24,6 +25,28 @@ public final class YumiSpaceLabels {
         }
         return !MessagesController.getGlobalMainSettings()
                 .getString(key(account, filterId), "").isEmpty();
+    }
+
+    /** Telegram folders remain visible by default in Yumi. */
+    public static boolean isVisible(int account, int filterId) {
+        if (account < 0 || filterId <= 0) {
+            return true;
+        }
+        return MessagesController.getGlobalMainSettings()
+                .getBoolean(key(account, filterId) + VISIBILITY_SUFFIX, true);
+    }
+
+    public static void setVisible(int account, int filterId, boolean visible) {
+        if (account < 0 || filterId <= 0) {
+            return;
+        }
+        android.content.SharedPreferences.Editor editor = MessagesController.getGlobalMainSettings().edit();
+        if (visible) {
+            editor.remove(key(account, filterId) + VISIBILITY_SUFFIX);
+        } else {
+            editor.putBoolean(key(account, filterId) + VISIBILITY_SUFFIX, false);
+        }
+        editor.apply();
     }
 
     /** Empty input removes the alias and restores the Telegram folder's current name. */
