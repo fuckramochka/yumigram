@@ -36,14 +36,15 @@ These are structural directions, not a claim that all corresponding screens are 
   variant's bubble-near radius while preserving Telegram's current theme colors.
 - `ComposerMetrics` drives the chat input's minimum height and vertical inset through
   `ChatActivityEnterView`; the input island uses each variant's input shape. Send, draft and
-  recording actions still use Telegram's existing implementation.
+  recording actions still use Telegram's existing implementation. The text field follows the
+  active variant's type scale while Standard retains Telegram's original size.
 - `ChatActivity` and `ChatAttachAlert` choose flat or glass backed surfaces from the active
   variant and the user's LiteMode / chat blur preferences. The attachment action grid adopts the
   active variant's control shape.
 - `PlayerMetrics` gives the persistent audio panel variant-specific panel height, cover size and
   inset; its colors still come from the active Telegram theme.
 - `MainTabsActivity` applies variant-specific dock insets and shape. Standard keeps its original
-  tab-bar material behavior.
+  tab-bar material behavior. Navigation labels follow the variant's type scale.
 - `ProfileActivity` selects the redesigned profile composition for non-standard variants and
   varies header spacing, action-row height and card radius by the profile contract.
 - `ProfileActivity2` also reads the profile-header and card-shape contracts when directly used.
