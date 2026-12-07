@@ -42,6 +42,9 @@ These are structural directions, not a claim that all corresponding screens are 
   geometry from `FilterTabsMetrics`. Yumi treats these Telegram folders as spaces in its visual
   language; chat membership, unread counts, folder editing and swipe navigation keep Telegram's
   existing filter model and actions. Standard retains the previous selector metrics.
+- `FragmentSearchField` follows each variant's input radius and text scale. Blur is available only
+  to Liquid Glass when its profile and Telegram's effect settings allow it; MD3 and Yumi use
+  theme-backed solid surfaces, and Standard retains its existing search field.
 - The selected-message indicator, grouped bubble corners and quote preview read the active
   variant's bubble-near radius while preserving Telegram's current theme colors.
 - `ComposerMetrics` drives the chat input's minimum height and vertical inset through
