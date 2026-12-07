@@ -70,6 +70,10 @@ These are structural directions, not a claim that all corresponding screens are 
 - Connected message corners use each variant's near radius: MD3 has structured joins, Glass keeps
   a tighter continuous seam, and Yumi keeps a distinct but compact modular join. Profile message
   shape overrides still control these radii; Standard continues to use Telegram's saved radius.
+- Reaction and saved-tag chips use per-style height, corner radius and line spacing. MD3 has compact
+  structured corners, Glass uses taller capsule chips and Yumi keeps a compact rounded-module shape;
+  reaction colors still resolve from the active Telegram theme. Standard retains the original 26 dp
+  chip height, 4 dp gap and pill radius.
 - `ComposerMetrics` drives the chat input's minimum height and vertical inset through
   `ChatActivityEnterView`; the input island uses each variant's input shape. Send, draft and
   recording actions still use Telegram's existing implementation. The text field follows the
