@@ -89,8 +89,8 @@ public final class UiStyleManager {
         if (getCurrent() == InterfaceStyle.STANDARD_TELEGRAM || context == null) {
             return metrics;
         }
-        float textScale = scaledTextSizePx(context, 1f)
-                / context.getResources().getDisplayMetrics().density;
+        float textScale = scaledTextSizePx(context, 16f)
+                / (16f * context.getResources().getDisplayMetrics().density);
         return metrics.withTextScale(textScale);
     }
 

@@ -1327,7 +1327,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
 
         if (useForceThreeLines || SharedConfig.useThreeLinesLayout || true) {
-            float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 1f) / AndroidUtilities.density;
+            float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 16f) / (16f * AndroidUtilities.density);
             Theme.dialogs_namePaint[0].setTextSize(dp(17 * textScale));
             Theme.dialogs_nameEncryptedPaint[0].setTextSize(dp(17 * textScale));
             Theme.dialogs_messagePaint[0].setTextSize(dp(16 * textScale));
@@ -1342,7 +1342,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             paintIndex = 1;
             thumbSize = 18;
         } else {
-            float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 1f) / AndroidUtilities.density;
+            float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 16f) / (16f * AndroidUtilities.density);
             Theme.dialogs_namePaint[0].setTextSize(dp(17 * textScale));
             Theme.dialogs_nameEncryptedPaint[0].setTextSize(dp(17 * textScale));
             Theme.dialogs_messagePaint[0].setTextSize(dp(16 * textScale));
