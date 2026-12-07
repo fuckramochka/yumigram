@@ -9299,6 +9299,13 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             return true;
         }
 
+        /** Play the profile sticker only while it is held, like iOS InlineStickerNode. */
+        public void setProfileGiftStickerPlaying(boolean playing) {
+            imageReceiver.setAutoRepeatCount(1);
+            imageReceiver.setAllowStartAnimation(playing);
+            imageReceiver.setAllowStartLottieAnimation(playing);
+        }
+
         public StarGiftDrawableIcon setRounding(int r) {
             this.rounding = r;
             return this;

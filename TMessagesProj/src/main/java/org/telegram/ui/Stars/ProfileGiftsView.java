@@ -607,6 +607,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         private boolean orbitAngleInitialized;
         private boolean dragging, returning, scatterInitialized;
         private boolean photoVanishInitialized;
+        private boolean profileStickerPlaying;
+        private long profileStickerReleasedAt;
         private float scatter, scatterVelocity;
         private float frameX, frameY, frameScale, frameRotation, frameAlpha, frameDepth, frameNight, frameTimeSeconds, frameFlowSeconds;
         private float frameSquashX, frameSquashY, squashX, squashY;
@@ -660,6 +662,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             scatterInitialized = b.scatterInitialized;
             photoVanish = b.photoVanish;
             photoVanishInitialized = b.photoVanishInitialized;
+            profileStickerPlaying = b.profileStickerPlaying;
+            profileStickerReleasedAt = b.profileStickerReleasedAt;
         }
 
         public void draw(
@@ -760,6 +764,22 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.drawOval(gsz * .13f, gsz * .12f, gsz * .4f, gsz * .35f, bubblePaint);
             }
             if (starGiftDrawable != null) {
+                final boolean stickerHeld = dragging || this == pressedGift;
+                if (stickerHeld) {
+                    if (!profileStickerPlaying) {
+                        starGiftDrawable.setProfileGiftStickerPlaying(true);
+                        profileStickerPlaying = true;
+                    }
+                    profileStickerReleasedAt = 0;
+                } else if (profileStickerPlaying) {
+                    if (profileStickerReleasedAt == 0) {
+                        profileStickerReleasedAt = SystemClock.uptimeMillis();
+                    } else if (SystemClock.uptimeMillis() - profileStickerReleasedAt >= 4000) {
+                        starGiftDrawable.setProfileGiftStickerPlaying(false);
+                        profileStickerPlaying = false;
+                        profileStickerReleasedAt = 0;
+                    }
+                }
                 final float stickerRadius = gsz * .5f * .95f * (1f + .2f * sparkleGrow);
                 final float stickerX = localPullX * .45f + gsz * .5f * .07f * (float) Math.sin(frameTimeSeconds * .43f);
                 final float stickerY = localPullY * .45f + gsz * .5f * (.06f * (float) Math.sin(frameTimeSeconds * .61f + 1f) + .03f * (float) Math.sin(frameTimeSeconds * 1.1f));
@@ -1105,6 +1125,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 g.gradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 g.gradientPaint.setShader(g.gradient);
                 g.starGiftDrawable = new StarGiftSheet.StarGiftDrawableIcon(ProfileGiftsView.this, g.uniqueGift, 54, .25f).setRounding(dp(27));
+                g.starGiftDrawable.setProfileGiftStickerPlaying(false);
                 g.starGiftDrawableAttached = isAttachedToWindow();
             }
         }
