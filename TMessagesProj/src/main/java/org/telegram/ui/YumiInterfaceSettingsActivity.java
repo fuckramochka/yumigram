@@ -118,7 +118,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiStyleTitle)));
         Context previewContext = getParentActivity();
         if (previewContext != null) {
-            UItem previewItem = UItem.asCustomShadow(createVariantPreview(previewContext, currentStyle, selectedStyle), 242);
+            UItem previewItem = UItem.asCustomShadow(createVariantPreview(previewContext, currentStyle, selectedStyle), 266);
             previewItem.id = ID_VARIANT_PREVIEW;
             items.add(previewItem);
         }
