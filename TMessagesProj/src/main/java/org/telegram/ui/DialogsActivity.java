@@ -12762,7 +12762,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     }
                 });
-                storiesVisibilityAnimator2.setDuration(200);
+                storiesVisibilityAnimator2.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(200));
                 storiesVisibilityAnimator2.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 storiesVisibilityAnimator2.start();
             } else {
@@ -12835,7 +12835,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                 }
             });
-            storiesVisibilityAnimator.setDuration(200);
+            storiesVisibilityAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(200));
             storiesVisibilityAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
             storiesVisibilityAnimator.start();
         } else {

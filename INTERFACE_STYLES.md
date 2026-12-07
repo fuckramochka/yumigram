@@ -50,9 +50,10 @@ These are structural directions, not a claim that all corresponding screens are 
 - `UiVariantProfile` stores versioned per-variant list density, avatar and message shape, reduced-motion
   preference and Glass-effects preference. The interface settings screen exposes these controls;
   changing them reapplies the active UI while preserving all Telegram theme settings.
-- Reduced motion shortens navigation selector, chat-space/folder selection, unread-banner and
-  edit-state animations, tab counters, composer transitions and style-switch feedback. Other
-  Telegram screen transitions still need accessibility integration.
+- Reduced motion shortens the main navigation, profile search and list transitions, chat action
+  mode, story visibility, chat-space/folder selection, unread-banner and edit-state animations, tab
+  counters, composer transitions and style-switch feedback. Other Telegram screen transitions
+  still need accessibility integration.
 - Android `dp()` helpers perform density conversion only. Variant dimensions belong to their
   components; there is no application-wide style scale.
 - Variant message radii are resolved by their renderers. Switching styles no longer writes the

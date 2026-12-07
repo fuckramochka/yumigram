@@ -4361,7 +4361,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (removalsPending || movesPending || additionsPending || changesPending) {
                     ValueAnimator valueAnimator = ValueAnimator.ofFloat(0, 1f);
                     valueAnimator.addUpdateListener(valueAnimator1 -> listView.invalidate());
-                    valueAnimator.setDuration(getMoveDuration());
+                    valueAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(getMoveDuration()));
                     valueAnimator.start();
                     animationIndex = getNotificationCenter().setAnimationInProgress(animationIndex, null);
                 }
@@ -13180,7 +13180,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             emptyView.setPreventMoving(true);
         }
 
-        valueAnimator.setDuration(220);
+        valueAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(220));
         valueAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         searchViewTransition = valueAnimator;
         return valueAnimator;
