@@ -358,7 +358,7 @@ public class ProfileActivity2 extends BaseFragment implements
         container.addView(avatarImage, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, mediaHeaderHeight, Gravity.FILL_HORIZONTAL | Gravity.TOP));
 
         title = new SimpleTextView(context);
-        title.setTextSize(profileTitleSize);
+        title.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(profileTitleSize));
         title.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         title.setGravity(Gravity.LEFT);
         title.setTypeface(AndroidUtilities.bold());
@@ -368,7 +368,7 @@ public class ProfileActivity2 extends BaseFragment implements
         container.addView(title, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 18.66f, 0, 18.66f, 0));
 
         subtitle = new SimpleTextView(context);
-        subtitle.setTextSize(14);
+        subtitle.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(14));
         subtitle.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         subtitle.setGravity(Gravity.LEFT);
         subtitle.setEllipsizeByGradient(true);

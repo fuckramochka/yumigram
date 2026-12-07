@@ -229,7 +229,8 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
                 && (!org.telegram.messenger.yumigram.style.UiStyleManager.material().blurEnabled
-                || !org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed())) {
+                || !org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()
+                || !org.telegram.messenger.SharedConfig.chatBlurEnabled())) {
             visibility = 0f;
         }
         final int alpha = (int) (255 * visibility);
