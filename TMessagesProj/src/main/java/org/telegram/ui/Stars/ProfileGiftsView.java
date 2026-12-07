@@ -11,6 +11,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -39,6 +41,7 @@ import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.ButtonBounce;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ProfileButtonsGlass;
+import org.telegram.ui.Components.ProfileActionsView;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.ProfileActivity;
@@ -154,7 +157,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private Object profileGiftDropShader;
     private final Paint profileGiftSparklePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint profileGiftSparkleHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint profileGiftLightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final PorterDuffXfermode PROFILE_GIFT_LIGHT_XFERMODE = new PorterDuffXfermode(PorterDuff.Mode.ADD);
     private final android.graphics.Path profileGiftSparklePath = new android.graphics.Path();
+    private final ArrayList<ProfileActionsView.ProfileV2GlassSpot> profileGiftGlassSpots = new ArrayList<>();
 
     public interface MusicGrooveListener {
         void onMusicGrooveChanged(float groove);
@@ -164,6 +170,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private final long dialogId;
     private final View avatarContainer;
     private final ProfileActivity.AvatarImageView avatarImage;
+    private ProfileActionsView actionsView;
     private final Theme.ResourcesProvider resourcesProvider;
 
     private boolean active = true;
@@ -223,6 +230,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             gift.glassDrawable = null;
         }
         invalidate();
+    }
+
+    public void setActionsView(ProfileActionsView actionsView) {
+        this.actionsView = actionsView;
     }
     public void setMusicPlaying(boolean playing) {
         final float target = playing ? 1f : 0f;
@@ -1200,8 +1211,104 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             prepareGiftFrames();
         }
         if (framesPrepared) {
+            drawProfileGiftLightOverlay(canvas);
             drawGiftLayer(canvas, true);
             framesPrepared = false;
+        }
+    }
+
+    private static float giftLightSmoothstep(float edge0, float edge1, float value) {
+        if (edge0 == edge1) return value < edge0 ? 0f : 1f;
+        float x = Utilities.clamp01((value - edge0) / (edge1 - edge0));
+        return x * x * (3f - 2f * x);
+    }
+
+    private void drawProfileGiftLightOverlay(@NonNull Canvas canvas) {
+        if (!active || !supportsProfileGiftOrbits() || gifts.isEmpty()
+                || headerAlpha <= .01f || expandProgress >= .12f || collapseProgress <= 0f || actionBarProgress >= 1f) {
+            return;
+        }
+        float fade = 1f - giftLightSmoothstep(0f, .1f, expandProgress);
+        fade *= headerAlpha * collapseProgress;
+        float scrollFade = giftLightSmoothstep(dp(8f), dp(18f), profileScroll);
+        fade *= 1f - scrollFade;
+        if (fade <= .01f) return;
+        profileGiftLightPaint.setXfermode(PROFILE_GIFT_LIGHT_XFERMODE);
+
+        final float avatarX = avatarContainer.getX() - getX();
+        final float avatarY = avatarContainer.getY() - getY();
+        final float avatarWidth = avatarContainer.getWidth() * avatarContainer.getScaleX();
+        final float avatarHeight = avatarContainer.getHeight() * avatarContainer.getScaleY();
+        final float avatarRadius = Math.min(avatarWidth, avatarHeight) * .5f;
+        if (avatarRadius > 1f) {
+            final float avatarCx = avatarX + avatarWidth * .5f;
+            final float avatarCy = avatarY + avatarHeight * .5f;
+            for (Gift gift : gifts) {
+                if (!gift.frameValid || gift.frameAlpha <= .01f) continue;
+                final float lightRadius = dp(27f) * Math.abs(gift.frameScale);
+                final float strength = gift.frameAlpha * (gift.frameFront ? 1f : .55f) * fade;
+                drawGiftLightOnCircle(canvas, avatarCx, avatarCy, avatarRadius, gift.frameX, gift.frameY, lightRadius, gift.color, strength, true);
+            }
+        }
+
+        if (actionsView == null) {
+            profileGiftLightPaint.setXfermode(null);
+            return;
+        }
+        actionsView.collectProfileV2GlassSpots(profileGiftGlassSpots);
+        final float actionX = actionsView.getX() - getX();
+        final float actionY = actionsView.getY() - getY();
+        final float actionScaleX = actionsView.getScaleX();
+        final float actionScaleY = actionsView.getScaleY();
+        for (ProfileActionsView.ProfileV2GlassSpot spot : profileGiftGlassSpots) {
+            final float cx = actionX + spot.rect.centerX() * actionScaleX;
+            final float cy = actionY + spot.rect.centerY() * actionScaleY;
+            final float radius = Math.min(spot.rect.width() * actionScaleX, spot.rect.height() * actionScaleY) * .5f;
+            for (Gift gift : gifts) {
+                if (!gift.frameValid || gift.frameAlpha <= .01f) continue;
+                final float lightRadius = dp(27f) * Math.abs(gift.frameScale);
+                final float strength = gift.frameAlpha * (gift.frameFront ? 1f : .55f) * fade * spot.alpha;
+                drawGiftLightOnCircle(canvas, cx, cy, radius, gift.frameX, gift.frameY, lightRadius, gift.color, strength, false);
+            }
+        }
+        profileGiftLightPaint.setXfermode(null);
+    }
+
+    private void drawGiftLightOnCircle(Canvas canvas, float cx, float cy, float shapeRadius, float lightX, float lightY, float lightRadius, int color, float strength, boolean avatar) {
+        if (strength <= .005f || shapeRadius <= 1f || lightRadius <= .5f) return;
+        final float dx = lightX - cx;
+        final float dy = lightY - cy;
+        final float distance = Math.max(1f, (float) Math.hypot(dx, dy));
+        if (!avatar && distance - lightRadius >= dp(130f)) return;
+        final float gap = avatar ? Math.max(distance - shapeRadius - lightRadius, 0f) : Math.max(distance - lightRadius, 0f);
+        final float near = (float) Math.exp(-gap / (avatar ? 24f : 26f)) * Utilities.clamp01(strength);
+        if (near <= .006f) return;
+        final float lightAngle = (float) Math.atan2(dy, dx);
+        final float halfAngle = (float) Math.asin(Math.min(1f, lightRadius / distance)) + .5f;
+        profileGiftLightPaint.setStyle(Paint.Style.STROKE);
+        profileGiftLightPaint.setStrokeCap(Paint.Cap.ROUND);
+        drawGiftLightArc(canvas, cx, cy, Math.max(0f, shapeRadius - dp(6f)), lightAngle, halfAngle + (avatar ? .4f : .5f), color, near * .4f, dp(12f));
+        drawGiftLightArc(canvas, cx, cy, shapeRadius - dp(.5f), lightAngle, halfAngle, color, near * 1.8f, dp(2f));
+    }
+
+    private void drawGiftLightArc(Canvas canvas, float cx, float cy, float radius, float centerAngle, float halfAngle, int color, float intensity, float strokeWidth) {
+        if (radius <= 0f || intensity <= .002f) return;
+        final float start = centerAngle - halfAngle;
+        final int segments = Math.max(4, Math.min(32, (int) Math.ceil(2f * halfAngle * radius / dp(8f))));
+        profileGiftLightPaint.setStrokeWidth(strokeWidth);
+        final float edge = (float) Math.cos(halfAngle);
+        final float red = Color.red(color), green = Color.green(color), blue = Color.blue(color);
+        for (int i = 0; i < segments; i++) {
+            final float a0 = start + 2f * halfAngle * i / segments;
+            final float a1 = start + 2f * halfAngle * (i + 1f) / segments;
+            final float middle = (a0 + a1) * .5f;
+            final float facing = (float) Math.cos(middle - centerAngle);
+            final float edgeFade = giftLightSmoothstep(edge, 1f, facing);
+            final int alpha = Math.round(255f * Utilities.clamp01(intensity * edgeFade));
+            if (alpha <= 0) continue;
+            profileGiftLightPaint.setColor(Color.argb(alpha, (int) red, (int) green, (int) blue));
+            canvas.drawLine(cx + (float) Math.cos(a0) * radius, cy + (float) Math.sin(a0) * radius,
+                    cx + (float) Math.cos(a1) * radius, cy + (float) Math.sin(a1) * radius, profileGiftLightPaint);
         }
     }
 

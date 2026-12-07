@@ -6109,6 +6109,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         avatarContainer2.addView(storyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         giftsView = new ProfileGiftsView(context, currentAccount, getDialogId(), avatarContainer, avatarImage, resourcesProvider);
+        giftsView.setActionsView(actionsView);
         giftsView.setProfileGiftOrbitsEnabled(!isBot);
         giftsView.setMusicGrooveListener(this::setProfileV2MusicNight);
         giftsView.setMusicPulse(profileMusicBass, profileMusicBeat, profileMusicEnergy);

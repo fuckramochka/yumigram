@@ -56,6 +56,12 @@ import java.util.Set;
 @SuppressLint("ViewConstructor")
 public class ProfileActionsView extends View {
 
+    /** Geometry of a visible circular action button, for nearby profile gift lighting. */
+    public static final class ProfileV2GlassSpot {
+        public final RectF rect = new RectF();
+        public float alpha;
+    }
+
     private final List<Action> actions = new ArrayList<>();
     private final Paint paint = new Paint();
     private final Paint shaderPaint = new Paint();
@@ -280,6 +286,44 @@ public class ProfileActionsView extends View {
 
     public boolean hasVisibleActions() {
         return getVisibility() == VISIBLE && activeCount > 0;
+    }
+
+    public void collectProfileV2GlassSpots(ArrayList<ProfileV2GlassSpot> out) {
+        if (!isProfileV2() || getVisibility() != VISIBLE) {
+            out.clear();
+            return;
+        }
+        final float fraction = Utilities.clamp01(Math.max(0f, currentHeight - ypadding - top) / Math.max(1f, targetHeight));
+        final float visibleAlpha = Utilities.clamp01((fraction - .2f) / .8f);
+        if (visibleAlpha <= .01f) {
+            out.clear();
+            return;
+        }
+        int count = 0;
+        for (Action action : actions) {
+            if (action.isDeleted || action.isDeleting || action.rect.isEmpty()) {
+                continue;
+            }
+            final float radius = Math.min(dp(27), Math.min(action.rect.width(), action.rect.height()) * .5f);
+            final float scaledRadius = radius * action.getScale();
+            if (scaledRadius <= .5f) {
+                continue;
+            }
+            final ProfileV2GlassSpot spot;
+            if (count < out.size()) {
+                spot = out.get(count);
+            } else {
+                spot = new ProfileV2GlassSpot();
+                out.add(spot);
+            }
+            spot.rect.set(action.rect.centerX() - scaledRadius, action.rect.top + radius - scaledRadius,
+                    action.rect.centerX() + scaledRadius, action.rect.top + radius + scaledRadius);
+            spot.alpha = action.getAlpha() * visibleAlpha;
+            if (spot.alpha > .01f) {
+                count++;
+            }
+        }
+        while (out.size() > count) out.remove(out.size() - 1);
     }
 
     private float getItemWidth() {
