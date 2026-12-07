@@ -77,11 +77,15 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private TLRPC.TL_attachMenuBot tabAnimationBot;
 
     private final TextPaint defaultTextPaint;
+    private final org.telegram.messenger.yumigram.style.IconTokens iconTokens;
 
     public GlassTabView(@NonNull Context context) {
         super(context);
+        iconTokens = org.telegram.messenger.yumigram.style.UiStyleManager.spec().icons;
         imageView = new RLottieImageView(context);
-        addView(imageView, LayoutHelper.createFrame(44, 44, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, -6, 0, 0));
+        addView(imageView, LayoutHelper.createFrame(iconTokens.navigationIconSize,
+                iconTokens.navigationIconSize, Gravity.CENTER_HORIZONTAL | Gravity.TOP,
+                0, iconTokens.navigationIconTop, 0, 0));
 
         imageView.setColorFilter(new PorterDuffColorFilter(Color.BLACK, PorterDuff.Mode.SRC_IN));
 
@@ -95,7 +99,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         textView.setGravity(Gravity.CENTER);
 
         defaultTextPaint = new TextPaint(textView.getPaint());
-        addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 28.33f, 0, 0));
+        addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, iconTokens.navigationLabelTop, 0, 0));
 
         counter = new AnimatedTextView.AnimatedTextDrawable();
         counter.setTypeface(AndroidUtilities.bold());
@@ -270,6 +275,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
         if (id == ANIMATOR_ID_IS_SELECTED) {
             applyColors();
+            float iconScale = 1f + (iconTokens.selectedIconScale - 1f) * factor;
+            imageView.setScaleX(iconScale * attachScale);
+            imageView.setScaleY(iconScale * attachScale);
         }
         invalidate();
     }
@@ -548,8 +556,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public void setAttachScale(float scale) {
         textView.setScaleX(scale);
         textView.setScaleY(scale);
-        imageView.setScaleX(scale);
-        imageView.setScaleY(scale);
+        float selectedScale = 1f + (iconTokens.selectedIconScale - 1f) * isSelectedAnimator.getFloatValue();
+        imageView.setScaleX(scale * selectedScale);
+        imageView.setScaleY(scale * selectedScale);
         if (backupImageView != null) {
             backupImageView.setScaleX(scale);
             backupImageView.setScaleY(scale);

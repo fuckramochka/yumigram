@@ -23,7 +23,8 @@ These are structural directions, not a claim that all corresponding screens are 
 
 - `InterfaceStyle` retains the four persisted keys.
 - `StyleSpec` combines shape, material, type, motion, layout, spacing, chat-list, composer, player,
-  profile and settings metrics.
+  profile and settings metrics plus a navigation iconography contract for icon and label placement
+  and selected-state emphasis.
 - Variant TextViews and custom-painted navigation, folder, app-bar and profile labels now use
   Android's system font scaling. Standard keeps Telegram's existing dp-based metrics, and chat message text
   continues to follow Telegram's per-chat font-size setting. Neither changes the selected color
@@ -84,6 +85,9 @@ These are structural directions, not a claim that all corresponding screens are 
   tab-bar material behavior. Navigation labels follow the variant's type scale.
 - Non-standard dock tabs expose the localized destination, selected state and visible badge count
   as one screen-reader control; Standard retains its original accessibility tree.
+- Navigation icon size, vertical rhythm and selected icon emphasis are variant metrics. MD3 uses a
+  tighter icon-and-label stack, Glass keeps a centered floating rhythm, and Yumi gives the dock a
+  slightly stronger selected icon. Standard keeps its original 44 dp icon and offsets.
 - `ProfileActivity` selects the redesigned profile composition for personal, group and channel
   profiles in non-standard variants and varies header spacing, action-row height and card radius by
   the profile contract. Topics and Standard retain their existing path.
