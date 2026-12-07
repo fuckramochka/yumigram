@@ -87,10 +87,11 @@ These are structural directions, not a claim that all corresponding screens are 
 - `ProfileActivity2` also reads the profile-header and card-shape contracts when directly used.
 - Profile section cards use theme-derived outlines with variant-specific emphasis; Yumi keeps its
   low-contrast pattern while MD3 and Liquid Glass use a quieter, unpatterned profile backdrop.
-- `UiVariantProfile` stores versioned per-variant list density, avatar and message shape, reduced-motion
-  preference, Glass-effects preference and profile-header layout. Schema 2 reads schema-1 profiles and
-  defaults the new field; the interface settings screen exposes these controls;
-  changing them reapplies the active UI while preserving all Telegram theme settings.
+- `UiVariantProfile` stores versioned per-variant list density, interface text scale, avatar and
+  message shape, reduced-motion preference, Glass-effects preference and profile-header layout.
+  Schema 3 reads schema-1 and schema-2 profiles and defaults the new text-scale field; the interface
+  settings screen exposes compact, default and large text scale; changing these controls reapplies
+  the active UI while preserving all Telegram theme settings.
 - Reduced motion shortens the main navigation, profile search, media-header, profile page, avatar
   progress and tab reorder transitions, chat action mode, sheet presentation, story visibility,
   chat-space/folder selection, unread-banner and
@@ -107,8 +108,8 @@ These are structural directions, not a claim that all corresponding screens are 
   and device capability.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
   each miniature shows a conversation list, profile identity, message bubble and navigation sample,
-  with the selected variant's typography and geometry; the active profile's density, avatar and
-  message-shape overrides also appear in its miniature. Choosing a miniature only stages the preview;
+  with the selected variant's typography and geometry; the active profile's density, text-scale,
+  avatar and message-shape overrides also appear in its miniature. Choosing a miniature only stages the preview;
   the separate Apply action changes the active variant. Per-variant message shape can be set to default, compact or
   rounded. Profile headers support each style's default, compact identity, identity card and large
   media cover; both profile implementations consume the setting and the miniature previews it.

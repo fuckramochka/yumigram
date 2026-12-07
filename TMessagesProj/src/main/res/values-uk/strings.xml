@@ -128,6 +128,10 @@
     <string name="YumiDensityCompact">Компактний список чатів</string>
     <string name="YumiDensityComfortable">Звичайний список чатів</string>
     <string name="YumiDensitySpacious">Просторий список чатів</string>
+    <string name="YumiInterfaceTextSize">Розмір тексту інтерфейсу</string>
+    <string name="YumiInterfaceTextSizeCompact">Компактний</string>
+    <string name="YumiInterfaceTextSizeDefault">Звичайний</string>
+    <string name="YumiInterfaceTextSizeLarge">Великий</string>
     <string name="YumiReducedMotion">Зменшити анімацію інтерфейсу</string>
     <string name="YumiAvatarStyleDefault">Форма аватарів цього інтерфейсу</string>
     <string name="YumiAvatarStyleCircle">Круглі аватари</string>

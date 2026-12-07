@@ -155,7 +155,9 @@ public final class UiStyleManager {
     }
 
     public static float scaledTextSize(float size) {
-        return size * type().textScale;
+        float profileScale = getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? 1f : profile().textScale.multiplier;
+        return size * type().textScale * profileScale;
     }
 
     /** Uses Telegram's original dp text sizing in Standard; variants follow Android font scaling. */

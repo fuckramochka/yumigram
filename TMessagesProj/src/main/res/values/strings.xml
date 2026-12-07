@@ -128,6 +128,10 @@
     <string name="YumiDensityCompact">Compact chat list</string>
     <string name="YumiDensityComfortable">Comfortable chat list</string>
     <string name="YumiDensitySpacious">Spacious chat list</string>
+    <string name="YumiInterfaceTextSize">Interface text size</string>
+    <string name="YumiInterfaceTextSizeCompact">Compact</string>
+    <string name="YumiInterfaceTextSizeDefault">Default</string>
+    <string name="YumiInterfaceTextSizeLarge">Large</string>
     <string name="YumiReducedMotion">Reduce interface motion</string>
     <string name="YumiAvatarStyleDefault">Use this interface\'s avatar style</string>
     <string name="YumiAvatarStyleCircle">Circular avatars</string>

@@ -71,6 +71,9 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
     private static final int ID_PROFILE_HEADER_COMPACT = 48;
     private static final int ID_PROFILE_HEADER_IDENTITY = 49;
     private static final int ID_PROFILE_HEADER_COVER = 50;
+    private static final int ID_TEXT_SCALE_COMPACT = 51;
+    private static final int ID_TEXT_SCALE_DEFAULT = 52;
+    private static final int ID_TEXT_SCALE_LARGE = 53;
     private static final int ID_PRESET_BASE = 1000;
     private static final int ID_YUMI_SPACE_BASE = 10000;
     private static final int ID_YUMI_SPACE_VISIBLE_BASE = 20000;
@@ -136,6 +139,13 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             items.add(radioStyle(ID_DENSITY_COMPACT, profile.density == UiVariantProfile.Density.COMPACT, R.string.YumiDensityCompact));
             items.add(radioStyle(ID_DENSITY_COMFORTABLE, profile.density == UiVariantProfile.Density.COMFORTABLE, R.string.YumiDensityComfortable));
             items.add(radioStyle(ID_DENSITY_SPACIOUS, profile.density == UiVariantProfile.Density.SPACIOUS, R.string.YumiDensitySpacious));
+            items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiInterfaceTextSize)));
+            items.add(radioStyle(ID_TEXT_SCALE_COMPACT,
+                    profile.textScale == UiVariantProfile.TextScale.COMPACT, R.string.YumiInterfaceTextSizeCompact));
+            items.add(radioStyle(ID_TEXT_SCALE_DEFAULT,
+                    profile.textScale == UiVariantProfile.TextScale.DEFAULT, R.string.YumiInterfaceTextSizeDefault));
+            items.add(radioStyle(ID_TEXT_SCALE_LARGE,
+                    profile.textScale == UiVariantProfile.TextScale.LARGE, R.string.YumiInterfaceTextSizeLarge));
             items.add(UItem.asCheck(ID_REDUCED_MOTION, YumiLocale.getString(R.string.YumiReducedMotion)).setChecked(profile.reducedMotion));
             items.add(radioStyle(ID_AVATAR_DEFAULT,
                     profile.avatarShape == UiVariantProfile.AvatarShape.STYLE_DEFAULT, R.string.YumiAvatarStyleDefault));
@@ -250,6 +260,9 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         scroll.addView(row, new HorizontalScrollView.LayoutParams(-2, -1));
         for (InterfaceStyle style : InterfaceStyle.values()) {
             org.telegram.messenger.yumigram.style.StyleSpec spec = org.telegram.messenger.yumigram.style.StyleSpec.of(style);
+            float profileTextScale = style == current
+                    ? UiStyleManager.profile().textScale.multiplier : 1f;
+            float previewTextScale = spec.type.textScale * profileTextScale;
             LinearLayout card = new LinearLayout(context);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(org.telegram.messenger.AndroidUtilities.dp(12), org.telegram.messenger.AndroidUtilities.dp(9),
@@ -266,7 +279,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
 
             TextView name = new TextView(context);
             name.setText(styleTitle(style));
-            name.setTextSize(14);
+            name.setTextSize(14 * previewTextScale);
             name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             name.setTextColor(text);
             card.addView(name, LayoutHelper.createLinear(-1, -2));
@@ -275,7 +288,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                     ? "●  " + YumiLocale.getString(R.string.YumiStyleActive)
                     : selected == style ? YumiLocale.getString(R.string.YumiStylePreviewSelected)
                     : YumiLocale.getString(R.string.YumiStylePreview));
-            caption.setTextSize(11);
+            caption.setTextSize(11 * previewTextScale);
             caption.setTextColor(secondary);
             card.addView(caption, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 5));
             card.setContentDescription(styleTitle(style) + ", " + caption.getText());
@@ -304,7 +317,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             }
             TextView portrait = new TextView(context);
             portrait.setText("A");
-            portrait.setTextSize((compactHeader ? 9 : 11) * spec.type.textScale);
+            portrait.setTextSize((compactHeader ? 9 : 11) * previewTextScale);
             portrait.setGravity(Gravity.CENTER);
             portrait.setTextColor(text);
             GradientDrawable portraitSurface = new GradientDrawable();
@@ -321,14 +334,14 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             identityText.setOrientation(LinearLayout.VERTICAL);
             TextView profileName = new TextView(context);
             profileName.setText(YumiLocale.getString(R.string.YumiStylePreviewProfileName));
-            profileName.setTextSize((compactHeader ? 10 : coverHeader ? 12 : 11) * spec.type.textScale);
+            profileName.setTextSize((compactHeader ? 10 : coverHeader ? 12 : 11) * previewTextScale);
             profileName.setTextColor(text);
             profileName.setSingleLine(true);
             TextView profileStatus = new TextView(context);
             profileStatus.setText(YumiLocale.getString(R.string.Online) + "  ·  "
                     + YumiLocale.getString(R.string.Message) + "   "
                     + YumiLocale.getString(R.string.Call));
-            profileStatus.setTextSize((compactHeader ? 8 : 9) * spec.type.textScale);
+            profileStatus.setTextSize((compactHeader ? 8 : 9) * previewTextScale);
             profileStatus.setTextColor(secondary);
             profileStatus.setSingleLine(true);
             identityText.addView(profileName, LayoutHelper.createLinear(-1, -2));
@@ -352,7 +365,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
 
             TextView message = new TextView(context);
             message.setText(YumiLocale.getString(R.string.YumiStylePreviewMessage));
-            message.setTextSize(11 * spec.type.textScale);
+            message.setTextSize(11 * previewTextScale);
             message.setTextColor(text);
             message.setGravity(Gravity.CENTER_VERTICAL);
             message.setPadding(org.telegram.messenger.AndroidUtilities.dp(8), org.telegram.messenger.AndroidUtilities.dp(4),
@@ -387,7 +400,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             for (int i = 0; i < destinations.length; i++) {
                 TextView destination = new TextView(context);
                 destination.setText(destinations[i]);
-                destination.setTextSize(9 * spec.type.textScale);
+                destination.setTextSize(9 * previewTextScale);
                 destination.setGravity(Gravity.CENTER);
                 destination.setTextColor(i == 0 ? accent : secondary);
                 navigation.addView(destination, new LinearLayout.LayoutParams(0,
@@ -412,6 +425,9 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         row.setGravity(Gravity.CENTER_VERTICAL);
         org.telegram.messenger.yumigram.style.StyleSpec spec =
                 org.telegram.messenger.yumigram.style.StyleSpec.of(style);
+        float profileTextScale = style == UiStyleManager.getCurrent()
+                ? UiStyleManager.profile().textScale.multiplier : 1f;
+        float previewTextScale = spec.type.textScale * profileTextScale;
         org.telegram.messenger.yumigram.style.ChatListMetrics listMetrics = style == UiStyleManager.getCurrent()
                 ? UiStyleManager.chatList() : spec.chatList;
         float densityScale = listMetrics.avatarSize / (float) spec.chatList.avatarSize;
@@ -432,12 +448,12 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         copy.setOrientation(LinearLayout.VERTICAL);
         TextView name = new TextView(context);
         name.setText(title);
-        name.setTextSize(11 * spec.type.textScale);
+        name.setTextSize(11 * previewTextScale);
         name.setTextColor(colors.primaryText);
         name.setSingleLine(true);
         TextView preview = new TextView(context);
         preview.setText(subtitle);
-        preview.setTextSize(9);
+        preview.setTextSize(9 * previewTextScale);
         preview.setTextColor(colors.secondaryText);
         preview.setSingleLine(true);
         copy.addView(name, LayoutHelper.createLinear(-1, -2));
@@ -560,6 +576,18 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
             case ID_REDUCED_MOTION: {
                 UiVariantProfile profile = UiStyleManager.profile().withReducedMotion(!UiStyleManager.profile().reducedMotion);
                 YumiConfig.setUiVariantProfile(profile);
+                UiStyleManager.applyProfileChanges();
+                updateList();
+                break;
+            }
+            case ID_TEXT_SCALE_COMPACT:
+            case ID_TEXT_SCALE_DEFAULT:
+            case ID_TEXT_SCALE_LARGE: {
+                UiVariantProfile.TextScale scale = item.id == ID_TEXT_SCALE_COMPACT
+                        ? UiVariantProfile.TextScale.COMPACT
+                        : item.id == ID_TEXT_SCALE_LARGE
+                        ? UiVariantProfile.TextScale.LARGE : UiVariantProfile.TextScale.DEFAULT;
+                YumiConfig.setUiVariantProfile(UiStyleManager.profile().withTextScale(scale));
                 UiStyleManager.applyProfileChanges();
                 updateList();
                 break;
