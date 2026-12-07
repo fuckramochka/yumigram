@@ -69,6 +69,7 @@ jobs:
 
       - name: Build Yumigram with Docker
         run: |
+          set -o pipefail
           mkdir -p "${{ runner.temp }}/yumigram-cache/gradle" \
                    "${{ runner.temp }}/yumigram-cache/ccache" \
                    "${{ runner.temp }}/yumigram-cache/cxx"
@@ -81,7 +82,15 @@ jobs:
             -v ${{ runner.temp }}/yumigram-cache/gradle:/home/gradle/.gradle \
             -v ${{ runner.temp }}/yumigram-cache/ccache:/home/gradle/.ccache \
             -v ${{ runner.temp }}/yumigram-cache/cxx:/home/gradle/TMessagesProj/.cxx \
-            yumigram-builder
+            yumigram-builder 2>&1 | tee "$RUNNER_TEMP/yumigram-build.log"
+
+      - name: Upload diagnostic build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yumigram-build-log
+          path: ${{ runner.temp }}/yumigram-build.log
+          if-no-files-found: ignore
 
       - name: Find & list generated APK
         run: |
