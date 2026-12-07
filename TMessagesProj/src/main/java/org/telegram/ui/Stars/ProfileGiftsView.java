@@ -1952,13 +1952,22 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final float tangentLengthSquared = Math.max(1f, tangentX * tangentX + tangentY * tangentY);
         final float alongSpeed = (gift.velocityX * tangentX + gift.velocityY * tangentY) / tangentLengthSquared;
         gift.orbitSpeed = Math.max(-8f, Math.min(8f, alongSpeed)) - gift.frameOrbitSpeed;
+
+        // Match ProfileOrbit.release: the velocity along the ring drives its angular speed;
+        // only the perpendicular remainder springs the gift away from the ring.
+        gift.offsetVelocityX = gift.velocityX - tangentX * alongSpeed;
+        gift.offsetVelocityY = gift.velocityY - tangentY * alongSpeed;
+        final float offsetSpeed = (float) Math.hypot(gift.offsetVelocityX, gift.offsetVelocityY);
+        final float maxOffsetSpeed = dp(1500f);
+        if (offsetSpeed > maxOffsetSpeed) {
+            final float scale = maxOffsetSpeed / offsetSpeed;
+            gift.offsetVelocityX *= scale;
+            gift.offsetVelocityY *= scale;
+        }
     }
 
     private void beginGiftReturn(Gift gift) {
-        gift.offsetVelocityX = gift.velocityX * .48f;
-        gift.offsetVelocityY = gift.velocityY * .48f;
-        gift.velocityX *= .48f;
-        gift.velocityY *= .48f;
+        gift.velocityX = gift.velocityY = 0f;
         gift.returning = true;
         gift.launched = true;
     }
