@@ -121,8 +121,8 @@ These are structural directions, not a claim that all corresponding screens are 
   and device capability.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
   each miniature shows a conversation list, profile identity, message bubble, compact player and navigation sample,
-  with the selected variant's typography and geometry; the active profile's density, text-scale,
-  avatar and message-shape overrides also appear in its miniature. Choosing a miniature only stages the preview;
+  with the selected variant's typography and geometry; each variant's saved density, text-scale,
+  avatar, profile-header and message-shape overrides appear in its miniature. Choosing a miniature only stages the preview;
   the separate Apply action changes the active variant. Per-variant message shape can be set to default, compact or
   rounded. Profile headers support each style's default, compact identity, identity card and large
   media cover; both profile implementations consume the setting and the miniature previews it.

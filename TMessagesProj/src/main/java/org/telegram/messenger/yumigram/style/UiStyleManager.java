@@ -94,6 +94,31 @@ public final class UiStyleManager {
         return metrics.withTextScale(textScale);
     }
 
+    /** Returns the saved customization for any variant, including one that is only being previewed. */
+    public static UiVariantProfile profile(InterfaceStyle style) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        return target == getCurrent() ? profile() : YumiConfig.getUiVariantProfile(target);
+    }
+
+    /** Chat-list metrics for an isolated preview without activating the target variant. */
+    public static ChatListMetrics chatList(Context context, InterfaceStyle style) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        StyleSpec targetSpec = StyleSpec.of(target);
+        if (target == InterfaceStyle.STANDARD_TELEGRAM) {
+            return targetSpec.chatList;
+        }
+        UiVariantProfile targetProfile = profile(target);
+        ChatListMetrics metrics = targetSpec.chatList.withDensity(targetProfile.density);
+        if (context != null) {
+            float scale = targetSpec.type.textScale * targetProfile.textScale.multiplier;
+            float textScale = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f * scale,
+                    context.getResources().getDisplayMetrics())
+                    / (16f * context.getResources().getDisplayMetrics().density);
+            metrics = metrics.withTextScale(textScale);
+        }
+        return metrics;
+    }
+
     public static ComposerMetrics composer() {
         return spec().composer;
     }
@@ -197,6 +222,20 @@ public final class UiStyleManager {
             }
         }
         return shapes().avatarRadius(defaultRadiusDp);
+    }
+
+    public static int avatarRadius(InterfaceStyle style, int defaultRadiusDp) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        if (target == InterfaceStyle.STANDARD_TELEGRAM) {
+            return StyleSpec.of(target).shapes.avatarRadius(defaultRadiusDp);
+        }
+        UiVariantProfile.AvatarShape avatarShape = profile(target).avatarShape;
+        if (avatarShape == UiVariantProfile.AvatarShape.CIRCLE) {
+            return defaultRadiusDp;
+        } else if (avatarShape == UiVariantProfile.AvatarShape.SOFT_SQUARE) {
+            return Math.max(3, Math.round(defaultRadiusDp * 0.36f));
+        }
+        return StyleSpec.of(target).shapes.avatarRadius(defaultRadiusDp);
     }
 
     public static int bubbleNearRadius() {
@@ -315,6 +354,20 @@ public final class UiStyleManager {
         }
         if (LaunchActivity.instance != null) {
             LaunchActivity.instance.rebuildAllFragments(true);
+        }
+    }
+
+    public static int bubbleRadius(InterfaceStyle style) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        if (target == InterfaceStyle.STANDARD_TELEGRAM) {
+            return SharedConfig.bubbleRadius;
+        }
+        UiVariantProfile.MessageShape messageShape = profile(target).messageShape;
+        switch (messageShape) {
+            case COMPACT: return 12;
+            case ROUNDED: return target == InterfaceStyle.LIQUID_GLASS_IOS ? 30 : 26;
+            case STYLE_DEFAULT:
+            default: return StyleSpec.of(target).shapes.bubbleRadius;
         }
     }
 }
