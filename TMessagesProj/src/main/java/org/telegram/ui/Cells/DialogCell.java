@@ -665,7 +665,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private int countWidthOld;
     private int countLeftOld;
     private boolean countAnimationIncrement;
-    private BoolAnimator animatorPollVotesMentionVisible = new BoolAnimator(this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
+    private BoolAnimator animatorPollVotesMentionVisible = new BoolAnimator(this, CubicBezierInterpolator.EASE_OUT_QUINT,
+            org.telegram.messenger.yumigram.style.UiStyleManager.duration(320));
     private ValueAnimator countAnimator;
     private ValueAnimator reactionsMentionsAnimator;
     private float countChangeProgress = 1f;
@@ -3724,13 +3725,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 });
                 if ((oldUnreadCount == 0 || markUnread) && !(!markUnread && oldMarkUnread)) {
-                    countAnimator.setDuration(220);
+                    countAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(220));
                     countAnimator.setInterpolator(new OvershootInterpolator());
                 } else if (unreadCount == 0) {
-                    countAnimator.setDuration(150);
+                    countAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(150));
                     countAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 } else {
-                    countAnimator.setDuration(430);
+                    countAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(430));
                     countAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 }
                 if (drawCount && drawCount2 && countLayout != null) {
@@ -3784,10 +3785,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 });
                 if (newHasReactionsMentions) {
-                    reactionsMentionsAnimator.setDuration(220);
+                    reactionsMentionsAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(220));
                     reactionsMentionsAnimator.setInterpolator(new OvershootInterpolator());
                 } else {
-                    reactionsMentionsAnimator.setDuration(150);
+                    reactionsMentionsAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(150));
                     reactionsMentionsAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 }
                 reactionsMentionsAnimator.start();
@@ -5564,7 +5565,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private void createStatusDrawableAnimator(int lastStatusDrawableParams, int currentStatus) {
         statusDrawableProgress = 0f;
         statusDrawableAnimator = ValueAnimator.ofFloat(0,1f);
-        statusDrawableAnimator.setDuration(220);
+        statusDrawableAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(220));
 
         statusDrawableAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         animateFromStatusDrawableParams = lastStatusDrawableParams;

@@ -24,9 +24,10 @@ These are structural directions, not a claim that all corresponding screens are 
 - `InterfaceStyle` retains the four persisted keys.
 - `StyleSpec` combines shape, material, type, motion, layout, spacing, chat-list, composer, player,
   profile and settings metrics.
-- Variant text sizes use Android's system font scaling, including custom-painted labels and profile
-  titles. Standard keeps Telegram's existing dp-based text metrics; the font-size preference does
-  not modify the selected Telegram color theme or variant geometry.
+- Variant TextViews and custom-painted navigation, folder and profile labels now use Android's
+  system font scaling. Standard keeps Telegram's existing dp-based metrics, and chat message text
+  continues to follow Telegram's per-chat font-size setting. Neither changes the selected color
+  theme.
 - `ProfileMetrics` now owns each style's expanded/collapsed header spacing, media cover height,
   title scale, header offset and action-row height; user-selected profile-header modes override
   these dimensions through the same contract instead of scattering fixed dp values across screens.
@@ -94,7 +95,8 @@ These are structural directions, not a claim that all corresponding screens are 
   progress and tab reorder transitions, chat action mode, sheet presentation, story visibility,
   chat-space/folder selection, unread-banner and
   edit-state animations, tab counters, composer transitions and style-switch feedback. Other
-  Telegram screen transitions still need accessibility integration.
+  chat-list unread/reaction counters and search-filter insertion/removal also use the reduced
+  duration. Other Telegram screen transitions still need accessibility integration.
 - Android `dp()` helpers perform density conversion only. Variant dimensions belong to their
   components; there is no application-wide style scale.
 - Variant message radii are resolved by their renderers. Switching styles no longer writes the

@@ -364,7 +364,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     private void checkCloseButtonVisible() {
         final boolean visible = closeButtonForcedVisible || editText.length() > 0;
         if (closeButtonHideDuration > 0 && visible != animatorCloseIconVisible.getValue()) {
-            animatorCloseIconVisible.setDuration(visible ? 380 : closeButtonHideDuration);
+            animatorCloseIconVisible.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(visible ? 380 : closeButtonHideDuration));
             animatorCloseIconVisible.setInterpolator(visible ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
         }
         animatorCloseIconVisible.setValue(visible, true);
@@ -466,7 +466,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         if (true /*searchContainer != null && searchContainer.getTag() != null*/) {
             TransitionSet transition = new TransitionSet();
             ChangeBounds changeBounds = new ChangeBounds();
-            changeBounds.setDuration(150);
+            changeBounds.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(150));
             transition.addTransition(new Visibility() {
                 @Override
                 public Animator onAppear(ViewGroup sceneRoot, View view, TransitionValues startValues, TransitionValues endValues) {
@@ -496,7 +496,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                     }
                     return ObjectAnimator.ofFloat(view, View.ALPHA, 1f, 0);
                 }
-            }.setDuration(150)).addTransition(changeBounds);
+            }.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(150))).addTransition(changeBounds);
             transition.setOrdering(TransitionSet.ORDERING_TOGETHER);
             transition.setInterpolator(CubicBezierInterpolator.EASE_OUT);
             transition.addListener(new Transition.TransitionListener() {
