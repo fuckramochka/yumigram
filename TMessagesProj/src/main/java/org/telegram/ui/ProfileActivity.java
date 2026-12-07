@@ -5997,7 +5997,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         nameTextView.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(4));
         nameTextView.setTextSizePx(dp(17.5f));
         nameTextView.setGravity(Gravity.LEFT);
-        nameTextView.setTypeface(AndroidUtilities.bold());
+        Typeface nameTypeface = AndroidUtilities.bold();
+        if (isProfileV2User() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // iOS Profile V2 uses a 600 weight for its 28 pt name. Android's shared bold token is normally 500.
+            nameTypeface = Typeface.create(nameTypeface, 600, false);
+        }
+        nameTextView.setTypeface(nameTypeface);
         if (isProfileV2User()) {
             // iOS keeps long names on two lines instead of squeezing them into the header.
             nameTextView.setMaxLines(2);
