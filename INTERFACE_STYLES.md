@@ -47,6 +47,8 @@ These are structural directions, not a claim that all corresponding screens are 
 - `ChatActivity` and `ChatAttachAlert` choose flat or glass backed surfaces from the active
   variant and the user's LiteMode / chat blur preferences. The attachment action grid adopts the
   active variant's control shape.
+- `ChatAvatarContainer` uses variant typography and avatar geometry for the conversation header,
+  while Standard keeps Telegram's exact title sizing and avatar radius.
 - `PlayerMetrics` gives the persistent audio panel variant-specific panel height, cover size and
   inset; its colors still come from the active Telegram theme.
 - `MainTabsActivity` applies variant-specific dock insets and shape. Standard keeps its original
