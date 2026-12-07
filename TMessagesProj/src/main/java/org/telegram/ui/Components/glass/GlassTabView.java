@@ -85,7 +85,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         imageView.setColorFilter(new PorterDuffColorFilter(Color.BLACK, PorterDuff.Mode.SRC_IN));
 
         textView = new TextView(context);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(12f));
         textView.setSingleLine();
         textView.setLines(1);
         textView.setEllipsize(TextUtils.TruncateAt.END);
@@ -473,7 +474,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
         tab.selfMeasure = true;
-        tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(11));
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
         tab.checkPlayAnimation(false);
         tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
@@ -488,7 +490,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
         tab.selfMeasure = true;
-        tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(11));
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
         tab.imageView.setVisibility(GONE);
         tab.checkPlayAnimation(false);
@@ -555,15 +558,16 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (scaledTextPaint == null) {
             scaledTextPaint = new TextPaint(defaultTextPaint);
         }
-        scaledTextPaint.setTextSize(dp(textSizeDp));
+        scaledTextPaint.setTextSize(dp(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(textSizeDp)));
         return scaledTextPaint.measureText(textView.getText().toString());
     }
 
     @Override
     public void setTextSizeDp(float textSizeDp) {
-        final float px = dp(textSizeDp);
+        final float scaledSizeDp = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(textSizeDp);
+        final float px = dp(scaledSizeDp);
         if (textView.getTextSize() != px) {
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, textSizeDp);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaledSizeDp);
             defaultTextPaint.setTextSize(px);
         }
     }
