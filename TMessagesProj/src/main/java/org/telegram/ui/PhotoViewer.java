@@ -459,7 +459,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 titleTextView[i] = new SimpleTextView(context);
                 titleTextView[i].setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
                 titleTextView[i].setTextColor(0xffffffff);
-                titleTextView[i].setTextSize(20);
+                if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                        == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+                    titleTextView[i].setTextSize(20);
+                } else {
+                    titleTextView[i].setTextSizePx(Math.round(
+                            org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context,
+                                    20 * org.telegram.messenger.yumigram.style.UiStyleManager.spec().appBar.titleScale)));
+                }
                 titleTextView[i].setTypeface(AndroidUtilities.bold());
                 titleTextView[i].setDrawablePadding(dp(4));
                 titleTextView[i].setScrollNonFitText(true);
@@ -467,8 +474,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
 
             subtitleTextView = new AnimatedTextView(context, true, false, false);
-            subtitleTextView.setAnimationProperties(.4f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
-            subtitleTextView.setTextSize(dp(14));
+            subtitleTextView.setAnimationProperties(.4f, 0,
+                    (int) org.telegram.messenger.yumigram.style.UiStyleManager.duration(320),
+                    CubicBezierInterpolator.EASE_OUT_QUINT);
+            if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                    == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+                subtitleTextView.setTextSize(dp(14));
+            } else {
+                subtitleTextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(
+                        context, 14 * org.telegram.messenger.yumigram.style.UiStyleManager.spec().appBar.subtitleScale));
+            }
             subtitleTextView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
             subtitleTextView.setTextColor(0xffffffff);
             subtitleTextView.setEllipsizeByGradient(true);
@@ -706,25 +721,32 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             super(context);
 
             backgroundPaint.setColor(Theme.ACTION_BAR_PHOTO_VIEWER_COLOR);
+            float countTextSize = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                    == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                    ? dp(14) : org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 14);
 
             left = new AnimatedTextView.AnimatedTextDrawable(false, true, true);
-            left.setAnimationProperties(.3f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
+            left.setAnimationProperties(.3f, 0,
+                    (int) org.telegram.messenger.yumigram.style.UiStyleManager.duration(320),
+                    CubicBezierInterpolator.EASE_OUT_QUINT);
             left.setTextColor(0xffffffff);
-            left.setTextSize(dp(14));
+            left.setTextSize(countTextSize);
             left.setTypeface(AndroidUtilities.bold());
             left.setCallback(this);
             left.setText("0");
             left.setOverrideFullWidth(AndroidUtilities.displaySize.x);
 
             paint.setColor(0xffffffff);
-            paint.setTextSize(dp(14));
+            paint.setTextSize(countTextSize);
             paint.setTypeface(AndroidUtilities.bold());
             setCenterText();
 
             right = new AnimatedTextView.AnimatedTextDrawable(false, true, true);
-            right.setAnimationProperties(.3f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
+            right.setAnimationProperties(.3f, 0,
+                    (int) org.telegram.messenger.yumigram.style.UiStyleManager.duration(320),
+                    CubicBezierInterpolator.EASE_OUT_QUINT);
             right.setTextColor(0xffffffff);
-            right.setTextSize(dp(14));
+            right.setTextSize(countTextSize);
             right.setTypeface(AndroidUtilities.bold());
             right.setCallback(this);
             right.setText("0");
@@ -774,7 +796,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         private boolean shown = false;
-        private AnimatedFloat showT = new AnimatedFloat(this, 0, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
+        private AnimatedFloat showT = new AnimatedFloat(this, 0,
+                org.telegram.messenger.yumigram.style.UiStyleManager.duration(350),
+                CubicBezierInterpolator.EASE_OUT_QUINT);
         private boolean nextNotAnimate;
 
         public void updateShow(boolean show, boolean animated) {
@@ -15357,7 +15381,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             setItemVisible(deleteItem, sendPhotoTypeIsPollMediaEdit, false);
         }
 
-        final boolean needGlass = sendPhotoTypeIsPollMedia;
+        final boolean liquidGlassStyle = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS
+                && org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed();
+        final boolean needGlass = sendPhotoTypeIsPollMedia || liquidGlassStyle;
         if (needGlass && actionBarBackButtonDrawableGlass == null) {
             actionBarBackButtonDrawableGlass = Blur3Utils.wrapCenteredDrawable(
                 iBlur3FactoryFrostedLiquidGlass.create(actionBarBackButton)

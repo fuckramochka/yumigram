@@ -119,7 +119,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         textView.setGravity(Gravity.LEFT);
         textView.setEllipsize(TextUtils.TruncateAt.END);
         textView.setTextColor(textColor);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+        textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(16));
         addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
 
@@ -221,7 +221,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     public void setMultiline(boolean changeSize) {
         textView.setLines(2);
         if (changeSize) {
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+            textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                     org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(14));
         } else {
             expandIfMultiline = true;
@@ -402,7 +402,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
             subtextView.setEllipsize(TextUtils.TruncateAt.END);
             ThemeBind.textColor(subtextView, Theme.key_groupcreate_sectionText, resourcesProvider);
             subtextView.setVisibility(GONE);
-            subtextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+            subtextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                     org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
             subtextView.setPadding(LocaleController.isRTL ? 0 : dp(43), 0, LocaleController.isRTL ? dp(43) : 0, 0);
             addView(subtextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, 0, 10, 0, 0));

@@ -68,6 +68,7 @@ public class BaseFragmentSimpleGlass {
         glassEngine = engine;
         glassEngine.setGlassInvalidationListener(this::invalidate);
         glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
+        final boolean liquidGlassAllowed = org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed();
 
         glassBackgroundSourceColor = new GlassSourceColor();
         glassBackgroundSourceColor.setColor(themedColor.getThemedColor());
@@ -76,7 +77,7 @@ public class BaseFragmentSimpleGlass {
         factoryColor = new BlurredBackgroundDrawableViewFactory(glassBackgroundSourceColor);
         // factoryColor.setGlassEngine(glassEngine);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && liquidGlassAllowed) {
             glassCaptureSourceCanvas = new GlassCaptureSourceCanvas();
 
             final GlassSourceRenderNode glassBackgroundSourceRenderNode =
@@ -103,6 +104,15 @@ public class BaseFragmentSimpleGlass {
             menuFactory.setLiquidGlassEffectAllowed(true);
 
             glassSourceForFadeDrawable = glassCaptureSourceCanvas.getSource(GlassCaptureSourceCanvas.SourceIndex.BLURRED);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            glassSourceForFadeDrawable = glassBackgroundSourceColor;
+            glassCaptureSourceCanvas = null;
+            glassSource = null;
+            frostedGlassSource = null;
+            factory = factoryColor;
+            menuGlassSource = null;
+            menuFactory = factoryColor;
+            frostedFactory = factoryColor;
         } else {
             glassSourceForFadeDrawable = GlassSourceEmpty.INSTANCE;
             glassCaptureSourceCanvas = null;
@@ -135,12 +145,14 @@ public class BaseFragmentSimpleGlass {
 
     @Nullable
     public GlassSourceRenderNode getGlassSource() {
-        return GlassEngine.getCurrentGlassSettings().isBlurEnabled ? glassSource : null;
+        return org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()
+                && GlassEngine.getCurrentGlassSettings().isBlurEnabled ? glassSource : null;
     }
 
     @Nullable
     public GlassSourceRenderNode getFrostedGlassSource() {
-        return GlassEngine.getCurrentGlassSettings().isBlurEnabled ? frostedGlassSource : null;
+        return org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()
+                && GlassEngine.getCurrentGlassSettings().isBlurEnabled ? frostedGlassSource : null;
     }
 
     /** After the capture: what draws {@link #getGlassSource} from outside records it again, it holds the offsets of the capture. */

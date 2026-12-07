@@ -61,6 +61,6 @@ public final class ShapeTokens {
 
     /** Liquid Glass: generous rounding, capsule controls and roomier spacing. */
     public static ShapeTokens glass() {
-        return new ShapeTokens(1f, 22, 8, 1f, 16, 24, 24, 999, 32, 20, 1, 999);
+        return new ShapeTokens(1f, 22, 4, 1f, 16, 24, 24, 999, 32, 20, 1, 999);
     }
 }

@@ -79,7 +79,7 @@ public class EmptyTextProgressView extends FrameLayout {
                 spacing.emptyStateIllustrationSize, Gravity.CENTER, 0, 0, 0, spacing.emptyStateIllustrationGap));
 
         textView = new TextView(context);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+        textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(20));
         ThemeBind.textColor(textView, Theme.key_emptyListPlaceholder, resourcesProvider);
         textView.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -148,7 +148,7 @@ public class EmptyTextProgressView extends FrameLayout {
     }
 
     public void setTextSize(int size) {
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+        textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(size));
     }
 

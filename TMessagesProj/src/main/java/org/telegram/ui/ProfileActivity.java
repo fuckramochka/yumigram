@@ -1186,6 +1186,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private ImageReceiver fallbackImage;
     private FrameLayout bottomButtonsContainer;
     private FrameLayout[] bottomButtonContainer;
+    private Button2[] bottomButtonActionBackgrounds;
     private SpannableStringBuilder bottomButtonPostText;
     private SpannableStringBuilder bottomButtonPostTextAlbum;
     private ButtonWithCounterView[] bottomButton;
@@ -3876,12 +3877,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             bottomButtonContainer = new FrameLayout[2];
             bottomButton = new ButtonWithCounterView[2];
+            bottomButtonActionBackgrounds = new Button2[2];
             for (int a = 0; a < 2; ++a) {
                 Button2 button2 = new Button2(context);
-                BlurredBackgroundDrawable drawable = getBaseSimpleGlass().factory.create(button2, new BlurredBackgroundColorProviderThemed(resourcesProvider, Theme.key_windowBackgroundWhite));
-                drawable.setPadding(dp(8));
-                drawable.setRadius(dp(22));
-                button2.setBackground(drawable);
+                bottomButtonActionBackgrounds[a] = button2;
+                if (org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()) {
+                    BlurredBackgroundDrawable drawable = getBaseSimpleGlass().factory.create(button2, new BlurredBackgroundColorProviderThemed(resourcesProvider, Theme.key_windowBackgroundWhite));
+                    drawable.setPadding(dp(8));
+                    drawable.setRadius(dp(22));
+                    button2.setBackground(drawable);
+                } else {
+                    int buttonRadius = Math.min(28, org.telegram.messenger.yumigram.style.UiStyleManager.shapes().buttonRadius);
+                    button2.setBackground(Theme.createRoundRectDrawable(dp(buttonRadius), getThemedColor(Theme.key_windowBackgroundWhite)));
+                }
 
                 bottomButtonContainer[a] = new FrameLayout(context);
 
@@ -4122,7 +4130,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             .animate()
                             .translationY(hidden ? BOTTOM_BUTTON_HIDDEN_SHIFT : 0)
                             .alpha(hidden ? 0f : 1f)
-                            .setDuration(320)
+                            .setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(320))
                             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
                             .setUpdateListener(anm -> updateBottomButtonY())
                             .withEndAction(() -> container.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE))
@@ -6008,7 +6016,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         };
         nameTextView.setTextColor(getThemedColor(Theme.key_profile_title));
         nameTextView.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(4));
-        nameTextView.setTextSizePx(dp(17.5f));
+        nameTextView.setTextSizePx(Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 17.5f)));
         nameTextView.setGravity(Gravity.LEFT);
         Typeface nameTypeface = AndroidUtilities.bold();
         if (isProfileV2User() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -6064,8 +6072,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         };
         onlineTextView.setEllipsizeByGradient(true);
-        onlineTextView.setTextColor(getProfileV2StatusInk(getThemedColor(Theme.key_actionBarDefaultSubtitle), null));
-        onlineTextView.setTextSizePx(dp(13.5f));
+        onlineTextView.setTextColor(isProfileV2User()
+                ? getProfileV2StatusInk(getThemedColor(Theme.key_actionBarDefaultSubtitle), null)
+                : applyPeerColor(getThemedColor(Theme.key_actionBarDefaultSubtitle), true, null));
+        onlineTextView.setTextSizePx(isProfileV2User()
+                ? dp(13.5f)
+                : Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 13.5f)));
         onlineTextView.setGravity(Gravity.LEFT);
         onlineTextView.setPivotX(dp(8));
         onlineTextView.setPivotY(dp(8));
@@ -6258,7 +6270,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             .setInnerPadding(11, 6, 11, 7)
             .setAnchorGap(dp(4));
         fwdRestrictedHint.setPadding(dp(8), 0, dp(8), 0);
-        fwdRestrictedHint.setGlass(getBaseSimpleGlass().factory);
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()) {
+            fwdRestrictedHint.setGlass(getBaseSimpleGlass().factory);
+        }
         frameLayout.addView(fwdRestrictedHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 150, Gravity.TOP | Gravity.FILL_HORIZONTAL));
         sharedMediaLayout.setForwardRestrictedHint(fwdRestrictedHint);
 
@@ -6470,7 +6484,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         bottomButton2Container.setVisibility(View.VISIBLE);
         bottomButton2Container.animate()
             .translationY(0)
-            .setDuration(180)
+            .setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(180))
             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
             .start();
     }
@@ -6481,7 +6495,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         sharedMediaLayout.updateTabs(true);
         bottomButton2Container.animate()
             .translationY(dp(69))
-            .setDuration(180)
+            .setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(180))
             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
             .withEndAction(() -> bottomButton2Container.setVisibility(View.GONE))
             .start();
@@ -8703,6 +8717,23 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void setupHeaderGlass() {
+        if (!org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()) {
+            if (giftsView != null) {
+                giftsView.setGlassFactory(null);
+            }
+            if (actionsView != null) {
+                actionsView.setGlassFactory(null);
+            }
+            if (musicView != null) {
+                musicView.setGlassFactory(null);
+            }
+            if (simpleActionBar != null) {
+                simpleActionBar.setButtonsGlass(null);
+                simpleActionBar.setMenuGlass(null, null);
+            }
+            buttonsGlass = null;
+            return;
+        }
         final BaseFragmentSimpleGlass glass = getBaseSimpleGlass();
         buttonsGlass = new ProfileButtonsGlass(glassEngine, glass);
         if (giftsView != null) {
@@ -8860,7 +8891,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (!mediaHeaderVisible) {
                         headerShadowAnimatorSet = new AnimatorSet();
                         headerShadowAnimatorSet.playTogether(ObjectAnimator.ofFloat(ProfileActivity.this, HEADER_SHADOW, 1.0f));
-                        headerShadowAnimatorSet.setDuration(100);
+                        headerShadowAnimatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(100));
                         headerShadowAnimatorSet.addListener(new AnimatorListenerAdapter() {
                             @Override
                             public void onAnimationEnd(Animator animation) {
@@ -8879,7 +8910,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 headerAnimatorSet = null;
             }
         });
-        headerAnimatorSet.setDuration(150);
+        headerAnimatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(150));
         headerAnimatorSet.start();
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needCheckSystemBarColors, true);
     }
@@ -9291,7 +9322,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                     ObjectAnimator.ofFloat(writeButton, View.ALPHA, 0.0f)
                             );
                         }
-                        writeButtonAnimation.setDuration(150);
+                        writeButtonAnimation.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(150));
                         writeButtonAnimation.addListener(new AnimatorListenerAdapter() {
                             @Override
                             public void onAnimationEnd(Animator animation) {
@@ -11001,7 +11032,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             updateStar();
         }
         final AnimatorSet animatorSet = new AnimatorSet();
-        animatorSet.setDuration(playProfileAnimation == 2 ? 250 : 180);
+        animatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(playProfileAnimation == 2 ? 250 : 180));
         listView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         // no stand-in for the chat's menu in the old action bar: the glass header comes in with the transition
 
@@ -13052,6 +13083,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private void updatedPeerColor() {
         adaptedColors.clear();
+        updateBottomButtonActionColors();
         if (topView != null) {
             topView.setBackgroundColorId(peerColor, true);
         }
@@ -13125,6 +13157,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         if (giftsView != null) {
             giftsView.update();
+        }
+    }
+
+    private void updateBottomButtonActionColors() {
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()
+                || bottomButtonActionBackgrounds == null) {
+            return;
+        }
+        for (Button2 button : bottomButtonActionBackgrounds) {
+            if (button != null) {
+                Theme.setDrawableColor(button.getBackground(), getThemedColor(Theme.key_windowBackgroundWhite));
+            }
         }
     }
 
@@ -14000,7 +14044,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else {
                 avatarAnimation.playTogether(ObjectAnimator.ofFloat(avatarProgressView, View.ALPHA, 0.0f));
             }
-            avatarAnimation.setDuration(180);
+            avatarAnimation.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(180));
             avatarAnimation.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -16413,7 +16457,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             scrimPaint.setAlpha((int) (255 * (float) a.getAnimatedValue()));
         });
         scrimAnimatorSet.playTogether(animators);
-        scrimAnimatorSet.setDuration(enable ? 150 : 220);
+        scrimAnimatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(enable ? 150 : 220));
         if (!enable) {
             scrimAnimatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
@@ -17782,7 +17826,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         collectibleHint.setBgColor(ColorUtils.blendARGB(collectibleHintBackgroundColor, 0x50000000, expanded));
         final boolean visible = extraHeight >= dp(82);
         if (collectibleHintVisible == null || collectibleHintVisible != visible) {
-            collectibleHint.animate().alpha((collectibleHintVisible = visible) ? 1.0f : 0.0f).setInterpolator(CubicBezierInterpolator.EASE_OUT).setDuration(200).start();
+            collectibleHint.animate().alpha((collectibleHintVisible = visible) ? 1.0f : 0.0f).setInterpolator(CubicBezierInterpolator.EASE_OUT)
+                    .setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(200)).start();
         }
     }
 

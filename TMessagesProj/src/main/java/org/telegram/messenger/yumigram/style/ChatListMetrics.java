@@ -45,4 +45,16 @@ public final class ChatListMetrics {
                 Math.round(avatarSize * scale)
         );
     }
+
+    /** Gives larger interface fonts enough vertical room without shrinking touch targets or avatars. */
+    public ChatListMetrics withTextScale(float scale) {
+        float rowScale = Math.max(1f, scale);
+        return new ChatListMetrics(
+                Math.round(rowHeight * rowScale),
+                Math.round(threeLineRowHeight * rowScale),
+                Math.round(forumRowHeight * rowScale),
+                Math.round(threeLineForumRowHeight * rowScale),
+                avatarSize
+        );
+    }
 }

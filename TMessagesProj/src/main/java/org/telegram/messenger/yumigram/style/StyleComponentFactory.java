@@ -7,7 +7,7 @@ import org.telegram.ui.ActionBar.Theme;
 /** Creates theme-bound surfaces from the active variant's geometry contracts. */
 public final class StyleComponentFactory {
 
-    public enum Surface { CARD, MODULE, MESSAGE }
+    public enum Surface { CARD, MODULE, MESSAGE, INPUT }
 
     private StyleComponentFactory() {}
 
@@ -31,6 +31,10 @@ public final class StyleComponentFactory {
                 radius = variant == UiStyleManager.getCurrent()
                         ? UiStyleManager.bubbleRadius() : shapes.bubbleRadius;
                 color = colors.incomingMessage;
+                break;
+            case INPUT:
+                radius = shapes.inputRadius;
+                color = colors.surface;
                 break;
             case CARD:
             default:

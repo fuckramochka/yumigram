@@ -1619,6 +1619,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     final Delegate delegate;
     private HintView2 fwdRestrictedHint;
     private Theme.ResourcesProvider resourcesProvider;
+    private final boolean liquidGlassTabs;
+    private Drawable solidTopPanelBackground;
+    private Drawable solidMediaTabsBackground;
+    private Drawable solidActionModeBackground;
 
     private Runnable applyBulletin;
 
@@ -1640,6 +1644,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     public SharedMediaLayout(Context context, long did, SharedMediaPreloader preloader, int commonGroupsCount, ArrayList<Integer> sortedUsers, TLRPC.ChatFull chatInfo, TLRPC.UserFull userInfo, int initialTab, int initialStoryAlbumId, BaseFragment parent, Delegate delegate, int viewType, Theme.ResourcesProvider resourcesProvider, BlurredBackgroundDrawableViewFactory iBlur3FactoryLiquidGlass) {
         super(context);
+
+        liquidGlassTabs = org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed();
 
         iBlur3SourceColor = new GlassSourceColor();
         iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
@@ -3487,7 +3493,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         for (MediaPage page : mediaPages) {
             final RecyclerListView.FastScroll fastScroll = page.listView.getFastScroll();
-            if (fastScroll != null) {
+            if (liquidGlassTabs && fastScroll != null) {
                 fastScroll.applyBlurDrawables(iBlur3FactoryLiquidGlass, simpleActionBar != null ? BlurredBackgroundProviderImpl.simpleActionBar(resourcesProvider) : BlurredBackgroundProviderImpl.topPanel(resourcesProvider));
             }
         }
@@ -3499,10 +3505,17 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             // the content exactly in the glass: the layout's background starts 14dp in and is inset by 7dp
             topPanelLayout.setPadding(dp(11), TOP_PANEL_GLASS_TOP, dp(11), TOP_PANEL_GLASS_TOP);
 
-            BlurredBackgroundDrawable topPanelLayoutBackground = iBlur3FactoryLiquidGlass.create(topPanelLayout, glassColors);
-            topPanelLayoutBackground.setRadius(dp(24));
-            topPanelLayoutBackground.setPadding(dp(7));
-            topPanelLayout.setBlurredBackground(topPanelLayoutBackground);
+            if (liquidGlassTabs) {
+                BlurredBackgroundDrawable topPanelLayoutBackground = iBlur3FactoryLiquidGlass.create(topPanelLayout, glassColors);
+                topPanelLayoutBackground.setRadius(dp(24));
+                topPanelLayoutBackground.setPadding(dp(7));
+                topPanelLayout.setBlurredBackground(topPanelLayoutBackground);
+            } else {
+                solidTopPanelBackground = Theme.createRoundRectDrawable(
+                        dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sectionRadius),
+                        getThemedColor(Theme.key_windowBackgroundWhite));
+                topPanelLayout.setBackground(solidTopPanelBackground);
+            }
 
             fragmentContextViewWrapper = new FrameLayout(context);
             topPanelLayout.addView(fragmentContextViewWrapper);
@@ -3552,13 +3565,20 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 setVisibleHeight(lastVisibleHeight);
             });
 
-            BlurredBackgroundDrawable filterTabsViewBackground = iBlur3FactoryLiquidGlass.create(scrollSlidingTextTabStrip, glassColors);
-            filterTabsViewBackground.setRadius(dp(18));
-            filterTabsViewBackground.setPadding(dp(6.666f));
             scrollSlidingTextTabStrip.setPadding(0, dp(7), 0, dp(7));
             scrollSlidingTextTabStrip.setClipToPadding(false);
-            scrollSlidingTextTabStrip.setBackground(null);
-            scrollSlidingTextTabStrip.setBlurredBackground(filterTabsViewBackground);
+            if (liquidGlassTabs) {
+                BlurredBackgroundDrawable filterTabsViewBackground = iBlur3FactoryLiquidGlass.create(scrollSlidingTextTabStrip, glassColors);
+                filterTabsViewBackground.setRadius(dp(18));
+                filterTabsViewBackground.setPadding(dp(6.666f));
+                scrollSlidingTextTabStrip.setBackground(null);
+                scrollSlidingTextTabStrip.setBlurredBackground(filterTabsViewBackground);
+            } else {
+                solidMediaTabsBackground = Theme.createRoundRectDrawable(
+                        dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius),
+                        getThemedColor(Theme.key_windowBackgroundWhite));
+                scrollSlidingTextTabStrip.setBackground(solidMediaTabsBackground);
+            }
             scrollSlidingTextTabStrip.setOpen(false);
             // the glass of the tabs (inset by its padding) 6dp from the sides of the screen
             addView(scrollSlidingTextTabStrip, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 50, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 6 - TABS_GLASS_INSET_DP, 0, 6 - TABS_GLASS_INSET_DP, 0));
@@ -3604,15 +3624,24 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     }
                 }
             };
-            searchTagsList.setBlurredFactory(iBlur3FactoryLiquidGlass, glassColors);
+            if (liquidGlassTabs) {
+                searchTagsList.setBlurredFactory(iBlur3FactoryLiquidGlass, glassColors);
+            }
             searchTagsList.setShown(0f);
             addView(searchTagsList, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38, Gravity.LEFT | Gravity.TOP, 0, 4, 0, 0));
             if (simpleActionBar == null) {
                 // the selection takes the place of the tabs: the same glass pill
-                final BlurredBackgroundDrawable actionModeBackground = iBlur3FactoryLiquidGlass.create(actionModeLayout, glassColors);
-                actionModeBackground.setRadius(dp(18));
-                actionModeBackground.setPadding(dp(6.666f));
-                actionModeLayout.setBackground(actionModeBackground);
+                if (liquidGlassTabs) {
+                    final BlurredBackgroundDrawable actionModeBackground = iBlur3FactoryLiquidGlass.create(actionModeLayout, glassColors);
+                    actionModeBackground.setRadius(dp(18));
+                    actionModeBackground.setPadding(dp(6.666f));
+                    actionModeLayout.setBackground(actionModeBackground);
+                } else {
+                    solidActionModeBackground = Theme.createRoundRectDrawable(
+                            dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sectionRadius),
+                            getThemedColor(Theme.key_windowBackgroundWhite));
+                    actionModeLayout.setBackground(solidActionModeBackground);
+                }
                 actionModeLayout.setPadding(dp(8), 0, dp(8), 0);
                 addView(actionModeLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP));
             }
@@ -13179,6 +13208,15 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     public void updateColors() {
         try {
             iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            if (solidTopPanelBackground != null) {
+                Theme.setDrawableColor(solidTopPanelBackground, getThemedColor(Theme.key_windowBackgroundWhite));
+            }
+            if (solidMediaTabsBackground != null) {
+                Theme.setDrawableColor(solidMediaTabsBackground, getThemedColor(Theme.key_windowBackgroundWhite));
+            }
+            if (solidActionModeBackground != null) {
+                Theme.setDrawableColor(solidActionModeBackground, getThemedColor(Theme.key_windowBackgroundWhite));
+            }
             if (backDrawable != null) {
                 backDrawable.setColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
             }
