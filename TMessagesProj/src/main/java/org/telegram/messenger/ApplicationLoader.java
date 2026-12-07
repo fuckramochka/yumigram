@@ -199,12 +199,22 @@ public class ApplicationLoader extends Application {
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
 
         if (PluginConfig.INSTANCE.getEnabled()) {
-            PluginsController.getInstance().init(PluginConfig.INSTANCE.getSafeMode(), () -> {
-                PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_START);
-                if (!mainInterfacePaused) {
-                    PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_RESUME);
-                }
-            });
+            try {
+                PluginsController.getInstance().init(PluginConfig.INSTANCE.getSafeMode(), () -> {
+                    try {
+                        PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_START);
+                        if (!mainInterfacePaused) {
+                            PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_RESUME);
+                        }
+                    } catch (Throwable error) {
+                        PluginConfig.INSTANCE.setSafeMode(true);
+                        FileLog.e("Plugin startup hook failed; continuing in safe mode", error);
+                    }
+                });
+            } catch (Throwable error) {
+                PluginConfig.INSTANCE.setSafeMode(true);
+                FileLog.e("Plugin engine startup failed; continuing in safe mode", error);
+            }
         }
 
         try {
