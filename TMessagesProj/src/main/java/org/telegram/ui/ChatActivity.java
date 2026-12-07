@@ -11104,7 +11104,7 @@ public class ChatActivity extends BaseFragment implements
         final ActionBarMenu actionMode = actionBar.createActionMode();
 
         LayoutTransition transition = new LayoutTransition();
-        transition.setDuration(380);
+        transition.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(380));
         transition.setInterpolator(LayoutTransition.APPEARING, CubicBezierInterpolator.EASE_OUT_QUINT);
         transition.setInterpolator(LayoutTransition.CHANGE_APPEARING, CubicBezierInterpolator.EASE_OUT_QUINT);
         transition.setInterpolator(LayoutTransition.CHANGING, CubicBezierInterpolator.EASE_OUT_QUINT);

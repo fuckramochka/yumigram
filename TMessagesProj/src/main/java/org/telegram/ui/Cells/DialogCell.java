@@ -516,6 +516,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
     private boolean allowBotOpenButton;
     private Utilities.Callback<TLRPC.User> onOpenButtonClick;
+    private final Paint interfaceSurfacePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint interfaceOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF interfaceSurfaceRect = new RectF();
     public DialogCell allowBotOpenButton(boolean allow, Utilities.Callback<TLRPC.User> onOpenClick) {
         allowBotOpenButton = allow;
         onOpenButtonClick = onOpenClick;
@@ -3896,6 +3899,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             return;
         }
 
+        drawInterfaceRowSurface(canvas);
+
         boolean needInvalidate = false;
 
         if (drawArchive && (currentDialogFolderId != 0 || isTopic && forumTopic != null && forumTopic.id == 1) && archivedChatsDrawable != null && archivedChatsDrawable.outProgress == 0.0f && translationX == 0.0f) {
@@ -5052,6 +5057,40 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (needInvalidate) {
             invalidate();
         }
+    }
+
+    /** Draw the variant's list composition behind the existing Telegram row content. */
+    private void drawInterfaceRowSurface(Canvas canvas) {
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                || customDialog != null || currentDialogId == 0
+                || translationX != 0f || cornerProgress != 0f) {
+            return;
+        }
+        org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList layout =
+                org.telegram.messenger.yumigram.style.UiStyleManager.layout().chatList;
+        if (layout != org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.FLOATING_SURFACE
+                && layout != org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES) {
+            return;
+        }
+        float horizontalInset = dp(layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 8 : 10);
+        float verticalInset = dp(layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 2 : 3);
+        interfaceSurfaceRect.set(horizontalInset, verticalInset,
+                getMeasuredWidth() - horizontalInset, getMeasuredHeight() - verticalInset);
+        interfaceSurfacePaint.setStyle(Paint.Style.FILL);
+        interfaceSurfacePaint.setColor(Theme.getColor(
+                layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES
+                        ? Theme.key_windowBackgroundWhiteInputField : Theme.key_dialogBackground,
+                resourcesProvider));
+        float radius = dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sectionRadius);
+        canvas.drawRoundRect(interfaceSurfaceRect, radius, radius, interfaceSurfacePaint);
+
+        interfaceOutlinePaint.setStyle(Paint.Style.STROKE);
+        interfaceOutlinePaint.setStrokeWidth(dp(1));
+        interfaceOutlinePaint.setColor(Theme.multAlpha(
+                Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider),
+                layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 0.28f : 0.18f));
+        canvas.drawRoundRect(interfaceSurfaceRect, radius, radius, interfaceOutlinePaint);
     }
 
     private TextPaint getTimeTextPaint() {

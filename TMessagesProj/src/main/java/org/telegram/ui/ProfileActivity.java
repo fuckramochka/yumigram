@@ -482,6 +482,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean openingAvatar;
     private boolean fragmentViewAttached;
 
+    private boolean isVariantProfileEnabled() {
+        org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        boolean standard = style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+        boolean hasSupportedPeer = userId != 0 || !standard && chatId != 0;
+        return hasSupportedPeer && !isTopic && (!standard || YumiConfig.isProfileV2Enabled());
+    }
+
     private boolean isProfileV2User() {
         return userId != 0 && !isTopic && (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
@@ -489,12 +497,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private boolean isProfileV2HeaderActive() {
-        return isProfileV2User() && !isPulledDown && (!searchMode || searchTransitionProgress > 0.001f || searchViewTransition != null);
+        if (isProfileV2User()) {
+            return !isPulledDown && (!searchMode || searchTransitionProgress > 0.001f || searchViewTransition != null);
+        }
+        return isVariantProfileEnabled() && !isPulledDown && !mediaHeaderVisible
+                && mediaHeaderAnimationProgress <= 0f && !searchMode;
     }
 
     private Integer getProfileV2SectionCardColor() {
         // The list draws profile v2 cards from the page gradient in ClippedListView.
-        return null;
+        if (!isVariantProfileEnabled() || isProfileV2User()) return null;
+        return ColorUtils.setAlphaComponent(getThemedColor(Theme.key_windowBackgroundWhite), 244);
     }
 
     private int getProfileV2CardColor(int backgroundColor, int edgeColor) {
@@ -4192,7 +4205,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 //        sharedMediaLayout.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
         if (userId == 0 || imageUpdater == null || myProfile) {
             musicView = new ProfileMusicView(context, resourcesProvider);
-            musicView.setProfileV2(isProfileV2User());
+            musicView.setProfileV2(isVariantProfileEnabled());
             musicView.setMusicPulse(profileMusicBass, profileMusicBeat, profileMusicEnergy, profileMusicAnalyzed);
             balanceView = new ProfileBalanceView(context, resourcesProvider);
             balanceView.setProfileV2(isProfileV2User());
@@ -4663,7 +4676,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (removalsPending || movesPending || additionsPending || changesPending) {
                     ValueAnimator valueAnimator = ValueAnimator.ofFloat(0, 1f);
                     valueAnimator.addUpdateListener(valueAnimator1 -> listView.invalidate());
-                    valueAnimator.setDuration(getMoveDuration());
+                    valueAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(getMoveDuration()));
                     valueAnimator.start();
                     animationIndex = getNotificationCenter().setAnimationInProgress(animationIndex, null);
                 }
@@ -6742,6 +6755,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private int getHeaderOnlyExtraHeight() {
+        if (isVariantProfileEnabled() && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            return dp(org.telegram.messenger.yumigram.style.UiStyleManager.profileMetrics().headerOffset)
+                    - ActionBar.getCurrentActionBarHeight() / 2 + getProfileV2NameExtraHeight();
+        }
         if (isProfileV2User()) {
             int headerOffset = 184;
             org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader profileHeader =
@@ -6782,8 +6800,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int getActionsExtraHeight(boolean withPills) {
         if (userId != 0 && imageUpdater != null && !myProfile)
             return 0;
-        // iOS My Profile has no action buttons; its first card moves up by 79 points.
-        final int rowHeight = isProfileV2User() && myProfile ? getActionsRowHeight() - dp(79) : getActionsRowHeight();
+        int rowHeight = getActionsRowHeight();
+        if (isProfileV2User() && myProfile) {
+            // Profile V2 omits the actions on the current user's profile.
+            rowHeight -= dp(79);
+        } else if (isVariantProfileEnabled()
+                && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            rowHeight = dp(org.telegram.messenger.yumigram.style.UiStyleManager.profileMetrics().actionRowHeight);
+        }
         return rowHeight + dp(withPills && (hasMusic || hasBalance) ? (isProfileV2User() ? 40 : 25) : 0);
     }
 
@@ -13780,7 +13805,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             emptyView.setPreventMoving(true);
         }
 
-        valueAnimator.setDuration(220);
+        valueAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(220));
         valueAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         searchViewTransition = valueAnimator;
         return valueAnimator;

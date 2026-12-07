@@ -85,6 +85,16 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         this.top = top;
         this.bottom = bottom;
 
+        org.telegram.messenger.yumigram.style.InterfaceStyle interfaceStyle =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        if (interfaceStyle != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            org.telegram.messenger.yumigram.style.MenuMetrics metrics =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.menuMetrics();
+            itemHeight = metrics.itemHeight;
+            selectorRad = metrics.itemRadius;
+            setPadding(dp(metrics.horizontalInset), 0, dp(metrics.horizontalInset), 0);
+        }
+
         textColor = getThemedColor(Theme.key_actionBarDefaultSubmenuItem);
         iconColor = getThemedColor(Theme.key_actionBarDefaultSubmenuItemIcon);
         iconColorMode = PorterDuff.Mode.MULTIPLY;
@@ -94,7 +104,9 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         themedSelectorColor = selectorColor;
 
         updateBackground();
-        setPadding(dp(18), 0, dp(18), 0);
+        if (interfaceStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            setPadding(dp(18), 0, dp(18), 0);
+        }
 
         imageView = new RLottieImageView(context);
         imageView.setScaleType(ImageView.ScaleType.CENTER);
@@ -107,7 +119,8 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         textView.setGravity(Gravity.LEFT);
         textView.setEllipsize(TextUtils.TruncateAt.END);
         textView.setTextColor(textColor);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(16));
         addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
 
         checkViewLeft = LocaleController.isRTL;
@@ -208,7 +221,8 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     public void setMultiline(boolean changeSize) {
         textView.setLines(2);
         if (changeSize) {
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(14));
         } else {
             expandIfMultiline = true;
         }
@@ -388,7 +402,8 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
             subtextView.setEllipsize(TextUtils.TruncateAt.END);
             ThemeBind.textColor(subtextView, Theme.key_groupcreate_sectionText, resourcesProvider);
             subtextView.setVisibility(GONE);
-            subtextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            subtextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
             subtextView.setPadding(LocaleController.isRTL ? 0 : dp(43), 0, LocaleController.isRTL ? dp(43) : 0, 0);
             addView(subtextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, 0, 10, 0, 0));
         }

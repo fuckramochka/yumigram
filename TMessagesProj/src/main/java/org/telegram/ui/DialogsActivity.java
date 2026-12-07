@@ -6767,15 +6767,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return;
             }
         }
-        int index = filterTabsView.getTabsCount() - 1;
+        int tabId = -1;
         ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
         for (int i = 0; i < filters.size(); ++i) {
             if (filters.get(i).id == fid) {
-                index = i;
+                tabId = i;
                 break;
             }
         }
 
+        int index = tabId < 0 ? filterTabsView.getTabsCount() - 1
+                : filterTabsView.getPositionForTabId(tabId);
+        if (index < 0 && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
+            index = filterTabsView.getPositionForTabId(filterTabsView.getDefaultTabId());
+        }
         FilterTabsView.Tab tab = filterTabsView.getTab(index);
         if (tab != null) {
             if (viewPages != null && viewPages.length > 0 && viewPages[0].selectedType == tab.id) {
@@ -6845,7 +6851,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             filterOptions = null;
         }
         final ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
-        if (filters.size() > 1) {
+        boolean yumiSpaces = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI;
+        int displayedFilterCount = 0;
+        for (MessagesController.DialogFilter filter : filters) {
+            if (filter.isDefault() || !yumiSpaces
+                    || org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, filter.id)) {
+                displayedFilterCount++;
+            }
+        }
+        if (filters.size() > 1 && displayedFilterCount > 1) {
             if (force || filterTabsView.getVisibility() != View.VISIBLE) {
                 boolean animatedUpdateItems = animated;
                 if (filterTabsView.getVisibility() != View.VISIBLE) {
@@ -6857,23 +6872,57 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 int id = filterTabsView.getCurrentTabId();
                 int stableId = filterTabsView.getCurrentTabStableId();
                 boolean selectWithStableId = false;
+                if (yumiSpaces && id >= 0 && id < filters.size() && !filters.get(id).isDefault()
+                        && !org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, filters.get(id).id)) {
+                    id = filterTabsView.getDefaultTabId();
+                    stableId = 0;
+                    updateCurrentTab = true;
+                    selectWithStableId = true;
+                    filterTabsView.resetTabId();
+                    for (int a = 0; a < viewPages.length; a++) {
+                        viewPages[a].selectedType = id;
+                    }
+                }
                 if (id != filterTabsView.getDefaultTabId() && id >= filters.size()) {
                     filterTabsView.resetTabId();
                     selectWithStableId = true;
                 }
                 filterTabsView.removeTabs();
-                for (int a = 0, N = filters.size(); a < N; a++) {
+                int[] orderedFilterIndices = yumiSpaces
+                        ? org.telegram.messenger.yumigram.style.YumiSpaceOrder.orderedIndices(currentAccount, filters)
+                        : null;
+                for (int position = 0, N = filters.size(); position < N; position++) {
+                    int a = orderedFilterIndices == null ? position : orderedFilterIndices[position];
                     if (filters.get(a).isDefault()) {
                         filterTabsView.addTab(a, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, filters.get(a).locked);
                     } else {
                         final MessagesController.DialogFilter filter = filters.get(a);
-                        filterTabsView.addTab(a, filter.localId, filter.name, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
+                        if (yumiSpaces && !org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, filter.id)) {
+                            continue;
+                        }
+                        String title = filter.name;
+                        ArrayList<TLRPC.MessageEntity> titleEntities = filter.entities;
+                        boolean noAnimateTitle = filter.title_noanimate;
+                        if (yumiSpaces) {
+                            boolean customTitle = org.telegram.messenger.yumigram.style.YumiSpaceLabels.hasOverride(currentAccount, filter.id);
+                            title = org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(currentAccount, filter.id, filter.name);
+                            String icon = org.telegram.messenger.yumigram.style.YumiSpaceIcons.get(currentAccount, filter.id);
+                            if (!icon.isEmpty()) {
+                                title = icon + " " + title;
+                                customTitle = true;
+                            }
+                            if (customTitle) {
+                                titleEntities = null;
+                                noAnimateTitle = true;
+                            }
+                        }
+                        filterTabsView.addTab(a, filter.localId, title, titleEntities, noAnimateTitle, false, filters.get(a).locked);
                     }
                 }
                 if (stableId >= 0) {
                     if (selectWithStableId) {
                         if (!filterTabsView.selectTabWithStableId(stableId)) {
-                            while (id >= 0 && !filterTabsView.selectTabWithStableId(filterTabsView.getStableId(id))) {
+                            while (id >= 0 && !filterTabsView.selectTabWithStableId(filterTabsView.getStableIdForTabId(id))) {
                                 id--;
                             }
                             if (id < 0) {
@@ -6881,7 +6930,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             }
                         }
                     }
-                    if (filterTabsView.getStableId(viewPages[0].selectedType) != stableId) {
+                    if (filterTabsView.getStableIdForTabId(viewPages[0].selectedType) != stableId) {
                         updateCurrentTab = true;
                         viewPages[0].selectedType = id;
                     }
@@ -6901,6 +6950,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         } else {
+            if (yumiSpaces) {
+                // Keep the selector's retained tab state aligned while it is hidden; otherwise
+                // re-enabling a space can restore a stale ID that no longer has a visible tab.
+                filterTabsView.selectTabWithStableId(0);
+            }
             if (filterTabsView.getVisibility() != View.GONE) {
                 filterTabsView.setIsEditing(false);
                 showDoneItem(false);
@@ -12762,7 +12816,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     }
                 });
-                storiesVisibilityAnimator2.setDuration(200);
+                storiesVisibilityAnimator2.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(200));
                 storiesVisibilityAnimator2.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 storiesVisibilityAnimator2.start();
             } else {
@@ -12835,7 +12889,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                 }
             });
-            storiesVisibilityAnimator.setDuration(200);
+            storiesVisibilityAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(200));
             storiesVisibilityAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
             storiesVisibilityAnimator.start();
         } else {

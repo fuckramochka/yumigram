@@ -523,13 +523,35 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (filters == null || filters.size() <= 1) return false;
 
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
-        for (int i = 0; i < filters.size(); i++) {
+        boolean yumiSpaces = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI;
+        int[] orderedFilterIndices = yumiSpaces
+                ? org.telegram.messenger.yumigram.style.YumiSpaceOrder.orderedIndices(currentAccount, filters)
+                : null;
+        for (int position = 0; position < filters.size(); position++) {
+            int i = orderedFilterIndices == null ? position : orderedFilterIndices[position];
             final MessagesController.DialogFilter folder = filters.get(i);
+            if (yumiSpaces && !folder.isDefault()
+                    && !org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, folder.id)) {
+                continue;
+            }
             final ActionBarMenuSubItem folderItem = new ActionBarMenuSubItem(getParentActivity(), 2, false, false, getResourceProvider());
             folderItem.setPadding(dp(18), 0, dp(18), 0);
             CharSequence title = folder.isDefault() ? getString(R.string.FilterAllChats) : folder.name;
+            boolean customTitle = false;
+            if (yumiSpaces && !folder.isDefault()) {
+                title = org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(currentAccount, folder.id, folder.name);
+                String icon = org.telegram.messenger.yumigram.style.YumiSpaceIcons.get(currentAccount, folder.id);
+                if (!icon.isEmpty()) {
+                    title = icon + " " + title;
+                    customTitle = true;
+                }
+                if (org.telegram.messenger.yumigram.style.YumiSpaceLabels.hasOverride(currentAccount, folder.id)) {
+                    customTitle = true;
+                }
+            }
             title = Emoji.replaceEmoji(title, folderItem.getTextView().getPaint().getFontMetricsInt(), false);
-            if (!folder.isDefault()) {
+            if (!folder.isDefault() && !customTitle) {
                 title = MessageObject.replaceAnimatedEmoji(title, folder.entities, folderItem.getTextView().getPaint().getFontMetricsInt());
             }
             final int unreadCount = folder.isDefault()
@@ -548,13 +570,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 title = titleWithCounter;
                 folderItem.setContentDescription(
                         TextUtils.concat(
-                                folder.isDefault() ? getString(R.string.FilterAllChats) : folder.name,
+                                title,
                                 "\n",
                                 LocaleController.formatPluralString("AccDescrUnreadCount", unreadCount)
                         )
                 );
             }
-            folderItem.setEmojiCacheType(folder.title_noanimate ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES);
+            folderItem.setEmojiCacheType(folder.title_noanimate || customTitle
+                    ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES);
             final int color = getMessagesController().folderTags ? folder.color : -1;
             folderItem.setTextAndIcon(title, 0, new FolderDrawable(getContext(), R.drawable.msg_folders, color));
             folderItem.getTextView().setEmojiColor(getThemedColor(Theme.key_featuredStickers_addButton));

@@ -55,9 +55,15 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     private static final int ANIMATOR_ID_SEARCH_ICON_VISIBLE = 1;
     private static final int ANIMATOR_ID_SEARCH_FILTERS_WIDTH = 2;
 
-    private final BoolAnimator animatorCloseIconVisible = new BoolAnimator(ANIMATOR_ID_CLOSE_BUTTON_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, false);
-    private final BoolAnimator animatorSearchIconVisible = new BoolAnimator(ANIMATOR_ID_SEARCH_ICON_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, true);
-    private final FactorAnimator animatorSearchFiltersWidth = new FactorAnimator(ANIMATOR_ID_SEARCH_FILTERS_WIDTH, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 280);
+    private final BoolAnimator animatorCloseIconVisible = new BoolAnimator(ANIMATOR_ID_CLOSE_BUTTON_VISIBLE, this,
+            CubicBezierInterpolator.EASE_OUT_QUINT,
+            org.telegram.messenger.yumigram.style.UiStyleManager.duration(380), false);
+    private final BoolAnimator animatorSearchIconVisible = new BoolAnimator(ANIMATOR_ID_SEARCH_ICON_VISIBLE, this,
+            CubicBezierInterpolator.EASE_OUT_QUINT,
+            org.telegram.messenger.yumigram.style.UiStyleManager.duration(380), true);
+    private final FactorAnimator animatorSearchFiltersWidth = new FactorAnimator(ANIMATOR_ID_SEARCH_FILTERS_WIDTH, this,
+            AnimatorUtils.DECELERATE_INTERPOLATOR,
+            org.telegram.messenger.yumigram.style.UiStyleManager.duration(280));
 
     private final Theme.ResourcesProvider resourcesProvider;
 
@@ -95,7 +101,8 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 return super.onKeyDown(keyCode, event);
             }
         };
-        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(15));
         editText.setCursorWidth(1.5f);
         editText.setInputType(editText.getInputType() | InputType.TYPE_TEXT_VARIATION_FILTER);
         editText.setSingleLine(true);
@@ -210,12 +217,22 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     }
 
     public void setupBlurredBackground(BlurredBackgroundDrawable drawable) {
-        drawable.setRadius(dp(20));
+        int radius = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                ? 20 : org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sectionRadius;
+        drawable.setRadius(dp(radius));
         drawable.setPadding(dp(4));
         blurredBackgroundDrawable = drawable;
     }
 
     public void setBlurredBackgroundVisibility(float visibility) {
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                && (!org.telegram.messenger.yumigram.style.UiStyleManager.material().blurEnabled
+                || !org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()
+                || !org.telegram.messenger.SharedConfig.chatBlurEnabled())) {
+            visibility = 0f;
+        }
         final int alpha = (int) (255 * visibility);
         boolean changed = false;
         if (blurredBackgroundDrawable != null) {
@@ -275,9 +292,12 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     @Override
     public void updateColors() {
         final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        final int radius = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                ? 20 : org.telegram.messenger.yumigram.style.UiStyleManager.shapes().buttonRadius;
         bg = isSectionBackground ?
-            Theme.createRoundRectDrawableShadowed(dp(20), getThemedColor(Theme.key_windowBackgroundWhite)) :
-            Theme.createRoundRectDrawable(dp(20), isWhiteBackground ? getThemedColor(Theme.key_windowBackgroundWhite) : getThemedColor(Theme.key_windowBackgroundWhiteBlackText, isDark ? 0.07f : 0.05f));
+            Theme.createRoundRectDrawableShadowed(dp(radius), getThemedColor(Theme.key_windowBackgroundWhite)) :
+            Theme.createRoundRectDrawable(dp(radius), isWhiteBackground ? getThemedColor(Theme.key_windowBackgroundWhite) : getThemedColor(Theme.key_windowBackgroundWhiteBlackText, isDark ? 0.07f : 0.05f));
         searchIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
         closeIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
         closeIcon.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(17)));

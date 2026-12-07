@@ -100,10 +100,12 @@ public class TextCheckCell extends FrameLayout {
         this.resourcesProvider = resourcesProvider;
 
         this.padding = padding;
+        height = org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().checkRowHeight;
 
         textView = new TextView(context);
         ThemeBind.textColor(textView, dialog ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(16));
         textView.setLines(1);
         textView.setMaxLines(1);
         textView.setSingleLine(true);
@@ -113,7 +115,8 @@ public class TextCheckCell extends FrameLayout {
 
         valueTextView = new TextView(context);
         ThemeBind.textColor(valueTextView, dialog ? Theme.key_dialogIcon : Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         valueTextView.setLines(1);
         valueTextView.setMaxLines(1);
@@ -150,7 +153,9 @@ public class TextCheckCell extends FrameLayout {
         if (isMultiline) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
         } else {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(valueTextView.getVisibility() == VISIBLE ? 64 : height) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
+            int targetHeight = valueTextView.getVisibility() == VISIBLE
+                    ? org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().valueRowHeight : height;
+            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(targetHeight) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
         }
     }
 
@@ -401,9 +406,14 @@ public class TextCheckCell extends FrameLayout {
             Paint dividerPaint = resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : Theme.dividerPaint;
             if (dividerPaint != null) {
                 if (imageView != null) {
-                    canvas.drawLine(LocaleController.isRTL ? 0 : padding, getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? padding : 0), getMeasuredHeight() - 1, dividerPaint);
+                    int inset = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                            == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                            ? padding : Math.max(padding, org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().dividerInset);
+                    int pixelInset = AndroidUtilities.dp(inset);
+                    canvas.drawLine(LocaleController.isRTL ? 0 : pixelInset, getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? pixelInset : 0), getMeasuredHeight() - 1, dividerPaint);
                 } else {
-                    canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(20) : 0), getMeasuredHeight() - 1, dividerPaint);
+                    int inset = org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().dividerInset;
+                    canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(inset), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(inset) : 0), getMeasuredHeight() - 1, dividerPaint);
                 }
             }
         }

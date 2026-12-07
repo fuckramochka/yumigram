@@ -57,7 +57,9 @@ public class EmptyTextProgressView extends FrameLayout {
         this.progressView = progressView;
 
         textViewLayout = new LinearLayout(context);
-        textViewLayout.setPadding(AndroidUtilities.dp(20), 0, AndroidUtilities.dp(20), 0);
+        org.telegram.messenger.yumigram.style.SpacingTokens spacing = org.telegram.messenger.yumigram.style.UiStyleManager.spacing();
+        textViewLayout.setPadding(AndroidUtilities.dp(spacing.emptyStateInset), 0,
+                AndroidUtilities.dp(spacing.emptyStateInset), 0);
         textViewLayout.setGravity(Gravity.CENTER_HORIZONTAL);
         textViewLayout.setClipChildren(false);
         textViewLayout.setClipToPadding(false);
@@ -73,10 +75,12 @@ public class EmptyTextProgressView extends FrameLayout {
 //                lottieImageView.playAnimation();
 //            }
 //        });
-        textViewLayout.addView(lottieImageView, LayoutHelper.createLinear(150, 150, Gravity.CENTER, 0, 0, 0, 20));
+        textViewLayout.addView(lottieImageView, LayoutHelper.createLinear(spacing.emptyStateIllustrationSize,
+                spacing.emptyStateIllustrationSize, Gravity.CENTER, 0, 0, 0, spacing.emptyStateIllustrationGap));
 
         textView = new TextView(context);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(20));
         ThemeBind.textColor(textView, Theme.key_emptyListPlaceholder, resourcesProvider);
         textView.setGravity(Gravity.CENTER_HORIZONTAL);
         textView.setText(LocaleController.getString(R.string.NoResult));
@@ -95,13 +99,16 @@ public class EmptyTextProgressView extends FrameLayout {
     }
 
     public void showProgress(boolean animated) {
-        AndroidUtilities.updateViewVisibilityAnimated(textView, false, 0.9f, animated);
-        AndroidUtilities.updateViewVisibilityAnimated(progressView, true, 1f, animated);
+        boolean allowAnimation = animated
+                && !org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
+        AndroidUtilities.updateViewVisibilityAnimated(textView, false, 0.9f, allowAnimation);
+        AndroidUtilities.updateViewVisibilityAnimated(progressView, true, 1f, allowAnimation);
     }
 
     public void showTextView() {
-        AndroidUtilities.updateViewVisibilityAnimated(textView, true, 0.9f, true);
-        AndroidUtilities.updateViewVisibilityAnimated(progressView, false, 1f, true);
+        boolean allowAnimation = !org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
+        AndroidUtilities.updateViewVisibilityAnimated(textView, true, 0.9f, allowAnimation);
+        AndroidUtilities.updateViewVisibilityAnimated(progressView, false, 1f, allowAnimation);
     }
 
     public void setText(String text) {
@@ -141,7 +148,8 @@ public class EmptyTextProgressView extends FrameLayout {
     }
 
     public void setTextSize(int size) {
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(size));
     }
 
     public void setShowAtCenter(boolean value) {

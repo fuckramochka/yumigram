@@ -42,7 +42,7 @@ public class HeaderCell extends FrameLayout {
     private TextView textView;
     private AnimatedTextView animatedTextView;
     private SimpleTextView textView2;
-    private int height = 40;
+    private int height = org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().sectionHeaderHeight;
     private final Theme.ResourcesProvider resourcesProvider;
     private final boolean animated;
 
@@ -83,7 +83,8 @@ public class HeaderCell extends FrameLayout {
 
         if (animated) {
             animatedTextView = new AnimatedTextView(getContext());
-            animatedTextView.setTextSize(AndroidUtilities.dp(14));
+            animatedTextView.setTextSize(AndroidUtilities.dp(
+                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(14)));
             animatedTextView.setTypeface(AndroidUtilities.bold());
             animatedTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
             ThemeBind.textColor(animatedTextView, textColorKey, resourcesProvider);
@@ -92,7 +93,8 @@ public class HeaderCell extends FrameLayout {
             addView(animatedTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, height - topMargin, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, padding, topMargin, padding, text2 ? 0 : bottomMargin));
         } else {
             textView = new TextView(getContext());
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(14));
             textView.setTypeface(AndroidUtilities.bold());
             textView.setEllipsize(TextUtils.TruncateAt.END);
             textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
@@ -104,7 +106,7 @@ public class HeaderCell extends FrameLayout {
 
         if (text2) {
             textView2 = new SimpleTextView(getContext());
-            textView2.setTextSize(13);
+            textView2.setTextSize(Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13)));
             textView2.setGravity((LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP);
             addView(textView2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, padding, 21, padding, bottomMargin));
         }
@@ -164,9 +166,11 @@ public class HeaderCell extends FrameLayout {
 
     public void setTextSize(float dip) {
         if (animated) {
-            animatedTextView.setTextSize(AndroidUtilities.dp(dip));
+            animatedTextView.setTextSize(AndroidUtilities.dp(
+                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(dip)));
         } else {
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, dip);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(dip));
         }
     }
 

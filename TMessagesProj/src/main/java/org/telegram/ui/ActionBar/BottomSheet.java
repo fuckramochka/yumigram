@@ -30,6 +30,7 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.Region;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -227,6 +228,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     protected boolean allowNestedScroll = true;
 
     protected Drawable shadowDrawable;
+    private GradientDrawable variantSheetBackground;
 
     /**
      * NinePatchDrawable does not report the color filter it was given (getColorFilter() returns null), which made the
@@ -1364,6 +1366,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         Rect padding = new Rect();
         shadowDrawable = new FilterTrackingDrawable(context.getResources().getDrawable(R.drawable.sheet_shadow_round).mutate());
         shadowDrawable.setColorFilter(themedBackgroundFilter = new PorterDuffColorFilter(internalBackgroundColor = getThemedColor(Theme.key_dialogBackground), PorterDuff.Mode.MULTIPLY));
+        if (Build.VERSION.SDK_INT >= 21
+                && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            variantSheetBackground = new GradientDrawable();
+            variantSheetBackground.setColor(internalBackgroundColor);
+            variantSheetBackground.setCornerRadius(dp(
+                    org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sheetRadius));
+        }
         shadowDrawable.getPadding(padding);
         backgroundPaddingLeft = padding.left;
         backgroundPaddingTop = padding.top;
@@ -1570,7 +1580,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     onContainerTranslationYChanged(translationY);
                 }
             };
-            containerView.setBackgroundDrawable(shadowDrawable);
+            containerView.setBackgroundDrawable(variantSheetBackground != null ? variantSheetBackground : shadowDrawable);
+            if (variantSheetBackground != null) {
+                containerView.setElevation(dp(8));
+                containerView.setClipToOutline(true);
+            }
             containerView.setPadding(backgroundPaddingLeft, (applyTopPadding ? dp(8) : 0) + backgroundPaddingTop - 1, backgroundPaddingLeft, (applyBottomPadding ? dp(8) : 0));
         }
         containerView.setVisibility(View.INVISIBLE);
@@ -1755,6 +1769,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     public void setBackgroundColor(int color) {
         shadowDrawable.setColorFilter(color, PorterDuff.Mode.MULTIPLY);
+        if (variantSheetBackground != null) {
+            variantSheetBackground.setColor(color);
+        }
         if (internalBackgroundColor != color) {
             internalBackgroundColor = color;
             if (container != null) {
@@ -1965,7 +1982,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 currentSheetAnimation.setDuration(250);
                 currentSheetAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
             } else {
-                currentSheetAnimation.setDuration(openDuration);
+                currentSheetAnimation.setDuration(
+                        org.telegram.messenger.yumigram.style.UiStyleManager.duration(openDuration));
                 currentSheetAnimation.setInterpolator(openInterpolator);
             }
             currentSheetAnimation.setStartDelay(waitingKeyboard ? 0 : 20);

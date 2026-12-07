@@ -90,6 +90,11 @@ public class FilterTabsView extends FrameLayout {
         return positionToStableId.get(selectedType, -1);
     }
 
+    public int getStableIdForTabId(int tabId) {
+        int position = idToPosition.get(tabId, -1);
+        return position < 0 ? -1 : positionToStableId.get(position, -1);
+    }
+
     public boolean selectTabWithStableId(int stableId) {
         for (int i = 0; i < tabs.size(); i++) {
             if (positionToStableId.get(i, -1) == stableId) {
@@ -178,9 +183,17 @@ public class FilterTabsView extends FrameLayout {
         }
     }
 
-    private static final float TAB_PADDING_WIDTH = 24;
-    private static final float TAB_INTERNAL_PADDING = 12.5f;
     private static final float TAB_COUNTER_HEIGHT = 17.333f;
+
+    private final org.telegram.messenger.yumigram.style.FilterTabsMetrics styleMetrics;
+
+    private float tabGap() {
+        return styleMetrics.itemGap;
+    }
+
+    private long styleDuration(long baseDuration) {
+        return org.telegram.messenger.yumigram.style.UiStyleManager.duration(baseDuration);
+    }
 
     public class TabView extends View {
 
@@ -294,7 +307,7 @@ public class FilterTabsView extends FrameLayout {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int w = currentTab.getWidth(false) + dp(TAB_PADDING_WIDTH) + additionalTabWidth;
+            int w = currentTab.getWidth(false) + dp(tabGap()) + additionalTabWidth;
             setMeasuredDimension(w, MeasureSpec.getSize(heightMeasureSpec));
         }
 
@@ -771,7 +784,7 @@ public class FilterTabsView extends FrameLayout {
                 invalidate();
             });
             animatorSet.playTogether(animator);
-            animatorSet.setDuration(50);
+            animatorSet.setDuration(styleDuration(50));
             animatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -877,7 +890,7 @@ public class FilterTabsView extends FrameLayout {
             if (dt > 17) {
                 dt = 17;
             }
-            animationTime += dt / 320.0f;
+            animationTime += dt / (float) styleDuration(320);
             setAnimationIdicatorProgress(interpolator.getInterpolation(animationTime));
             if (animationTime > 1.0f) {
                 animationTime = 1.0f;
@@ -918,17 +931,17 @@ public class FilterTabsView extends FrameLayout {
     public FilterTabsView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        styleMetrics = org.telegram.messenger.yumigram.style.UiStyleManager.filterTabs();
         textCounterPaint.setTextSize(dpf2(11f));
         textCounterPaint.setTypeface(AndroidUtilities.bold());
-        textPaint.setTextSize(dpf2(14f));
+        textPaint.setTextSize(dpf2(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(styleMetrics.labelSize)));
         textPaint.setTypeface(AndroidUtilities.bold());
         deletePaint.setStyle(Paint.Style.STROKE);
         deletePaint.setStrokeCap(Paint.Cap.ROUND);
         deletePaint.setStrokeWidth(dp(1.5f));
 
         selectorDrawable = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, null);
-        float rad = AndroidUtilities.dpf2(14);
-        selectorDrawable.setCornerRadii(new float[]{rad, rad, rad, rad, rad, rad, rad, rad});
+        selectorDrawable.setCornerRadius(dpf2(styleMetrics.indicatorRadius));
         selectorDrawable.setColor(Theme.getColor(tabLineColorKey, resourcesProvider));
 
         setHorizontalScrollBarEnabled(false);
@@ -977,7 +990,7 @@ public class FilterTabsView extends FrameLayout {
                         listView.invalidate();
                         invalidate();
                     });
-                    valueAnimator.setDuration(getMoveDuration());
+                    valueAnimator.setDuration(styleDuration(getMoveDuration()));
                     valueAnimator.start();
                 }
                 super.runPendingAnimations();
@@ -1042,7 +1055,7 @@ public class FilterTabsView extends FrameLayout {
                             }
                         });
                         tabView.changeAnimator = valueAnimator;
-                        valueAnimator.setDuration(getMoveDuration());
+                        valueAnimator.setDuration(styleDuration(getMoveDuration()));
                         valueAnimator.start();
                     }
                 }
@@ -1112,7 +1125,7 @@ public class FilterTabsView extends FrameLayout {
         });
         ItemTouchHelper itemTouchHelper = new ItemTouchHelper(new TouchHelperCallback());
         itemTouchHelper.attachToRecyclerView(listView);
-        listViewPaddingH = Math.max(0, dp(23.5f - TAB_PADDING_WIDTH / 2f));
+        listViewPaddingH = Math.max(0, dp(23.5f - tabGap() / 2f));
         listView.setPadding(listViewPaddingH, 0, listViewPaddingH, 0);
         listView.setClipToPadding(false);
         listView.setDrawSelectorBehind(true);
@@ -1253,7 +1266,7 @@ public class FilterTabsView extends FrameLayout {
                 }
             }
         });
-        unreadOnlyBannerAnimator.setDuration(320);
+        unreadOnlyBannerAnimator.setDuration(styleDuration(320));
         unreadOnlyBannerAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         unreadOnlyBannerAnimator.start();
     }
@@ -1414,7 +1427,7 @@ public class FilterTabsView extends FrameLayout {
         Tab tab = new Tab(id, text(text, entities), noanimate);
         tab.isDefault = isDefault;
         tab.isLocked = isLocked;
-        allTabsWidth += tab.getWidth(true) + dp(TAB_PADDING_WIDTH);
+        allTabsWidth += tab.getWidth(true) + dp(tabGap());
         tabs.add(tab);
     }
 
@@ -1433,7 +1446,7 @@ public class FilterTabsView extends FrameLayout {
         Tab tab = new Tab(id, text, noanimate);
         tab.isDefault = isDefault;
         tab.isLocked = isLocked;
-        allTabsWidth += tab.getWidth(true) + dp(TAB_PADDING_WIDTH);
+        allTabsWidth += tab.getWidth(true) + dp(tabGap());
         tabs.add(tab);
     }
 
@@ -1479,7 +1492,7 @@ public class FilterTabsView extends FrameLayout {
 
         colorChangeAnimator = new AnimatorSet();
         colorChangeAnimator.playTogether(ObjectAnimator.ofFloat(this, COLORS, 0.0f, 1.0f));
-        colorChangeAnimator.setDuration(320);
+        colorChangeAnimator.setDuration(styleDuration(320));
         colorChangeAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
@@ -1508,6 +1521,10 @@ public class FilterTabsView extends FrameLayout {
         return positionToId.get(getTabsCount() - 1, 0);
     }
 
+    public int getPositionForTabId(int tabId) {
+        return idToPosition.get(tabId, -1);
+    }
+
     public int getSelectorColorKey() {
         return selectorColorKey;
     }
@@ -1522,7 +1539,7 @@ public class FilterTabsView extends FrameLayout {
             positionToWidth.put(a, tabWidth);
             positionToCount.put(a, tabs.get(a).counter);
             positionToX.put(a, xOffset + additionalTabWidth / 2);
-            xOffset += tabWidth + dp(TAB_PADDING_WIDTH) + additionalTabWidth;
+            xOffset += tabWidth + dp(tabGap()) + additionalTabWidth;
         }
     }
 
@@ -1562,7 +1579,7 @@ public class FilterTabsView extends FrameLayout {
         }
         if (isEditing) {
             if (editingStartAnimationProgress < 1.0f) {
-                editingStartAnimationProgress += dt / 180.0f;
+                editingStartAnimationProgress += dt / (float) styleDuration(180);
                 if (editingStartAnimationProgress > 1.0f) {
                     editingStartAnimationProgress = 1.0f;
                 }
@@ -1570,7 +1587,7 @@ public class FilterTabsView extends FrameLayout {
             }
         } else if (!isEditing) {
             if (editingStartAnimationProgress > 0.0f) {
-                editingStartAnimationProgress -= dt / 180.0f;
+                editingStartAnimationProgress -= dt / (float) styleDuration(180);
                 if (editingStartAnimationProgress < 0.0f) {
                     editingStartAnimationProgress = 0.0f;
                 }
@@ -1612,10 +1629,10 @@ public class FilterTabsView extends FrameLayout {
                     float prevH = positionToCount.get(idx1) != 0 ? 1 : 0;
                     float newH = positionToCount.get(idx2) != 0 ? 1 : 0;
                     if (additionalTabWidth != 0) {
-                        indicatorX = lerp(prevX, newX, animatingIndicatorProgress) + dp(TAB_PADDING_WIDTH / 2f);
+                        indicatorX = lerp(prevX, newX, animatingIndicatorProgress) + dp(tabGap() / 2f);
                     } else {
                         int x = positionToX.get(position);
-                        indicatorX = lerp(prevX, newX, animatingIndicatorProgress) - (x - holder.itemView.getLeft()) + dp(TAB_PADDING_WIDTH / 2f);
+                        indicatorX = lerp(prevX, newX, animatingIndicatorProgress) - (x - holder.itemView.getLeft()) + dp(tabGap() / 2f);
                     }
                     indicatorWidth = lerp(prevW, newW, animatingIndicatorProgress);
                     counterVisible = lerp(prevH, newH, animatingIndicatorProgress);
@@ -1646,9 +1663,11 @@ public class FilterTabsView extends FrameLayout {
 
             final float add = additionalTabWidth / 2f;
 
-            final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
-            selectorDrawable.setBounds((int) (indicatorX - dp(TAB_INTERNAL_PADDING) - add), y, (int) (indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add), y + dp(28));
-            selectorDrawable.setAlpha(31);
+            final int indicatorHeight = dp(styleMetrics.indicatorHeight);
+            final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - indicatorHeight / 2;
+            selectorDrawable.setBounds((int) (indicatorX - dp(styleMetrics.itemInset) - add), y,
+                    (int) (indicatorX + indicatorWidth + dp(styleMetrics.itemInset) + add), y + indicatorHeight);
+            selectorDrawable.setAlpha(styleMetrics.indicatorAlpha);
             selectorDrawable.draw(canvas);
             canvas.restore();
         }
@@ -1884,7 +1903,7 @@ public class FilterTabsView extends FrameLayout {
                     defaultTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
                 }
                 for (int b = 0; b < N; b++) {
-                    allTabsWidth += tabs.get(b).getWidth(true) + dp(TAB_PADDING_WIDTH);
+                    allTabsWidth += tabs.get(b).getWidth(true) + dp(tabGap());
                 }
                 break;
             }
@@ -1920,7 +1939,7 @@ public class FilterTabsView extends FrameLayout {
                 defaultTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
             }
             for (int b = 0, N = tabs.size(); b < N; b++) {
-                allTabsWidth += tabs.get(b).getWidth(true) + dp(TAB_PADDING_WIDTH);
+                    allTabsWidth += tabs.get(b).getWidth(true) + dp(tabGap());
             }
         }
     }

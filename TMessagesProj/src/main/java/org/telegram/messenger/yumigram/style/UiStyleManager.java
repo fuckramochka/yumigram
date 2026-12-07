@@ -89,6 +89,27 @@ public final class UiStyleManager {
         return spec().player;
     }
 
+    public static FilterTabsMetrics filterTabs() {
+        return spec().filterTabs;
+    }
+
+    public static ProfileMetrics profileMetrics() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? spec().profile : spec().profile.withHeaderStyle(profile().profileHeaderStyle);
+    }
+
+    public static SettingsMetrics settingsMetrics() {
+        return spec().settings;
+    }
+
+    public static MenuMetrics menuMetrics() {
+        return spec().menu;
+    }
+
+    public static AppBarMetrics appBarMetrics() {
+        return spec().appBar;
+    }
+
     public static UiVariantProfile profile() {
         InterfaceStyle style = getCurrent();
         if (cachedProfile == null || cachedProfileStyle != style) {
@@ -96,6 +117,12 @@ public final class UiStyleManager {
             cachedProfileStyle = style;
         }
         return cachedProfile;
+    }
+
+    /** Returns the profile header customization for this variant; Standard remains untouched. */
+    public static UiVariantProfile.ProfileHeaderStyle profileHeaderStyle() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? UiVariantProfile.ProfileHeaderStyle.STYLE_DEFAULT : profile().profileHeaderStyle;
     }
 
     public static boolean isGlassEffectAllowed() {
