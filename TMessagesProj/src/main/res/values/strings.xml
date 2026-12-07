@@ -96,7 +96,7 @@
     <string name="YumiAiLocalModelRemoved">Local model removed</string>
     <string name="YumiSectionUI">Interface &amp; Player</string>
     <string name="YumiStyleTitle">Interface Style</string>
-    <string name="YumiStyleMd3Pixel">MD3 Pixel OS</string>
+    <string name="YumiStyleMd3Pixel">MD3 Pixel</string>
     <string name="YumiStyleLiquidGlass">Liquid Glass</string>
     <string name="YumiStyleYumi">Yumi</string>
     <string name="YumiStyleStandard">Standard Telegram</string>

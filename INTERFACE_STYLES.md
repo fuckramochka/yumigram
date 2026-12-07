@@ -33,6 +33,8 @@ These are structural directions, not a claim that all corresponding screens are 
   shape contract; preview cards request a target variant without swapping the live UI.
 - Shared action-menu rows follow the active variant's hit-height, inset, corner and type metrics;
   Standard keeps Telegram's existing menu rows.
+- Client-owned action-menu row geometry is held in `MenuMetrics`, so row hit-height, radius and
+  horizontal inset stay part of each variant contract instead of being selected inline in the view.
 - Client-owned bottom sheets use each variant's sheet radius and theme-derived background;
   Standard retains Telegram's original shadow drawable and geometry.
 - `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`. Yumi

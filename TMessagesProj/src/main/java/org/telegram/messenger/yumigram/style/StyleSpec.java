@@ -21,12 +21,13 @@ public final class StyleSpec {
     public final FilterTabsMetrics filterTabs;
     public final ProfileMetrics profile;
     public final SettingsMetrics settings;
+    public final MenuMetrics menu;
 
     public StyleSpec(InterfaceStyle style, ShapeTokens shapes, MaterialTokens material,
                      TypeTokens type, MotionTokens motion, InterfaceLayout layout,
                      SpacingTokens spacing, ChatListMetrics chatList, ComposerMetrics composer,
                      PlayerMetrics player, FilterTabsMetrics filterTabs, ProfileMetrics profile,
-                     SettingsMetrics settings) {
+                     SettingsMetrics settings, MenuMetrics menu) {
         this.style = style;
         this.shapes = shapes;
         this.material = material;
@@ -40,23 +41,24 @@ public final class StyleSpec {
         this.filterTabs = filterTabs;
         this.profile = profile;
         this.settings = settings;
+        this.menu = menu;
     }
 
     public static StyleSpec of(InterfaceStyle style) {
         switch (style) {
             case MD3_PIXEL:
                 return new StyleSpec(style, ShapeTokens.md3(), MaterialTokens.md3(),
-                        TypeTokens.md3(), MotionTokens.md3(), InterfaceLayout.md3(), SpacingTokens.md3(), ChatListMetrics.md3(), ComposerMetrics.md3(), PlayerMetrics.md3(), FilterTabsMetrics.md3(), ProfileMetrics.md3(), SettingsMetrics.md3());
+                        TypeTokens.md3(), MotionTokens.md3(), InterfaceLayout.md3(), SpacingTokens.md3(), ChatListMetrics.md3(), ComposerMetrics.md3(), PlayerMetrics.md3(), FilterTabsMetrics.md3(), ProfileMetrics.md3(), SettingsMetrics.md3(), MenuMetrics.md3());
             case LIQUID_GLASS_IOS:
                 return new StyleSpec(style, ShapeTokens.glass(), MaterialTokens.glass(),
-                        TypeTokens.glass(), MotionTokens.glass(), InterfaceLayout.glass(), SpacingTokens.glass(), ChatListMetrics.glass(), ComposerMetrics.glass(), PlayerMetrics.glass(), FilterTabsMetrics.glass(), ProfileMetrics.glass(), SettingsMetrics.glass());
+                        TypeTokens.glass(), MotionTokens.glass(), InterfaceLayout.glass(), SpacingTokens.glass(), ChatListMetrics.glass(), ComposerMetrics.glass(), PlayerMetrics.glass(), FilterTabsMetrics.glass(), ProfileMetrics.glass(), SettingsMetrics.glass(), MenuMetrics.glass());
             case STANDARD_TELEGRAM:
                 return new StyleSpec(style, ShapeTokens.telegram(), MaterialTokens.plain(),
-                        TypeTokens.telegram(), MotionTokens.telegram(), InterfaceLayout.telegram(), SpacingTokens.telegram(), ChatListMetrics.telegram(), ComposerMetrics.telegram(), PlayerMetrics.telegram(), FilterTabsMetrics.telegram(), ProfileMetrics.telegram(), SettingsMetrics.telegram());
+                        TypeTokens.telegram(), MotionTokens.telegram(), InterfaceLayout.telegram(), SpacingTokens.telegram(), ChatListMetrics.telegram(), ComposerMetrics.telegram(), PlayerMetrics.telegram(), FilterTabsMetrics.telegram(), ProfileMetrics.telegram(), SettingsMetrics.telegram(), MenuMetrics.telegram());
             case YUMI:
             default:
                 return new StyleSpec(InterfaceStyle.YUMI, ShapeTokens.yumi(), MaterialTokens.plain(),
-                        TypeTokens.yumi(), MotionTokens.yumi(), InterfaceLayout.yumi(), SpacingTokens.yumi(), ChatListMetrics.yumi(), ComposerMetrics.yumi(), PlayerMetrics.yumi(), FilterTabsMetrics.yumi(), ProfileMetrics.yumi(), SettingsMetrics.yumi());
+                        TypeTokens.yumi(), MotionTokens.yumi(), InterfaceLayout.yumi(), SpacingTokens.yumi(), ChatListMetrics.yumi(), ComposerMetrics.yumi(), PlayerMetrics.yumi(), FilterTabsMetrics.yumi(), ProfileMetrics.yumi(), SettingsMetrics.yumi(), MenuMetrics.yumi());
         }
     }
 }

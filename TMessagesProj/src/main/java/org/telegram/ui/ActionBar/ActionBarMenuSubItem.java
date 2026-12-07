@@ -88,13 +88,11 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         org.telegram.messenger.yumigram.style.InterfaceStyle interfaceStyle =
                 org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
         if (interfaceStyle != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
-            org.telegram.messenger.yumigram.style.StyleSpec spec =
-                    org.telegram.messenger.yumigram.style.UiStyleManager.spec();
-            itemHeight = interfaceStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 52
-                    : interfaceStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 54 : 50;
-            selectorRad = Math.min(spec.shapes.sectionRadius, itemHeight / 2);
-            int horizontalInset = org.telegram.messenger.yumigram.style.UiStyleManager.spacing().contentInset;
-            setPadding(dp(horizontalInset), 0, dp(horizontalInset), 0);
+            org.telegram.messenger.yumigram.style.MenuMetrics metrics =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.menuMetrics();
+            itemHeight = metrics.itemHeight;
+            selectorRad = metrics.itemRadius;
+            setPadding(dp(metrics.horizontalInset), 0, dp(metrics.horizontalInset), 0);
         }
 
         textColor = getThemedColor(Theme.key_actionBarDefaultSubmenuItem);

@@ -96,7 +96,7 @@
     <string name="YumiAiLocalModelRemoved">Локальну модель видалено</string>
     <string name="YumiSectionUI">Інтерфейс та плеєр</string>
     <string name="YumiStyleTitle">Стиль інтерфейсу</string>
-    <string name="YumiStyleMd3Pixel">MD3 Pixel OS</string>
+    <string name="YumiStyleMd3Pixel">MD3 Pixel</string>
     <string name="YumiStyleLiquidGlass">Liquid Glass</string>
     <string name="YumiStyleYumi">Юмі</string>
     <string name="YumiStyleStandard">Стандартний Telegram</string>
