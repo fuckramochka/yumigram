@@ -67,6 +67,7 @@ These are structural directions, not a claim that all corresponding screens are 
   50/64 dp row heights, 40 dp section heading and 20 dp divider inset.
 - Shared empty/loading states use per-style illustration size, text scale and whitespace from
   `SpacingTokens`, while their labels and progress colors continue to resolve from Telegram's theme.
+  Their visibility transitions also honor the per-style reduced-motion preference.
 - `PlayerMetrics` gives the persistent audio panel variant-specific panel height, cover size and
   inset; its colors still come from the active Telegram theme.
 - `MainTabsActivity` applies variant-specific dock insets and shape. Standard keeps its original

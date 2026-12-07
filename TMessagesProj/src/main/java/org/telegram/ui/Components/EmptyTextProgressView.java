@@ -99,13 +99,16 @@ public class EmptyTextProgressView extends FrameLayout {
     }
 
     public void showProgress(boolean animated) {
-        AndroidUtilities.updateViewVisibilityAnimated(textView, false, 0.9f, animated);
-        AndroidUtilities.updateViewVisibilityAnimated(progressView, true, 1f, animated);
+        boolean allowAnimation = animated
+                && !org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
+        AndroidUtilities.updateViewVisibilityAnimated(textView, false, 0.9f, allowAnimation);
+        AndroidUtilities.updateViewVisibilityAnimated(progressView, true, 1f, allowAnimation);
     }
 
     public void showTextView() {
-        AndroidUtilities.updateViewVisibilityAnimated(textView, true, 0.9f, true);
-        AndroidUtilities.updateViewVisibilityAnimated(progressView, false, 1f, true);
+        boolean allowAnimation = !org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
+        AndroidUtilities.updateViewVisibilityAnimated(textView, true, 0.9f, allowAnimation);
+        AndroidUtilities.updateViewVisibilityAnimated(progressView, false, 1f, allowAnimation);
     }
 
     public void setText(String text) {
