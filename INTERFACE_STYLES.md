@@ -138,6 +138,9 @@ These are structural directions, not a claim that all corresponding screens are 
   customization controls are hidden while it is selected.
 - Glass material never force-enables LiteMode effects. The visual layer must respect user settings
   and device capability.
+- `BaseFragmentSimpleGlass` selects its render-node, frosted or static theme-color source through
+  the same effect policy. MD3 and Yumi use static theme-backed materials; Standard retains its
+  existing factory path.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
   each miniature shows a conversation list, profile identity, message bubble, compact player and navigation sample,
   with the selected variant's typography and geometry; each variant's saved density, text-scale,
