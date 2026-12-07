@@ -459,7 +459,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 titleTextView[i] = new SimpleTextView(context);
                 titleTextView[i].setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
                 titleTextView[i].setTextColor(0xffffffff);
-                titleTextView[i].setTextSize(20);
+                if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                        == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+                    titleTextView[i].setTextSize(20);
+                } else {
+                    titleTextView[i].setTextSizePx(Math.round(
+                            org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context,
+                                    20 * org.telegram.messenger.yumigram.style.UiStyleManager.spec().appBar.titleScale)));
+                }
                 titleTextView[i].setTypeface(AndroidUtilities.bold());
                 titleTextView[i].setDrawablePadding(dp(4));
                 titleTextView[i].setScrollNonFitText(true);
@@ -467,8 +474,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
 
             subtitleTextView = new AnimatedTextView(context, true, false, false);
-            subtitleTextView.setAnimationProperties(.4f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
-            subtitleTextView.setTextSize(dp(14));
+            subtitleTextView.setAnimationProperties(.4f, 0,
+                    (int) org.telegram.messenger.yumigram.style.UiStyleManager.duration(320),
+                    CubicBezierInterpolator.EASE_OUT_QUINT);
+            if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                    == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+                subtitleTextView.setTextSize(dp(14));
+            } else {
+                subtitleTextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(
+                        context, 14 * org.telegram.messenger.yumigram.style.UiStyleManager.spec().appBar.subtitleScale));
+            }
             subtitleTextView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
             subtitleTextView.setTextColor(0xffffffff);
             subtitleTextView.setEllipsizeByGradient(true);
