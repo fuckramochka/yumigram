@@ -93,7 +93,7 @@ These are structural directions, not a claim that all corresponding screens are 
   Schema 3 reads schema-1 and schema-2 profiles and defaults the new text-scale field; the interface
   settings screen exposes compact, default and large text scale; changing these controls reapplies
   the active UI while preserving all Telegram theme settings.
-- Reduced motion shortens the main navigation, profile search, media-header, profile page, avatar
+- Reduced motion shortens the main navigation, chat-header width changes, profile search, media-header, profile page, avatar
   progress and tab reorder transitions, chat action mode, sheet presentation, story visibility,
   chat-space/folder selection, unread-banner and
   edit-state animations, tab counters, composer transitions and style-switch feedback. Other
