@@ -1260,6 +1260,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final float actionY = actionsView.getY() - getY();
         final float actionScaleX = actionsView.getScaleX();
         final float actionScaleY = actionsView.getScaleY();
+        final float lightGlow = Utilities.clamp01(.25f * musicClub * musicBass + .55f * musicBeat);
         for (ProfileActionsView.ProfileV2GlassSpot spot : profileGiftGlassSpots) {
             final float cx = actionX + spot.rect.centerX() * actionScaleX;
             final float cy = actionY + spot.rect.centerY() * actionScaleY;
@@ -1267,7 +1268,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             for (Gift gift : gifts) {
                 if (!gift.frameValid || gift.frameAlpha <= .01f) continue;
                 final float lightRadius = dp(27f) * Math.abs(gift.frameScale);
-                final float strength = gift.frameAlpha * (gift.frameFront ? 1f : .55f) * baseFade * spot.alpha;
+                final float strength = gift.frameAlpha * (gift.frameFront ? 1f : .55f) * (.5f + .6f * lightGlow) * baseFade * spot.alpha;
                 drawGiftLightOnCircle(canvas, cx, cy, radius, gift.frameX, gift.frameY, lightRadius, gift.color, strength, false);
             }
         }
