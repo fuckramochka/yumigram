@@ -45,8 +45,8 @@ These are structural directions, not a claim that all corresponding screens are 
   surfaces; MD3 keeps structured flat rows. Standard retains Telegram's original unboxed rows.
 - The existing folder selector now takes per-variant item spacing, label size and selected-space
   geometry from `FilterTabsMetrics`. Yumi treats these Telegram folders as spaces in its visual
-  language and allows account-scoped display names and optional emoji marks keyed by Telegram's
-  stable filter ID; chat
+  language and allows account-scoped display names, optional emoji marks and a custom tab order
+  keyed by Telegram's stable filter ID; chat
   membership, unread counts, folder editing and swipe navigation keep Telegram's existing filter
   model and actions. Yumi can hide individual spaces from its selector per account; the underlying
   Telegram folder remains intact, and hiding the selected space returns to All Chats. Standard

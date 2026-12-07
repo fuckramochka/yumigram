@@ -6882,7 +6882,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     selectWithStableId = true;
                 }
                 filterTabsView.removeTabs();
-                for (int a = 0, N = filters.size(); a < N; a++) {
+                int[] orderedFilterIndices = yumiSpaces
+                        ? org.telegram.messenger.yumigram.style.YumiSpaceOrder.orderedIndices(currentAccount, filters)
+                        : null;
+                for (int position = 0, N = filters.size(); position < N; position++) {
+                    int a = orderedFilterIndices == null ? position : orderedFilterIndices[position];
                     if (filters.get(a).isDefault()) {
                         filterTabsView.addTab(a, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, filters.get(a).locked);
                     } else {

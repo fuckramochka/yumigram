@@ -695,7 +695,35 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         }
         if (item.id >= ID_YUMI_SPACE_BASE && item.id < ID_YUMI_SPACE_VISIBLE_BASE
                 && item.object instanceof MessagesController.DialogFilter) {
-            showYumiSpaceNameDialog((MessagesController.DialogFilter) item.object);
+            MessagesController.DialogFilter filter = (MessagesController.DialogFilter) item.object;
+            ArrayList<MessagesController.DialogFilter> filters = MessagesController.getInstance(UserConfig.selectedAccount).getDialogFilters();
+            ArrayList<CharSequence> options = new ArrayList<>();
+            ArrayList<Integer> actions = new ArrayList<>();
+            options.add(YumiLocale.getString(R.string.YumiRenameSpaceAction));
+            actions.add(0);
+            if (org.telegram.messenger.yumigram.style.YumiSpaceOrder.canMove(
+                    UserConfig.selectedAccount, filter.id, -1, filters)) {
+                options.add(YumiLocale.getString(R.string.YumiSpaceMoveEarlier));
+                actions.add(-1);
+            }
+            if (org.telegram.messenger.yumigram.style.YumiSpaceOrder.canMove(
+                    UserConfig.selectedAccount, filter.id, 1, filters)) {
+                options.add(YumiLocale.getString(R.string.YumiSpaceMoveLater));
+                actions.add(1);
+            }
+            new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                    .setTitle(YumiLocale.formatString("YumiSpaceOptionsTitle", R.string.YumiSpaceOptionsTitle, filter.name))
+                    .setItems(options.toArray(new CharSequence[0]), (dialog, which) -> {
+                        if (which < 0 || which >= actions.size()) return;
+                        int action = actions.get(which);
+                        if (action == 0) {
+                            showYumiSpaceNameDialog(filter);
+                        } else if (org.telegram.messenger.yumigram.style.YumiSpaceOrder.move(
+                                UserConfig.selectedAccount, filter.id, action, filters)) {
+                            updateList();
+                            UiStyleManager.applyProfileChanges();
+                        }
+                    }).show();
             return true;
         }
         return false;
