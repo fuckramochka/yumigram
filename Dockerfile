@@ -16,7 +16,9 @@ ENV ANDROID_CMDLINE_TOOLS_VERSION=15859902
 ENV ANDROID_SDK_URL=https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip
 
 ENV CCACHE_DIR=/home/gradle/.ccache
-ENV CCACHE_MAXSIZE=2G
+# Telegram's native libraries are large; keep enough compiler output to avoid
+# evicting useful objects between CI builds.
+ENV CCACHE_MAXSIZE=6G
 ENV ANDROID_HOME=/usr/local/android-sdk-linux
 
 ENV ANDROID_API_LEVEL=android-36
