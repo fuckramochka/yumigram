@@ -16,6 +16,7 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -239,6 +240,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         counter.setText(text, animated);
         isHasCounterAnimator.setValue(!TextUtils.isEmpty(text), animated);
         isHasCounterErrorAnimator.setValue(isError, animated);
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            CharSequence label = textView.getText();
+            setContentDescription(TextUtils.isEmpty(text) ? label : label + ", " + text);
+        }
     }
 
     public void setPremiumBadge(boolean usePremiumBadge) {
@@ -248,6 +254,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public void setSelected(boolean selected, boolean animated) {
         isSelectedAnimator.setValue(selected, animated);
         checkPlayAnimation(animated);
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            super.setSelected(selected);
+        }
 
         textView.setTypeface(selected ? AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD) : AndroidUtilities.bold());
     }
@@ -434,6 +444,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.resourcesProvider = resourcesProvider;
         tab.tabAnimation = tabAnimation;
         tab.textView.setText(LocaleController.getString(stringRes));
+        tab.configureAccessibilityLabel();
         tab.checkPlayAnimation(false);
         tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
         tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
@@ -446,6 +457,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public static GlassTabView createAvatar(Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
         tab.textView.setText(LocaleController.getString(stringRes));
+        tab.configureAccessibilityLabel();
         tab.imageView.setVisibility(GONE);
 
         TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
@@ -462,6 +474,16 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
         tab.applyColors();
         return tab;
+    }
+
+    private void configureAccessibilityLabel() {
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            return;
+        }
+        textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setFocusable(true);
+        setContentDescription(textView.getText());
     }
 
     public void updateUserAvatar(int currentAccount) {

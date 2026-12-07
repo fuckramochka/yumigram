@@ -82,6 +82,8 @@ These are structural directions, not a claim that all corresponding screens are 
   inset; its colors still come from the active Telegram theme.
 - `MainTabsActivity` applies variant-specific dock insets and shape. Standard keeps its original
   tab-bar material behavior. Navigation labels follow the variant's type scale.
+- Non-standard dock tabs expose the localized destination, selected state and visible badge count
+  as one screen-reader control; Standard retains its original accessibility tree.
 - `ProfileActivity` selects the redesigned profile composition for personal, group and channel
   profiles in non-standard variants and varies header spacing, action-row height and card radius by
   the profile contract. Topics and Standard retain their existing path.
