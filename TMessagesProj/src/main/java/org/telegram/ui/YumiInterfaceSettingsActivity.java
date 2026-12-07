@@ -13,6 +13,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.telegram.messenger.R;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.style.InterfaceStyle;
 import org.telegram.messenger.yumigram.style.UiVariantProfile;
@@ -70,6 +72,7 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
     private static final int ID_PROFILE_HEADER_IDENTITY = 49;
     private static final int ID_PROFILE_HEADER_COVER = 50;
     private static final int ID_PRESET_BASE = 1000;
+    private static final int ID_YUMI_SPACE_BASE = 10000;
 
     private InterfaceStyle stagedStyle;
 
@@ -170,6 +173,24 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                     UItem item = UItem.asButton(ID_PRESET_BASE + i, R.drawable.msg_check_s,
                             preset.name, YumiLocale.getString(R.string.YumiLoadInterfacePreset));
                     item.object = preset;
+                    items.add(item);
+                }
+            }
+            if (currentStyle == InterfaceStyle.YUMI) {
+                items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSpacesTitle)));
+                items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSpacesInfo)));
+                int account = UserConfig.selectedAccount;
+                for (MessagesController.DialogFilter filter : MessagesController.getInstance(account).getDialogFilters()) {
+                    if (filter.id <= 0) {
+                        continue;
+                    }
+                    boolean hasAlias = org.telegram.messenger.yumigram.style.YumiSpaceLabels.hasOverride(account, filter.id);
+                    String displayedName = org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(account,
+                            filter.id, filter.name);
+                    UItem item = UItem.asButton(ID_YUMI_SPACE_BASE + filter.id,
+                            R.drawable.msg_folders_groups, filter.name,
+                            hasAlias ? displayedName : YumiLocale.getString(R.string.YumiSpaceUseFolderName));
+                    item.object = filter;
                     items.add(item);
                 }
             }
@@ -452,6 +473,10 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (item.id >= ID_YUMI_SPACE_BASE && item.object instanceof MessagesController.DialogFilter) {
+            showYumiSpaceNameDialog((MessagesController.DialogFilter) item.object);
+            return;
+        }
         if (item.id == ID_APPLY_INTERFACE_STYLE) {
             InterfaceStyle style = stagedStyle;
             if (style != null && style != UiStyleManager.getCurrent()) {
@@ -720,6 +745,32 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
                     Toast.makeText(context, YumiLocale.getString(renamed
                             ? R.string.YumiInterfacePresetRenamed : R.string.YumiInterfacePresetSaveFailed), Toast.LENGTH_SHORT).show();
                     updateList();
+                }).show();
+    }
+
+    private void showYumiSpaceNameDialog(MessagesController.DialogFilter filter) {
+        Context context = getParentActivity();
+        if (context == null || filter == null) return;
+        int account = UserConfig.selectedAccount;
+        EditText input = new EditText(context);
+        input.setSingleLine(true);
+        input.setMaxLines(1);
+        input.setText(org.telegram.messenger.yumigram.style.YumiSpaceLabels.hasOverride(account, filter.id)
+                ? org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(account, filter.id, "") : "");
+        input.setSelection(input.length());
+        input.setHint(YumiLocale.getString(R.string.YumiSpaceNameHint));
+        input.setTextSize(16);
+        input.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8),
+                org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, getResourceProvider())
+                .setTitle(YumiLocale.formatString("YumiRenameSpace", R.string.YumiRenameSpace, filter.name))
+                .setView(input)
+                .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
+                .setPositiveButton(YumiLocale.getString(R.string.Save), (dialog, which) -> {
+                    org.telegram.messenger.yumigram.style.YumiSpaceLabels.set(account, filter.id,
+                            input.getText().toString());
+                    updateList();
+                    UiStyleManager.applyProfileChanges();
                 }).show();
     }
 }

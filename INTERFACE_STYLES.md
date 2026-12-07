@@ -45,8 +45,9 @@ These are structural directions, not a claim that all corresponding screens are 
   surfaces; MD3 keeps structured flat rows. Standard retains Telegram's original unboxed rows.
 - The existing folder selector now takes per-variant item spacing, label size and selected-space
   geometry from `FilterTabsMetrics`. Yumi treats these Telegram folders as spaces in its visual
-  language; chat membership, unread counts, folder editing and swipe navigation keep Telegram's
-  existing filter model and actions. Standard retains the previous selector metrics.
+  language and allows account-scoped display names keyed by Telegram's stable filter ID; chat
+  membership, unread counts, folder editing and swipe navigation keep Telegram's existing filter
+  model and actions. Standard retains the previous selector metrics and names.
 - `FragmentSearchField` follows each variant's input radius and text scale. Blur is available only
   to Liquid Glass when its profile and Telegram's effect settings allow it; MD3 and Yumi use
   theme-backed solid surfaces, and Standard retains its existing search field. Search icon,

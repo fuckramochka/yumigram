@@ -6867,7 +6867,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         filterTabsView.addTab(a, 0, LocaleController.getString(R.string.FilterAllChats), null, false, true, filters.get(a).locked);
                     } else {
                         final MessagesController.DialogFilter filter = filters.get(a);
-                        filterTabsView.addTab(a, filter.localId, filter.name, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
+                        String title = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                                == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI
+                                ? org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(currentAccount, filter.id, filter.name)
+                                : filter.name;
+                        filterTabsView.addTab(a, filter.localId, title, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
                     }
                 }
                 if (stableId >= 0) {

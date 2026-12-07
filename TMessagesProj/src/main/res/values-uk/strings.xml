@@ -101,6 +101,11 @@
     <string name="YumiStyleYumi">Юмі</string>
     <string name="YumiStyleStandard">Стандартний Telegram</string>
     <string name="YumiStyleInfo">Оберіть повноцінний варіант інтерфейсу. Тема й кольори Telegram залишаться без змін.</string>
+    <string name="YumiSpacesTitle">Простори Юмі</string>
+    <string name="YumiSpacesInfo">Перейменуйте простори Юмі нижче. Залиште поле порожнім, щоб використовувати назву папки Telegram. Назви зберігаються окремо для кожного облікового запису; папки й надалі визначають склад чатів.</string>
+    <string name="YumiSpaceUseFolderName">Використовується назва папки</string>
+    <string name="YumiSpaceNameHint">Введіть назву або залиште поле порожнім для назви папки</string>
+    <string name="YumiRenameSpace">Назва для «%1$s»</string>
     <string name="YumiStyleActive">Зараз використовується</string>
     <string name="YumiStylePreview">Натисніть для попереднього перегляду</string>
     <string name="YumiStylePreviewSelected">Обрано для попереднього перегляду</string>
