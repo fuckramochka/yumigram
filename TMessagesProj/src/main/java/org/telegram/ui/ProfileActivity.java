@@ -462,18 +462,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean openingAvatar;
     private boolean fragmentViewAttached;
 
-    private boolean isProfileV2User() {
-        return userId != 0 && !isTopic && (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+    private boolean isVariantProfileEnabled() {
+        return (userId != 0 || chatId != 0) && !isTopic
+                && (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
                 || YumiConfig.isProfileV2Enabled());
     }
 
     private boolean isProfileV2HeaderActive() {
-        return isProfileV2User() && !isPulledDown && !mediaHeaderVisible && mediaHeaderAnimationProgress <= 0f && !searchMode;
+        return isVariantProfileEnabled() && !isPulledDown && !mediaHeaderVisible && mediaHeaderAnimationProgress <= 0f && !searchMode;
     }
 
     private Integer getProfileV2SectionCardColor() {
-        if (!isProfileV2User()) return null;
+        if (!isVariantProfileEnabled()) return null;
         final int surface = getThemedColor(Theme.key_windowBackgroundWhite);
         return ColorUtils.setAlphaComponent(surface, 244);
     }
@@ -3942,7 +3943,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 //        sharedMediaLayout.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
         if (userId == 0 || imageUpdater == null || myProfile) {
             musicView = new ProfileMusicView(context, resourcesProvider);
-            musicView.setProfileV2(isProfileV2User());
+            musicView.setProfileV2(isVariantProfileEnabled());
             balanceView = new ProfileBalanceView(context, resourcesProvider);
             musicView.setTrailingView(balanceView);
             if (buttonsGlass != null) {
@@ -6378,7 +6379,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private int getHeaderOnlyExtraHeight() {
-        if (isProfileV2User() && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+        if (isVariantProfileEnabled() && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
             org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader profileHeader =
                     org.telegram.messenger.yumigram.style.UiStyleManager.layout().profileHeader;

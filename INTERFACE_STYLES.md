@@ -53,8 +53,9 @@ These are structural directions, not a claim that all corresponding screens are 
   inset; its colors still come from the active Telegram theme.
 - `MainTabsActivity` applies variant-specific dock insets and shape. Standard keeps its original
   tab-bar material behavior. Navigation labels follow the variant's type scale.
-- `ProfileActivity` selects the redesigned profile composition for non-standard variants and
-  varies header spacing, action-row height and card radius by the profile contract.
+- `ProfileActivity` selects the redesigned profile composition for personal, group and channel
+  profiles in non-standard variants and varies header spacing, action-row height and card radius by
+  the profile contract. Topics and Standard retain their existing path.
 - `ProfileActivity2` also reads the profile-header and card-shape contracts when directly used.
 - `UiVariantProfile` stores versioned per-variant list density, avatar and message shape, reduced-motion
   preference, Glass-effects preference and profile-header layout. Schema 2 reads schema-1 profiles and
