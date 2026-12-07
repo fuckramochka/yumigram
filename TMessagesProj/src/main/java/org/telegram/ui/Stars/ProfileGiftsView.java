@@ -573,7 +573,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         public Paint gradientPaint;
         public StarGiftSheet.StarGiftDrawableIcon starGiftDrawable;
         private boolean starGiftDrawableAttached;
-        public AnimatedFloat animatedFloat;
+        private float presence;
+        private float presenceVelocity;
 
         public final RectF bounds = new RectF();
         public final ButtonBounce bounce = new ButtonBounce(ProfileGiftsView.this);
@@ -627,7 +628,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             starGiftDrawableAttached = b.starGiftDrawableAttached;
             gradientPaint = b.gradientPaint;
             glassDrawable = b.glassDrawable;
-            animatedFloat = b.animatedFloat;
+            presence = b.presence;
+            presenceVelocity = b.presenceVelocity;
             position = b.position;
             orbitAngle = b.orbitAngle;
             orbitAngleInitialized = b.orbitAngleInitialized;
@@ -1006,6 +1008,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                     g.orbitAngleInitialized = oldGift.orbitAngleInitialized;
                     g.orbitOffset = oldGift.orbitOffset;
                     g.orbitSpeed = oldGift.orbitSpeed;
+                    g.presence = oldGift.presence;
+                    g.presenceVelocity = oldGift.presenceVelocity;
                     if (oldGift.starGiftDrawable != null && oldGift.starGiftDrawableAttached) {
                         oldGift.starGiftDrawable.onDetachedToWindow();
                         oldGift.starGiftDrawableAttached = false;
@@ -1016,8 +1020,6 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 g.gradientPaint.setShader(g.gradient);
                 g.starGiftDrawable = new StarGiftSheet.StarGiftDrawableIcon(ProfileGiftsView.this, g.uniqueGift, 54, .25f).setRounding(dp(27));
                 g.starGiftDrawableAttached = isAttachedToWindow();
-                g.animatedFloat = new AnimatedFloat(this, 0, 320, null);
-                g.animatedFloat.force(0.0f);
             }
         }
 
@@ -1167,10 +1169,14 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         for (int i = 0; i < gifts.size(); ++i) {
             final Gift gift = gifts.get(i);
             if (reduceMotion) {
-                gift.animatedFloat.force(1f);
+                gift.presence = 1f;
+                gift.presenceVelocity = 0f;
+            } else if (orbitDt > 0f) {
+                final float presenceDt = Math.min(1f / 30f, orbitDt);
+                gift.presenceVelocity += (160f * (1f - gift.presence) - 9.5f * gift.presenceVelocity) * presenceDt;
+                gift.presence += gift.presenceVelocity * presenceDt;
             }
-            final float enter = gift.animatedFloat.set(1.0f);
-            float scale = lerp(0.5f, 1.0f, enter);
+            float scale = 1f;
             if (reduceMotion) {
                 gift.photoVanish = photoFadeTarget;
                 gift.photoVanishInitialized = true;
@@ -1181,7 +1187,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 gift.photoVanish = Math.max(photoFadeTarget, gift.photoVanish - orbitDt * 6f);
             }
             final float photoFade = gift.photoVanish;
-            float alpha = enter * (1f - photoFade) * (1.0f - actionBarProgress) * closedAlpha;
+            float alpha = (1f - photoFade) * (1.0f - actionBarProgress) * closedAlpha;
             final float dragScaleTarget = (gift == pressedGift || gift.dragging) ? 3f : 1f;
             if (reduceMotion) {
                 gift.dragScale = dragScaleTarget;
@@ -1314,7 +1320,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
             gift.frameX = gx;
             gift.frameY = gy;
-            gift.frameScale = scale * orbitScale * gift.dragScale;
+            gift.frameScale = scale * orbitScale * gift.dragScale * Math.max(0f, gift.presence);
             gift.frameRotation = gift.tilt + musicTilt;
             gift.frameAlpha = alpha;
             gift.frameDepth = depth;
