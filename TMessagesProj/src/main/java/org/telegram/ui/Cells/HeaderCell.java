@@ -106,7 +106,7 @@ public class HeaderCell extends FrameLayout {
 
         if (text2) {
             textView2 = new SimpleTextView(getContext());
-            textView2.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
+            textView2.setTextSize(Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13)));
             textView2.setGravity((LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP);
             addView(textView2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, padding, 21, padding, bottomMargin));
         }
