@@ -6763,12 +6763,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (userId != 0 && imageUpdater != null && !myProfile)
             return 0;
         int rowHeight = getActionsRowHeight();
-        if (isVariantProfileEnabled() && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+        if (isProfileV2User() && myProfile) {
+            // Profile V2 omits the actions on the current user's profile.
+            rowHeight -= dp(79);
+        } else if (isVariantProfileEnabled()
+                && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
             rowHeight = dp(org.telegram.messenger.yumigram.style.UiStyleManager.profileMetrics().actionRowHeight);
-        }
-        if (isProfileV2User() && myProfile) {
-            rowHeight -= dp(79);
         }
         return rowHeight + dp(withPills && (hasMusic || hasBalance) ? (isProfileV2User() ? 40 : 25) : 0);
     }
