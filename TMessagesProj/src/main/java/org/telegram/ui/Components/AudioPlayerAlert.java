@@ -1499,7 +1499,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
         bigAlbumConver = new BackupImageView(context);
         bigAlbumConver.setAspectFit(true);
-        bigAlbumConver.setRoundRadius(dp(8));
+        int expandedCoverRadius = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                ? 8 : org.telegram.messenger.yumigram.style.UiStyleManager.player().expandedCoverRadius;
+        bigAlbumConver.setRoundRadius(dp(expandedCoverRadius));
         bigAlbumConver.setScaleX(0.9f);
         bigAlbumConver.setScaleY(0.9f);
         blurredView.addView(bigAlbumConver, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 30, 30, 30, 30));
@@ -3249,7 +3252,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                         onImageUpdated(imageReceiver);
                     }
                 });
-                imageViews[i].setRoundRadius(dp(org.telegram.messenger.yumigram.YumiConfig.isSpotifyPlayerEnabled() ? 8 : 4));
+                int coverRadius = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                        == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                        ? (org.telegram.messenger.yumigram.YumiConfig.isSpotifyPlayerEnabled() ? 8 : 4)
+                        : org.telegram.messenger.yumigram.style.UiStyleManager.player().coverRadius;
+                imageViews[i].setRoundRadius(dp(coverRadius));
                 if (i == 1) {
                     imageViews[i].setVisibility(GONE);
                 }
