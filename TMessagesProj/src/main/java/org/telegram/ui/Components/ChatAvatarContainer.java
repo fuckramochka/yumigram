@@ -140,7 +140,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     private int interfaceTextSize(int sizeSp) {
         return org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
-                ? sizeSp : Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(sizeSp));
+                ? sizeSp : Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), sizeSp) / AndroidUtilities.density);
     }
 
     public void hideSubtitle() {

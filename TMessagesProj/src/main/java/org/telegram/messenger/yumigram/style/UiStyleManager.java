@@ -1,5 +1,8 @@
 package org.telegram.messenger.yumigram.style;
 
+import android.content.Context;
+import android.util.TypedValue;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.MessagesController;
@@ -153,6 +156,18 @@ public final class UiStyleManager {
 
     public static float scaledTextSize(float size) {
         return size * type().textScale;
+    }
+
+    /** Uses Telegram's original dp text sizing in Standard; variants follow Android font scaling. */
+    public static int textSizeUnit() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? TypedValue.COMPLEX_UNIT_DIP : TypedValue.COMPLEX_UNIT_SP;
+    }
+
+    /** Pixel size for custom-painted text that cannot consume a TextView unit directly. */
+    public static float scaledTextSizePx(Context context, float size) {
+        return TypedValue.applyDimension(textSizeUnit(), scaledTextSize(size),
+                context.getResources().getDisplayMetrics());
     }
 
     public static long duration(long base) {

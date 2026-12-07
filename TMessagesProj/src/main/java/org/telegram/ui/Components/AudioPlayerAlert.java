@@ -599,7 +599,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             protected TextView createTextView() {
                 final TextView textView = new MarqueeTextView(context);
                 ThemeBind.textColor(textView, Theme.key_player_actionBarTitle, AudioPlayerAlert.this.resourcesProvider);
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(17));
+                textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(), org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(17));
                 textView.setTypeface(AndroidUtilities.bold());
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
@@ -614,7 +614,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             protected TextView createTextView() {
                 final TextView textView = new MarqueeTextView(context);
                 ThemeBind.textColor(textView, Theme.key_player_time, AudioPlayerAlert.this.resourcesProvider);
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
+                textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(), org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
                 textView.setPadding(dp(6), 0, dp(6), dp(1));
@@ -696,14 +696,14 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         playerLayout.addView(progressView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 2, Gravity.TOP | Gravity.LEFT, 21, 90, 21, 0));
 
         timeTextView = new SimpleTextView(context);
-        timeTextView.setTextSize((int) org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(12));
+        timeTextView.setTextSize(Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 12) / AndroidUtilities.density));
         timeTextView.setText("0:00");
         ThemeBind.textColor(timeTextView, Theme.key_player_time, resourcesProvider);
         timeTextView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         playerLayout.addView(timeTextView, LayoutHelper.createFrame(100, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, 20, 98, 0, 0));
 
         durationTextView = new TextView(context);
-        durationTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(12));
+        durationTextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(), org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(12));
         ThemeBind.textColor(durationTextView, Theme.key_player_time, resourcesProvider);
         durationTextView.setGravity(Gravity.CENTER);
         durationTextView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

@@ -24,6 +24,9 @@ These are structural directions, not a claim that all corresponding screens are 
 - `InterfaceStyle` retains the four persisted keys.
 - `StyleSpec` combines shape, material, type, motion, layout, spacing, chat-list, composer, player,
   profile and settings metrics.
+- Variant text sizes use Android's system font scaling, including custom-painted labels and profile
+  titles. Standard keeps Telegram's existing dp-based text metrics; the font-size preference does
+  not modify the selected Telegram color theme or variant geometry.
 - `ProfileMetrics` now owns each style's expanded/collapsed header spacing, media cover height,
   title scale, header offset and action-row height; user-selected profile-header modes override
   these dimensions through the same contract instead of scattering fixed dp values across screens.
