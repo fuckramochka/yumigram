@@ -105,6 +105,9 @@
     <string name="YumiStylePreview">Tap to apply</string>
     <string name="YumiStylePreviewChat">Mira · online</string>
     <string name="YumiStylePreviewMessage">See you soon ✨</string>
+    <string name="YumiStylePreviewProfileName">Alex Morgan</string>
+    <string name="YumiStylePreviewHome">Home</string>
+    <string name="YumiStylePreviewSpaces">Spaces</string>
     <string name="YumiVariantCustomization">This interface</string>
     <string name="YumiDensityCompact">Compact chat list</string>
     <string name="YumiDensityComfortable">Comfortable chat list</string>

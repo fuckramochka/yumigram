@@ -186,6 +186,10 @@ public class FilterTabsView extends FrameLayout {
         return styleMetrics.itemGap;
     }
 
+    private long styleDuration(long baseDuration) {
+        return org.telegram.messenger.yumigram.style.UiStyleManager.duration(baseDuration);
+    }
+
     public class TabView extends View {
 
         public ValueAnimator changeAnimator;
@@ -775,7 +779,7 @@ public class FilterTabsView extends FrameLayout {
                 invalidate();
             });
             animatorSet.playTogether(animator);
-            animatorSet.setDuration(50);
+            animatorSet.setDuration(styleDuration(50));
             animatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -881,7 +885,7 @@ public class FilterTabsView extends FrameLayout {
             if (dt > 17) {
                 dt = 17;
             }
-            animationTime += dt / 320.0f;
+            animationTime += dt / (float) styleDuration(320);
             setAnimationIdicatorProgress(interpolator.getInterpolation(animationTime));
             if (animationTime > 1.0f) {
                 animationTime = 1.0f;
@@ -981,7 +985,7 @@ public class FilterTabsView extends FrameLayout {
                         listView.invalidate();
                         invalidate();
                     });
-                    valueAnimator.setDuration(getMoveDuration());
+                    valueAnimator.setDuration(styleDuration(getMoveDuration()));
                     valueAnimator.start();
                 }
                 super.runPendingAnimations();
@@ -1046,7 +1050,7 @@ public class FilterTabsView extends FrameLayout {
                             }
                         });
                         tabView.changeAnimator = valueAnimator;
-                        valueAnimator.setDuration(getMoveDuration());
+                        valueAnimator.setDuration(styleDuration(getMoveDuration()));
                         valueAnimator.start();
                     }
                 }
@@ -1257,7 +1261,7 @@ public class FilterTabsView extends FrameLayout {
                 }
             }
         });
-        unreadOnlyBannerAnimator.setDuration(320);
+        unreadOnlyBannerAnimator.setDuration(styleDuration(320));
         unreadOnlyBannerAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         unreadOnlyBannerAnimator.start();
     }
@@ -1483,7 +1487,7 @@ public class FilterTabsView extends FrameLayout {
 
         colorChangeAnimator = new AnimatorSet();
         colorChangeAnimator.playTogether(ObjectAnimator.ofFloat(this, COLORS, 0.0f, 1.0f));
-        colorChangeAnimator.setDuration(320);
+        colorChangeAnimator.setDuration(styleDuration(320));
         colorChangeAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
@@ -1566,7 +1570,7 @@ public class FilterTabsView extends FrameLayout {
         }
         if (isEditing) {
             if (editingStartAnimationProgress < 1.0f) {
-                editingStartAnimationProgress += dt / 180.0f;
+                editingStartAnimationProgress += dt / (float) styleDuration(180);
                 if (editingStartAnimationProgress > 1.0f) {
                     editingStartAnimationProgress = 1.0f;
                 }
@@ -1574,7 +1578,7 @@ public class FilterTabsView extends FrameLayout {
             }
         } else if (!isEditing) {
             if (editingStartAnimationProgress > 0.0f) {
-                editingStartAnimationProgress -= dt / 180.0f;
+                editingStartAnimationProgress -= dt / (float) styleDuration(180);
                 if (editingStartAnimationProgress < 0.0f) {
                     editingStartAnimationProgress = 0.0f;
                 }

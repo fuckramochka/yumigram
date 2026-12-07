@@ -50,8 +50,9 @@ These are structural directions, not a claim that all corresponding screens are 
 - `UiVariantProfile` stores versioned per-variant list density, avatar and message shape, reduced-motion
   preference and Glass-effects preference. The interface settings screen exposes these controls;
   changing them reapplies the active UI while preserving all Telegram theme settings.
-- Reduced motion currently shortens or removes motion in the navigation selector, tab counters and
-  composer transitions. Other Telegram screen transitions still need accessibility integration.
+- Reduced motion shortens navigation selector, chat-space/folder selection, unread-banner and
+  edit-state animations, tab counters, composer transitions and style-switch feedback. Other
+  Telegram screen transitions still need accessibility integration.
 - Android `dp()` helpers perform density conversion only. Variant dimensions belong to their
   components; there is no application-wide style scale.
 - Variant message radii are resolved by their renderers. Switching styles no longer writes the
@@ -61,7 +62,9 @@ These are structural directions, not a claim that all corresponding screens are 
 - Glass material never force-enables LiteMode effects. The visual layer must respect user settings
   and device capability.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
-  each miniature applies that variant. Per-variant message shape can be set to default, compact or
+  each miniature shows a conversation list, profile identity, message bubble and navigation sample,
+  with the selected variant's typography and geometry. Selecting a miniature applies that variant.
+  Per-variant message shape can be set to default, compact or
   rounded. A profile can be reset independently, exported as JSON, and imported only when its
   schema and variant match; import never carries theme, account or chat data. Local named presets
   can be saved, applied, renamed, duplicated by saving under another name, deleted and shared as a profile.

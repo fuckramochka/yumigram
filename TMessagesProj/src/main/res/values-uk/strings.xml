@@ -105,6 +105,9 @@
     <string name="YumiStylePreview">Натисніть, щоб застосувати</string>
     <string name="YumiStylePreviewChat">Міра · у мережі</string>
     <string name="YumiStylePreviewMessage">Скоро побачимось ✨</string>
+    <string name="YumiStylePreviewProfileName">Олексій Морган</string>
+    <string name="YumiStylePreviewHome">Головна</string>
+    <string name="YumiStylePreviewSpaces">Простори</string>
     <string name="YumiVariantCustomization">Налаштування цього інтерфейсу</string>
     <string name="YumiDensityCompact">Компактний список чатів</string>
     <string name="YumiDensityComfortable">Звичайний список чатів</string>
