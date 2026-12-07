@@ -102,7 +102,9 @@ public class YumiInterfaceSettingsActivity extends UniversalFragment {
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiStyleTitle)));
         Context previewContext = getParentActivity();
         if (previewContext != null) {
-            items.add(UItem.asCustomShadow(ID_VARIANT_PREVIEW, createVariantPreview(previewContext, currentStyle), 158));
+            UItem previewItem = UItem.asCustomShadow(createVariantPreview(previewContext, currentStyle), 158);
+            previewItem.id = ID_VARIANT_PREVIEW;
+            items.add(previewItem);
         }
         items.add(radioStyle(ID_STYLE_MD3, InterfaceStyle.MD3_PIXEL, R.string.YumiStyleMd3Pixel, currentStyle));
         items.add(radioStyle(ID_STYLE_GLASS, InterfaceStyle.LIQUID_GLASS_IOS, R.string.YumiStyleLiquidGlass, currentStyle));
