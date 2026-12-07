@@ -53,6 +53,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             "uniform float uRadius;\n" +
             "uniform float2 stretch;\n" +
             "uniform float2 pull;\n" +
+            "uniform float2 squash;\n" +
             "uniform float rotation;\n" +
             "uniform float4 tint;\n" +
             "uniform float time;\n" +
@@ -83,11 +84,17 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             "  u -= 0.12 * pullStretch * u * u;\n" +
             "  float v = dot(q, side) * across;\n" +
             "  q = u * way + v * side;\n" +
+            "  float ju = (1.0 - 0.24 * pullStretch * u) / along;\n" +
+            "  float jv = across;\n" +
+            "  float dent = length(squash);\n" +
+            "  if (dent > 0.001) { float2 toward = squash / dent; float bumpAlong = dot(q, toward); float bump = smoothstep(0.2, 1.0, bumpAlong); q += toward * dent * (1.6 * bump) - q * dent * 0.25; }\n" +
             "  float angle = atan(q.y, q.x);\n" +
             "  float wobble = wobbleScale * (0.050 * sin(2.0 * angle + time * 0.9) + 0.032 * sin(3.0 * angle - time * 1.3 + 1.0) + 0.008 * sin(4.0 * angle + time * 1.7 + 2.0));\n" +
             "  float edgeRadius = 1.0 + wobble;\n" +
             "  float distance = length(q);\n" +
-            "  float edge = distance - edgeRadius;\n" +
+            "  float2 normal = distance > 1e-3 ? q / distance : float2(0.0, -1.0);\n" +
+            "  float gradient = max(length(float2(dot(normal, way) * ju, dot(normal, side) * jv)), 0.3);\n" +
+            "  float edge = (distance - edgeRadius) / gradient;\n" +
             "  float aa = max(fwidth(edge), 0.012);\n" +
             "  float mask = 1.0 - smoothstep(-aa, aa, edge);\n" +
             "  if (layer < 0.5) {\n" +
@@ -595,6 +602,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         private boolean dragging, returning;
         private boolean photoVanishInitialized;
         private float frameX, frameY, frameScale, frameRotation, frameAlpha, frameDepth, frameNight, frameTimeSeconds;
+        private float frameSquashX, frameSquashY, squashX, squashY;
         private boolean frameFront, frameValid, frameDrawn;
         private long physicsTime;
 
@@ -633,6 +641,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             glassDrawable = b.glassDrawable;
             presence = b.presence;
             presenceVelocity = b.presenceVelocity;
+            squashX = b.squashX;
+            squashY = b.squashY;
             position = b.position;
             orbitAngle = b.orbitAngle;
             orbitAngleInitialized = b.orbitAngleInitialized;
@@ -678,7 +688,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.restore();
             }
             if (dropShader != null) {
-                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, alpha, dim, wobbleScale, sparkleGrow, musicBeat, musicBass, musicClub, liquidPullX, liquidPullY, 0f);
+                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, alpha, dim, wobbleScale, sparkleGrow, musicBeat, musicBass, musicClub, liquidPullX, liquidPullY, frameSquashX, frameSquashY, 0f);
             }
             canvas.save();
             canvas.translate(cx, cy);
@@ -735,7 +745,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
             canvas.restore();
             if (dropShader != null) {
-                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, alpha, dim, wobbleScale, sparkleGrow, musicBeat, musicBass, musicClub, liquidPullX, liquidPullY, 1f);
+                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, alpha, dim, wobbleScale, sparkleGrow, musicBeat, musicBass, musicClub, liquidPullX, liquidPullY, frameSquashX, frameSquashY, 1f);
             }
             canvas.save();
             canvas.translate(cx, cy);
@@ -908,12 +918,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
         }
 
-        private void drawDropShader(Canvas canvas, RuntimeShader shader, float cx, float cy, float radius, float stretchX, float stretchY, float rotation, int color, float time, float alpha, float dim, float wobbleScale, float held, float beat, float bass, float musicOn, float pullX, float pullY, float layer) {
+        private void drawDropShader(Canvas canvas, RuntimeShader shader, float cx, float cy, float radius, float stretchX, float stretchY, float rotation, int color, float time, float alpha, float dim, float wobbleScale, float held, float beat, float bass, float musicOn, float pullX, float pullY, float squashX, float squashY, float layer) {
             if (radius <= 0f || alpha <= 0f) return;
             shader.setFloatUniform("center", cx, cy);
             shader.setFloatUniform("uRadius", radius);
             shader.setFloatUniform("stretch", Math.max(0.5f, stretchX), Math.max(0.5f, stretchY));
             shader.setFloatUniform("pull", pullX, pullY);
+            shader.setFloatUniform("squash", squashX, squashY);
             shader.setFloatUniform("rotation", (float) Math.toRadians(rotation));
             shader.setFloatUniform("tint", Color.red(color) / 255f, Color.green(color) / 255f, Color.blue(color) / 255f, 1f);
             shader.setFloatUniform("time", time);
@@ -1333,6 +1344,47 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             gift.frameFront = depth >= 0f;
             gift.frameValid = alpha > 0f;
             gift.frameDrawn = false;
+        }
+        // Match the iOS orbit's collision dents while a released gift is flying
+        // back to its ring. The same spring state feeds the liquid-drop shader.
+        final float[] squashTargetsX = new float[gifts.size()];
+        final float[] squashTargetsY = new float[gifts.size()];
+        for (int i = 0; i < gifts.size(); i++) {
+            final Gift a = gifts.get(i);
+            if (!a.returning || a.dragging || !a.frameValid) continue;
+            final float radiusA = dp(27f) * Math.abs(a.frameScale);
+            for (int j = 0; j < gifts.size(); j++) {
+                if (i == j) continue;
+                final Gift b = gifts.get(j);
+                if (b.dragging || !b.frameValid) continue;
+                final float radiusB = dp(27f) * Math.abs(b.frameScale);
+                final float gap = radiusA + radiusB + dp(4f);
+                final float depth = 1f - Math.min(Math.abs(a.frameDepth - b.frameDepth) / (gap * 1.5f), 1f);
+                if (depth <= 0f) continue;
+                float dx = b.frameX - a.frameX;
+                float dy = b.frameY - a.frameY;
+                float distance = (float) Math.hypot(dx, dy);
+                if (distance < .01f) {
+                    dx = 1f;
+                    dy = 0f;
+                    distance = .01f;
+                }
+                final float overlap = gap - distance;
+                if (overlap <= 0f) continue;
+                final float dent = Math.min(overlap / Math.max(Math.min(radiusA, radiusB), 1f), .3f);
+                squashTargetsX[i] += dx / distance * dent;
+                squashTargetsY[i] += dy / distance * dent;
+                squashTargetsX[j] -= dx / distance * dent;
+                squashTargetsY[j] -= dy / distance * dent;
+            }
+        }
+        final float squashBlend = 1f - (float) Math.exp(-orbitDt / .08f);
+        for (int i = 0; i < gifts.size(); i++) {
+            final Gift gift = gifts.get(i);
+            gift.squashX += (squashTargetsX[i] - gift.squashX) * squashBlend;
+            gift.squashY += (squashTargetsY[i] - gift.squashY) * squashBlend;
+            gift.frameSquashX = gift.squashX;
+            gift.frameSquashY = gift.squashY;
         }
         framesPrepared = true;
         if (animateVisibleGifts && active && supportsProfileGiftOrbits() && isAttachedToWindow()) {
