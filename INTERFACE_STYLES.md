@@ -29,6 +29,8 @@ These are structural directions, not a claim that all corresponding screens are 
   shape contract; preview cards request a target variant without swapping the live UI.
 - Shared action-menu rows follow the active variant's hit-height, inset, corner and type metrics;
   Standard keeps Telegram's existing menu rows.
+- Client-owned bottom sheets use each variant's sheet radius and theme-derived background;
+  Standard retains Telegram's original shadow drawable and geometry.
 - `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`. Yumi
   rows render on theme-backed modular surfaces; Liquid Glass rows use individually inset floating
   surfaces; MD3 keeps structured flat rows. Standard retains Telegram's original unboxed rows.
@@ -56,9 +58,9 @@ These are structural directions, not a claim that all corresponding screens are 
   preference and Glass-effects preference. The interface settings screen exposes these controls;
   changing them reapplies the active UI while preserving all Telegram theme settings.
 - Reduced motion shortens the main navigation, profile search and list transitions, chat action
-  mode, story visibility, chat-space/folder selection, unread-banner and edit-state animations, tab
-  counters, composer transitions and style-switch feedback. Other Telegram screen transitions
-  still need accessibility integration.
+  mode, sheet presentation, story visibility, chat-space/folder selection, unread-banner and
+  edit-state animations, tab counters, composer transitions and style-switch feedback. Other
+  Telegram screen transitions still need accessibility integration.
 - Android `dp()` helpers perform density conversion only. Variant dimensions belong to their
   components; there is no application-wide style scale.
 - Variant message radii are resolved by their renderers. Switching styles no longer writes the
