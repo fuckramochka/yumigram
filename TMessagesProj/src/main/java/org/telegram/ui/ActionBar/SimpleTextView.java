@@ -380,7 +380,29 @@ public class SimpleTextView extends View implements Drawable.Callback {
         }
     }
 
+    private long yumigramBadgeUser;
+    private int yumigramBadgeGeneration = -1;
+    private UserBadgeSpan yumigramBadge;
+    private final android.graphics.RectF yumigramBadgeBounds = new android.graphics.RectF();
+    private boolean yumigramBadgePressed;
+
+    public void setYumigramBadgeUser(long userId) {
+        int generation = com.exteragram.messenger.badges.UserBadges.generation();
+        if (yumigramBadgeUser == userId && yumigramBadgeGeneration == generation) return;
+        yumigramBadgeUser = userId;
+        yumigramBadgeGeneration = generation;
+        yumigramBadge = UserBadgeSpan.forUser(this, userId);
+        yumigramBadgeBounds.setEmpty();
+        requestLayout();
+        invalidate();
+    }
+
+    private int yumigramBadgeWidth() {
+        return yumigramBadge == null ? 0 : dp(4) + yumigramBadge.width(textPaint);
+    }
+
     protected boolean createLayout(int width) {
+        width = Math.max(0, width - yumigramBadgeWidth());
         CharSequence text = this.text;
         replacingDrawableTextIndex = -1;
         rightDrawableHidden = false;
@@ -524,7 +546,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
         }
         if (widthWrapContent) {
 //            textWidth = (int) Math.ceil(layout.getLineWidth(0));
-            width = Math.min(width, getPaddingLeft() + textWidth + getPaddingRight() + minusWidth + (leftDrawableOutside && leftDrawable != null ? leftDrawable.getIntrinsicWidth() + drawablePadding : 0) + (rightDrawableOutside && rightDrawable != null ? rightDrawable.getIntrinsicWidth() + drawablePadding : 0) + (rightDrawableOutside && rightDrawable2 != null ? rightDrawable2.getIntrinsicWidth() + drawablePadding : 0));
+            width = Math.min(width, yumigramBadgeWidth() + getPaddingLeft() + textWidth + getPaddingRight() + minusWidth + (leftDrawableOutside && leftDrawable != null ? leftDrawable.getIntrinsicWidth() + drawablePadding : 0) + (rightDrawableOutside && rightDrawable != null ? rightDrawable.getIntrinsicWidth() + drawablePadding : 0) + (rightDrawableOutside && rightDrawable2 != null ? rightDrawable2.getIntrinsicWidth() + drawablePadding : 0));
             width = Math.max(width, 0);
         }
         setMeasuredDimension(width, finalHeight);
@@ -1152,6 +1174,26 @@ public class SimpleTextView extends View implements Drawable.Callback {
             rightDrawable2.setBounds(x, y, x + dw, y + dh);
             rightDrawable2.draw(canvas);
         }
+        yumigramBadgeBounds.setEmpty();
+        if (yumigramBadge != null && layout != null) {
+            float afterName = layoutX + layout.getLineRight(0);
+            if (!rightDrawableHidden && rightDrawable != null) {
+                afterName = Math.max(afterName, rightDrawable.getBounds().right);
+            }
+            if (!rightDrawableHidden && rightDrawable2 != null) {
+                afterName = Math.max(afterName, rightDrawable2.getBounds().right);
+            }
+            float left = Math.min(afterName + dp(4),
+                    getWidth() - getPaddingRight() - yumigramBadge.width(textPaint));
+            float center = layoutY + layout.getLineBaseline(0)
+                    + (textPaint.ascent() + textPaint.descent()) / 2f;
+            if (left >= 0 && left + 1 >= afterName) {
+                float halfHeight = yumigramBadge.height(textPaint) / 2f;
+                yumigramBadgeBounds.set(left, center - halfHeight, left + yumigramBadge.width(textPaint), center + halfHeight);
+                yumigramBadge.drawAt(canvas, left, center, textPaint);
+            }
+        }
+
     }
 
     public int getRightDrawableX() {
@@ -1167,7 +1209,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public float getExactWidth() {
-        return getPaint().measureText(getText().toString())
+        return yumigramBadgeWidth() + getPaint().measureText(getText().toString())
                 + getSideDrawablesSize()
                 - (leftDrawable != null || rightDrawable != null || rightDrawable2 != null ? drawablePadding : 0);
     }
@@ -1331,6 +1373,16 @@ public class SimpleTextView extends View implements Drawable.Callback {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        boolean badgeHit = yumigramBadgeBounds.contains(event.getX(), event.getY());
+        if (action == MotionEvent.ACTION_DOWN) yumigramBadgePressed = badgeHit;
+        if (yumigramBadgePressed) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                yumigramBadgePressed = false;
+                if (action == MotionEvent.ACTION_UP && badgeHit) UserBadgeSpan.showInfo(this);
+            }
+            return true;
+        }
         if (rightDrawableOnClickListener != null && rightDrawable != null) {
             AndroidUtilities.rectTmp.set(rightDrawableX - dp(16), rightDrawableY - dp(16), rightDrawableX + dp(16), rightDrawableY + dp(16));
             if (event.getAction() == MotionEvent.ACTION_DOWN && AndroidUtilities.rectTmp.contains((int) event.getX(), (int) event.getY())) {

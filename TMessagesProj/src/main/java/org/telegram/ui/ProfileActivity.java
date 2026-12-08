@@ -8,7 +8,6 @@
 
 package org.telegram.ui;
 
-import com.exteragram.messenger.badges.UserBadgeSpan;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.ilerp;
@@ -12669,7 +12668,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 avatarImage.setAnimateFromImageReceiver(fromAvatarImage.getImageReceiver());
             }
             {
-                nameTextView.setText(UserBadgeSpan.append(nameTextView, newString, user));
+                nameTextView.setYumigramBadgeUser(user.id);
+                nameTextView.setText(newString);
                 if (simpleActionBar != null) {
                     simpleActionBar.setTitle(newString);
                 }
@@ -12937,6 +12937,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         title = Emoji.replaceEmoji(title, nameTextView.getPaint().getFontMetricsInt(), false);
                     } catch (Exception ignore) {
                     }
+                    nameTextView.setYumigramBadgeUser(0);
                     if (nameTextView.setText(title)) {
                         changed = true;
                     }

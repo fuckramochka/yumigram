@@ -8,7 +8,6 @@
 
 package org.telegram.ui.Cells;
 
-import com.exteragram.messenger.badges.UserBadgeSpan;
 import org.telegram.messenger.FileLog;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -346,6 +345,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             currentName = null;
             storiable = false;
             currentObject = null;
+            nameTextView.setYumigramBadgeUser(0);
             nameTextView.setText("");
             statusTextView.setText("");
             avatarImageView.setImageDrawable(null);
@@ -620,6 +620,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             ((LayoutParams) nameTextView.getLayoutParams()).topMargin = dp(10);
             if (currentUser != null) {
                 if (selfAsSavedMessages && UserObject.isUserSelf(currentUser)) {
+                    nameTextView.setYumigramBadgeUser(0);
                     nameTextView.setText(getString(R.string.SavedMessages), true);
                     statusTextView.setText(null);
                     avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
@@ -653,7 +654,8 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                     name = Emoji.replaceEmoji(name, nameTextView.getPaint().getFontMetricsInt(), false);
                 } catch (Exception ignore) {}
             }
-            nameTextView.setText(UserBadgeSpan.append(nameTextView, name, currentUser));
+            nameTextView.setYumigramBadgeUser(currentUser == null ? 0 : currentUser.id);
+            nameTextView.setText(name);
         } else {
             if (currentUser != null) {
                 lastName = newName == null ? UserObject.getUserName(currentUser) : AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(newName));
@@ -671,7 +673,8 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                     name = Emoji.replaceEmoji(name, nameTextView.getPaint().getFontMetricsInt(), false);
                 } catch (Exception ignore) {}
             }
-            nameTextView.setText(UserBadgeSpan.append(nameTextView, name, currentUser));
+            nameTextView.setYumigramBadgeUser(currentUser == null ? 0 : currentUser.id);
+            nameTextView.setText(name);
         }
         long botVerificationIcon = 0;
         if (currentUser != null) {

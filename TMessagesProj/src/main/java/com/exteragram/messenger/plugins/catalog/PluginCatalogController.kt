@@ -101,11 +101,15 @@ class PluginCatalogController private constructor(private val account: Int) :
 
     fun loadCatalog(repositoryId: Long, callback: (List<CatalogPlugin>) -> Unit) {
         catalogQueue.postRunnable {
-            val plugins = getVisiblePlugins(repositoryId)
-            val repository = dao.getRepository(repositoryId)
-            val countChanged = repository != null && repository.syncedAt != 0L && repository.pluginsCount != plugins.size
-            if (countChanged) {
-                dao.updatePluginsCount(repositoryId, plugins.size)
+            val (plugins, countChanged) = try {
+                val entries = getVisiblePlugins(repositoryId)
+                val repository = dao.getRepository(repositoryId)
+                val changed = repository != null && repository.syncedAt != 0L && repository.pluginsCount != entries.size
+                if (changed) dao.updatePluginsCount(repositoryId, entries.size)
+                entries to changed
+            } catch (error: android.database.sqlite.SQLiteException) {
+                FileLog.e("PluginCatalog: could not read repository $repositoryId", error)
+                emptyList<CatalogPlugin>() to false
             }
             AndroidUtilities.runOnUIThread {
                 callback(plugins)

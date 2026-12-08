@@ -4372,6 +4372,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (yumigramBadgeTap.handle(this, event)) return true;
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) lastTouchDownTime = event.getDownTime();
         if (currentMessageObject == null || delegate != null && !delegate.canPerformActions() || animationRunning) {
             if (currentMessageObject != null && currentMessageObject.richLayout != null
@@ -6263,8 +6264,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public MultiLayoutTypingAnimator botDraftTypingAnimator;
 
     private int badgeGeneration;
+    private UserBadgeSpan yumigramAuthorBadge;
+    private final UserBadgeSpan.Tap yumigramBadgeTap = new UserBadgeSpan.Tap();
 
     private void setMessageContent(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {
+        yumigramBadgeTap.clear();
         int latestBadgeGeneration = UserBadges.generation();
         boolean badgesChanged = latestBadgeGeneration != badgeGeneration;
         badgeGeneration = latestBadgeGeneration;
@@ -16164,7 +16168,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (adminString != null) {
                 nameWidth -= dp(8);
             }
-            nameStringFinal = UserBadgeSpan.append(this, nameStringFinal, currentUser == null ? 0 : currentUser.id, Theme.chat_namePaint, nameWidth + additionalWidth - (viaBot ? viaWidth : 0));
+            yumigramAuthorBadge = currentUser == null ? null : UserBadgeSpan.forUser(this, currentUser.id);
+            int badgeWidth = yumigramAuthorBadge == null ? 0 : yumigramAuthorBadge.width(Theme.chat_namePaint) + dp(4);
+            nameStringFinal = TextUtils.ellipsize(nameStringFinal, Theme.chat_namePaint,
+                    Math.max(0, nameWidth + additionalWidth - (viaBot ? viaWidth : 0) - badgeWidth),
+                    TextUtils.TruncateAt.END);
 
             if (viaGuestBot) {
                 int colorKey;
@@ -19656,6 +19664,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             oldAlpha = Theme.chat_namePaint.getAlpha();
             Theme.chat_namePaint.setAlpha((int) (oldAlpha * nameAlpha));
             nameLayout.draw(canvas);
+            yumigramBadgeTap.clear();
+            if (yumigramAuthorBadge != null) {
+                float badgeX = nameLayout.getLineRight(0) + dp(currentNameStatus == null ? 4 : 26);
+                float badgeY = nameLayout.getLineBaseline(0) + (Theme.chat_namePaint.ascent() + Theme.chat_namePaint.descent()) / 2;
+                if (nx + badgeX + yumigramAuthorBadge.width(Theme.chat_namePaint) <= getWidth() - dp(4)) {
+                    canvas.translate(-nx, -ny);
+                    yumigramBadgeTap.draw(yumigramAuthorBadge, canvas, nx + badgeX, ny + badgeY, Theme.chat_namePaint);
+                }
+            }
+
             Theme.chat_namePaint.setAlpha(oldAlpha);
             canvas.restore();
 
