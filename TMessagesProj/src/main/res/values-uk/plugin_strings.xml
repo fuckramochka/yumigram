@@ -147,6 +147,7 @@
     <string name="PluginsPySdkEngineDisabled">Систему плагінів вимкнено</string>
     <string name="PluginsPySdkInstallFailed">SDK не встановився, перезапустіть додаток</string>
     <string name="PluginsPySdkNotInstalled">SDK не встановлено</string>
+    <string name="PluginsHookRuntimeFailed">Не вдалося запустити хуки плагінів</string>
     <string name="PluginsPySdkPythonFailed">Не вдалося запустити Python</string>
     <string name="PluginsPySdkStartFailed">SDK не запустився, перезапустіть додаток</string>
     <string name="PluginsPySdkStarting">Запуск…</string>

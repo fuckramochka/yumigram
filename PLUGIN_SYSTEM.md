@@ -35,6 +35,19 @@ The Gradle SDK task packages SDK bytecode under `plugins_pysdk/` in the app asse
 consume the same `TMessagesProj` library, so the plugin runtime ships in the single APK. The
 project's current `abiFilters` restrict native code and the SDK asset to `arm64-v8a`.
 
+## Native hook runtime
+
+The vendored ExteraHook AAR supplies static Prefab archives. Yumigram ships the JNI
+shared library alongside them so Android can load it at startup. When upgrading the
+vendored hook dependencies, regenerate it with the matching Android NDK r29.
+
+```sh
+Tools/build_exterahook.sh /path/to/android-ndk-r29
+```
+
+The ordinary app and internal build package the same arm64 library. The APK workflow
+checks that the runtime, ShadowHook and the shared C++ library are present before upload.
+
 ## SDK OTA signing
 
 SDK updates are accepted only when their P-256 signature matches the public key pinned in

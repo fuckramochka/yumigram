@@ -26,6 +26,7 @@ import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import org.telegram.messenger.yumigram.PluginConfig
+import com.exteragram.hook.ExteraHook
 import com.exteragram.messenger.plugins.hooks.PluginsHooks
 import com.exteragram.messenger.plugins.models.CustomSetting
 import com.exteragram.messenger.plugins.models.DividerSetting
@@ -521,6 +522,21 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
     override fun init(callback: Runnable) {
         lifecycleGeneration.incrementAndGet()
         setSdkState(SdkState.STARTING)
+        if (!PluginConfig.safeMode) {
+            val error = runCatching {
+                check(ExteraHook.initialize()) { "Hook runtime initialization returned false" }
+            }.exceptionOrNull()
+            if (error != null) {
+                sdkInitialized = false
+                recordSdkError("Plugin hook runtime failed to start", error)
+                PluginTestSession.record(null, "hook_runtime_error", error = error)
+                FileLog.e("Plugin hook runtime failed to start", error)
+                setSdkState(SdkState.HOOK_RUNTIME_FAILED)
+                if (TestPythonSdk.enabled) Updater.testSdkStarted(false)
+                callback.run()
+                return
+            }
+        }
         if (getPython() == null) {
             setSdkState(SdkState.PYTHON_FAILED)
             if (TestPythonSdk.enabled) Updater.testSdkStarted(false)
@@ -2344,6 +2360,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         READY,
         STARTING,
         PYTHON_FAILED,
+        HOOK_RUNTIME_FAILED,
         INSTALL_FAILED,
         START_FAILED
     }
@@ -2397,6 +2414,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                     SdkState.READY -> null
                     SdkState.STARTING -> LocaleController.getString(R.string.PluginsPySdkStarting)
                     SdkState.PYTHON_FAILED -> LocaleController.getString(R.string.PluginsPySdkPythonFailed)
+                    SdkState.HOOK_RUNTIME_FAILED -> LocaleController.getString(R.string.PluginsHookRuntimeFailed)
                     SdkState.INSTALL_FAILED -> LocaleController.getString(R.string.PluginsPySdkInstallFailed)
                     SdkState.START_FAILED -> LocaleController.getString(R.string.PluginsPySdkStartFailed)
                 }

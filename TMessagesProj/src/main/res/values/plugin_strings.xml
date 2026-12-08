@@ -175,6 +175,7 @@
     <string name="PluginsPySdkEngineDisabled">Plugin Engine is disabled</string>
     <string name="PluginsPySdkInstallFailed">SDK installation failed, restart the app</string>
     <string name="PluginsPySdkNotInstalled">SDK is not installed</string>
+    <string name="PluginsHookRuntimeFailed">Plugin hooks could not start</string>
     <string name="PluginsPySdkPythonFailed">Python failed to start</string>
     <string name="PluginsPySdkStartFailed">SDK failed to start, restart the app</string>
     <string name="PluginsPySdkStarting">Starting…</string>

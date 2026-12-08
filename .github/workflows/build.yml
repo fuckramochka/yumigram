@@ -172,6 +172,28 @@ jobs:
           echo "Generated APK:"
           find TMessagesProj/build/outputs/apk -type f -name "*.apk" -exec ls -lh {} +
 
+      - name: Verify packaged plugin hook runtime
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          apks = tuple(Path("TMessagesProj/build/outputs/apk").rglob("*.apk"))
+          if not apks:
+              raise SystemExit("No APK found")
+          libraries = ("libexterahook.so", "libshadowhook.so", "libc++_shared.so")
+          for apk in apks:
+              with ZipFile(apk) as archive:
+                  names = set(archive.namelist())
+              missing = [
+                  library for library in libraries
+                  if f"lib/arm64-v8a/{library}" not in names
+              ]
+              if missing:
+                  raise SystemExit(f"{apk.name}: missing plugin hook libraries {', '.join(missing)}")
+              print(f"{apk.name}: plugin hook runtime and dependencies are packaged")
+          PY
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
