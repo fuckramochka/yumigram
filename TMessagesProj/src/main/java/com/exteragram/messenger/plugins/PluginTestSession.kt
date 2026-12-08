@@ -15,7 +15,7 @@ import java.io.File
 import java.io.OutputStream
 import java.time.Instant
 
-/** Records structured plugin diagnostics for the internal test build. */
+/** Records structured plugin diagnostics when the user starts a session. */
 object PluginTestSession {
     private const val FILE_LIMIT = 512 * 1024
     private const val REPEAT_INTERVAL_MS = 2_000L
@@ -26,17 +26,16 @@ object PluginTestSession {
     private val metadata get() = File(directory, "session")
     private val current get() = File(directory, "events.jsonl")
     private val previous get() = File(directory, "previous.jsonl")
-    private var state: Session? = null
-    private var loaded = false
+    @Volatile private var state: Session? = null
+    @Volatile private var loaded = false
     private val recentEvents = LinkedHashMap<String, Long>()
 
     private data class Session(val started: Long, val stopped: Long = 0L)
 
-    val recording: Boolean get() = TestPythonSdk.enabled && synchronized(lock) { session()?.stopped == 0L }
-    val hasReport: Boolean get() = TestPythonSdk.enabled && synchronized(lock) { session() != null }
+    val recording: Boolean get() = session()?.stopped == 0L
+    val hasReport: Boolean get() = session() != null
 
     fun toggle() = synchronized(lock) {
-        check(TestPythonSdk.enabled)
         val now = System.currentTimeMillis()
         val old = session()
         val next = if (old?.stopped == 0L) {
@@ -64,16 +63,15 @@ object PluginTestSession {
     }
 
     internal fun record(plugin: String?, event: String, detail: String? = null, error: Throwable? = null) {
-        if (!TestPythonSdk.enabled) return
+        if (!recording) return
         synchronized(lock) {
-            if (session()?.stopped != 0L) return
+            if (state?.stopped != 0L) return
             runCatching { append(plugin, event, detail, error) }
                 .onFailure { FileLog.e("Could not record plugin test event", it) }
         }
     }
 
     internal fun export(output: OutputStream) {
-        check(TestPythonSdk.enabled)
         val (session, lines) = synchronized(lock) {
             checkNotNull(session()) to listOf(previous, current).filter(File::isFile).flatMap(File::readLines)
         }
@@ -114,12 +112,14 @@ object PluginTestSession {
     }
 
     private fun session(): Session? {
-        if (!loaded) {
-            val parts = runCatching { metadata.readText().split(' ') }.getOrDefault(emptyList())
-            val start = parts.getOrNull(0)?.toLongOrNull()
-            val end = parts.getOrNull(1)?.toLongOrNull()
-            if (start != null && end != null) state = Session(start, end)
-            loaded = true
+        if (!loaded) synchronized(lock) {
+            if (!loaded) {
+                val parts = runCatching { metadata.readText().split(' ') }.getOrDefault(emptyList())
+                val start = parts.getOrNull(0)?.toLongOrNull()
+                val end = parts.getOrNull(1)?.toLongOrNull()
+                if (start != null && end != null) state = Session(start, end)
+                loaded = true
+            }
         }
         return state
     }

@@ -298,20 +298,6 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                     subtext = status,
                 ).setEnabled(!pluginsSafeMode && !stagingTestSdk),
             )
-            val recording = PluginTestSession.recording
-            items.add(
-                UItem.asButton(
-                    PreferenceItem.TOGGLE_PLUGIN_TEST_SESSION.getId(),
-                    getString(if (recording) R.string.StopPluginTestSession else R.string.StartPluginTestSession)
-                ),
-            )
-            items.add(
-                UItem.asButton(
-                    PreferenceItem.EXPORT_PLUGIN_TEST_REPORT.getId(),
-                    getString(R.string.ExportPluginTestReport)
-                ).setEnabled(PluginTestSession.hasReport),
-            )
-            items.add(UItem.asShadow(getString(R.string.PluginTestSessionInfo)))
         }
         if (TestPythonSdk.enabled || (pluginsDevMode && !pluginsEngine && !PythonPluginsEngine.Updater.isSdkFromApk())) {
             items.add(
@@ -324,6 +310,21 @@ class PluginsInfoActivity : BasePreferencesActivity(),
             )
         }
         items.add(UItem.asShadow())
+
+        val recording = PluginTestSession.recording
+        items.add(
+            UItem.asButton(
+                PreferenceItem.TOGGLE_PLUGIN_TEST_SESSION.getId(),
+                getString(if (recording) R.string.StopPluginTestSession else R.string.StartPluginTestSession)
+            ),
+        )
+        items.add(
+            UItem.asButton(
+                PreferenceItem.EXPORT_PLUGIN_TEST_REPORT.getId(),
+                getString(R.string.ExportPluginTestReport)
+            ).setEnabled(PluginTestSession.hasReport),
+        )
+        items.add(UItem.asShadow(getString(R.string.PluginTestSessionInfo)))
 
         items.add(UItem.asHeader(getString(R.string.Links)))
         items.add(
@@ -435,13 +436,13 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
             }, SELECT_TEST_SDK)
-        } else if (clickedItem == PreferenceItem.TOGGLE_PLUGIN_TEST_SESSION && TestPythonSdk.enabled) {
+        } else if (clickedItem == PreferenceItem.TOGGLE_PLUGIN_TEST_SESSION) {
             runCatching { PluginTestSession.toggle() }.onFailure {
                 FileLog.e("Could not change plugin test recording", it)
                 showPluginTestResult(false, R.string.PluginTestSessionFailed)
             }
             listView.adapter.update(true)
-        } else if (clickedItem == PreferenceItem.EXPORT_PLUGIN_TEST_REPORT && TestPythonSdk.enabled) {
+        } else if (clickedItem == PreferenceItem.EXPORT_PLUGIN_TEST_REPORT && PluginTestSession.hasReport) {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "text/plain"
@@ -458,7 +459,7 @@ class PluginsInfoActivity : BasePreferencesActivity(),
 
     override fun onActivityResultFragment(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResultFragment(requestCode, resultCode, data)
-        if (resultCode != Activity.RESULT_OK || !TestPythonSdk.enabled) return
+        if (resultCode != Activity.RESULT_OK) return
         val uri = data?.data ?: return
         val resolver = parentActivity?.contentResolver ?: return
         if (requestCode == SAVE_PLUGIN_REPORT) {
@@ -474,7 +475,7 @@ class PluginsInfoActivity : BasePreferencesActivity(),
             }
             return
         }
-        if (requestCode != SELECT_TEST_SDK || pluginsSafeMode || stagingTestSdk) return
+        if (requestCode != SELECT_TEST_SDK || !TestPythonSdk.enabled || pluginsSafeMode || stagingTestSdk) return
         stagingTestSdk = true
         listView.adapter.update(true)
         PluginsController.runOnPluginsQueue {

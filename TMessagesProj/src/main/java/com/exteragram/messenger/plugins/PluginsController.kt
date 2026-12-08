@@ -676,8 +676,10 @@ class PluginsController private constructor() : PluginsHooks {
         val pluginHooks = hooks.computeIfAbsent(pluginId) { CopyOnWriteArraySet() }
         if (pluginHooks.add(newHook)) {
             FileLog.d(logMessage)
-            if (newHook is EventHookRecord && TestPythonSdk.enabled) {
-                PluginErrorReport.trace(pluginId, "Registered event hook: ${newHook.getHookName()}")
+            if (newHook is EventHookRecord) {
+                if (TestPythonSdk.enabled) {
+                    PluginErrorReport.trace(pluginId, "Registered event hook: ${newHook.getHookName()}")
+                }
                 PluginTestSession.record(pluginId, "hook_registered", newHook.getHookName())
             }
             interestedPluginsCache.clear()

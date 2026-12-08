@@ -80,11 +80,11 @@ and runs without Firebase push.
 
 ### Record and export a test session
 
-In the test client, open **Plugins → Start plugin test recording**, then repeat the same
-actions with the original plugins in exteraGram and Yumigram. After a crash, reopen
+In the regular or internal client, open **Plugins → Start plugin test recording**, then
+repeat the same actions with the original plugins in exteraGram and Yumigram. After a crash, reopen
 Yumigram and continue recording or save the report. Use **Stop plugin test recording**
 when done, then **Save plugin test report** to create a text file you can send to the team.
-Starting a new recording replaces the previous session.
+Recording is off until you start a session. Starting a new recording replaces the previous session.
 
 The report groups retained errors and includes plugin IDs and versions, SDK versions,
 hook and menu events, exception types and stack frame names. It excludes raw app logs,
@@ -92,6 +92,13 @@ exception messages and callback arguments. The recorder retains two rotating fil
 roughly 512 KiB each and limits repeated events. Android 11 and newer can also supply
 recent crash and ANR times from its process history. Include the exteraGram version,
 the action and the expected result when sending the file.
+
+### Publish an SDK update for the regular client
+
+Bump the SDK version, run the manual `sdk` target and sign the archive with the existing
+`stable` target. Publish the ZIP and generated caption to the configured SDK update channel.
+People on compatible Yumigram releases can check for it from **Plugins → Python SDK**.
+This workflow packages only the SDK ZIP.
 
 ### Publish a test SDK update
 
