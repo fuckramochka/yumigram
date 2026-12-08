@@ -141,12 +141,22 @@ class PluginCatalogController private constructor(private val account: Int) :
         if (resolvingFolder) {
             return
         }
-        if (!force && dao.getRepositories().any { it.source == PluginRepositoryEntity.SOURCE_FOLDER } &&
-            System.currentTimeMillis() - preferences.getLong(KEY_FOLDER_RESOLVED_AT, 0) < FOLDER_REFRESH_INTERVAL
-        ) {
-            return
-        }
         resolvingFolder = true
+        catalogQueue.postRunnable {
+            val cacheIsCurrent = !force &&
+                System.currentTimeMillis() - preferences.getLong(KEY_FOLDER_RESOLVED_AT, 0) < FOLDER_REFRESH_INTERVAL &&
+                dao.hasFolderRepositories(PluginRepositoryEntity.SOURCE_FOLDER)
+            AndroidUtilities.runOnUIThread {
+                if (cacheIsCurrent) {
+                    resolvingFolder = false
+                } else {
+                    requestFolderRepositories()
+                }
+            }
+        }
+    }
+
+    private fun requestFolderRepositories() {
         postUpdate(ALL_REPOSITORIES)
 
         val req = TL_chatlists.TL_chatlists_checkChatlistInvite()
