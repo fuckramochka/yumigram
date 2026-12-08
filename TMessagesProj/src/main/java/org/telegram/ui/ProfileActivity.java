@@ -8,6 +8,7 @@
 
 package org.telegram.ui;
 
+import com.exteragram.messenger.badges.UserBadgeSpan;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.ilerp;
@@ -12668,7 +12669,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 avatarImage.setAnimateFromImageReceiver(fromAvatarImage.getImageReceiver());
             }
             {
-                nameTextView.setText(newString);
+                nameTextView.setText(UserBadgeSpan.append(nameTextView, newString, user));
                 if (simpleActionBar != null) {
                     simpleActionBar.setTitle(newString);
                 }

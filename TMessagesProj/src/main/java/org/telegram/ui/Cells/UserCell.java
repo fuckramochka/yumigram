@@ -8,6 +8,7 @@
 
 package org.telegram.ui.Cells;
 
+import com.exteragram.messenger.badges.UserBadgeSpan;
 import org.telegram.messenger.FileLog;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -548,7 +549,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
         }
 
         if (mask != 0) {
-            boolean continueUpdate = false;
+            boolean continueUpdate = currentUser != null && (mask & MessagesController.UPDATE_MASK_NAME) != 0;
             if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0) {
                 if (lastAvatar != null && photo == null || lastAvatar == null && photo != null || lastAvatar != null && (lastAvatar.volume_id != photo.volume_id || lastAvatar.local_id != photo.local_id)) {
                     continueUpdate = true;
@@ -652,7 +653,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                     name = Emoji.replaceEmoji(name, nameTextView.getPaint().getFontMetricsInt(), false);
                 } catch (Exception ignore) {}
             }
-            nameTextView.setText(name);
+            nameTextView.setText(UserBadgeSpan.append(nameTextView, name, currentUser));
         } else {
             if (currentUser != null) {
                 lastName = newName == null ? UserObject.getUserName(currentUser) : AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(newName));
@@ -670,7 +671,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                     name = Emoji.replaceEmoji(name, nameTextView.getPaint().getFontMetricsInt(), false);
                 } catch (Exception ignore) {}
             }
-            nameTextView.setText(name);
+            nameTextView.setText(UserBadgeSpan.append(nameTextView, name, currentUser));
         }
         long botVerificationIcon = 0;
         if (currentUser != null) {

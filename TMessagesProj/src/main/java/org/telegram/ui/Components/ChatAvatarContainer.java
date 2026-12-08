@@ -8,6 +8,7 @@
 
 package org.telegram.ui.Components;
 
+import com.exteragram.messenger.badges.UserBadgeSpan;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.replaceArrows;
@@ -969,7 +970,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         if (value != null) {
             value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);
         }
-        titleTextView.setText(value);
+        titleTextView.setText(UserBadgeSpan.append(titleTextView, value, parentFragment == null ? null : parentFragment.getCurrentUser()));
         rightDrawableIsScam = false;
         if (scam || fake || spam) {
             rightDrawableIsScam = true;

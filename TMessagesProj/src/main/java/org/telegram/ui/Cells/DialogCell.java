@@ -8,6 +8,7 @@
 
 package org.telegram.ui.Cells;
 
+import com.exteragram.messenger.badges.UserBadgeSpan;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.LocaleController.getString;
@@ -2485,7 +2486,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             nameIsEllipsized = Theme.dialogs_namePaint[paintIndex].measureText(nameStringFinal.toString()) > ellipsizeWidth;
             if (!twoLinesForName) {
-                nameStringFinal = TextUtils.ellipsize(nameStringFinal, Theme.dialogs_namePaint[paintIndex], ellipsizeWidth, TextUtils.TruncateAt.END);
+                nameStringFinal = UserBadgeSpan.append(this, nameStringFinal, user == null ? 0 : user.id, Theme.dialogs_namePaint[paintIndex], ellipsizeWidth);
             }
             nameStringFinal = Emoji.replaceEmoji(nameStringFinal, Theme.dialogs_namePaint[paintIndex].getFontMetricsInt(), false);
             if (message != null && message.hasHighlightedWords()) {

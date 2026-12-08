@@ -8,6 +8,7 @@
 
 package org.telegram.ui.Cells;
 
+import com.exteragram.messenger.badges.UserBadgeSpan;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -16157,7 +16158,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (adminString != null) {
                 nameWidth -= dp(8);
             }
-            nameStringFinal = TextUtils.ellipsize(nameStringFinal, Theme.chat_namePaint, nameWidth + additionalWidth - (viaBot ? viaWidth : 0), TextUtils.TruncateAt.END);
+            nameStringFinal = UserBadgeSpan.append(this, nameStringFinal, currentUser == null ? 0 : currentUser.id, Theme.chat_namePaint, nameWidth + additionalWidth - (viaBot ? viaWidth : 0));
 
             if (viaGuestBot) {
                 int colorKey;
@@ -16379,15 +16380,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     final boolean verified = isForwardVerified();
                     final int verifiedWidth = verified ? (int) (Theme.chat_forwardNamePaint.getTextSize() * 0.95f) + dp(4) : 0;
                     CharSequence name = TextUtils.ellipsize((includeAvatar ? "A " : "") + currentForwardNameString.replace('\n', ' '), Theme.chat_replyNamePaint, forwardedNameWidth - viaWidth - verifiedWidth - dp(includeAvatar ? 17.33f : 0), TextUtils.TruncateAt.END);
-                    String fromString = AndroidUtilities.removeDiacritics(name.toString());
+                    CharSequence fromString = UserBadgeSpan.append(this, AndroidUtilities.removeDiacritics(name.toString()), currentForwardUser == null ? 0 : currentForwardUser.id, Theme.chat_forwardNamePaint, forwardedNameWidth - viaWidth - verifiedWidth);
                     final int verifiedIndex = fromString.length() + 1;
                     if (verified) {
-                        fromString += " V";
+                        fromString = new SpannableStringBuilder(fromString).append(" V");
                     }
 
                     SpannableStringBuilder stringBuilder;
                     if (viaString != null) {
-                        stringBuilder = new SpannableStringBuilder(String.format("%s %s %s", fromString, getString("ViaBot", R.string.ViaBot), viaUsername));
+                        stringBuilder = new SpannableStringBuilder(fromString).append(" ").append(getString("ViaBot", R.string.ViaBot)).append(" ").append(viaUsername);
                         viaNameWidth = (int) Math.ceil(Theme.chat_forwardNamePaint.measureText(fromString, 0, verified ? verifiedIndex - 1 : fromString.length())) + verifiedWidth;
                         stringBuilder.setSpan(new TypefaceSpan(AndroidUtilities.bold()), stringBuilder.length() - viaUsername.length() - 1, stringBuilder.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
                     } else {

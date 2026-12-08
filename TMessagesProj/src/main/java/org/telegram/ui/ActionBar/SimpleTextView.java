@@ -8,6 +8,7 @@
 
 package org.telegram.ui.ActionBar;
 
+import com.exteragram.messenger.badges.UserBadgeSpan;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
@@ -416,7 +417,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                     }
                 }
                 if (canHideRightDrawable && rightDrawableWidth != 0 && !rightDrawableOutside) {
-                    CharSequence string = TextUtils.ellipsize(text, textPaint, width, TextUtils.TruncateAt.END);
+                    CharSequence string = UserBadgeSpan.ellipsize(text, textPaint, width);
                     if (!text.equals(string)) {
                         rightDrawableHidden = true;
                         width += rightDrawableWidth;
@@ -426,7 +427,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 if (buildFullLayout) {
                     CharSequence string = text;
                     if (!ellipsizeByGradient) {
-                        string = TextUtils.ellipsize(string, textPaint, width, TextUtils.TruncateAt.END);
+                        string = UserBadgeSpan.ellipsize(string, textPaint, width);
                     }
                     if (!ellipsizeByGradient && !string.equals(text)) {
                         fullLayout = StaticLayoutEx.createStaticLayout(text, textPaint, width, getAlignment(), 1.0f, 0.0f, false, TextUtils.TruncateAt.END, width, fullTextMaxLines, false);
@@ -463,7 +464,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                     if (scrollNonFitText || ellipsizeByGradient) {
                         string = text;
                     } else {
-                        string = TextUtils.ellipsize(text, textPaint, width, TextUtils.TruncateAt.END);
+                        string = UserBadgeSpan.ellipsize(text, textPaint, width);
                     }
                     /*if (layout != null && TextUtils.equals(layout.getText(), string)) {
                         calcOffset(width);
@@ -819,7 +820,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 }
             }
             if (canHideRightDrawable && rightDrawableWidth != 0 && !rightDrawableOutside) {
-                CharSequence string = TextUtils.ellipsize(text, textPaint, width, TextUtils.TruncateAt.END);
+                CharSequence string = UserBadgeSpan.ellipsize(text, textPaint, width);
                 if (!text.equals(string)) {
                     rightDrawableHidden = true;
                     width += rightDrawableWidth;
