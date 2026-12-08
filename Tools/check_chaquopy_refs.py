@@ -2,14 +2,10 @@
 """Verify that every Java class referenced from the Python plugin SDK
 exists in the app dex.
 
-The SDK (plugins-pysdk/src) imports Java classes directly
-(`from org.telegram.messenger import Utilities`) and reaches nested types
-through attribute access (`Utilities.Callback3Return`,
-`NotificationCenter.NotificationCenterDelegate`). R8 can strip classes that
-only Python references, which used to surface one "no attribute/no module"
-error per CI rebuild on the phone. This script enumerates ALL such
-references up front and checks them against the dex files of a built APK,
-so a missing class fails locally in seconds with the full list.
+The SDK imports Java classes directly, resolves classes by name with jclass
+and accesses nested types. R8 can strip classes that only Python references.
+Check static SDK references against class definitions in the dex files of
+a built APK.
 
 Usage:
     check_chaquopy_refs.py <apk> [sdk-src-dir]
@@ -21,6 +17,7 @@ Framework classes (java.*, android.*) are not in the app dex and are skipped.
 import ast
 import io
 import re
+import struct
 import sys
 import tokenize
 import zipfile
@@ -66,7 +63,7 @@ def candidates(fqcn: str):
 def collect_references(src_dir: Path):
     """Return (direct_classes, nested_refs) found in the SDK sources.
 
-    direct_classes: set of fully-qualified class names from imports.
+    direct_classes: set of fully-qualified class names from imports and literal jclass calls.
     nested_refs: dict local-name -> (fqcn, {attribute names}) for classes
         imported under a short name and then accessed like `Utilities.X`.
     """
@@ -74,8 +71,9 @@ def collect_references(src_dir: Path):
     nested = {}
     attr_use = re.compile(r"\b([A-Za-z_][A-Za-z_0-9]*)\.([A-Z][A-Za-z_0-9]*)")
     for py in sorted(src_dir.rglob("*.py")):
+        source = py.read_text(encoding="utf-8", errors="replace")
         try:
-            tree = ast.parse(py.read_text(encoding="utf-8", errors="replace"), filename=str(py))
+            tree = ast.parse(source, filename=str(py))
         except SyntaxError:
             continue
         local = {}
@@ -86,27 +84,31 @@ def collect_references(src_dir: Path):
                     fqcn = f"{module}.{alias.name}"
                     direct.add(fqcn)
                     local[alias.asname or alias.name] = fqcn
+            elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                  and node.func.id == "jclass" and node.args
+                  and isinstance(node.args[0], ast.Constant)
+                  and isinstance(node.args[0].value, str)):
+                direct.add(node.args[0].value)
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     if is_app_class(alias.name + ".") or alias.name.startswith(APP_PREFIXES[:-1]):
                         direct.add(alias.name)
                     local[alias.asname or alias.name.split(".")[0]] = alias.name
-        text = strip_comments(py.read_text(encoding="utf-8", errors="replace"))
+        text = strip_comments(source)
         for name, attr in attr_use.findall(text):
             if name in local:
                 nested.setdefault(local[name], set()).add(attr)
     return direct, nested
 
 
-def dex_type_descriptors(data: bytes) -> set:
-    """Parse real type_ids from a dex blob (substring search also matches
-    mere string references to a stripped class, this does not)."""
-    import struct
+def dex_class_descriptors(data: bytes) -> set[str]:
+    """Read class definitions. A type ID alone can refer to an absent class."""
 
     if len(data) < 112 or data[:3] != b"dex":
         return set()
     string_ids_size, string_ids_off = struct.unpack_from("<II", data, 0x38)
     type_ids_size, type_ids_off = struct.unpack_from("<II", data, 0x40)
+    class_defs_size, class_defs_off = struct.unpack_from("<II", data, 0x60)
     strings = []
     for i in range(string_ids_size):
         (off,) = struct.unpack_from("<I", data, string_ids_off + i * 4)
@@ -118,10 +120,13 @@ def dex_type_descriptors(data: bytes) -> set:
         end = data.index(b"\x00", pos)
         strings.append(data[pos:end].decode("utf-8", "replace"))
     out = set()
-    for i in range(type_ids_size):
-        (idx,) = struct.unpack_from("<I", data, type_ids_off + i * 4)
-        if idx < len(strings):
-            out.add(strings[idx])
+    for i in range(class_defs_size):
+        (type_idx,) = struct.unpack_from("<I", data, class_defs_off + i * 32)
+        if type_idx >= type_ids_size:
+            continue
+        (string_idx,) = struct.unpack_from("<I", data, type_ids_off + type_idx * 4)
+        if string_idx < len(strings):
+            out.add(strings[string_idx])
     return out
 
 
@@ -136,10 +141,10 @@ def main() -> int:
         return 2
 
     with zipfile.ZipFile(apk) as z:
-        dex_names = [n for n in z.namelist() if n.endswith(".dex")]
+        dex_names = [name for name in z.namelist() if re.fullmatch(r"classes[0-9]*\.dex", name)]
         types = set()
         for n in dex_names:
-            types |= dex_type_descriptors(z.read(n))
+            types |= dex_class_descriptors(z.read(n))
     if not dex_names:
         print(f"No dex files in {apk}", file=sys.stderr)
         return 2

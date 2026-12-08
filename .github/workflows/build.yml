@@ -172,26 +172,33 @@ jobs:
           echo "Generated APK:"
           find TMessagesProj/build/outputs/apk -type f -name "*.apk" -exec ls -lh {} +
 
-      - name: Verify packaged plugin hook runtime
+      - name: Verify packaged plugin runtime and SDK
         run: |
           python3 - <<'PY'
+          import subprocess
+          import sys
           from pathlib import Path
           from zipfile import ZipFile
 
           apks = tuple(Path("TMessagesProj/build/outputs/apk").rglob("*.apk"))
           if not apks:
               raise SystemExit("No APK found")
-          libraries = ("libexterahook.so", "libshadowhook.so", "libc++_shared.so")
+          libraries = (
+              "libexterahook.so", "libshadowhook.so", "libc++_shared.so",
+              "libchaquopy_java.so", "libpython3.11.so",
+          )
+          required = {f"lib/arm64-v8a/{library}" for library in libraries}
+          required.update({
+              "assets/plugins_pysdk/v.txt",
+              "assets/plugins_pysdk/sdk-arm64-v8a.zip",
+          })
           for apk in apks:
               with ZipFile(apk) as archive:
-                  names = set(archive.namelist())
-              missing = [
-                  library for library in libraries
-                  if f"lib/arm64-v8a/{library}" not in names
-              ]
+                  missing = sorted(required.difference(archive.namelist()))
               if missing:
-                  raise SystemExit(f"{apk.name}: missing plugin hook libraries {', '.join(missing)}")
-              print(f"{apk.name}: plugin hook runtime and dependencies are packaged")
+                  raise SystemExit(f"{apk.name}: missing plugin runtime files {', '.join(missing)}")
+              print(f"{apk.name}: plugin runtime libraries and SDK assets are packaged", flush=True)
+              subprocess.run([sys.executable, "Tools/check_chaquopy_refs.py", str(apk)], check=True)
           PY
 
       - name: Upload APK Artifact
