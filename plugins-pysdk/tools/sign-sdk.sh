@@ -32,10 +32,10 @@ abi="$3"
 channel="$4"
 
 [[ -f "$archive" ]] || fail "archive does not exist: $archive"
-[[ "$channel" == "stable" || "$channel" == "beta" ]] || fail "channel must be stable or beta"
+[[ "$channel" == "stable" || "$channel" == "beta" || "$channel" == "test" ]] || fail "channel must be stable, beta, or test"
 
 expected="${version}|0"
-[[ "$channel" == "beta" ]] && expected="${version}|1"
+[[ "$channel" != "stable" ]] && expected="${version}|1"
 packed="$(unzip -p "$archive" v.txt 2>/dev/null || true)"
 [[ "$packed" == "$expected" ]] || fail "archive is built as '${packed}', but is being signed as '${expected}'"
 

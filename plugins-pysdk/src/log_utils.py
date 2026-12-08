@@ -382,6 +382,8 @@ class Logger:
                     location = _format_location(frame)
                 del frame
             _write_logcat(level, self._tag, _compose(message, location, tb))
+            if level >= LogLevel.WARNING:
+                _record_test_warning(level, exc_info)
             self._dispatch(level, message, location, tb)
         except Exception:
             _report_internal_error(f"Failed to write a log entry for {self._tag}")
@@ -408,6 +410,26 @@ class Logger:
 
     def __repr__(self):
         return f"<Logger {self._tag} level={self.effective_level.name}>"
+
+
+def _record_test_warning(level: LogLevel, exc_info: Any) -> None:
+    try:
+        from com.exteragram.messenger.plugins import PluginTestSession
+        if not PluginTestSession.isRecording():
+            return
+        frame = _caller_frame()
+        plugin_id = _plugin_id_from_frame(frame) if frame is not None else None
+        del frame
+        if plugin_id is None:
+            return
+        exception = exc_info[1] if isinstance(exc_info, tuple) and len(exc_info) > 1 else exc_info
+        if exc_info is True:
+            exception = sys.exc_info()[1]
+        exception_type = type(exception).__name__ if isinstance(exception, BaseException) else None
+        PluginTestSession.pythonLog(plugin_id, int(level), exception_type)
+    except Exception:
+        # The logger also runs on hosts without the Yumigram test bridge.
+        pass
 
 
 def _plugin_logger(plugin_id: str) -> Logger:

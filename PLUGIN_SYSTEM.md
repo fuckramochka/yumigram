@@ -52,3 +52,67 @@ The plugin implementation and SDK retain their exteraGram source notices. Their 
 in [`ADDITIONAL_TERMS.md`](ADDITIONAL_TERMS.md), with the GPL v3 text at
 [`exteraGram/LICENSE`](exteraGram/LICENSE). Yumigram identifies the exteraGram plugin-system
 origin in its settings and links to the upstream project.
+
+## Testing exteraGram compatibility
+
+Install the internal APK alongside Yumigram on an arm64 device. Run **Build Yumigram** in
+GitHub Actions with the `plugin-test` target, or build it locally:
+
+```sh
+./gradlew :TMessagesProj_AppStandalone:assembleAfatDebug -PpluginTest --build-cache
+```
+
+Keep that APK installed for Python SDK changes. With ADB and Python 3.11:
+
+```sh
+python3 plugins-pysdk/tools/plugin-dev.py
+```
+
+On a phone without ADB, extract `sdk-arm64-v8a.zip` from the SDK workflow artifact. Select it
+under **Plugins → Import test Python SDK**, then force-stop the test client from Android App info and reopen it. The SDK row
+shows the first 12 characters of the active archive's SHA-256 after startup. For a local ZIP,
+run `build_sdk.py` as documented in [the SDK README](plugins-pysdk/README.md).
+
+If initialization fails, force-stop and reopen the app to return to the previous working SDK.
+**Restore SDK from APK** and safe mode clear the test SDK after restart. Plugin files and
+settings stay in the test client. The test client uses a separate Android application ID
+and runs without Firebase push.
+
+### Record and export a test session
+
+In the test client, open **Plugins → Start plugin test recording**, then repeat the same
+actions with the original plugins in exteraGram and Yumigram. After a crash, reopen
+Yumigram and continue recording or save the report. Use **Stop plugin test recording**
+when done, then **Save plugin test report** to create a text file you can send to the team.
+Starting a new recording replaces the previous session.
+
+The report groups retained errors and includes plugin IDs and versions, SDK versions,
+hook and menu events, exception types and stack frame names. It excludes raw app logs,
+exception messages and callback arguments. The recorder retains two rotating files of
+roughly 512 KiB each and limits repeated events. Android 11 and newer can also supply
+recent crash and ANR times from its process history. Include the exteraGram version,
+the action and the expected result when sending the file.
+
+### Publish a test SDK update
+
+Bump the SDK version and run **Build Yumigram → sdk-test**. This packages the Python SDK
+with its beta flag set and skips the APK build. Sign the resulting archive with the
+project's pinned signing key using the `test` distribution target.
+
+```sh
+SDK_SIGNING_KEY_FILE=/path/to/sdk-signing-key.pem \
+  bash plugins-pysdk/tools/sign-sdk.sh sdk-arm64-v8a.zip <version> arm64-v8a test
+```
+
+Post the ZIP with the generated `.message.txt` caption in the configured Telegram SDK
+update channel. If needed, add an app version or build-code filter to the caption.
+The test client checks this channel at startup and from **Check for test SDK update**. Tapping
+**Update now** downloads the archive, verifies the signature and restarts the plugin
+engine. An SDK bootstrap failure triggers recovery with the previous working SDK.
+A process crash during startup triggers recovery on the next launch.
+
+Changes limited to `plugins-pysdk/` produce a ZIP on branch pushes and pull requests. The
+manual `sdk` target packages a ZIP from any selected branch without an APK build.
+For changes to the Android bridge, reuse the Gradle and native build caches and repeat the
+test APK build without `clean`. If Python reports that an app class is missing from a
+release, run `python3 Tools/check_chaquopy_refs.py <release.apk>` against that APK.

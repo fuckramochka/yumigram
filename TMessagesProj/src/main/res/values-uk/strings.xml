@@ -500,4 +500,16 @@
     <string name="YumiAiAssistantWorking">Yumi AI · працює</string>
     <string name="YumiExteraGramAttribution">Система плагінів на основі exteraGram</string>
     <string name="StatusHiddenShow">коли?</string>
+    <string name="ImportTestPythonSdk">Імпортувати тестовий Python SDK</string>
+    <string name="TestPythonSdkInactive">Тестовий SDK не активний</string>
+    <string name="ImportTestPythonSdkFailed">Не вдалося імпортувати тестовий Python SDK</string>
+    <string name="TestPythonSdkRolledBack">Попередній SDK відновлено</string>
+    <string name="CheckTestPythonSdkUpdate">Перевірити оновлення тестового SDK</string>
+    <string name="StartPluginTestSession">Почати запис тестування плагінів</string>
+    <string name="StopPluginTestSession">Зупинити запис тестування плагінів</string>
+    <string name="ExportPluginTestReport">Зберегти звіт про тестування плагінів</string>
+    <string name="PluginTestSessionInfo">Запишіть тестування й збережіть звіт, щоб надіслати його команді. Новий запис замінює попередню сесію.</string>
+    <string name="PluginTestSessionFailed">Не вдалося змінити стан запису тестування</string>
+    <string name="PluginTestReportSaved">Звіт про тестування плагінів збережено</string>
+    <string name="PluginTestReportFailed">Не вдалося зберегти звіт про тестування плагінів</string>
 </resources>

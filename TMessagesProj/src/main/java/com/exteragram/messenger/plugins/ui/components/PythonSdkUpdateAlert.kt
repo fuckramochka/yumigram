@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import com.exteragram.messenger.components.CheckBoxRow
 import com.exteragram.messenger.plugins.PythonPluginsEngine
+import com.exteragram.messenger.plugins.TestPythonSdk
 import com.exteragram.messenger.plugins.PythonPluginsEngine.Updater.Companion.PythonSdkUpdateInfo
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.LocaleController
@@ -59,9 +60,11 @@ class PythonSdkUpdateAlert(
 
     override fun getTitleText(): String = LocaleController.getString(R.string.PluginsPySdkUpdate)
 
-    override fun getExtraBottomContentHeight(): Int = AUTO_UPDATE_ROW_HEIGHT + BUTTON_GAP
+    override fun getExtraBottomContentHeight(): Int =
+        if (TestPythonSdk.enabled) 0 else AUTO_UPDATE_ROW_HEIGHT + BUTTON_GAP
 
     override fun addContentAfterDoneButton(container: FrameLayout) {
+        if (TestPythonSdk.enabled) return
         val autoUpdateRow = CheckBoxRow(
             context,
             LocaleController.getString(R.string.EnableAutoUpdate),

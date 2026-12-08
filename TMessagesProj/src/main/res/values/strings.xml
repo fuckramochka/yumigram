@@ -12259,4 +12259,16 @@
     <string name="VideoPlayerLiveCaptions">Live Captions</string>
     <string name="VideoPlayerLiveCaptionsOn">Enabled</string>
     <string name="VideoPlayerLiveCaptionsOff">Disabled</string>
+    <string name="ImportTestPythonSdk">Import test Python SDK</string>
+    <string name="TestPythonSdkInactive">No test SDK active</string>
+    <string name="ImportTestPythonSdkFailed">Could not import the test Python SDK</string>
+    <string name="TestPythonSdkRolledBack">Previous SDK restored</string>
+    <string name="CheckTestPythonSdkUpdate">Check for test SDK update</string>
+    <string name="StartPluginTestSession">Start plugin test recording</string>
+    <string name="StopPluginTestSession">Stop plugin test recording</string>
+    <string name="ExportPluginTestReport">Save plugin test report</string>
+    <string name="PluginTestSessionInfo">Record a test, then save the report to send it to the team. Starting a new recording replaces the previous session.</string>
+    <string name="PluginTestSessionFailed">Could not change plugin test recording</string>
+    <string name="PluginTestReportSaved">Plugin test report saved</string>
+    <string name="PluginTestReportFailed">Could not save plugin test report</string>
 </resources>
