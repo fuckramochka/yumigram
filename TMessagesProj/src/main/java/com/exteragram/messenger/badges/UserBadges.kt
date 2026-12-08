@@ -35,6 +35,10 @@ object UserBadges {
         AtomicFile(File(ApplicationLoader.applicationContext.filesDir, "yumigram-badges.json"))
     }
 
+    private var generation = 0
+
+    @JvmStatic fun generation(): Int = generation
+
     @Volatile private var assignments: Map<Long, Int> = emptyMap()
 
     @JvmStatic
@@ -83,6 +87,7 @@ object UserBadges {
         AndroidUtilities.runOnUIThread {
             if (assignments != current) {
                 assignments = current
+                generation++
                 for (account in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
                     if (UserConfig.getInstance(account).isClientActivated()) {
                         NotificationCenter.getInstance(account).postNotificationName(

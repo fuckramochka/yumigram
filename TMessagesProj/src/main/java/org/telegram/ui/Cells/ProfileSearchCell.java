@@ -9,6 +9,7 @@
 package org.telegram.ui.Cells;
 
 import com.exteragram.messenger.badges.UserBadgeSpan;
+import com.exteragram.messenger.badges.UserBadges;
 import org.telegram.messenger.FileLog;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -848,7 +849,12 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         rectangularAvatar = value;
     }
 
+    private int badgeGeneration;
+
     public void update(int mask) {
+        int latestBadgeGeneration = UserBadges.generation();
+        boolean badgesChanged = latestBadgeGeneration != badgeGeneration;
+        badgeGeneration = latestBadgeGeneration;
         TLRPC.FileLocation photo = null;
         if (user != null) {
             avatarDrawable.setInfo(currentAccount, user);
@@ -892,7 +898,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
 
         avatarImage.setRoundRadius(ChatObject.isCommunity(chat) ? DrawableUtils.getCommunityCardDrawableRadius(dp(46)) : chat != null && chat.monoforum ? 0 : rectangularAvatar ? dp(10) : chat != null && chat.forum ? dp(16) : dp(23));
         if (mask != 0) {
-            boolean continueUpdate = false;
+            boolean continueUpdate = badgesChanged;
             if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0 && user != null || (mask & MessagesController.UPDATE_MASK_CHAT_AVATAR) != 0 && chat != null) {
                 if (lastAvatar != null && photo == null || lastAvatar == null && photo != null || lastAvatar != null && (lastAvatar.volume_id != photo.volume_id || lastAvatar.local_id != photo.local_id)) {
                     continueUpdate = true;
