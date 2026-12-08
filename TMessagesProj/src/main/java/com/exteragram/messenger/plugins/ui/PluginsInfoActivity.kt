@@ -14,13 +14,17 @@
 
 package com.exteragram.messenger.plugins.ui
 
+import android.app.Activity
+import android.content.Intent
 import android.text.Html
 import android.text.Spannable
 import android.text.SpannableString
 import android.view.View
 import androidx.core.content.edit
+import com.exteragram.messenger.plugins.PluginTestSession
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.PythonPluginsEngine
+import com.exteragram.messenger.plugins.TestPythonSdk
 import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdate
 import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdater
 import com.exteragram.messenger.plugins.analyzer.PluginAnalyzer
@@ -38,10 +42,13 @@ import com.exteragram.messenger.pluginsUnknownSources
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.utils.text.LocaleUtils
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.FileLog
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
+import org.telegram.messenger.Utilities
 import org.telegram.messenger.browser.Browser
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Components.BulletinFactory
@@ -64,11 +71,20 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         SDK_HEADER,
         UNKNOWN_SOURCES,
         STATIC_ANALYSIS,
-        CHECK_ANALYZER_UPDATES;
+        CHECK_ANALYZER_UPDATES,
+        IMPORT_TEST_SDK,
+        TOGGLE_PLUGIN_TEST_SESSION,
+        EXPORT_PLUGIN_TEST_REPORT;
 
         fun getId(): Int = ordinal + 1
     }
 
+    private companion object {
+        const val SELECT_TEST_SDK = 671
+        const val SAVE_PLUGIN_REPORT = 672
+    }
+
+    private var stagingTestSdk = false
     private var analyzerVersion: String? = null
     private var analyzerUpdatePending = false
 
@@ -230,11 +246,12 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         items.add(
             uButton(
                 PreferenceItem.CHECK_SDK_UPDATES.getId(),
-                "Python SDK",
+                if (TestPythonSdk.enabled) getString(R.string.CheckTestPythonSdkUpdate) else "Python SDK",
                 icon = R.drawable.msg_plugins,
                 subtext = PythonPluginsEngine.Updater.getStateString(),
                 linkAlias = "pluginsPySdkCheckUpdates",
-            ).setEnabled(!checkingAnalyzer && (sdkStatus == 0 || sdkStatus == 2 || sdkStatus == 5)),
+            ).setEnabled(!checkingAnalyzer && !pluginsSafeMode &&
+                (!TestPythonSdk.enabled || pluginsEngine) && (sdkStatus == 0 || sdkStatus == 2 || sdkStatus == 5)),
         )
         if (AnalyzerUpdate.enabled) {
             items.add(
@@ -247,25 +264,42 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                 ).setEnabled(sdkStatus != 1 && AnalyzerUpdater.canCheck),
             )
         }
-        items.add(
-            UItem.asCheck(
-                PreferenceItem.SDK_AUTO_UPDATE.getId(),
-                getString(R.string.PluginsPySdkAutoUpdate)
+        if (!TestPythonSdk.enabled) {
+            items.add(
+                UItem.asCheck(
+                    PreferenceItem.SDK_AUTO_UPDATE.getId(),
+                    getString(R.string.PluginsPySdkAutoUpdate)
+                )
+                    .setChecked(pluginsPySdkAutoUpdate)
+                    .setSearchable(this)
+                    .setLinkAlias("pluginsPySdkAutoUpdate", this),
             )
-                .setChecked(pluginsPySdkAutoUpdate)
-                .setSearchable(this)
-                .setLinkAlias("pluginsPySdkAutoUpdate", this),
-        )
-        items.add(
-            UItem.asCheck(
-                PreferenceItem.SDK_BETA_VERSIONS.getId(),
-                getString(R.string.PluginsPySdkEnableBetaVersion)
+            items.add(
+                UItem.asCheck(
+                    PreferenceItem.SDK_BETA_VERSIONS.getId(),
+                    getString(R.string.PluginsPySdkEnableBetaVersion)
+                )
+                    .setChecked(pluginsPySdkBetaVersions)
+                    .setSearchable(this)
+                    .setLinkAlias("pluginsPySdkBetaVersions", this),
             )
-                .setChecked(pluginsPySdkBetaVersions)
-                .setSearchable(this)
-                .setLinkAlias("pluginsPySdkBetaVersions", this),
-        )
-        if (pluginsDevMode && !pluginsEngine && !PythonPluginsEngine.Updater.isSdkFromApk()) {
+        }
+        if (TestPythonSdk.enabled) {
+            val status = listOfNotNull(
+                TestPythonSdk.activeId ?: getString(R.string.TestPythonSdkInactive),
+                if (TestPythonSdk.hasPending) getString(R.string.RestartRequired) else null,
+                if (TestPythonSdk.recovered) getString(R.string.TestPythonSdkRolledBack) else null,
+            ).joinToString(" · ")
+            items.add(
+                uButton(
+                    PreferenceItem.IMPORT_TEST_SDK.getId(),
+                    getString(R.string.ImportTestPythonSdk),
+                    icon = R.drawable.msg_plugins,
+                    subtext = status,
+                ).setEnabled(!pluginsSafeMode && !stagingTestSdk),
+            )
+        }
+        if (TestPythonSdk.enabled || (pluginsDevMode && !pluginsEngine && !PythonPluginsEngine.Updater.isSdkFromApk())) {
             items.add(
                 UItem.asButton(
                     PreferenceItem.RESTORE_SDK_FROM_APK.getId(),
@@ -276,6 +310,21 @@ class PluginsInfoActivity : BasePreferencesActivity(),
             )
         }
         items.add(UItem.asShadow())
+
+        val recording = PluginTestSession.recording
+        items.add(
+            UItem.asButton(
+                PreferenceItem.TOGGLE_PLUGIN_TEST_SESSION.getId(),
+                getString(if (recording) R.string.StopPluginTestSession else R.string.StartPluginTestSession)
+            ),
+        )
+        items.add(
+            UItem.asButton(
+                PreferenceItem.EXPORT_PLUGIN_TEST_REPORT.getId(),
+                getString(R.string.ExportPluginTestReport)
+            ).setEnabled(PluginTestSession.hasReport),
+        )
+        items.add(UItem.asShadow(getString(R.string.PluginTestSessionInfo)))
 
         items.add(UItem.asHeader(getString(R.string.Links)))
         items.add(
@@ -382,6 +431,23 @@ class PluginsInfoActivity : BasePreferencesActivity(),
             if (PythonPluginsEngine.Updater.status != 1) {
                 AnalyzerUpdater.check(force = true, source = this)
             }
+        } else if (clickedItem == PreferenceItem.IMPORT_TEST_SDK && TestPythonSdk.enabled) {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }, SELECT_TEST_SDK)
+        } else if (clickedItem == PreferenceItem.TOGGLE_PLUGIN_TEST_SESSION) {
+            runCatching { PluginTestSession.toggle() }.onFailure {
+                FileLog.e("Could not change plugin test recording", it)
+                showPluginTestResult(false, R.string.PluginTestSessionFailed)
+            }
+            listView.adapter.update(true)
+        } else if (clickedItem == PreferenceItem.EXPORT_PLUGIN_TEST_REPORT && PluginTestSession.hasReport) {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TITLE, "yumigram-plugin-report.txt")
+            }, SAVE_PLUGIN_REPORT)
         } else if (clickedItem == PreferenceItem.RESTORE_SDK_FROM_APK) {
             PythonPluginsEngine.Updater.restoreSdkFromApk()
             BulletinFactory.of(this@PluginsInfoActivity)
@@ -389,5 +455,48 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                 .show()
             listView.adapter.update(true)
         }
+    }
+
+    override fun onActivityResultFragment(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResultFragment(requestCode, resultCode, data)
+        if (resultCode != Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        val resolver = parentActivity?.contentResolver ?: return
+        if (requestCode == SAVE_PLUGIN_REPORT) {
+            Utilities.globalQueue.postRunnable {
+                val saved = runCatching {
+                    requireNotNull(resolver.openOutputStream(uri, "wt")).use { PluginTestSession.export(it) }
+                }.onFailure { FileLog.e("Could not export plugin test report", it) }.isSuccess
+                AndroidUtilities.runOnUIThread {
+                    if (parentActivity != null) {
+                        showPluginTestResult(saved, if (saved) R.string.PluginTestReportSaved else R.string.PluginTestReportFailed)
+                    }
+                }
+            }
+            return
+        }
+        if (requestCode != SELECT_TEST_SDK || !TestPythonSdk.enabled || pluginsSafeMode || stagingTestSdk) return
+        stagingTestSdk = true
+        listView.adapter.update(true)
+        PluginsController.runOnPluginsQueue {
+            val result = runCatching {
+                requireNotNull(resolver.openInputStream(uri)).use { TestPythonSdk.stage(it) }
+            }.onFailure { FileLog.e("Could not import test Python SDK", it) }
+            AndroidUtilities.runOnUIThread {
+                stagingTestSdk = false
+                if (parentActivity == null) return@runOnUIThread
+                listView.adapter.update(true)
+                BulletinFactory.of(this).createSimpleBulletin(
+                    if (result.isSuccess) R.raw.contact_check else R.raw.error,
+                    getString(if (result.isSuccess) R.string.RestartRequired else R.string.ImportTestPythonSdkFailed)
+                ).show()
+            }
+        }
+    }
+
+    private fun showPluginTestResult(success: Boolean, message: Int) {
+        BulletinFactory.of(this)
+            .createSimpleBulletin(if (success) R.raw.contact_check else R.raw.error, getString(message))
+            .show()
     }
 }

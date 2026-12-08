@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Cells;
 
+import com.exteragram.messenger.badges.UserBadgeSpan;
+import com.exteragram.messenger.badges.UserBadges;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.LocaleController.getString;
@@ -2468,7 +2470,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
         try {
-            int ellipsizeWidth = nameWidth - dp(12);
+            yumigramNameBadge = user == null ? null : UserBadgeSpan.forUser(this, user.id);
+            int badgeWidth = yumigramNameBadge == null ? 0 : yumigramNameBadge.width(Theme.dialogs_namePaint[paintIndex]) + dp(4);
+            int ellipsizeWidth = nameWidth - dp(12) - badgeWidth;
             if (ellipsizeWidth < 0) {
                 ellipsizeWidth = 0;
             }
@@ -3323,7 +3327,16 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         return update(mask, true);
     }
 
+    private UserBadgeSpan yumigramNameBadge;
+    private final UserBadgeSpan.Tap yumigramBadgeTap = new UserBadgeSpan.Tap();
+
+    private int badgeGeneration;
+
     public boolean update(int mask, boolean animated) {
+        int latestBadgeGeneration = UserBadges.generation();
+        boolean badgesChanged = latestBadgeGeneration != badgeGeneration;
+        badgeGeneration = latestBadgeGeneration;
+
         boolean requestLayout = false;
         boolean rebuildLayout = false;
         boolean invalidate = false;
@@ -3448,7 +3461,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
 
             if (mask != 0) {
-                boolean continueUpdate = false;
+                boolean continueUpdate = badgesChanged;
                 if (user != null && !MessagesController.isSupportUser(user) && !user.bot && (mask & MessagesController.UPDATE_MASK_STATUS) != 0) {
                     user = MessagesController.getInstance(currentAccount).getUser(user.id);
                     if (wasDrawnOnline != isOnline()) {
@@ -4593,6 +4606,20 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
 
             }
+            yumigramBadgeTap.clear();
+            if (yumigramNameBadge != null && nameLayout != null) {
+                float x = nameLeft + nameLayoutTranslateX + nameLayout.getLineRight(0) + dp(4);
+                if (drawPremium || drawVerified || drawScam != 0 || drawMuted) {
+                    x = Math.max(x, nameMuteLeft + dp(drawScam != 0 ? 44 : 24));
+                }
+                if (x + yumigramNameBadge.width(nameLayout.getPaint()) <= getWidth() - dp(4)) {
+                    yumigramBadgeTap.draw(yumigramNameBadge, canvas, x,
+                            nameTop + nameLayout.getLineBaseline(0)
+                                    + (nameLayout.getPaint().ascent() + nameLayout.getPaint().descent()) / 2,
+                            nameLayout.getPaint());
+                }
+            }
+
             if (drawVerified) {
                 float y = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 13.5f : 16.5f);
                 if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
@@ -6262,6 +6289,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (yumigramBadgeTap.handle(this, event)) return true;
         if (rightFragmentOpenedProgress == 0 && !isTopic && !isShareToStoryCell && storyParams.checkOnTouchEvent(event, this)) {
             return true;
         }

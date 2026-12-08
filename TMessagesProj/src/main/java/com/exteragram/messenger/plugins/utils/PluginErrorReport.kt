@@ -18,6 +18,7 @@ import android.os.Build
 import com.exteragram.messenger.plugins.PluginsConstants
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.PythonPluginsEngine
+import com.exteragram.messenger.plugins.TestPythonSdk
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.yumigram.PluginConfig
@@ -28,6 +29,19 @@ import java.io.InputStreamReader
 /** Builds a copy-ready diagnostics report for plugin installation errors. */
 object PluginErrorReport {
     private const val LOG_TAIL_LINES = 80
+
+    private val traces = LinkedHashMap<String, LinkedHashSet<String>>()
+
+    internal fun trace(pluginId: String, stage: String) {
+        if (!TestPythonSdk.enabled) return
+        val entry = stage.take(400)
+        synchronized(traces) {
+            if (pluginId !in traces && traces.size >= 100) traces.remove(traces.keys.first())
+            val stages = traces.getOrPut(pluginId) { LinkedHashSet() }
+            if (stages.size >= 24 && entry !in stages) stages.remove(stages.first())
+            stages.add(entry)
+        }
+    }
 
     @JvmStatic
     fun build(pluginId: String?, error: String?): String = buildString {
@@ -52,6 +66,17 @@ object PluginErrorReport {
         appendLine("--- error ---")
         appendLine(error?.take(8000) ?: "no error message")
         appendLine()
+        if (TestPythonSdk.enabled) {
+            appendLine("Test SDK: ${TestPythonSdk.activeId ?: "none"}")
+            appendLine("--- compatibility trace ---")
+            synchronized(traces) {
+                for ((id, stages) in traces) {
+                    if (pluginId != null && id != pluginId) continue
+                    appendLine(id)
+                    stages.forEach { appendLine("  $it") }
+                }
+            }
+        }
         appendLine("--- log tail ---")
         appendLine(readLogTail())
     }

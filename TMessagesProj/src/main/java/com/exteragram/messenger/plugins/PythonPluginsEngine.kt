@@ -26,6 +26,7 @@ import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import org.telegram.messenger.yumigram.PluginConfig
+import com.exteragram.hook.ExteraHook
 import com.exteragram.messenger.plugins.hooks.PluginsHooks
 import com.exteragram.messenger.plugins.models.CustomSetting
 import com.exteragram.messenger.plugins.models.DividerSetting
@@ -43,6 +44,7 @@ import com.exteragram.messenger.plugins.ui.components.PluginFileViewer
 import com.exteragram.messenger.plugins.ui.components.PythonSdkUpdateAlert
 import com.exteragram.messenger.plugins.updates.SignedArtifact
 import com.exteragram.messenger.plugins.updates.TelegramUpdateSource
+import com.exteragram.messenger.plugins.utils.PluginErrorReport
 import com.exteragram.messenger.plugins.utils.PyObjectUtils
 import com.exteragram.messenger.plugins.utils.SdkSignature
 import com.exteragram.messenger.preferences.utils.SettingsRegistry
@@ -101,6 +103,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         private val SDK_ARCHIVE_OPTIONS = ArchiveExtractionOptions.builder()
             .targetPolicy(ExtractionTargetPolicy.REPLACE)
             .build()
+        private val SDK_MODULE_EXTENSIONS = setOf("py", "pyc", "so")
         private const val MAX_SDK_VERSION_BYTES = 64L * 1024L
         private const val MAX_SDK_ARCHIVE_BYTES = 128L * 1024L * 1024L
         private const val SAFE_MODE_ENABLE_ERROR =
@@ -303,6 +306,9 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         }
     }
 
+    private var loadedSdkDir: File? = null
+    private var testSdkDir: File? = null
+
     private fun initSdk(): Boolean {
         sdkInitialized = false
         val currentPython = python ?: return false
@@ -319,10 +325,14 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         val sdkFileUpdate = Updater.getPythonSdkUpdateFile()
         val currentSdkFile = Updater.getPythonCurrentSdkFile()
 
-        var shouldRestoreFromApk = restoreRequestFile.exists() || PluginConfig.safeMode
+        val resetTestSdk = restoreRequestFile.exists() || PluginConfig.safeMode
+        val legacyResetMarker = File(sdkDir.parentFile, ".legacySdkPatchRetired")
+        val retireLegacyPatch = !legacyResetMarker.exists() &&
+            ApplicationLoader.applicationContext.getExternalFilesDir(null)
+                ?.let { File(it, "plugins_sdk_patch.zip").isFile } == true
+        var shouldRestoreFromApk = resetTestSdk || retireLegacyPatch
         if (shouldRestoreFromApk) {
             SimpliFiles.directory(sdkDir).clean()
-            deleteFileIfExists(restoreRequestFile)
         }
 
         if (!PluginConfig.safeMode) synchronized(Updater.pendingUpdateLock) {
@@ -401,25 +411,22 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 throw RuntimeException("Failed to install Python SDK from APK", e)
             }
         }
-        // Developer hotfix channel: a patch zip placed in the app's external files dir
-        // overlays the bundled SDK on next start, so Python-side fixes don't need a new APK.
-        // Path: /sdcard/Android/data/<package>/files/plugins_sdk_patch.zip
-        ApplicationLoader.applicationContext.getExternalFilesDir(null)?.let { externalDir ->
-            val patch = File(externalDir, "plugins_sdk_patch.zip")
-            if (patch.isFile) {
-                runCatching {
-                    SimpliFiles.archive(patch)
-                        .withPolicy(SDK_ARCHIVE_POLICY)
-                        .extractToDirectory(sdkDir, SDK_ARCHIVE_OPTIONS)
-                    FileLog.d("Applied Python SDK patch from ${patch.absolutePath}")
-                }.onFailure {
-                    FileLog.e("Failed to apply Python SDK patch", it)
-                }
+        if (retireLegacyPatch) {
+            runCatching { SimpliFiles.file(legacyResetMarker).touch() }.onFailure { FileLog.e(it) }
+        }
+        testSdkDir = TestPythonSdk.select(resetTestSdk) { archive, directory ->
+            SimpliFiles.archive(archive)
+                .withPolicy(SDK_ARCHIVE_POLICY)
+                .extractToDirectory(directory, SDK_ARCHIVE_OPTIONS)
+            if (!isSdkDirValid(directory) || !File(directory, "v.txt").isFile) {
+                throw IOException("Invalid test Python SDK layout")
             }
         }
-
+        deleteFileIfExists(restoreRequestFile)
+        val importDir = testSdkDir ?: sdkDir
+        loadedSdkDir = importDir
         val sys = currentPython.getModule("sys")
-        sys["path"]?.callAttr("append", sdkDir.absolutePath)
+        sys["path"]?.callAttr("append", importDir.absolutePath)
 
         try {
             val sdkInfo = currentPython.getModule("_sdk_version")
@@ -438,7 +445,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             recordSdkError("Failed to initialize Python SDK bootstrap", e)
             FileLog.e("Failed to initialize Python SDK bootstrap", e)
             try {
-                Updater.restoreSdkFromApk()
+                if (testSdkDir == null) Updater.restoreSdkFromApk()
             } catch (restoreError: Throwable) {
                 FileLog.e("Failed to schedule Python SDK restore from APK", restoreError)
             }
@@ -456,6 +463,20 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         return sdkInitialized
     }
 
+    private fun initSdkWithTestRecovery(): Boolean {
+        try {
+            if (initSdk()) return true
+            if (testSdkDir == null) return false
+            PluginTestSession.record(null, "sdk_start_error")
+        } catch (error: Throwable) {
+            if (testSdkDir == null) throw error
+            PluginTestSession.record(null, "sdk_start_error", error = error)
+            FileLog.e("Test SDK failed to start, restoring previous SDK", error)
+        }
+        stopAndUnloadSdk()
+        return initSdk()
+    }
+
     private fun stopAndUnloadSdk() {
         val currentPython = python ?: return
         basePluginClass = null
@@ -469,7 +490,9 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
         sdkInitialized = false
 
-        val sdkDir = SDK_DIR
+        val sdkDir = loadedSdkDir
+        loadedSdkDir = null
+        testSdkDir = null
         val sysPath = sys["path"]
         if (sdkDir != null && sysPath != null && sysPath.callAttr(
                 "__contains__",
@@ -484,57 +507,63 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         }
     }
 
-    private fun removeModulesRecursive(sysModules: PyObject, file: File, prefix: String) {
-        var effectivePrefix = prefix
-        if (effectivePrefix == PluginsConstants.PLUGINS_SDK + ".") {
-            effectivePrefix = ""
-        }
-        if (file.isDirectory && sysModules.callAttr("__contains__", effectivePrefix + file.name)
-                .toBoolean()
-        ) {
-            sysModules.callAttr("pop", effectivePrefix + file.name)
-        }
-
-        val children = file.listFiles()
-        if (children != null) {
-            for (child in children) {
-                removeModulesRecursive(sysModules, child, file.name + ".")
+    private fun removeModulesRecursive(sysModules: PyObject, directory: File, prefix: String) {
+        for (child in directory.listFiles().orEmpty()) {
+            val name = prefix + child.name.substringBefore('.')
+            if (child.isDirectory) {
+                removeModulesRecursive(sysModules, child, "$name.")
+            } else if (child.extension !in SDK_MODULE_EXTENSIONS) {
+                continue
             }
-        }
-
-        val moduleName = file.name.substringBefore('.')
-        if (!file.isDirectory && sysModules.callAttr("__contains__", effectivePrefix + moduleName)
-                .toBoolean()
-        ) {
-            sysModules.callAttr("pop", effectivePrefix + moduleName)
+            sysModules.callAttr("pop", name, null)
         }
     }
 
     override fun init(callback: Runnable) {
         lifecycleGeneration.incrementAndGet()
         setSdkState(SdkState.STARTING)
+        if (!PluginConfig.safeMode) {
+            val error = runCatching {
+                check(ExteraHook.initialize()) { "Hook runtime initialization returned false" }
+            }.exceptionOrNull()
+            if (error != null) {
+                sdkInitialized = false
+                recordSdkError("Plugin hook runtime failed to start", error)
+                PluginTestSession.record(null, "hook_runtime_error", error = error)
+                FileLog.e("Plugin hook runtime failed to start", error)
+                setSdkState(SdkState.HOOK_RUNTIME_FAILED)
+                if (TestPythonSdk.enabled) Updater.testSdkStarted(false)
+                callback.run()
+                return
+            }
+        }
         if (getPython() == null) {
             setSdkState(SdkState.PYTHON_FAILED)
+            if (TestPythonSdk.enabled) Updater.testSdkStarted(false)
             callback.run()
             return
         }
         try {
-            if (!initSdk()) {
+            if (!initSdkWithTestRecovery()) {
                 if (lastSdkError == null) {
                     recordSdkError("Python SDK bootstrap returned false")
                 }
                 setSdkState(SdkState.START_FAILED)
+                if (TestPythonSdk.enabled) Updater.testSdkStarted(false)
                 callback.run()
                 return
             }
         } catch (e: Throwable) {
+            if (testSdkDir != null) runCatching { stopAndUnloadSdk() }.onFailure { FileLog.e(it) }
             recordSdkError("Failed to initialize Python plugins engine", e)
             FileLog.e("Failed to initialize Python plugins engine", e)
             setSdkState(SdkState.INSTALL_FAILED)
+            if (TestPythonSdk.enabled) Updater.testSdkStarted(false)
             callback.run()
             return
         }
         setSdkState(SdkState.READY)
+        if (TestPythonSdk.enabled) Updater.testSdkStarted(true)
         if (!PluginConfig.safeMode) {
             AndroidUtilities.runOnUIThread(Updater::checkUpdates, 5000)
         }
@@ -568,7 +597,16 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         }
 
         PipController.cleanup()
-        loadPlugins(callback)
+        val candidate = testSdkDir
+        loadPlugins(callback) {
+            if (candidate != null && candidate == testSdkDir) {
+                runCatching { TestPythonSdk.confirm(candidate) }.onFailure { FileLog.e(it) }
+                AndroidUtilities.runOnUIThread {
+                    NotificationCenter.getGlobalInstance()
+                        .postNotificationName(NotificationCenter.pluginsPySdkInfoChanged)
+                }
+            }
+        }
         checkDevServer()
     }
 
@@ -648,6 +686,10 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
     }
 
     fun loadPlugins(callback: Runnable?) {
+        loadPlugins(callback, null)
+    }
+
+    private fun loadPlugins(callback: Runnable?, onLoaded: (() -> Unit)?) {
         val generation = lifecycleGeneration.get()
         PluginsController.runOnPluginsQueue {
             val currentPython = python
@@ -679,6 +721,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 name.lowercase().endsWith(".py")
             }
             if (pluginFiles == null) {
+                onLoaded?.invoke()
                 getPluginsController().notifyPluginsChanged()
                 if (callback != null) {
                     AndroidUtilities.runOnUIThread(callback)
@@ -690,12 +733,17 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 val pluginId = file.name.substring(0, file.name.length - 3)
                 var validationResult: PluginsController.PluginValidationResult? = null
                 try {
+                    if (TestPythonSdk.enabled) PluginErrorReport.trace(pluginId, "Validating plugin")
+                    PluginTestSession.record(pluginId, "plugin_loading")
                     validationResult = validatePluginFromFile(file.absolutePath)
                     if (validationResult.error != null) {
                         throw Exception(validationResult.error)
                     }
+                    if (TestPythonSdk.enabled) PluginErrorReport.trace(pluginId, "Loading plugin")
                     loadPlugin(pluginId, file.absolutePath, validationResult.plugin)
                 } catch (e: Throwable) {
+                    if (TestPythonSdk.enabled) PluginErrorReport.trace(pluginId, "Startup failed: ${e.message}")
+                    PluginTestSession.record(pluginId, "plugin_load_error", error = e)
                     FileLog.e("Failed to load plugin ${file.name}. Reason: ${e.message}", e)
 
                     val metadata = validationResult?.plugin
@@ -728,6 +776,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             val enabledCount =
                 getPluginsController().plugins.values.count { it.isEnabled() }
             FileLog.d("Python plugin system initialized. Total: ${getPluginsController().plugins.size}, Enabled: $enabledCount")
+            onLoaded?.invoke()
             if (callback != null) {
                 AndroidUtilities.runOnUIThread(callback)
             }
@@ -778,6 +827,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             unloadPlugin(pluginId)
         }
 
+        PluginTestSession.record(pluginId, "plugin_version", pluginMetadata.getVersion())
         pluginMetadata.setEnabled(false)
         pluginMetadata.setError(null)
         getPluginsController().plugins[pluginId] = pluginMetadata
@@ -1149,6 +1199,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 AndroidUtilities.runOnUIThread { callback.run(null) }
             }
         } catch (t: Throwable) {
+            PluginTestSession.record(pluginId, "plugin_enable_error", error = t)
             FileLog.e("Unexpected error setting enabled state for $pluginId", t)
             if (enabled) {
                 getPluginsController().plugins[pluginId]?.setError(t)
@@ -1800,6 +1851,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                     try {
                         instance.callAttr(PluginsConstants.ON_APP_EVENT, appEvent)
                     } catch (e: PyException) {
+                        PluginTestSession.record(pluginId, "app_event_error", eventType, e)
                         FileLog.e("Failed to execute app $eventType for $pluginId", e)
                     } finally {
                         getPluginsController().watchdog.onPluginExecutionFinished(pluginId)
@@ -1882,7 +1934,10 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             valueClass,
             pyResultKey,
             caller,
-            errorLogger
+            Utilities.Callback { error ->
+                PluginTestSession.record(pluginId, "plugin_hook_error", pyResultKey, error)
+                errorLogger.run(error)
+            }
         )
     }
 
@@ -2305,6 +2360,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         READY,
         STARTING,
         PYTHON_FAILED,
+        HOOK_RUNTIME_FAILED,
         INSTALL_FAILED,
         START_FAILED
     }
@@ -2358,6 +2414,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                     SdkState.READY -> null
                     SdkState.STARTING -> LocaleController.getString(R.string.PluginsPySdkStarting)
                     SdkState.PYTHON_FAILED -> LocaleController.getString(R.string.PluginsPySdkPythonFailed)
+                    SdkState.HOOK_RUNTIME_FAILED -> LocaleController.getString(R.string.PluginsHookRuntimeFailed)
                     SdkState.INSTALL_FAILED -> LocaleController.getString(R.string.PluginsPySdkInstallFailed)
                     SdkState.START_FAILED -> LocaleController.getString(R.string.PluginsPySdkStartFailed)
                 }
@@ -2591,7 +2648,8 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             }
 
             internal fun checkUpdates(force: Boolean, source: BaseFragment?) {
-                if (status == 1 || status == 3 || status == 4) return
+                if (status == 1 || status == 3 || status == 4 || PluginConfig.safeMode ||
+                    (TestPythonSdk.enabled && !PluginConfig.enabled)) return
                 val now = System.currentTimeMillis()
                 if (!force) {
                     val checkedRecently = kotlin.math.abs(now - PluginConfig.sdkUpdateScheduleTimestamp) <
@@ -2604,7 +2662,8 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
                 updateStatus(1)
                 val account = UserConfig.selectedAccount
-                TelegramUpdateSource.search(account, "python_sdk") { resp, error ->
+                val query = if (TestPythonSdk.enabled) "python_sdk_test" else "python_sdk"
+                TelegramUpdateSource.search(account, query) { resp, error ->
                     if (account != UserConfig.selectedAccount) {
                         updateStatus(0)
                         return@search
@@ -2627,7 +2686,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                     }
 
                     update.account = account
-                    if (force || !PluginConfig.sdkAutoUpdate) {
+                    if (force || TestPythonSdk.enabled || !PluginConfig.sdkAutoUpdate) {
                         val fragment = source ?: LaunchActivity.getSafeLastFragment()
                         val activity = fragment?.parentActivity
                         if (fragment != null && !fragment.isPaused && fragment.visibleDialog?.isShowing != true &&
@@ -2660,6 +2719,10 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 }
             }
 
+            internal fun testSdkStarted(success: Boolean) {
+                if (status == 4) updateStatus(if (success && !TestPythonSdk.recovered) 0 else 5)
+            }
+
             private fun updateStatus(newStatus: Int) {
                 status = newStatus
                 if (notifyWhenChangeStatus) {
@@ -2676,24 +2739,22 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                         continue
                     }
 
-                    val isStableMessage = msg.message.contains("python_sdk_stable")
-                    val isBetaMessage = msg.message.contains("python_sdk_beta")
-                    if (!isStableMessage && !isBetaMessage) {
-                        continue
-                    }
-                    if (isBetaMessage && !PluginConfig.sdkBetaVersions) {
-                        continue
-                    }
+                    val lines = msg.message.split("\n")
+                    val sdkMarker = lines.firstOrNull {
+                        it.trim() in setOf("python_sdk_stable", "python_sdk_beta", "python_sdk_test")
+                    }?.trim() ?: continue
+                    if (TestPythonSdk.enabled != (sdkMarker == "python_sdk_test")) continue
+                    val isBetaMessage = sdkMarker != "python_sdk_stable"
+                    if (sdkMarker == "python_sdk_beta" && !PluginConfig.sdkBetaVersions) continue
 
                     val text = StringBuilder()
                     var textEnd = false
-                    val lines = msg.message.split("\n")
                     for (rawLine in lines) {
                         val line = rawLine.trim()
                         if (TextUtils.isEmpty(line) && textEnd) {
                             continue
                         }
-                        if (line.startsWith("python_sdk_")) {
+                        if (line == sdkMarker) {
                             textEnd = true
                             update.channel = if (isBetaMessage) "beta" else "stable"
                             continue
@@ -2758,7 +2819,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
             @JvmStatic
             fun isSdkVersionNewer(remoteVersion: String, isBeta: Boolean): Boolean {
-                if (!PluginConfig.sdkBetaVersions && SDK_BETA && !isSdkFromCurrentApk()) {
+                if (!TestPythonSdk.enabled && !PluginConfig.sdkBetaVersions && SDK_BETA && !isSdkFromCurrentApk()) {
                     return !isBeta
                 }
                 val current = SDK_VERSION ?: return false
@@ -2820,6 +2881,10 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                     }
                     Utilities.globalQueue.postRunnable {
                         val ready = runCatching {
+                            if (TestPythonSdk.enabled) {
+                                TestPythonSdk.stageSigned(downloaded, update.version, update.abi, update.signature)
+                                return@runCatching true
+                            }
                             synchronized(pendingUpdateLock) {
                                 val staged = SignedArtifact.stage(downloaded, getPythonSdkUpdateFile(), MAX_SDK_ARCHIVE_BYTES) {
                                     SdkSignature.verify(it, update.version, update.abi, update.signature)
@@ -2836,6 +2901,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                             if (!ready) {
                                 updateStatus(5)
                             } else if (autoRestartEngine) {
+                                if (TestPythonSdk.enabled) updateStatus(4)
                                 PluginsController.getInstance().restart()
                             } else {
                                 updateStatus(4)

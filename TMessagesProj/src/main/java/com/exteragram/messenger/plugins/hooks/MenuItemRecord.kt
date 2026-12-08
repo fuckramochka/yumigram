@@ -15,6 +15,7 @@ package com.exteragram.messenger.plugins.hooks
 import android.content.Context
 import android.text.TextUtils
 import com.chaquo.python.PyObject
+import com.exteragram.messenger.plugins.PluginTestSession
 import com.exteragram.messenger.plugins.PluginsConstants
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.utils.PyObjectUtils
@@ -97,9 +98,11 @@ class MenuItemRecord(
         if (removed || !PluginsController.getInstance().isPluginActive(pluginId)) {
             return
         }
+        PluginTestSession.record(pluginId, "menu_click", menuType)
         try {
             onClickCallback?.call(contextData)
         } catch (e: Exception) {
+            PluginTestSession.record(pluginId, "menu_click_error", menuType, e)
             FileLog.e(e)
         }
     }
@@ -110,9 +113,11 @@ class MenuItemRecord(
         if (removed || !PluginsController.getInstance().isPluginActive(pluginId)) {
             return
         }
+        PluginTestSession.record(pluginId, "menu_long_click", menuType)
         try {
             onLongClickCallback?.call(contextData)
         } catch (e: Exception) {
+            PluginTestSession.record(pluginId, "menu_long_click_error", menuType, e)
             FileLog.e(e)
         }
     }

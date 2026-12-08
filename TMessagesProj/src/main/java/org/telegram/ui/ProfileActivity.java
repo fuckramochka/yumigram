@@ -12668,6 +12668,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 avatarImage.setAnimateFromImageReceiver(fromAvatarImage.getImageReceiver());
             }
             {
+                nameTextView.setYumigramBadgeUser(user.id);
                 nameTextView.setText(newString);
                 if (simpleActionBar != null) {
                     simpleActionBar.setTitle(newString);
@@ -12936,6 +12937,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         title = Emoji.replaceEmoji(title, nameTextView.getPaint().getFontMetricsInt(), false);
                     } catch (Exception ignore) {
                     }
+                    nameTextView.setYumigramBadgeUser(0);
                     if (nameTextView.setText(title)) {
                         changed = true;
                     }

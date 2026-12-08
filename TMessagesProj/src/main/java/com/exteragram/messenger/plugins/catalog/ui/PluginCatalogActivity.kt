@@ -50,16 +50,12 @@ import org.telegram.ui.ActionBar.ActionBarPopupWindow
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.ChatActivity
-import org.telegram.ui.Components.AvatarDrawable
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.FilterTabsView
-import org.telegram.ui.Components.LayoutHelper
-import org.telegram.ui.Components.ChatAvatarContainer
 import org.telegram.ui.Components.ItemOptions
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory
-import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl
 import kotlin.math.min
 
 class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesActivity(),
@@ -74,7 +70,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
     private val installing = HashSet<Int>()
     private var repository: PluginRepositoryEntity? = null
     private var otherItem: ActionBarMenuItem? = null
-    private var avatarContainer: ChatAvatarContainer? = null
+    private var destroyed = false
     private var filterTabsView: FilterTabsView? = null
     private var tabCategories: List<PluginCategory?> = emptyList()
     private var selectedCategory: PluginCategory? = null
@@ -107,7 +103,6 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
                     searching = true
                     setPinnedHeaderVisible(false, true)
                     otherItem?.visibility = View.GONE
-                    avatarContainer?.visibility = View.GONE
                     listView.adapter.update(true)
                     listView.scrollToPosition(0)
                 }
@@ -117,7 +112,6 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
                     query = null
                     updateTabs(true)
                     otherItem?.visibility = View.VISIBLE
-                    avatarContainer?.visibility = View.VISIBLE
                     listView.adapter.update(true)
                     listView.scrollToPosition(0)
                 }
@@ -132,18 +126,6 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
                 setSearchPaddingStart(7)
                 setSearchFieldHint(getString(R.string.Search))
             }
-        avatarContainer = object : ChatAvatarContainer(context, null, false, resourceProvider) {
-            override fun useAnimatedSubtitle(): Boolean = true
-        }.apply {
-            setOccupyStatusBar(!AndroidUtilities.isTablet())
-            isEnabled = false
-        }
-        actionBar.setTitle(null)
-        actionBar.addView(
-            avatarContainer,
-            0,
-            LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT.toFloat(), Gravity.TOP or Gravity.LEFT, AndroidUtilities.dp(52f) + HEADER_INSET, 0f, 100f + HEADER_INSET, 0f),
-        )
         updateHeader()
         otherItem = menu.addItem(OTHER_ITEM_ID, R.drawable.ic_ab_other).apply {
             contentDescription = getString(R.string.AccDescrMoreOptions)
@@ -160,7 +142,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
         listView.setOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                 if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
-                    AndroidUtilities.hideKeyboard(parentActivity.currentFocus)
+                    AndroidUtilities.hideKeyboard(parentActivity?.currentFocus)
                 }
             }
         })
@@ -248,11 +230,11 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
 
     override fun createPinnedHeader(context: Context, glassFactory: BlurredBackgroundDrawableViewFactory): View =
         FilterTabsView(context, resourceProvider).apply {
-            val background = glassFactory.create(this, BlurredBackgroundProviderImpl.topPanel(resourceProvider))
-            background.setRadius(AndroidUtilities.dp(18f).toFloat())
-            background.setPadding(AndroidUtilities.dp(6.666f))
+            background = Theme.createRoundRectDrawable(
+                AndroidUtilities.dp(18f),
+                Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider),
+            )
             setPadding(0, AndroidUtilities.dp(TABS_PADDING), 0, AndroidUtilities.dp(TABS_PADDING))
-            setBlurredBackground(background)
             setDelegate(object : FilterTabsView.FilterTabsViewDelegate {
                 override fun onPageSelected(tab: FilterTabsView.Tab, forward: Boolean) {
                     selectedCategory = tabCategories.getOrNull(tab.id)
@@ -309,6 +291,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pluginsUpdated)
         reloadCatalog()
         controller.loadRepositories { repositories ->
+            if (destroyed) return@loadRepositories
             repository = repositories.firstOrNull { it.repositoryId == repositoryId }
             updateList()
         }
@@ -317,6 +300,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
     }
 
     override fun onFragmentDestroy() {
+        destroyed = true
         notificationCenter.removeObserver(this, NotificationCenter.pluginCatalogUpdated)
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginsUpdated)
         super.onFragmentDestroy()
@@ -336,6 +320,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
 
     private fun reloadCatalog() {
         controller.loadCatalog(repositoryId) { result ->
+            if (destroyed) return@loadCatalog
             plugins = result
             sortedPlugins = sortPlugins(result)
             val firstLoad = !loaded
@@ -377,22 +362,16 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
     }
 
     private fun updateHeader() {
-        val container = avatarContainer ?: return
-        val chat = messagesController.getChat(repositoryId)
-        if (chat != null) {
-            container.setTitle(chat.title, chat.scam, chat.fake, chat.verified, false, chat.emoji_status, false)
-            container.setChatAvatar(chat)
-        } else {
-            container.setTitle(getTitle())
-            container.avatarImageView.setImageDrawable(AvatarDrawable().apply { setInfo(repositoryId, getTitle(), null) })
-        }
+        val bar = actionBar ?: return
+        if (searching) return
+        bar.setTitle(getTitle())
         val category = selectedCategory
         val count = if (category == null) plugins.size else plugins.count { category in it.categories }
-        container.setSubtitle(if (loaded && !refreshing) LocaleController.formatPluralString("PluginCatalogPlugins", count) else getString(R.string.PluginCatalogUpdating))
+        bar.setSubtitle(if (loaded && !refreshing) LocaleController.formatPluralString("PluginCatalogPlugins", count) else getString(R.string.PluginCatalogUpdating))
     }
 
     private fun updateList(animated: Boolean = true) {
-        if (fragmentView != null) {
+        if (!destroyed && fragmentView != null) {
             updateTabs(animated)
             updateHeader()
             val atTop = !listView.canScrollVertically(-1)
@@ -600,7 +579,6 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
         private const val SKELETON_ID_START = 100
         private const val MAX_SKELETONS = 4
         private const val PROGRESS_DELAY = 300L
-        private const val HEADER_INSET = 6f
         private const val TABS_HEIGHT = 36f
         private const val TABS_PADDING = 7f
         private const val SORT_UPDATED = 0

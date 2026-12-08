@@ -35,6 +35,7 @@ import com.exteragram.messenger.plugins.catalog.PluginRepositoryLinks
 import com.exteragram.messenger.plugins.ui.PluginsActivity
 import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet
 import com.exteragram.messenger.plugins.ui.components.SafeModeBottomSheet
+import com.exteragram.messenger.plugins.utils.PluginErrorReport
 import com.exteragram.messenger.plugins.utils.MenuContextBuilder
 import com.exteragram.messenger.plugins.utils.NativeCrashHandler
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog
@@ -653,9 +654,11 @@ class PluginsController private constructor() : PluginsHooks {
         val engine = getPluginEngine(pluginId)
         if (engine != null) {
             engine.setPluginSetting(pluginId, key, value)
+            PluginTestSession.record(pluginId, "setting_changed")
             try {
                 onChangeCallback?.call(value)
             } catch (e: Exception) {
+                PluginTestSession.record(pluginId, "setting_callback_error", "change", e)
                 FileLog.e("Error executing on_change callback for $pluginId/$key", e)
             }
             loadPluginSettings(pluginId)
@@ -673,6 +676,12 @@ class PluginsController private constructor() : PluginsHooks {
         val pluginHooks = hooks.computeIfAbsent(pluginId) { CopyOnWriteArraySet() }
         if (pluginHooks.add(newHook)) {
             FileLog.d(logMessage)
+            if (newHook is EventHookRecord) {
+                if (TestPythonSdk.enabled) {
+                    PluginErrorReport.trace(pluginId, "Registered event hook: ${newHook.getHookName()}")
+                }
+                PluginTestSession.record(pluginId, "hook_registered", newHook.getHookName())
+            }
             interestedPluginsCache.clear()
             hooksCacheDirty = true
         }
@@ -1088,12 +1097,15 @@ class PluginsController private constructor() : PluginsHooks {
             }
             val engine = getPluginEngine(pluginId)
             if (engine != null) {
+                if (TestPythonSdk.enabled) PluginErrorReport.trace(pluginId, "Dispatched event hook: $hookName")
+                PluginTestSession.record(pluginId, "hook_dispatched", hookName)
                 watchdog.onPluginExecutionStarted(pluginId)
                 try {
                     val hookResult = try {
                         caller.call(engine, modifiedObject, pluginId)
                     } catch (e: Exception) {
                         // A broken plugin must not abort the Telegram request/update/send pipeline.
+                        PluginTestSession.record(pluginId, "plugin_hook_error", hookName, e)
                         FileLog.e("Error executing plugin hook $hookName for $pluginId", e)
                         null
                     }

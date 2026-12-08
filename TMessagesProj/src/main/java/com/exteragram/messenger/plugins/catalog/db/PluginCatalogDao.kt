@@ -26,6 +26,9 @@ abstract class PluginCatalogDao {
     @Query("SELECT * FROM repositories ORDER BY source, sortOrder, addedAt")
     abstract fun getRepositories(): List<PluginRepositoryEntity>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM repositories WHERE source = :source)")
+    abstract fun hasFolderRepositories(source: Int): Boolean
+
     @Query("SELECT * FROM repositories WHERE repositoryId = :repositoryId")
     abstract fun getRepository(repositoryId: Long): PluginRepositoryEntity?
 

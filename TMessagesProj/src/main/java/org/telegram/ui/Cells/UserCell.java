@@ -345,6 +345,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             currentName = null;
             storiable = false;
             currentObject = null;
+            nameTextView.setYumigramBadgeUser(0);
             nameTextView.setText("");
             statusTextView.setText("");
             avatarImageView.setImageDrawable(null);
@@ -548,7 +549,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
         }
 
         if (mask != 0) {
-            boolean continueUpdate = false;
+            boolean continueUpdate = currentUser != null && (mask & MessagesController.UPDATE_MASK_NAME) != 0;
             if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0) {
                 if (lastAvatar != null && photo == null || lastAvatar == null && photo != null || lastAvatar != null && (lastAvatar.volume_id != photo.volume_id || lastAvatar.local_id != photo.local_id)) {
                     continueUpdate = true;
@@ -619,6 +620,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             ((LayoutParams) nameTextView.getLayoutParams()).topMargin = dp(10);
             if (currentUser != null) {
                 if (selfAsSavedMessages && UserObject.isUserSelf(currentUser)) {
+                    nameTextView.setYumigramBadgeUser(0);
                     nameTextView.setText(getString(R.string.SavedMessages), true);
                     statusTextView.setText(null);
                     avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
@@ -652,6 +654,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                     name = Emoji.replaceEmoji(name, nameTextView.getPaint().getFontMetricsInt(), false);
                 } catch (Exception ignore) {}
             }
+            nameTextView.setYumigramBadgeUser(currentUser == null ? 0 : currentUser.id);
             nameTextView.setText(name);
         } else {
             if (currentUser != null) {
@@ -670,6 +673,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                     name = Emoji.replaceEmoji(name, nameTextView.getPaint().getFontMetricsInt(), false);
                 } catch (Exception ignore) {}
             }
+            nameTextView.setYumigramBadgeUser(currentUser == null ? 0 : currentUser.id);
             nameTextView.setText(name);
         }
         long botVerificationIcon = 0;

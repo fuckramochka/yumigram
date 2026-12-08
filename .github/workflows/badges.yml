@@ -1,0 +1,34 @@
+name: Yumigram badges
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Change a badge assignment
+        required: true
+        type: choice
+        options: [grant, revoke]
+      telegram_id:
+        description: Numeric Telegram user ID
+        required: true
+        type: string
+      badge:
+        description: Badge design for grants
+        default: '1'
+        type: choice
+        options: ['1', '2', '3']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master' && github.actor_id == '241916036'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish assignment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          YUMIGRAM_BADGE_SIGNING_KEY: ${{ secrets.YUMIGRAM_BADGE_SIGNING_KEY }}
+          ACTION: ${{ inputs.action }}
+          TELEGRAM_ID: ${{ inputs.telegram_id }}
+          BADGE: ${{ inputs.badge }}
+        run: python3 Tools/publish_badges.py "$ACTION" --user-id "$TELEGRAM_ID" --badge "$BADGE"

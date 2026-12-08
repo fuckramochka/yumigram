@@ -18,6 +18,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.content.edit
+import com.exteragram.messenger.plugins.PluginTestSession
 import com.exteragram.messenger.plugins.Plugin
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.pip.PipController
@@ -75,6 +76,7 @@ class PluginsWatchdog(private val controller: PluginsController) {
         if (pluginId == null) {
             return
         }
+        PluginTestSession.record(pluginId, "plugin_execution")
         val thread = Thread.currentThread()
         val info = ExecutionInfo(pluginId)
         executingPlugins[thread] = info
@@ -101,6 +103,7 @@ class PluginsWatchdog(private val controller: PluginsController) {
                             if (plugin != null && !plugin.isNotResponding()) {
                                 plugin.setNotResponding(true)
                                 stateChanged = true
+                                PluginTestSession.record(pluginId, "plugin_unresponsive")
                             }
                         }
                         currentInfo

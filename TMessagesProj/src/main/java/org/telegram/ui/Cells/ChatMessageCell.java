@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Cells;
 
+import com.exteragram.messenger.badges.UserBadgeSpan;
+import com.exteragram.messenger.badges.UserBadges;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -4370,6 +4372,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (yumigramBadgeTap.handle(this, event)) return true;
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) lastTouchDownTime = event.getDownTime();
         if (currentMessageObject == null || delegate != null && !delegate.canPerformActions() || animationRunning) {
             if (currentMessageObject != null && currentMessageObject.richLayout != null
@@ -6260,7 +6263,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     public MultiLayoutTypingAnimator botDraftTypingAnimator;
 
+    private int badgeGeneration;
+    private UserBadgeSpan yumigramAuthorBadge;
+    private final UserBadgeSpan.Tap yumigramBadgeTap = new UserBadgeSpan.Tap();
+
     private void setMessageContent(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {
+        yumigramBadgeTap.clear();
+        int latestBadgeGeneration = UserBadges.generation();
+        boolean badgesChanged = latestBadgeGeneration != badgeGeneration;
+        badgeGeneration = latestBadgeGeneration;
         if (messageObject.checkLayout() || currentPosition != null && lastHeight != AndroidUtilities.displaySize.y) {
             currentMessageObject = null;
         }
@@ -6273,7 +6284,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         TLRPC.Message newReply = messageObject.hasValidReplyMessageObject() ? messageObject.replyMessageObject.messageOwner : null;
         boolean messageIdChanged = currentMessageObject == null || currentMessageObject.getId() != messageObject.getId();
         boolean messageChanged = currentMessageObject != messageObject || messageObject.forceUpdate || (isRoundVideo && isPlayingRound != (MediaController.getInstance().isPlayingMessage(currentMessageObject) && delegate != null && !delegate.keyboardIsOpened()));
-        boolean dataChanged = currentMessageObject != null && currentMessageObject.getId() == messageObject.getId() && lastSendState == MessageObject.MESSAGE_SEND_STATE_EDITING && messageObject.isSent() ||
+        boolean dataChanged = badgesChanged || currentMessageObject != null && currentMessageObject.getId() == messageObject.getId() && lastSendState == MessageObject.MESSAGE_SEND_STATE_EDITING && messageObject.isSent() ||
                 currentMessageObject == messageObject && (isUserDataChanged() || photoNotSet) ||
                 lastPostAuthor != messageObject.messageOwner.post_author ||
                 wasPinned != isPinned ||
@@ -16157,7 +16168,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (adminString != null) {
                 nameWidth -= dp(8);
             }
-            nameStringFinal = TextUtils.ellipsize(nameStringFinal, Theme.chat_namePaint, nameWidth + additionalWidth - (viaBot ? viaWidth : 0), TextUtils.TruncateAt.END);
+            yumigramAuthorBadge = currentUser == null ? null : UserBadgeSpan.forUser(this, currentUser.id);
+            int badgeWidth = yumigramAuthorBadge == null ? 0 : yumigramAuthorBadge.width(Theme.chat_namePaint) + dp(4);
+            nameStringFinal = TextUtils.ellipsize(nameStringFinal, Theme.chat_namePaint,
+                    Math.max(0, nameWidth + additionalWidth - (viaBot ? viaWidth : 0) - badgeWidth),
+                    TextUtils.TruncateAt.END);
 
             if (viaGuestBot) {
                 int colorKey;
@@ -16379,15 +16394,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     final boolean verified = isForwardVerified();
                     final int verifiedWidth = verified ? (int) (Theme.chat_forwardNamePaint.getTextSize() * 0.95f) + dp(4) : 0;
                     CharSequence name = TextUtils.ellipsize((includeAvatar ? "A " : "") + currentForwardNameString.replace('\n', ' '), Theme.chat_replyNamePaint, forwardedNameWidth - viaWidth - verifiedWidth - dp(includeAvatar ? 17.33f : 0), TextUtils.TruncateAt.END);
-                    String fromString = AndroidUtilities.removeDiacritics(name.toString());
+                    CharSequence fromString = UserBadgeSpan.append(this, AndroidUtilities.removeDiacritics(name.toString()), currentForwardUser == null ? 0 : currentForwardUser.id, Theme.chat_forwardNamePaint, forwardedNameWidth - viaWidth - verifiedWidth);
                     final int verifiedIndex = fromString.length() + 1;
                     if (verified) {
-                        fromString += " V";
+                        fromString = new SpannableStringBuilder(fromString).append(" V");
                     }
 
                     SpannableStringBuilder stringBuilder;
                     if (viaString != null) {
-                        stringBuilder = new SpannableStringBuilder(String.format("%s %s %s", fromString, getString("ViaBot", R.string.ViaBot), viaUsername));
+                        stringBuilder = new SpannableStringBuilder(fromString).append(" ").append(getString("ViaBot", R.string.ViaBot)).append(" ").append(viaUsername);
                         viaNameWidth = (int) Math.ceil(Theme.chat_forwardNamePaint.measureText(fromString, 0, verified ? verifiedIndex - 1 : fromString.length())) + verifiedWidth;
                         stringBuilder.setSpan(new TypefaceSpan(AndroidUtilities.bold()), stringBuilder.length() - viaUsername.length() - 1, stringBuilder.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
                     } else {
@@ -19649,6 +19664,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             oldAlpha = Theme.chat_namePaint.getAlpha();
             Theme.chat_namePaint.setAlpha((int) (oldAlpha * nameAlpha));
             nameLayout.draw(canvas);
+            yumigramBadgeTap.clear();
+            if (yumigramAuthorBadge != null) {
+                float badgeX = nameLayout.getLineRight(0) + dp(currentNameStatus == null ? 4 : 26);
+                float badgeY = nameLayout.getLineBaseline(0) + (Theme.chat_namePaint.ascent() + Theme.chat_namePaint.descent()) / 2;
+                if (nx + badgeX + yumigramAuthorBadge.width(Theme.chat_namePaint) <= getWidth() - dp(4)) {
+                    canvas.translate(-nx, -ny);
+                    yumigramBadgeTap.draw(yumigramAuthorBadge, canvas, nx + badgeX, ny + badgeY, Theme.chat_namePaint);
+                }
+            }
+
             Theme.chat_namePaint.setAlpha(oldAlpha);
             canvas.restore();
 

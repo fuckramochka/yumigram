@@ -336,6 +336,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
     }
 
     public void update(int mask) {
+        nameTextView.setYumigramBadgeUser(currentObject instanceof TLRPC.User ? ((TLRPC.User) currentObject).id : 0);
         if (currentObject == null || currentPremium || currentMiniapps) {
             return;
         }

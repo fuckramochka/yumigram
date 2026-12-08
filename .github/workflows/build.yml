@@ -12,6 +12,16 @@ on:
       - yumigram
       - master
   workflow_dispatch:
+    inputs:
+      target:
+        description: Build artifact
+        type: choice
+        default: apk
+        options:
+          - apk
+          - plugin-test
+          - sdk
+          - sdk-test
 
 permissions:
   contents: write
@@ -23,7 +33,69 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sdk_only: ${{ steps.paths.outputs.sdk_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -o pipefail
+          sdk_only=false
+          if [[ "$EVENT" == workflow_dispatch && ( "$TARGET" == sdk || "$TARGET" == sdk-test ) ]]; then
+            sdk_only=true
+          elif [[ "$EVENT" != workflow_dispatch && "$REF_TYPE" != tag ]] &&
+              git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            if git diff --no-renames --name-only -z "$BASE" HEAD | python3 -c '
+          import sys
+          paths = sys.stdin.buffer.read().strip(b"\0").split(b"\0")
+          sys.exit(not all(path.startswith(b"plugins-pysdk/") for path in paths))
+          '; then
+              sdk_only=true
+            fi
+          fi
+          echo "sdk_only=$sdk_only" >> "$GITHUB_OUTPUT"
+
+  plugin-sdk:
+    needs: changes
+    if: needs.changes.outputs.sdk_only == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check and package Python SDK
+        env:
+          SDK_CHANNEL: ${{ inputs.target == 'sdk-test' && 'beta' || 'stable' }}
+        run: |
+          python -m pip install requests packaging Pillow PyYAML beautifulsoup4 lxml debugpy
+          python -m unittest discover -s plugins-pysdk/tests
+          python plugins-pysdk/tools/check_engine_contract.py \
+            TMessagesProj/src/main/java/com/exteragram/messenger/plugins/PluginsController.kt \
+            plugins-pysdk/src/elyxcore/_plugin_engine.py
+          python plugins-pysdk/tools/build_sdk.py --out sdk-output --channel "$SDK_CHANNEL" --abi arm64-v8a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yumigram-test-Python-SDK-arm64-v8a
+          path: sdk-output/plugins_pysdk/sdk-arm64-v8a.zip
+          if-no-files-found: error
+
   build:
+    needs: changes
+    if: needs.changes.outputs.sdk_only != 'true'
     name: Build Yumigram APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -35,7 +107,7 @@ jobs:
           submodules: recursive
 
       - name: Verify release tag version
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test'
         run: |
           version="$(sed -n 's/^YUMI_VERSION=//p' gradle.properties | head -n 1)"
           expected_tag="v${version}"
@@ -51,8 +123,8 @@ jobs:
             ${{ runner.temp }}/yumigram-cache/gradle
             ${{ runner.temp }}/yumigram-cache/ccache
             ${{ runner.temp }}/yumigram-cache/cxx
-          key: yumigram-build-${{ hashFiles('**/*.gradle', '**/CMakeLists.txt', 'gradle.properties', 'Dockerfile', 'Tools/download_analyzer.py', 'Tools/analyzer/analyzer.zip') }}
-          restore-keys: yumigram-build-
+          key: yumigram-build-${{ inputs.target == 'plugin-test' && 'plugin-test-' || '' }}${{ hashFiles('**/*.gradle', '**/CMakeLists.txt', 'gradle.properties', 'Dockerfile', 'Tools/download_analyzer.py', 'Tools/analyzer/analyzer.zip') }}
+          restore-keys: yumigram-build-${{ inputs.target == 'plugin-test' && 'plugin-test-' || '' }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -68,6 +140,8 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Build Yumigram with Docker
+        env:
+          YUMIGRAM_PLUGIN_TEST: ${{ inputs.target == 'plugin-test' && 'true' || 'false' }}
         run: |
           set -o pipefail
           mkdir -p "${{ runner.temp }}/yumigram-cache/gradle" \
@@ -75,6 +149,7 @@ jobs:
                    "${{ runner.temp }}/yumigram-cache/cxx"
           chmod -R 777 "${{ runner.temp }}/yumigram-cache"
           docker run --rm \
+            -e YUMIGRAM_PLUGIN_TEST \
             -e GH_TOKEN="${{ secrets.GITHUB_TOKEN }}" \
             -e GITHUB_TOKEN="${{ secrets.GITHUB_TOKEN }}" \
             -e EXTERA_ANALYZER_DIR=/home/gradle/Tools/analyzer \
@@ -97,16 +172,45 @@ jobs:
           echo "Generated APK:"
           find TMessagesProj/build/outputs/apk -type f -name "*.apk" -exec ls -lh {} +
 
+      - name: Verify packaged plugin runtime and SDK
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          apks = tuple(Path("TMessagesProj/build/outputs/apk").rglob("*.apk"))
+          if not apks:
+              raise SystemExit("No APK found")
+          libraries = (
+              "libexterahook.so", "libshadowhook.so", "libc++_shared.so",
+              "libchaquopy_java.so", "libpython3.11.so",
+          )
+          required = {f"lib/arm64-v8a/{library}" for library in libraries}
+          required.update({
+              "assets/plugins_pysdk/v.txt",
+              "assets/plugins_pysdk/sdk-arm64-v8a.zip",
+          })
+          for apk in apks:
+              with ZipFile(apk) as archive:
+                  missing = sorted(required.difference(archive.namelist()))
+              if missing:
+                  raise SystemExit(f"{apk.name}: missing plugin runtime files {', '.join(missing)}")
+              print(f"{apk.name}: plugin runtime libraries and SDK assets are packaged", flush=True)
+              subprocess.run([sys.executable, "Tools/check_chaquopy_refs.py", str(apk)], check=True)
+          PY
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Yumigram-arm64-v8a
+          name: ${{ inputs.target == 'plugin-test' && 'Yumigram-plugin-test-arm64-v8a' || 'Yumigram-arm64-v8a' }}
           path: TMessagesProj/build/outputs/apk/**/*.apk
           if-no-files-found: error
 
       - name: Release APK
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test'
         with:
           tag_name: ${{ github.ref_name }}
           name: "Yumigram ${{ github.ref_name }} (arm64-v8a)"

@@ -98,10 +98,10 @@ class ServerTest(unittest.TestCase):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.settimeout(2)
             client.connect(self.path)
-            client.sendall(json.dumps(payload).encode())
             try:
+                client.sendall(json.dumps(payload).encode())
                 return client.recv(4096)
-            except (ConnectionResetError, socket.timeout):
+            except (BrokenPipeError, ConnectionResetError, socket.timeout):
                 return b""
 
     def test_untrusted_peer_is_disconnected_without_running_commands(self):

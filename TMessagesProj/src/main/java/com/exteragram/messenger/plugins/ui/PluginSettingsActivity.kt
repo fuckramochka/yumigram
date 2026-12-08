@@ -24,6 +24,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.chaquo.python.PyObject
+import com.exteragram.messenger.plugins.PluginTestSession
 import com.exteragram.messenger.plugins.Plugin
 import com.exteragram.messenger.plugins.PluginsConstants
 import com.exteragram.messenger.plugins.PluginsController
@@ -439,6 +440,7 @@ class PluginSettingsActivity : BasePreferencesActivity,
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
         if (!PluginsController.getInstance().isPluginActive(plugin)) return
         val settingItem = item.settingItem ?: return
+        PluginTestSession.record(plugin.getId(), "setting_click", settingItem.javaClass.simpleName)
 
         when (settingItem) {
             is TextSetting -> {
@@ -451,7 +453,9 @@ class PluginSettingsActivity : BasePreferencesActivity,
                 settingItem.onClickCallback?.let { callback ->
                     try {
                         callback.call(view)
-                    } catch (_: Exception) {}
+                    } catch (error: Exception) {
+                        PluginTestSession.record(plugin.getId(), "setting_callback_error", "click", error)
+                    }
                 }
                 return
             }
@@ -467,7 +471,9 @@ class PluginSettingsActivity : BasePreferencesActivity,
                     val factory = settingItem.factory
                     factory?.onClick(plugin, item, view)
                         ?: settingItem.onClickCallback?.call(view)
-                } catch (_: Exception) {}
+                } catch (error: Exception) {
+                    PluginTestSession.record(plugin.getId(), "setting_callback_error", settingItem.javaClass.simpleName, error)
+                }
                 return
             }
         }
@@ -500,11 +506,14 @@ class PluginSettingsActivity : BasePreferencesActivity,
     override fun onLongClick(item: UItem, view: View, position: Int, x: Float, y: Float): Boolean {
         if (!PluginsController.getInstance().isPluginActive(plugin)) return false
         val settingItem = item.settingItem ?: return false
+        PluginTestSession.record(plugin.getId(), "setting_long_click", settingItem.javaClass.simpleName)
 
         settingItem.onLongClickCallback?.let { callback ->
             try {
                 callback.call(view)
-            } catch (_: Exception) {}
+            } catch (error: Exception) {
+                PluginTestSession.record(plugin.getId(), "setting_callback_error", "long_click", error)
+            }
             return true
         }
 
@@ -519,7 +528,9 @@ class PluginSettingsActivity : BasePreferencesActivity,
             settingItem.factory?.let { factory ->
                 try {
                     factory.onLongClick(plugin, item, view)
-                } catch (_: Exception) {}
+                } catch (error: Exception) {
+                    PluginTestSession.record(plugin.getId(), "setting_callback_error", settingItem.javaClass.simpleName, error)
+                }
                 return true
             }
         }
@@ -698,6 +709,7 @@ class PluginSettingsActivity : BasePreferencesActivity,
                     ?: return@runOnPluginsQueue
                 engine.parsePySettingDefinitions(pySubDefinitions.asList())
             } catch (e: Exception) {
+                PluginTestSession.record(plugin.getId(), "setting_subpage_error", error = e)
                 FileLog.e("Error opening subfragment", e)
                 return@runOnPluginsQueue
             }

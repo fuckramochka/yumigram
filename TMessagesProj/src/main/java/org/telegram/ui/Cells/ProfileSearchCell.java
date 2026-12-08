@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Cells;
 
+import com.exteragram.messenger.badges.UserBadgeSpan;
+import com.exteragram.messenger.badges.UserBadges;
 import org.telegram.messenger.FileLog;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -648,7 +650,9 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         if (nameWidth < 0) {
             nameWidth = 0;
         }
-        CharSequence nameStringFinal = TextUtils.ellipsize(nameString, currentNamePaint, nameWidth - dp(12), TextUtils.TruncateAt.END);
+        yumigramNameBadge = user == null ? null : UserBadgeSpan.forUser(this, user.id);
+        int badgeWidth = yumigramNameBadge == null ? 0 : yumigramNameBadge.width(currentNamePaint) + dp(4);
+        CharSequence nameStringFinal = TextUtils.ellipsize(nameString, currentNamePaint, Math.max(0, nameWidth - dp(12) - badgeWidth), TextUtils.TruncateAt.END);
         if (nameStringFinal != null) {
             nameStringFinal = Emoji.replaceEmoji(nameStringFinal, currentNamePaint.getFontMetricsInt(), false);
         }
@@ -847,7 +851,14 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         rectangularAvatar = value;
     }
 
+    private int badgeGeneration;
+    private UserBadgeSpan yumigramNameBadge;
+    private final UserBadgeSpan.Tap yumigramBadgeTap = new UserBadgeSpan.Tap();
+
     public void update(int mask) {
+        int latestBadgeGeneration = UserBadges.generation();
+        boolean badgesChanged = latestBadgeGeneration != badgeGeneration;
+        badgeGeneration = latestBadgeGeneration;
         TLRPC.FileLocation photo = null;
         if (user != null) {
             avatarDrawable.setInfo(currentAccount, user);
@@ -891,7 +902,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
 
         avatarImage.setRoundRadius(ChatObject.isCommunity(chat) ? DrawableUtils.getCommunityCardDrawableRadius(dp(46)) : chat != null && chat.monoforum ? 0 : rectangularAvatar ? dp(10) : chat != null && chat.forum ? dp(16) : dp(23));
         if (mask != 0) {
-            boolean continueUpdate = false;
+            boolean continueUpdate = badgesChanged;
             if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0 && user != null || (mask & MessagesController.UPDATE_MASK_CHAT_AVATAR) != 0 && chat != null) {
                 if (lastAvatar != null && photo == null || lastAvatar == null && photo != null || lastAvatar != null && (lastAvatar.volume_id != photo.volume_id || lastAvatar.local_id != photo.local_id)) {
                     continueUpdate = true;
@@ -962,6 +973,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
 
     @Override
     protected void onDraw(Canvas canvas) {
+        yumigramBadgeTap.clear();
         if (user == null && chat == null && encryptedChat == null && contact == null) {
             return;
         }
@@ -1018,6 +1030,16 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
             }
             setDrawableBounds(statusDrawable, x, nameTop + (nameLayout.getHeight() - statusDrawable.getIntrinsicHeight()) / 2f);
             statusDrawable.draw(canvas);
+            if (yumigramNameBadge != null) {
+                float left = Math.max(nameLeft + nameLayout.getLineRight(0), statusDrawable.getBounds().right) + dp(4);
+                if (left + yumigramNameBadge.width(nameLayout.getPaint()) <= getWidth() - dp(4)) {
+                    yumigramBadgeTap.draw(yumigramNameBadge, canvas, left,
+                            nameTop + nameLayout.getLineBaseline(0)
+                                    + (nameLayout.getPaint().ascent() + nameLayout.getPaint().descent()) / 2,
+                            nameLayout.getPaint());
+                }
+            }
+
 
             if (drawSpam) {
                 final ScamDrawable spamDrawable = Theme.dialogs_spamDrawable;
@@ -1209,6 +1231,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (yumigramBadgeTap.handle(this, event)) return true;
         if (openBot && onOpenButtonClick != null && user != null) {
             final boolean hit = openButtonRect.contains(event.getX(), event.getY());
             if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_MOVE) {

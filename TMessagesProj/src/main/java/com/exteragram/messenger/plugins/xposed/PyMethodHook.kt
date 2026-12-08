@@ -16,6 +16,7 @@ package com.exteragram.messenger.plugins.xposed
 
 import com.chaquo.python.PyException
 import com.chaquo.python.PyObject
+import com.exteragram.messenger.plugins.PluginTestSession
 import com.exteragram.messenger.plugins.PluginsConstants
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.hooks.HookFilter
@@ -117,6 +118,7 @@ class PyMethodHook : XC_MethodHook, AutoCloseable {
             if (!executeFilters(beforeHookedFilters, param, true)) {
                 return
             }
+            PluginTestSession.record(pluginId, "method_hook_before")
             callback.call(param)
         } catch (t: Throwable) {
             handleHookError("beforeHookedMethod", t)
@@ -136,6 +138,7 @@ class PyMethodHook : XC_MethodHook, AutoCloseable {
             if (!executeFilters(afterHookedFilters, param, false)) {
                 return
             }
+            PluginTestSession.record(pluginId, "method_hook_after")
             callback.call(param)
         } catch (t: Throwable) {
             handleHookError("afterHookedMethod", t)
@@ -178,6 +181,7 @@ class PyMethodHook : XC_MethodHook, AutoCloseable {
     }
 
     private fun handleHookError(hookMethodName: String, t: Throwable) {
+        PluginTestSession.record(pluginId, "method_hook_error", hookMethodName, t)
         if (t is PyException && t.message != null && t.message!!.contains("closed")) {
             disabled = true
             FileLog.e("Attempted to call a closed PyObject callback in $pluginId")
