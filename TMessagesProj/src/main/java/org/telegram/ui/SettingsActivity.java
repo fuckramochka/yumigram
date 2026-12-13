@@ -618,10 +618,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
-        loadMissingPluginSettings();
+        // Plugin metadata is optional. A broken plugin settings payload must
+        // never prevent the main Telegram settings page from opening.
+        try {
+            loadMissingPluginSettings();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
         if (search != null) {
-            search.refreshPluginSettingsIndex();
-            search.refreshYumiSettingsState();
+            try {
+                search.refreshPluginSettingsIndex();
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            try {
+                search.refreshYumiSettingsState();
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
         }
         if (listView.adapter != null) {
             listView.adapter.update(false);
