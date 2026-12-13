@@ -1988,18 +1988,18 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                         ((android.app.AlertDialog) dialog).getButton(-1).setEnabled(any);
                                     })
                                     .setNeutralButton(YumiLocale.getString(R.string.YumiResearchSelectAll), null)
-                                    .setNegativeButton(YumiLocale.getString(R.string.Cancel), (d, i) -> task.cancel())
-                                    .setOnCancelListener(d -> task.cancel())
+                                    .setNegativeButton(YumiLocale.getString(R.string.Cancel), (d, i) -> currentTask.cancel())
+                                    .setOnCancelListener(d -> currentTask.cancel())
                                     .setPositiveButton(YumiLocale.getString(R.string.Continue), (d, i) -> {
-                                        if (research != task || !conversationIdentityCurrent(requestAccount, requestOwner)) {
-                                            task.cancel();
+                                        if (research != currentTask || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                            currentTask.cancel();
                                             return;
                                         }
                                         sourceReview = null;
                                         thinkingEntry.text = YumiLocale.getString(R.string.YumiResearchAnalyzing);
                                         int updatedPosition = messages.indexOf(thinkingEntry);
                                         if (updatedPosition >= 0) adapter.notifyItemChanged(updatedPosition);
-                                        task.analyze(selected);
+                                        currentTask.analyze(selected);
                                     }).show();
                             sourceReview.getButton(-1).setEnabled(false);
                             sourceReview.getButton(-3).setOnClickListener(v -> {
