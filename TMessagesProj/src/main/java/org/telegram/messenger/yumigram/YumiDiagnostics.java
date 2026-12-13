@@ -36,6 +36,7 @@ public final class YumiDiagnostics {
     private static final ArrayList<Row> rows = new ArrayList<>();
     private static volatile boolean enabled;
     private static SharedPreferences storage;
+    private static boolean fatalHandlerInstalled;
 
     private static SharedPreferences prefs() {
         if (ApplicationLoader.applicationContext == null) return null;
@@ -54,12 +55,29 @@ public final class YumiDiagnostics {
         return storage;
     }
 
-    public static synchronized boolean enabled() { return prefs() != null && enabled; }
+    public static synchronized boolean enabled() {
+        boolean value = prefs() != null && enabled;
+        if (value) installFatalHandler();
+        return value;
+    }
     public static synchronized void enable(boolean value) {
         SharedPreferences preferences = prefs();
         if (preferences == null) return;
         preferences.edit().putBoolean("enabled", value).apply();
         enabled = value;
+        if (value) installFatalHandler();
+    }
+
+    private static void installFatalHandler() {
+        if (fatalHandlerInstalled) return;
+        Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            try {
+                record(Event.FATAL_CRASH);
+            } catch (Throwable ignored) {}
+            if (previous != null) previous.uncaughtException(thread, error);
+        });
+        fatalHandlerInstalled = true;
     }
 
     public static synchronized void record(Event event) {
@@ -71,7 +89,7 @@ public final class YumiDiagnostics {
         }
         rows.add(new Row(now,event));
         prune(now);
-        save();
+        if (event == Event.FATAL_CRASH) saveSynchronously(); else save();
     }
 
     private static boolean prune(long now) {
@@ -93,9 +111,17 @@ public final class YumiDiagnostics {
     }
 
     private static void save() {
+        prefsEditor().apply();
+    }
+
+    private static SharedPreferences.Editor prefsEditor() {
         StringBuilder out = new StringBuilder();
         for (Row row : rows) out.append(row.time).append(' ').append(row.event.name()).append('\n');
-        storage.edit().putString("events",out.toString()).apply();
+        return storage.edit().putString("events",out.toString());
+    }
+
+    private static void saveSynchronously() {
+        prefsEditor().commit();
     }
 
     public static synchronized void clear() {
