@@ -46,6 +46,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -860,6 +861,7 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
                             }
                         }
                     }
+                    StyleComponentFactory.applySettingsRowSurface(textCell, ProfileNotificationsActivity.this.getResourceProvider());
                     break;
                 }
                 case VIEW_TYPE_INFO: {
@@ -949,6 +951,7 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
                         boolean value = preferences.getBoolean("stories_" + key, isInTop5Peers || preferences.contains("EnableAllStories") && preferences.getBoolean("EnableAllStories", true));
                         checkCell.setTextAndCheck(LocaleController.getString(R.string.StoriesSoundEnabled), value, true);
                     }
+                    StyleComponentFactory.applySettingsRowSurface(checkCell, ProfileNotificationsActivity.this.getResourceProvider());
                     break;
                 }
                 case VIEW_TYPE_SHADOW: {

@@ -32,6 +32,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SaveToGallerySettingsHelper;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -545,6 +546,7 @@ public class SaveToGallerySettingsActivity extends BaseFragment {
                     cell.setColorfullIcon(getThemedColor(Theme.key_statisticChartLine_green), R.drawable.msg_filled_data_videos);
                     bindColorfullIconBackground(cell, Theme.key_statisticChartLine_green);
                 }
+                StyleComponentFactory.applySettingsRowSurface(cell, getResourceProvider());
 
             } else if (items.get(position).viewType == VIEW_TYPE_DIVIDER_INFO) {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;

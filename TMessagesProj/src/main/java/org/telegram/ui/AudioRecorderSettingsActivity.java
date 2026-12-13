@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -172,6 +173,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
                         enabled,
                         false
                 );
+                StyleComponentFactory.applySettingsRowSurface(cell, getResourceProvider());
             } else if (holder.getItemViewType() == TYPE_VALUE) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                 cell.setEnabled(enabled);
@@ -182,6 +184,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
                         ),
                         false
                 );
+                StyleComponentFactory.applySettingsRowSurface(cell, getResourceProvider());
             } else {
                 ((TextInfoPrivacyCell) holder.itemView).setText(
                         LocaleController.getString(R.string.AudioRecorderGeneralInfo)

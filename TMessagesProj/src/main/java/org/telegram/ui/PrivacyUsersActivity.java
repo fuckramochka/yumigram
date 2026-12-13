@@ -27,6 +27,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -475,6 +476,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                                 number = LocaleController.getString(R.string.NumberUnknown);
                             }
                             userCell.setData(user, null, number, position != usersEndRow - 1);
+                            StyleComponentFactory.applySettingsRowSurface(userCell, getResourceProvider());
                         }
                     } else {
                         TLRPC.Chat chat = getMessagesController().getChat(-uid);
@@ -490,6 +492,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                                 subtitle = LocaleController.getString(R.string.MegaPublic);
                             }
                             userCell.setData(chat, null, subtitle, position != usersEndRow - 1);
+                            StyleComponentFactory.applySettingsRowSurface(userCell, getResourceProvider());
                         }
                     }
                     break;
@@ -516,6 +519,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     } else {
                         actionCell.setText(LocaleController.getString(R.string.PrivacyAddAnException), null, R.drawable.msg_contact_add, uidArray.size() > 0);
                     }
+                    StyleComponentFactory.applySettingsRowSurface(actionCell, getResourceProvider());
                     break;
                 case 3:
                     HeaderCell headerCell = (HeaderCell) holder.itemView;

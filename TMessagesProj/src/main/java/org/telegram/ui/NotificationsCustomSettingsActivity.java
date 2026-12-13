@@ -62,6 +62,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
@@ -2057,6 +2058,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 case VIEW_TYPE_CHECK: {
                     TextCheckCell checkCell = (TextCheckCell) holder.itemView;
                     checkCell.setTextAndCheck("" + item.text, item.checked, divider);
+                    StyleComponentFactory.applySettingsRowSurface(checkCell, getResourceProvider());
                     break;
                 }
                 case VIEW_TYPE_USER: {
@@ -2083,6 +2085,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                 case VIEW_TYPE_SETTING: {
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
                     textCell.setTextAndValue(item.text, item.text2, divider);
+                    StyleComponentFactory.applySettingsRowSurface(textCell, getResourceProvider());
                     break;
                 }
                 case VIEW_TYPE_CHECK2: {
@@ -2090,6 +2093,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     checkCell.setDrawLine(true);
                     checkCell.setChecked(item.checked);
                     checkCell.setTextAndValueAndIconAndCheck(item.text, item.text2, item.resId, item.checked, 0, false, divider, true);
+                    StyleComponentFactory.applySettingsRowSurface(checkCell, getResourceProvider());
                     break;
                 }
                 case VIEW_TYPE_BUTTON: {

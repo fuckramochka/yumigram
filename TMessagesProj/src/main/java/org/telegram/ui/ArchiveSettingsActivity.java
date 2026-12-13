@@ -19,6 +19,7 @@ import org.telegram.messenger.BotWebViewVibrationEffect;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -236,6 +237,7 @@ public class ArchiveSettingsActivity extends BaseFragment implements Notificatio
                     return;
                 }
                 cell.setTextAndCheck(item.text, checked, divider);
+                StyleComponentFactory.applySettingsRowSurface(cell, getResourceProvider());
             }
         }
 

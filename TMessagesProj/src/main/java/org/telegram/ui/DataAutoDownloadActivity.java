@@ -35,6 +35,7 @@ import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -779,6 +780,7 @@ public class DataAutoDownloadActivity extends BaseFragment {
                         view.setChecked(count != 0);
                     }
                     view.setTextAndValueAndCheck(text, builder, count != 0, 0, true, position != storiesRow);
+                    StyleComponentFactory.applySettingsRowSurface(view, getResourceProvider());
                     break;
                 }
                 case 5: {

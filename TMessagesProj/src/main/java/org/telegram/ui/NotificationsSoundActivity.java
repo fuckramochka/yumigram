@@ -45,6 +45,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.messenger.ringtone.RingtoneDataStore;
 import org.telegram.messenger.ringtone.RingtoneUploader;
 import org.telegram.tgnet.TLRPC;
@@ -727,6 +728,7 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
                         toneCell.needDivider = position != systemTonesEndRow - 1;
                         toneCell.radioButton.setChecked(checked, animated);
                         toneCell.checkBox.setChecked(selected, animated);
+                        StyleComponentFactory.applySettingsRowSurface(toneCell, resourcesProvider);
                     }
                     break;
                 case 1:
@@ -745,6 +747,7 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
                     ThemeBind.drawableColorFilter(textCell, drawable2, Theme.key_checkboxCheck, resourcesProvider, PorterDuff.Mode.MULTIPLY);
                     CombinedDrawable combinedDrawable = new CombinedDrawable(drawable1, drawable2);
                     textCell.setTextAndIcon(LocaleController.getString(R.string.UploadSound), combinedDrawable, false);
+                    StyleComponentFactory.applySettingsRowSurface(textCell, resourcesProvider);
                     break;
             }
         }
