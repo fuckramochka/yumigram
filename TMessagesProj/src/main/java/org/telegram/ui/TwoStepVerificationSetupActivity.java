@@ -387,7 +387,12 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
         titleTextView = new TextView(context);
         ThemeBind.textColor(titleTextView, Theme.key_windowBackgroundWhiteBlackText);
         titleTextView.setGravity(Gravity.CENTER_HORIZONTAL);
-        titleTextView.setPadding(AndroidUtilities.dp(32), 0, AndroidUtilities.dp(32), 0);
+        org.telegram.messenger.yumigram.style.InterfaceStyle interfaceStyle =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        boolean standardInterface = interfaceStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+        int horizontalInset = standardInterface ? 32
+                : org.telegram.messenger.yumigram.style.StyleSpec.of(interfaceStyle).spacing.contentInset + 12;
+        titleTextView.setPadding(AndroidUtilities.dp(horizontalInset), 0, AndroidUtilities.dp(horizontalInset), 0);
         titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
 
         descriptionText = new SpoilersTextView(context);
@@ -396,14 +401,14 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
         descriptionText.setLineSpacing(AndroidUtilities.dp(2), 1);
         descriptionText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         descriptionText.setVisibility(View.GONE);
-        descriptionText.setPadding(AndroidUtilities.dp(32), 0, AndroidUtilities.dp(32), 0);
+        descriptionText.setPadding(AndroidUtilities.dp(horizontalInset), 0, AndroidUtilities.dp(horizontalInset), 0);
 
         descriptionText2 = new TextView(context);
         ThemeBind.textColor(descriptionText2, Theme.key_windowBackgroundWhiteGrayText6);
         descriptionText2.setGravity(Gravity.CENTER_HORIZONTAL);
         descriptionText2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         descriptionText2.setLineSpacing(AndroidUtilities.dp(2), 1);
-        descriptionText2.setPadding(AndroidUtilities.dp(32), 0, AndroidUtilities.dp(32), 0);
+        descriptionText2.setPadding(AndroidUtilities.dp(horizontalInset), 0, AndroidUtilities.dp(horizontalInset), 0);
         descriptionText2.setVisibility(View.GONE);
         descriptionText2.setOnClickListener(v -> {
             if (currentType == TYPE_VERIFY) {
@@ -427,7 +432,9 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
         ThemeBind.textColor(buttonTextView, Theme.key_featuredStickers_buttonText);
         buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         buttonTextView.setTypeface(AndroidUtilities.bold());
-        buttonTextView.setBackground(Theme.AdaptiveRipple.filledRectByKey(Theme.key_featuredStickers_addButton, 24));
+        int buttonRadius = standardInterface ? 24
+                : org.telegram.messenger.yumigram.style.StyleSpec.of(interfaceStyle).shapes.buttonRadius;
+        buttonTextView.setBackground(Theme.AdaptiveRipple.filledRectByKey(Theme.key_featuredStickers_addButton, buttonRadius));
         buttonTextView.setOnClickListener(v -> processNext());
 
         switch (currentType) {
