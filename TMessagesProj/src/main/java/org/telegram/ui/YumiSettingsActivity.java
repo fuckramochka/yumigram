@@ -690,7 +690,6 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     .setPositiveButton(getString(R.string.OK), null).create());
             return;
         }
-        StringBuilder content = new StringBuilder();
         java.util.ArrayList<String[]> displayRows = new java.util.ArrayList<>();
         java.text.DateFormat date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
         for (String row : rows) {
@@ -699,24 +698,84 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             String line = date.format(new java.util.Date(Long.parseLong(parts[0]))) + " · "
                     + getString(Integer.parseInt(parts[1])) + " · "
                     + getString(Boolean.parseBoolean(parts[2]) ? R.string.YumiOn : R.string.YumiOff);
-            displayRows.add(new String[]{parts[0], line});
+            YumiSettingsRegistry.Entry entry = settingForHistoryTitle(Integer.parseInt(parts[1]));
+            displayRows.add(new String[]{parts[0], line, entry == null ? "" : entry.key, parts[1]});
         }
         for (String row : namedRows) {
             String[] parts = row.split("\\|", 4);
             if (parts.length != 4) continue;
             String line = date.format(new java.util.Date(Long.parseLong(parts[0]))) + " · "
                     + getString(Integer.parseInt(parts[1])) + " · " + parts[2] + " → " + parts[3];
-            displayRows.add(new String[]{parts[0], line});
+            displayRows.add(new String[]{parts[0], line, "", parts[1]});
         }
         displayRows.sort((first, second) -> Long.compare(Long.parseLong(second[0]), Long.parseLong(first[0])));
-        for (String[] row : displayRows) content.append(row[1]).append('\n');
+        String[] labels = new String[displayRows.size()];
+        for (int i = 0; i < displayRows.size(); i++) labels[i] = displayRows.get(i)[1];
         showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
-                .setTitle(getString(R.string.YumiSettingsHistory)).setMessage(content.toString())
+                .setTitle(getString(R.string.YumiSettingsHistory)).setItems(labels, (d, index) -> {
+                    if (index < 0 || index >= displayRows.size()) return;
+                    String key = displayRows.get(index)[2];
+                    if (!key.isEmpty()) {
+                        for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
+                            if (entry.key.equals(key)) {
+                                openTarget(entry.section, entry.title, entry.key);
+                                return;
+                            }
+                        }
+                    }
+                    openNamedHistoryTarget(Integer.parseInt(displayRows.get(index)[3]),
+                            displayRows.get(index)[1]);
+                })
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .setPositiveButton(getString(R.string.YumiHistoryClear), (d, which) -> {
                     YumiSettingsRegistry.clearHistory();
                     updateSettingsList();
                 }).create());
+    }
+
+    private YumiSettingsRegistry.Entry settingForHistoryTitle(int title) {
+        for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
+            if (entry.title == title) return entry;
+        }
+        return null;
+    }
+
+    private void openNamedHistoryTarget(int title, String details) {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        switch (title) {
+            case R.string.YumiDeletedRetention:
+            case R.string.YumiSectionSecretMedia:
+                openTarget("privacy", title, "");
+                break;
+            case R.string.YumigramBadgeTitle:
+            case R.string.YumiQuickAccess:
+            case R.string.YumiStyleShort:
+            case R.string.YumiStyleTitle:
+            case R.string.YumiMenuInterface:
+            case R.string.YumiSpacesTitle:
+            case R.string.YumiChatListDensity:
+            case R.string.YumiInterfaceTextSize:
+            case R.string.YumiReducedMotion:
+                openTarget("interface", title, "");
+                break;
+            case R.string.YumiMusicShort:
+            case R.string.YumiEqPresets:
+            case R.string.YumiSleepTimer:
+                openTarget("player", title, "");
+                break;
+            case R.string.YumiAiMode:
+            case R.string.YumiAiSelectLocalModel:
+            case R.string.YumiAiSelectPrimaryModel:
+            case R.string.YumiAiSelectFallbackModel:
+                openTarget("ai", title, "");
+                break;
+            default:
+                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                        .setTitle(getString(R.string.YumiSettingsHistory))
+                        .setMessage(details)
+                        .setPositiveButton(getString(R.string.OK), null).create());
+                break;
+        }
     }
 
     private void beginBackupExport() {
