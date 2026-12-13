@@ -5,12 +5,14 @@ on:
     branches:
       - yumigram
       - master
+      - codex/yumigram-2-full
     tags:
       - 'v*'
   pull_request:
     branches:
       - yumigram
       - master
+      - codex/yumigram-2-full
   workflow_dispatch:
     inputs:
       target:
