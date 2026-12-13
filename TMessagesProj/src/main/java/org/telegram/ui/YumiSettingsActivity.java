@@ -742,39 +742,25 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
     private void openNamedHistoryTarget(int title, String details) {
         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
-        switch (title) {
-            case R.string.YumiDeletedRetention:
-            case R.string.YumiSectionSecretMedia:
-                openTarget("privacy", title, "");
-                break;
-            case R.string.YumigramBadgeTitle:
-            case R.string.YumiQuickAccess:
-            case R.string.YumiStyleShort:
-            case R.string.YumiStyleTitle:
-            case R.string.YumiMenuInterface:
-            case R.string.YumiSpacesTitle:
-            case R.string.YumiChatListDensity:
-            case R.string.YumiInterfaceTextSize:
-            case R.string.YumiReducedMotion:
-                openTarget("interface", title, "");
-                break;
-            case R.string.YumiMusicShort:
-            case R.string.YumiEqPresets:
-            case R.string.YumiSleepTimer:
-                openTarget("player", title, "");
-                break;
-            case R.string.YumiAiMode:
-            case R.string.YumiAiSelectLocalModel:
-            case R.string.YumiAiSelectPrimaryModel:
-            case R.string.YumiAiSelectFallbackModel:
-                openTarget("ai", title, "");
-                break;
-            default:
-                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
-                        .setTitle(getString(R.string.YumiSettingsHistory))
-                        .setMessage(details)
-                        .setPositiveButton(getString(R.string.OK), null).create());
-                break;
+        if (title == R.string.YumiDeletedRetention || title == R.string.YumiSectionSecretMedia) {
+            openTarget("privacy", title, "");
+        } else if (title == R.string.YumigramBadgeTitle || title == R.string.YumiQuickAccess
+                || title == R.string.YumiStyleShort || title == R.string.YumiStyleTitle
+                || title == R.string.YumiMenuInterface || title == R.string.YumiSpacesTitle
+                || title == R.string.YumiChatListDensity || title == R.string.YumiInterfaceTextSize
+                || title == R.string.YumiReducedMotion) {
+            openTarget("interface", title, "");
+        } else if (title == R.string.YumiMusicShort || title == R.string.YumiEqPresets
+                || title == R.string.YumiSleepTimer) {
+            openTarget("player", title, "");
+        } else if (title == R.string.YumiAiMode || title == R.string.YumiAiSelectLocalModel
+                || title == R.string.YumiAiSelectPrimaryModel || title == R.string.YumiAiSelectFallbackModel) {
+            openTarget("ai", title, "");
+        } else {
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                    .setTitle(getString(R.string.YumiSettingsHistory))
+                    .setMessage(details)
+                    .setPositiveButton(getString(R.string.OK), null).create());
         }
     }
 
