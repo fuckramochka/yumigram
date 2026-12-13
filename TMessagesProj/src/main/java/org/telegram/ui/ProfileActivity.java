@@ -16241,7 +16241,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             ArrayList<SearchResult> indexed = new ArrayList<>(java.util.Arrays.asList(baseSearchArray));
             try {
                 addPluginSettingsToIndex(indexed);
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 // Plugin settings are optional search results. A malformed
                 // plugin payload must not break the built-in Settings screen.
                 FileLog.e(e);

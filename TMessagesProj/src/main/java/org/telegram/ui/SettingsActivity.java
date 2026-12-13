@@ -622,18 +622,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         // never prevent the main Telegram settings page from opening.
         try {
             loadMissingPluginSettings();
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             FileLog.e(e);
         }
         if (search != null) {
             try {
                 search.refreshPluginSettingsIndex();
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 FileLog.e(e);
             }
             try {
                 search.refreshYumiSettingsState();
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 FileLog.e(e);
             }
         }
