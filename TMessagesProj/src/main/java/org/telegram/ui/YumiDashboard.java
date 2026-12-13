@@ -8,6 +8,8 @@ import android.view.DragEvent;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -43,6 +45,15 @@ final class YumiDashboard extends LinearLayout {
     private HomeComposition composition;
     private TextView releaseStatusView;
     private ProgressBar releaseProgressView;
+    private View releasePanel;
+    private final Handler releaseStatusHandler = new Handler(Looper.getMainLooper());
+    private final Runnable releaseStatusPoll = new Runnable() {
+        @Override public void run() {
+            if (!isAttachedToWindow()) return;
+            bindReleaseStatus();
+            releaseStatusHandler.postDelayed(this, 1200);
+        }
+    };
 
     YumiDashboard(Context context, YumiSettingsActivity owner) {
         super(context);
@@ -58,6 +69,15 @@ final class YumiDashboard extends LinearLayout {
         String preferenceOwner = id != 0 ? Long.toString(id) : "slot" + account;
         prefs = context.getSharedPreferences("yumi_home_" + preferenceOwner, Context.MODE_PRIVATE);
         loadSlots();
+        addOnAttachStateChangeListener(new OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {
+                releaseStatusHandler.removeCallbacks(releaseStatusPoll);
+                releaseStatusPoll.run();
+            }
+            @Override public void onViewDetachedFromWindow(View view) {
+                releaseStatusHandler.removeCallbacks(releaseStatusPoll);
+            }
+        });
     }
 
     private void loadSlots() {
@@ -140,6 +160,7 @@ final class YumiDashboard extends LinearLayout {
         composition = HomeComposition.create(owner.getResourceProvider());
         removeAllViews();
         LinearLayout release = panel(false, 22, .11f);
+        releasePanel = release;
         ImageView logo = new ImageView(getContext());
         logo.setImageDrawable(new YumiBadgeDrawable(1));
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -344,6 +365,10 @@ final class YumiDashboard extends LinearLayout {
                     : getString(R.string.YumiUpdateCheckButton);
             releaseStatusView.setText(status);
             releaseProgressView.setVisibility(View.GONE);
+        }
+        if (releasePanel != null) {
+            releasePanel.setContentDescription("Yumigram  " + YumiUpdateManager.CURRENT_VERSION
+                    + ", " + releaseStatusView.getText());
         }
     }
 
