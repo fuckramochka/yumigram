@@ -1171,9 +1171,11 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
             switch (viewType) {
                 case VIEW_TYPE_CHECK:
                     view = new TextCheckCell(mContext);
+                    stylePasscodeSettingsRow(view);
                     break;
                 case VIEW_TYPE_SETTING:
                     view = new TextSettingsCell(mContext);
+                    stylePasscodeSettingsRow(view);
                     break;
                 case VIEW_TYPE_HEADER:
                     view = new HeaderCell(mContext);
@@ -1188,6 +1190,28 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                     break;
             }
             return new RecyclerListView.Holder(view);
+        }
+
+        private void stylePasscodeSettingsRow(View view) {
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
+
+            int horizontalInset = AndroidUtilities.dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 12
+                    : style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 6 : 8);
+            int verticalInset = AndroidUtilities.dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 3 : 2);
+            float radius = AndroidUtilities.dp(org.telegram.messenger.yumigram.style.StyleSpec.of(style).shapes.cardRadius);
+            android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+            mask.setColor(android.graphics.Color.WHITE);
+            mask.setCornerRadius(radius);
+            Theme.ResourcesProvider provider = getResourceProvider();
+            android.graphics.drawable.Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    provider, style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+            int selector = Theme.multAlpha(Theme.getColor(Theme.key_listSelector, provider), .65f);
+            view.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(selector),
+                    new android.graphics.drawable.InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
+                    new android.graphics.drawable.InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
         }
 
         @Override
@@ -1209,7 +1233,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                 case VIEW_TYPE_SETTING: {
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
                     if (position == changePasscodeRow) {
-                        textCell.setText(LocaleController.getString(R.string.ChangePasscode), true);
+                        boolean telegramStyle = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+                        textCell.setText(LocaleController.getString(R.string.ChangePasscode), telegramStyle);
                         if (SharedConfig.passcodeHash.isEmpty()) {
                             textCell.setTag(Theme.key_windowBackgroundWhiteGrayText7);
                             ThemeBind.textColor(textCell.getTextView(), Theme.key_windowBackgroundWhiteGrayText7);
@@ -1228,7 +1254,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                         } else {
                             val = LocaleController.formatString("AutoLockInTime", R.string.AutoLockInTime, LocaleController.formatPluralString("Days", (int) Math.ceil(SharedConfig.autoLockIn / 60.0f / 60 / 24)));
                         }
-                        textCell.setTextAndValue(LocaleController.getString(R.string.AutoLock), val, true);
+                        boolean telegramStyle = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+                        textCell.setTextAndValue(LocaleController.getString(R.string.AutoLock), val, telegramStyle);
                         textCell.setTag(Theme.key_windowBackgroundWhiteBlackText);
                         ThemeBind.textColor(textCell.getTextView(), Theme.key_windowBackgroundWhiteBlackText);
                     } else if (position == disablePasscodeRow) {
