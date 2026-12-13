@@ -1195,12 +1195,14 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     CombinedDrawable combinedDrawable = new CombinedDrawable(drawable1, drawable2);
 
                     textCell.setTextAndIcon(item.text + "", combinedDrawable, false);
+                    SettingsActivity.applySettingsRowSurface(textCell, resourceProvider);
                     break;
                 }
                 case VIEW_TYPE_CHECK: {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
                     cell.setTextAndCheck(item.text, getMessagesController().folderTags, divider);
                     cell.setCheckBoxIcon(!getUserConfig().isPremium() ? R.drawable.permission_locked : 0);
+                    SettingsActivity.applySettingsRowSurface(cell, resourceProvider);
                     break;
                 }
                 case VIEW_TYPE_FILTER_SUGGESTION: {
