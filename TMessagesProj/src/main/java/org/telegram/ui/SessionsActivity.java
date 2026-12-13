@@ -1009,6 +1009,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     }
                     break;
             }
+            if (holder.itemView instanceof TextCell || holder.itemView instanceof TextSettingsCell) {
+                SettingsActivity.applySettingsRowSurface(holder.itemView, resourceProvider);
+            }
         }
 
         @Override
