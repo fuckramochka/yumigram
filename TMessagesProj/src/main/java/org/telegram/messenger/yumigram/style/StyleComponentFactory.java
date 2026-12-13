@@ -81,7 +81,6 @@ public final class StyleComponentFactory {
     public static void applySettingsRowSurface(View view, Theme.ResourcesProvider provider) {
         InterfaceStyle style = UiStyleManager.getCurrent();
         if (style == InterfaceStyle.STANDARD_TELEGRAM) {
-            view.setBackground(null);
             return;
         }
         int horizontal = style == InterfaceStyle.LIQUID_GLASS_IOS ? 10
