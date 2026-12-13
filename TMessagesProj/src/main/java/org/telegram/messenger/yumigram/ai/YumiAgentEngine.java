@@ -742,7 +742,7 @@ public class YumiAgentEngine {
             return;
         }
         if (account != UserConfig.selectedAccount) {
-            if (callback != null) callback.onError("Аккаунт изменился. Сообщение не переслано.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiForwardNotDone));
             return;
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
@@ -815,10 +815,6 @@ public class YumiAgentEngine {
     }
 
     public static void searchMessagesForPin(String query, String chat, AgentCallback callback) {
-        if (!YumiConfig.isAiEnabled()) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDisabledNotice));
-            return;
-        }
         searchMessages(query, chat, new AgentCallback() {
             @Override public void onResponse(String response) { if (callback != null) callback.onResponse(response); }
             @Override public void onError(String error) { if (callback != null) callback.onError(error); }
@@ -833,10 +829,6 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiActionPermissionDisabled));
             return;
         }
-        if (!YumiConfig.isAiEnabled()) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDisabledNotice));
-            return;
-        }
         if (account != UserConfig.selectedAccount || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || dialogId == 0 ||
                 message == null || message.id <= 0 || org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiPinPreparationFailed));
@@ -847,7 +839,7 @@ public class YumiAgentEngine {
         long messageDialogId = message.dialog_id;
         if (messageDialogId == 0 && message.peer_id != null) messageDialogId = org.telegram.messenger.DialogObject.getPeerDialogId(message.peer_id);
         if (messageDialogId != dialogId) {
-            if (callback != null) callback.onError("Сообщение больше не относится к выбранному чату.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiMessageNoLongerInChat));
             return;
         }
         MessagesController controller = MessagesController.getInstance(account);
@@ -1001,7 +993,7 @@ public class YumiAgentEngine {
                 String username = normalizedChat.substring(1);
                 MessagesController.getInstance(account).getUserNameResolver().resolve(username, resolvedDialogId -> {
                     if (!canReadHistory(account, owner)) {
-                        if (callback != null) callback.onError("Аккаунт изменился. Поиск отменён.");
+                        if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiSearchCancelledAccountChanged));
                         return;
                     }
                     if (resolvedDialogId == null || resolvedDialogId == 0 || resolvedDialogId == Long.MAX_VALUE) {
@@ -1061,14 +1053,10 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiActionPermissionDisabled));
             return;
         }
-        if (!YumiConfig.isAiEnabled()) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDisabledNotice));
-            return;
-        }
         if (account != UserConfig.selectedAccount || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || dialogId == 0 || message == null || message.id <= 0 ||
                 org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId) || TextUtils.isEmpty(reaction) ||
                 !org.telegram.messenger.Emoji.isValidEmoji(reaction)) {
-            if (callback != null) callback.onError("Не удалось подготовить реакцию для этого сообщения.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiReactionPreparationFailed));
             return;
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
@@ -1099,7 +1087,7 @@ public class YumiAgentEngine {
         ConnectionsManager.getInstance(account).sendRequest(checkRequest, (checkResponse, checkError) -> mainHandler.post(() -> {
             if (callback == null || !canReportSubmittedWrite(account, owner, callback)) return;
             if (checkError != null || !(checkResponse instanceof TLRPC.messages_Messages)) {
-                callback.onError("Не удалось проверить сообщение перед добавлением реакции.");
+                callback.onError(YumiLocale.getString(R.string.YumiAiReactionCheckFailed));
                 return;
             }
             TLRPC.Message current = null;
@@ -1130,7 +1118,7 @@ public class YumiAgentEngine {
                 return;
             }
             if (request.reaction.size() >= maxReactions) {
-                callback.onError("Достигнут лимит реакций на это сообщение. Удали одну реакцию в Telegram и повтори действие.");
+                callback.onError(YumiLocale.getString(R.string.YumiAiReactionLimitReached));
                 return;
             }
             TLRPC.TL_reactionEmoji tlReaction = new TLRPC.TL_reactionEmoji();
@@ -1140,11 +1128,11 @@ public class YumiAgentEngine {
             ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> mainHandler.post(() -> {
                 if (callback == null || !canReportSubmittedWrite(account, owner, callback)) return;
                 if (error != null) {
-                    callback.onError("Telegram не добавил реакцию: " + error.text);
+                    callback.onError(YumiLocale.formatString("YumiAiReactionFailed", R.string.YumiAiReactionFailed, error.text));
                     return;
                 }
                 if (!(response instanceof TLRPC.Updates)) {
-                    callback.onError("Telegram вернул неожиданный ответ при добавлении реакции.");
+                    callback.onError(YumiLocale.getString(R.string.YumiAiUnexpectedReactionResponse));
                     return;
                 }
                 controller.processUpdates((TLRPC.Updates) response, false);
@@ -1158,12 +1146,8 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiActionPermissionDisabled));
             return;
         }
-        if (!YumiConfig.isAiEnabled()) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDisabledNotice));
-            return;
-        }
         if (account != UserConfig.selectedAccount || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || dialogId == 0 || messageId <= 0 || org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {
-            if (callback != null) callback.onError("Это сообщение нельзя удалить через Copilot.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiMessageDeletionUnsupported));
             return;
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
@@ -1182,7 +1166,7 @@ public class YumiAgentEngine {
         ConnectionsManager.getInstance(account).sendRequest(checkRequest, (response, error) -> mainHandler.post(() -> {
             if (callback == null || !canReportSubmittedWrite(account, owner, callback)) return;
             if (error != null || !(response instanceof TLRPC.messages_Messages)) {
-                callback.onError("Не удалось проверить сообщение перед удалением. Оно не удалено.");
+                callback.onError(YumiLocale.getString(R.string.YumiAiDeleteCheckFailed));
                 return;
             }
             TLRPC.Message current = null;
@@ -1192,7 +1176,7 @@ public class YumiAgentEngine {
             long currentDialogId = current == null ? 0 : current.dialog_id;
             if (current != null && currentDialogId == 0 && current.peer_id != null) currentDialogId = org.telegram.messenger.DialogObject.getPeerDialogId(current.peer_id);
             if (current == null || currentDialogId != dialogId || !TextUtils.equals(current.message, expectedText)) {
-                callback.onError("Сообщение удалено или изменено после предпросмотра. Обнови выбор и попробуй снова.");
+                callback.onError(YumiLocale.getString(R.string.YumiAiDeleteMessageChanged));
                 return;
             }
             ArrayList<Integer> ids = new ArrayList<>();
@@ -1209,30 +1193,26 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiActionPermissionDisabled));
             return;
         }
-        if (!YumiConfig.isAiEnabled()) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDisabledNotice));
-            return;
-        }
         if (account != UserConfig.selectedAccount || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
-            if (callback != null) callback.onError("Аккаунт изменился. Сообщение не изменено.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiMessageNotChanged));
             return;
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
         if (!canApplyWrite(account, owner, callback)) return;
         int maxLength = MessagesController.getInstance(account).maxMessageLength;
         if (!TextUtils.isEmpty(text) && text.length() > maxLength) {
-            if (callback != null) callback.onError("Текст для изменения длиннее текущего лимита Telegram (" + maxLength + " символов).");
+            if (callback != null) callback.onError(YumiLocale.formatString("YumiAiMessageTextTooLong", R.string.YumiAiMessageTextTooLong, maxLength));
             return;
         }
         if (dialogId == 0 || messageId <= 0 || TextUtils.isEmpty(text) || TextUtils.isEmpty(text.trim()) || org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {
-            if (callback != null) callback.onError("Не удалось подготовить сообщение для изменения.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiEditPreparationFailed));
             return;
         }
         TLRPC.TL_messages_editMessage request = new TLRPC.TL_messages_editMessage();
         MessagesController controller = MessagesController.getInstance(account);
         request.peer = controller.getInputPeer(dialogId);
         if (request.peer == null || request.peer instanceof TLRPC.TL_inputPeerEmpty) {
-            if (callback != null) callback.onError("Не удалось определить чат этого сообщения.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiMessageChatUnavailable));
             return;
         }
         TLRPC.TL_messages_getMessages check = new TLRPC.TL_messages_getMessages();
@@ -1250,7 +1230,7 @@ public class YumiAgentEngine {
             if (callback == null) return;
             if (!canReportSubmittedWrite(account, owner, callback)) return;
             if (checkError != null || !(checkResponse instanceof TLRPC.messages_Messages)) {
-                callback.onError("Не удалось проверить сообщение перед изменением. Оно не изменено.");
+                callback.onError(YumiLocale.getString(R.string.YumiAiEditCheckFailed));
                 return;
             }
             TLRPC.Message current = null;
@@ -1260,7 +1240,7 @@ public class YumiAgentEngine {
             long currentDialogId = current == null ? 0 : current.dialog_id;
             if (current != null && currentDialogId == 0 && current.peer_id != null) currentDialogId = org.telegram.messenger.DialogObject.getPeerDialogId(current.peer_id);
             if (current == null || !current.out || currentDialogId != dialogId || !TextUtils.equals(current.message, expectedText)) {
-                callback.onError("Сообщение уже удалено или изменено после предпросмотра. Обнови выбор и попробуй снова.");
+                callback.onError(YumiLocale.getString(R.string.YumiAiEditMessageChanged));
                 return;
             }
             request.peer = targetPeer;
@@ -1271,7 +1251,7 @@ public class YumiAgentEngine {
             if (callback == null) return;
             if (!canReportSubmittedWrite(account, owner, callback)) return;
             if (error != null) {
-                callback.onError("Telegram не изменил сообщение: " + error.text);
+                callback.onError(YumiLocale.formatString("YumiAiEditTelegramFailed", R.string.YumiAiEditTelegramFailed, error.text));
                 return;
             }
             if (response instanceof TLRPC.Updates) MessagesController.getInstance(account).processUpdates((TLRPC.Updates) response, false);
@@ -1285,14 +1265,10 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiActionPermissionDisabled));
             return;
         }
-        if (!YumiConfig.isAiEnabled()) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDisabledNotice));
-            return;
-        }
-        if (TextUtils.isEmpty(username)) { if (callback != null) callback.onError("Имя пользователя пустое."); return; }
+        if (TextUtils.isEmpty(username)) { if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiUsernameRequired)); return; }
         String normalized = username.replace("@", "").trim();
         if (account != UserConfig.selectedAccount || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
-            if (callback != null) callback.onError("Аккаунт изменился. Имя пользователя не изменено.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiUsernameNotChanged));
             return;
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
@@ -1308,7 +1284,7 @@ public class YumiAgentEngine {
         ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> mainHandler.post(() -> {
             if (callback == null) return;
             if (!canReportSubmittedWrite(account, owner, callback)) return;
-            if (error != null) callback.onError("Telegram не принял имя пользователя: " + error.text);
+            if (error != null) callback.onError(YumiLocale.formatString("YumiAiUsernameTelegramRejected", R.string.YumiAiUsernameTelegramRejected, error.text));
             else {
                 if (response instanceof TLRPC.User) {
                     TLRPC.User user = (TLRPC.User) response;
@@ -1327,30 +1303,26 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiActionPermissionDisabled));
             return;
         }
-        if (!YumiConfig.isAiEnabled()) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDisabledNotice));
-            return;
-        }
         if (account != UserConfig.selectedAccount || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
-            if (callback != null) callback.onError("Аккаунт изменился. Чат не переименован.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiRenameAccountChanged));
             return;
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
         if (!canApplyWrite(account, owner, callback)) return;
         if (dialogId == 0 || TextUtils.isEmpty(newTitle) || org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {
-            if (callback != null) callback.onError("Не удалось определить чат или новое название.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiRenameTargetMissing));
             return;
         }
         if (dialogId > 0) {
             MessagesController controller = MessagesController.getInstance(account);
             TLRPC.User user = controller.getUser(dialogId);
             if (user == null || !user.contact) {
-                if (callback != null) callback.onError("Переименовать можно только сохранённый контакт.");
+                if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiRenameSavedContactOnly));
                 return;
             }
             String[] nameParts = newTitle.trim().split("\\s+", 2);
             if (nameParts.length == 0 || TextUtils.isEmpty(nameParts[0])) {
-                if (callback != null) callback.onError("Укажи имя контакта.");
+                if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiContactNameRequired));
                 return;
             }
             TLRPC.TL_contacts_addContact request = new TLRPC.TL_contacts_addContact();
@@ -1362,7 +1334,7 @@ public class YumiAgentEngine {
                 if (callback == null) return;
                 if (!canReportSubmittedWrite(account, owner, callback)) return;
                 if (error != null) {
-                    callback.onError("Telegram не разрешил переименовать контакт: " + error.text);
+                    callback.onError(YumiLocale.formatString("YumiAiRenameContactTelegramError", R.string.YumiAiRenameContactTelegramError, error.text));
                     return;
                 }
                 if (response instanceof TLRPC.Updates) controller.processUpdates((TLRPC.Updates) response, false);
@@ -1397,7 +1369,7 @@ public class YumiAgentEngine {
         ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> mainHandler.post(() -> {
             if (callback == null) return;
             if (!canReportSubmittedWrite(account, owner, callback)) return;
-            if (error != null) callback.onError("Telegram не разрешил переименовать чат: " + error.text);
+            if (error != null) callback.onError(YumiLocale.formatString("YumiAiRenameChatTelegramError", R.string.YumiAiRenameChatTelegramError, error.text));
             else {
                 if (response instanceof TLRPC.Updates) MessagesController.getInstance(account).processUpdates((TLRPC.Updates) response, false);
                 callback.onResponse(YumiLocale.getString(R.string.YumiAiChatRenamed));
@@ -1410,25 +1382,21 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiActionPermissionDisabled));
             return;
         }
-        if (!YumiConfig.isAiEnabled()) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDisabledNotice));
-            return;
-        }
         if (account != UserConfig.selectedAccount || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
-            if (callback != null) callback.onError("Аккаунт изменился. Чат не удалён.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDeleteChatAccountChanged));
             return;
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
         if (!canApplyWrite(account, owner, callback)) return;
         if (dialogId == 0 || org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {
-            if (callback != null) callback.onError("Удаление этого типа диалога через Copilot не поддерживается.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDeleteChatUnsupported));
             return;
         }
         MessagesController controller = MessagesController.getInstance(account);
         if (dialogId < 0) {
             long chatId = -dialogId;
             TLRPC.Chat chat = controller.getChat(chatId);
-            if (chat == null) { if (callback != null) callback.onError("Чат больше недоступен."); return; }
+            if (chat == null) { if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiChatUnavailable)); return; }
             org.telegram.tgnet.TLObject request;
             if (ChatObject.isChannel(chat)) {
                 TLRPC.TL_channels_leaveChannel leave = new TLRPC.TL_channels_leaveChannel();
@@ -1443,7 +1411,7 @@ public class YumiAgentEngine {
             }
             ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> mainHandler.post(() -> {
                 if (!canReportSubmittedWrite(account, owner, callback)) return;
-                if (error != null) { if (callback != null) callback.onError("Telegram не разрешил выйти из чата: " + error.text); return; }
+                if (error != null) { if (callback != null) callback.onError(YumiLocale.formatString("YumiAiLeaveChatTelegramError", R.string.YumiAiLeaveChatTelegramError, error.text)); return; }
                 if (response instanceof TLRPC.Updates) controller.processUpdates((TLRPC.Updates) response, false);
                 controller.deleteDialog(dialogId, 3, false);
                 if (callback != null) callback.onResponse(YumiLocale.getString(R.string.YumiAiChatRemovedFromList));
@@ -1458,23 +1426,19 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiActionPermissionDisabled));
             return;
         }
-        if (!YumiConfig.isAiEnabled()) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDisabledNotice));
-            return;
-        }
         if (account != UserConfig.selectedAccount || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
-            if (callback != null) callback.onError("Аккаунт изменился. История чата не очищена.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiHistoryAccountChanged));
             return;
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
         if (!canApplyWrite(account, owner, callback)) return;
         if (dialogId == 0 || org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {
-            if (callback != null) callback.onError("Не удалось очистить историю этого типа чата.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiClearHistoryUnsupported));
             return;
         }
         TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
         if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) {
-            if (callback != null) callback.onError("Не удалось определить чат для очистки истории.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiClearHistoryChatUnavailable));
             return;
         }
         MessagesController.getInstance(account).deleteDialog(dialogId, 1, false);
@@ -1488,22 +1452,18 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiActionPermissionDisabled));
             return;
         }
-        if (!YumiConfig.isAiEnabled()) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDisabledNotice));
-            return;
-        }
         if (account != UserConfig.selectedAccount || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
-            if (callback != null) callback.onError("Аккаунт изменился. Отметка не отправлена.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiMarkReadAccountChanged));
             return;
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
         if (!canApplyWrite(account, owner, callback)) return;
         if (dialogId == 0 || maxMessageId <= 0 || org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {
-            if (callback != null) callback.onError("Не удалось отметить этот чат прочитанным.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiMarkReadUnavailable));
             return;
         }
         if (YumiGhostController.forAccount(account).suppress(YumiGhostController.READ, dialogId)) {
-            if (callback != null) callback.onError("Отметка о прочтении заблокирована Ghost Mode. Отключи скрытие прочтения и повтори запрос.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiGhostReadBlocked));
             return;
         }
         MessagesController.getInstance(account)
@@ -1542,9 +1502,9 @@ public class YumiAgentEngine {
                                 org.telegram.messenger.R.string.YumiAiActionAccountChangedAfterSubmit));
                 return;
             }
-            if (error != null) { if (callback != null) callback.onError("Telegram не удалил переписку: " + error.text); return; }
+            if (error != null) { if (callback != null) callback.onError(YumiLocale.formatString("YumiAiDeleteHistoryTelegramError", R.string.YumiAiDeleteHistoryTelegramError, error.text)); return; }
             if (!(response instanceof TLRPC.TL_messages_affectedHistory)) {
-                if (callback != null) callback.onError("Telegram вернул неожиданный ответ при удалении переписки.");
+                if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDeleteHistoryUnexpectedResponse));
                 return;
             }
             TLRPC.TL_messages_affectedHistory result = (TLRPC.TL_messages_affectedHistory) response;
@@ -1560,7 +1520,7 @@ public class YumiAgentEngine {
 
     private static void executeReadChat(int account, long owner, String chatName, String userPrompt, AgentCallback callback) {
         if (!canReadHistory(account, owner)) {
-            if (callback != null) callback.onError("Чтение чатов отключено в настройках Yumi AI.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiChatReadPermissionRequired));
             return;
         }
 
@@ -1580,7 +1540,7 @@ public class YumiAgentEngine {
             }
             if (org.telegram.messenger.DialogObject.isEncryptedDialog(targetDialogId)) {
                 mainHandler.post(() -> {
-                    if (callback != null) callback.onError("ИИ не анализирует секретные чаты.");
+                    if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiSecretChatAnalysisUnsupported));
                 });
                 return;
             }
@@ -1588,7 +1548,7 @@ public class YumiAgentEngine {
                     ? MessagesController.getInstance(account).getChat(-targetDialogId) : null;
             if (targetChat != null && targetChat.noforwards) {
                 mainHandler.post(() -> {
-                    if (callback != null) callback.onError("Этот чат запрещает передачу содержимого для анализа.");
+                    if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiChatAnalysisSharingBlocked));
                 });
                 return;
             }
@@ -1596,7 +1556,7 @@ public class YumiAgentEngine {
             MessagesStorage storage = MessagesStorage.getInstance(account);
             if (storage == null) {
                 mainHandler.post(() -> {
-                    if (callback != null) callback.onError("Локальная история чата пока недоступна.");
+                    if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiLocalHistoryUnavailable));
                 });
                 return;
             }
@@ -1667,11 +1627,11 @@ public class YumiAgentEngine {
 
     public static void generateSmartReplySuggestions(int account, String chatName, AgentCallback callback) {
         if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentReadChatEnabled() || !YumiConfig.isAiAgentSmartRepliesEnabled()) {
-            if (callback != null) callback.onError("Для умных ответов включите AI, «Чтение чатов» и «Умные ответы» в настройках.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiSmartReplyPermissionsRequired));
             return;
         }
         if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
-            if (callback != null) callback.onError("Не удалось определить аккаунт для чтения чата.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiReadChatAccountUnavailable));
             return;
         }
         final long owner = UserConfig.getInstance(account).getClientUserId();
@@ -1680,7 +1640,7 @@ public class YumiAgentEngine {
             return;
         }
         if (TextUtils.isEmpty(chatName) || TextUtils.isEmpty(chatName.trim())) {
-            if (callback != null) callback.onError("Укажи чат для подготовки ответа.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiSpecifyReplyChat));
             return;
         }
         Utilities.globalQueue.postRunnable(() -> {
@@ -1695,17 +1655,17 @@ public class YumiAgentEngine {
                 return;
             }
             if (org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {
-                mainHandler.post(() -> { if (callback != null) callback.onError("Подсказки для секретных чатов через AI не поддерживаются."); });
+                mainHandler.post(() -> { if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiSecretReplyUnsupported)); });
                 return;
             }
             TLRPC.Chat targetChat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
             if (targetChat != null && targetChat.noforwards) {
-                mainHandler.post(() -> { if (callback != null) callback.onError("Этот чат запрещает передачу содержимого для анализа."); });
+                mainHandler.post(() -> { if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiChatAnalysisSharingBlocked)); });
                 return;
             }
             MessagesStorage storage = MessagesStorage.getInstance(account);
             if (storage == null) {
-                mainHandler.post(() -> { if (callback != null) callback.onError("Локальная история чата пока недоступна."); });
+                mainHandler.post(() -> { if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiLocalHistoryUnavailable)); });
                 return;
             }
             storage.getStorageQueue().postRunnable(() -> {
@@ -1739,7 +1699,7 @@ public class YumiAgentEngine {
                     return;
                 }
                 if (TextUtils.isEmpty(newestIncomingText)) {
-                    mainHandler.post(() -> { if (callback != null) callback.onError("Не нашла недавнее входящее текстовое сообщение для ответа."); });
+                    mainHandler.post(() -> { if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiNoRecentIncomingText)); });
                     return;
                 }
                 YumiAiManager.generateQuickReply(newestIncomingText, new YumiAiManager.AiCallback() {
