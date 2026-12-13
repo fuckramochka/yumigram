@@ -578,7 +578,11 @@ public class ContactsAdapter extends RecyclerListView.SectionsAdapter {
         }
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(android.graphics.Color.WHITE);
-        mask.setCornerRadius(dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius));
+        org.telegram.messenger.yumigram.style.ShapeTokens shapes =
+                org.telegram.messenger.yumigram.style.UiStyleManager.shapes();
+        int cornerRadius = surfaceKind == org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE
+                ? shapes.sectionRadius : shapes.cardRadius;
+        mask.setCornerRadius(dp(cornerRadius));
         Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
                 fragment == null ? null : fragment.getResourceProvider(),
                 surfaceKind);
