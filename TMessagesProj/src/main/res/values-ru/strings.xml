@@ -685,6 +685,7 @@
     <string name="YumiEqCustom">Своя настройка</string>
     <string name="YumiEqDefault">Эквалайзер по умолчанию</string>
     <string name="YumiAiSummaryTile">Подвести итоги чата</string>
+    <string name="YumiAiSummaryTitle">Итоги чата</string>
     <string name="YumiAiSearchTile">Найти сообщения</string>
     <string name="YumiAiDraftTile">Подготовить ответ</string>
     <string name="YumiAiTranslateTile">Перевести текст</string>

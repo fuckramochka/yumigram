@@ -12469,6 +12469,7 @@
     <string name="YumiEqCustom">Custom equalizer</string>
     <string name="YumiEqDefault">Default equalizer</string>
     <string name="YumiAiSummaryTile">Summarize a chat</string>
+    <string name="YumiAiSummaryTitle">Chat summary</string>
     <string name="YumiAiSearchTile">Find messages</string>
     <string name="YumiAiDraftTile">Draft a reply</string>
     <string name="YumiAiTranslateTile">Translate text</string>

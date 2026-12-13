@@ -710,6 +710,7 @@
     <string name="YumiEqCustom">Власне налаштування</string>
     <string name="YumiEqDefault">Еквалайзер за замовчуванням</string>
     <string name="YumiAiSummaryTile">Підсумувати чат</string>
+    <string name="YumiAiSummaryTitle">Підсумок чату</string>
     <string name="YumiAiSearchTile">Знайти повідомлення</string>
     <string name="YumiAiDraftTile">Підготувати відповідь</string>
     <string name="YumiAiTranslateTile">Перекласти текст</string>

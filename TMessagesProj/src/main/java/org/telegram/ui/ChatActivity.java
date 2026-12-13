@@ -4561,8 +4561,10 @@ public class ChatActivity extends BaseFragment implements
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
             if (org.telegram.messenger.yumigram.YumiConfig.isAiEnabled()) {
-                headerItem.lazilyAddSubItem(yumi_menu_ai_summarize, R.drawable.msg_bot, "ШІ: Переказати чат");
-                headerItem.lazilyAddSubItem(yumi_menu_ai_copilot, R.drawable.msg_bot, "Yumi Copilot ✨");
+                headerItem.lazilyAddSubItem(yumi_menu_ai_summarize, R.drawable.msg_bot,
+                        LocaleController.getString(R.string.YumiAiSummaryTile));
+                headerItem.lazilyAddSubItem(yumi_menu_ai_copilot, R.drawable.msg_bot,
+                        LocaleController.getString(R.string.YumiAiOpenCopilot));
             }
             if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
                 headerItem.lazilyAddSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportChat));
@@ -9283,22 +9285,22 @@ public class ChatActivity extends BaseFragment implements
         if (getParentActivity() == null) return;
         if (!org.telegram.messenger.yumigram.YumiConfig.isAiEnabled()) {
             showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                    .setTitle("ШІ вимкнено")
-                    .setMessage("Увімкніть ШІ в налаштуваннях Yumigram")
+                    .setTitle(LocaleController.getString(R.string.YumiSectionAI))
+                    .setMessage(LocaleController.getString(R.string.YumiAiSummaryPermissionRequired))
                     .setPositiveButton(LocaleController.getString(R.string.OK), null)
                     .create());
             return;
         }
         if (!org.telegram.messenger.yumigram.YumiConfig.isAiAgentReadChatEnabled()) {
             showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                    .setTitle("Доступ до чатів вимкнено")
-                    .setMessage("Увімкніть дозвіл «Читання чатів» у налаштуваннях Yumigram, щоб створити підсумок.")
+                    .setTitle(LocaleController.getString(R.string.YumiAiAgentPermissions))
+                    .setMessage(LocaleController.getString(R.string.YumiAiSummaryPermissionRequired))
                     .setPositiveButton(LocaleController.getString(R.string.OK), null)
                     .create());
             return;
         }
         AlertDialog progress = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER, themeDelegate);
-        progress.setMessage("ШІ аналізує останні повідомлення...");
+        progress.setMessage(LocaleController.getString(R.string.YumiAiAssistantWorking));
         progress.setCanceledOnTouchOutside(false);
         progress.setCancelable(false);
         progress.show();
@@ -9310,7 +9312,7 @@ public class ChatActivity extends BaseFragment implements
                     try { progress.dismiss(); } catch (Exception ignore) {}
                     if (getParentActivity() == null) return;
                     AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
-                    builder.setTitle("✨ Підсумок бесіди");
+                    builder.setTitle(LocaleController.getString(R.string.YumiAiSummaryTitle));
                     builder.setMessage(result);
                     builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
                     builder.setNegativeButton(LocaleController.getString(R.string.Copy), (dialog, which) -> {
@@ -9326,7 +9328,7 @@ public class ChatActivity extends BaseFragment implements
                     try { progress.dismiss(); } catch (Exception ignore) {}
                     if (getParentActivity() == null) return;
                     AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
-                    builder.setTitle("Помилка ШІ");
+                    builder.setTitle(LocaleController.getString(R.string.YumiSectionAI));
                     builder.setMessage(errorMessage);
                     builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
                     showDialog(builder.create());
