@@ -36,6 +36,7 @@ public class HeaderSettingsActivity extends UniversalFragment {
     public View createView(Context context) {
         setHasOwnBackground(true);
         fragmentView = super.createView(context);
+        listView.adapter.setSettingsRowSurfacesEnabled(true);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
         createPreviewButton();
