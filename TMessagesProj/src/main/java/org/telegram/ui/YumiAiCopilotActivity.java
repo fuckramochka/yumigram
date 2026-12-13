@@ -1997,8 +1997,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                         }
                                         sourceReview = null;
                                         thinkingEntry.text = YumiLocale.getString(R.string.YumiResearchAnalyzing);
-                                        int currentPosition = messages.indexOf(thinkingEntry);
-                                        if (currentPosition >= 0) adapter.notifyItemChanged(currentPosition);
+                                        int updatedPosition = messages.indexOf(thinkingEntry);
+                                        if (updatedPosition >= 0) adapter.notifyItemChanged(updatedPosition);
                                         task.analyze(selected);
                                     }).show();
                             sourceReview.getButton(-1).setEnabled(false);

@@ -7359,7 +7359,10 @@ public class ChatActivityEnterView extends FrameLayout implements
         backgroundPaint.setColor(surface);
         if (glass && allowBlur && SharedConfig.chatBlurEnabled() && sizeNotifierLayout != null
                 && org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()) {
-            blurBounds.set(floatingComposerBounds);
+            blurBounds.set((int) Math.floor(floatingComposerBounds.left),
+                    (int) Math.floor(floatingComposerBounds.top),
+                    (int) Math.ceil(floatingComposerBounds.right),
+                    (int) Math.ceil(floatingComposerBounds.bottom));
             sizeNotifierLayout.drawBlurRect(canvas, getTop(), blurBounds, backgroundPaint, false);
             backgroundPaint.setColor(Theme.multAlpha(surface, 0.58f));
         } else if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {

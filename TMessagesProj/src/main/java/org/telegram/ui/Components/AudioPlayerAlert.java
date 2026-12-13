@@ -1440,7 +1440,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, @NonNull RecyclerView.ViewHolder target) {
                     int fromPosition = viewHolder.getAdapterPosition();
                     int toPosition = target.getAdapterPosition();
-                    return moveSavedMusicItem(fromPosition, toPosition);
+                    return listAdapter.moveSavedMusicItem(fromPosition, toPosition);
                 }
 
                 @Override

@@ -16065,7 +16065,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             int pluginGuid = 0x30000000;
             for (java.util.Map.Entry<String, java.util.List<com.exteragram.messenger.plugins.models.SettingItem>> pluginEntry
                     : pluginController.getSettings().entrySet()) {
-                com.exteragram.messenger.plugins.Plugin plugin = pluginController.plugins.get(pluginEntry.getKey());
+                com.exteragram.messenger.plugins.Plugin plugin = pluginController.getPlugins().get(pluginEntry.getKey());
                 if (plugin == null || !plugin.isEnabled()) continue;
                 for (com.exteragram.messenger.plugins.models.SettingItem setting : pluginEntry.getValue()) {
                     String settingTitle = YumiSettingsActivity.getPluginSettingTitle(setting);
