@@ -522,7 +522,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         } else if (id == NotificationCenter.pluginSettingsRegistered
                 || id == NotificationCenter.pluginSettingsUnregistered) {
-            if (search != null) search.refreshPluginSettingsIndex();
+            if (search != null) {
+                try {
+                    search.refreshPluginSettingsIndex();
+                } catch (Exception | LinkageError e) {
+                    // Plugin metadata is optional; a broken plugin must not crash
+                    // the main Settings tab while its search index is refreshed.
+                    FileLog.e(e);
+                }
+            }
         }
     }
 
