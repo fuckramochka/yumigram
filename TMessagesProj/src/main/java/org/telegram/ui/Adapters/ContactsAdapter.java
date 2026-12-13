@@ -544,22 +544,49 @@ public class ContactsAdapter extends RecyclerListView.SectionsAdapter {
     }
 
     private void styleVariantContactRow(View view) {
-        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
-        int horizontalInset = dp(8);
-        int verticalInset = dp(2);
-        float radius = dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius);
+        org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
+
+        // Contacts use the same logical UserCell as Telegram, but each Yumigram
+        // layout gives the rows a different rhythm: dense outlined rows for
+        // Pixel, detached surfaces for Glass, and grouped modules for Yumi.
+        org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList layout =
+                org.telegram.messenger.yumigram.style.UiStyleManager.layout().chatList;
+        int horizontalInset;
+        int verticalInset;
+        org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface surfaceKind;
+        switch (layout) {
+            case STRUCTURED_ROWS:
+                horizontalInset = 0;
+                verticalInset = 1;
+                surfaceKind = org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD;
+                break;
+            case FLOATING_SURFACE:
+                horizontalInset = 12;
+                verticalInset = 4;
+                surfaceKind = org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD;
+                break;
+            case SPACES:
+                horizontalInset = 8;
+                verticalInset = 3;
+                surfaceKind = org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE;
+                break;
+            case TELEGRAM_ROWS:
+            default:
+                return;
+        }
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(android.graphics.Color.WHITE);
-        mask.setCornerRadius(radius);
+        mask.setCornerRadius(dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius));
         Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
                 fragment == null ? null : fragment.getResourceProvider(),
-                org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+                surfaceKind);
         view.setBackground(new RippleDrawable(
                 ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector,
                         fragment == null ? null : fragment.getResourceProvider())),
-                new InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
-                new InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
+                new InsetDrawable(surface, dp(horizontalInset), dp(verticalInset), dp(horizontalInset), dp(verticalInset)),
+                new InsetDrawable(mask, dp(horizontalInset), dp(verticalInset), dp(horizontalInset), dp(verticalInset))));
     }
 
     @Override
