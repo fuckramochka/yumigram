@@ -13,6 +13,15 @@ abstract class YumiSettingsPage extends UniversalFragment {
     int searchTitle;
     int searchItemId;
 
+    @Override
+    public android.view.View createView(android.content.Context context) {
+        android.view.View result = super.createView(context);
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.setSettingsRowSurfacesEnabled(true);
+        }
+        return result;
+    }
+
     final void revealSearchTarget() {
         if (searchTitle == 0 && searchItemId == 0) return;
         listView.post(() -> {

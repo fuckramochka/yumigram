@@ -24,6 +24,9 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stats;
@@ -128,6 +131,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     private final boolean dialog;
     private boolean applyBackground = true;
     private boolean compactTextCells;
+    private boolean settingsRowSurfacesEnabled;
     protected Utilities.Callback2<ArrayList<UItem>, UniversalAdapter> fillItems;
     private final Theme.ResourcesProvider resourcesProvider;
 
@@ -336,6 +340,23 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
 
     public void setCompactTextCells(boolean compact) {
         compactTextCells = compact;
+    }
+
+    /** Enables variant-specific surfaces for standard setting rows on Yumigram settings pages. */
+    public void setSettingsRowSurfacesEnabled(boolean enabled) {
+        if (settingsRowSurfacesEnabled == enabled) return;
+        settingsRowSurfacesEnabled = enabled;
+        notifyDataSetChanged();
+    }
+
+    private boolean shouldStyleAsSettingsRow(int viewType) {
+        return switch (viewType) {
+            case VIEW_TYPE_TEXT, VIEW_TYPE_TEXT_SETTINGS, VIEW_TYPE_CHECK, VIEW_TYPE_CHECKRIPPLE,
+                    VIEW_TYPE_TEXT_CHECK, VIEW_TYPE_ICON_TEXT_CHECK, VIEW_TYPE_RADIO,
+                    VIEW_TYPE_RADIO_2, VIEW_TYPE_RIGHT_ICON_TEXT, VIEW_TYPE_SWITCH,
+                    VIEW_TYPE_EXPANDABLE_SWITCH -> true;
+            default -> false;
+        };
     }
 
     public boolean shouldApplyBackground(int viewType) {
@@ -1091,6 +1112,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         if (item.bind != null) {
             item.bind.run(holder.itemView);
         }
+        if (settingsRowSurfacesEnabled && shouldStyleAsSettingsRow(viewType)) {
+            StyleComponentFactory.applySettingsRowSurface(holder.itemView, resourcesProvider);
+        }
     }
 
     private View findViewByItemObject(Object object) {
@@ -1148,9 +1172,17 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             // re-apply the background only if the theme changed since this item view was last colored
             final Object tag = holder.itemView.getTag(R.id.theme_generation);
             final int generation = ThemeBind.generation();
-            if (shouldApplyBackground(holder.getItemViewType()) && (!(tag instanceof Integer) || (Integer) tag != generation)) {
-                final int key_background = dialog ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite;
-                holder.itemView.setBackgroundColor(getThemedColor(key_background));
+            final boolean styledSettingsRow = settingsRowSurfacesEnabled
+                    && shouldStyleAsSettingsRow(holder.getItemViewType())
+                    && UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM;
+            if ((styledSettingsRow || shouldApplyBackground(holder.getItemViewType()))
+                    && (!(tag instanceof Integer) || (Integer) tag != generation)) {
+                if (styledSettingsRow) {
+                    StyleComponentFactory.applySettingsRowSurface(holder.itemView, resourcesProvider);
+                } else {
+                    final int key_background = dialog ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite;
+                    holder.itemView.setBackgroundColor(getThemedColor(key_background));
+                }
             }
             holder.itemView.setTag(R.id.theme_generation, generation);
         }

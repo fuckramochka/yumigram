@@ -83,6 +83,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         dashboard = new YumiDashboard(context, this);
         dashboard.refresh();
         fragmentView = super.createView(context);
+        listView.adapter.setSettingsRowSurfacesEnabled(true);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
         SimpleActionBarMenu menu = simpleActionBar.createMenu();
