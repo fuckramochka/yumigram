@@ -2300,6 +2300,12 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                     break;
 
             }
+            if (holder.itemView instanceof TextSettingsCell
+                    || holder.itemView instanceof TextCheckCell
+                    || holder.itemView instanceof TextCell) {
+                org.telegram.messenger.yumigram.style.StyleComponentFactory
+                        .applySettingsRowSurface(holder.itemView, resourceProvider);
+            }
         }
 
         @Override
