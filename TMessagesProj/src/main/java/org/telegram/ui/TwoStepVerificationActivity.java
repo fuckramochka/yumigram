@@ -1184,7 +1184,7 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
             switch (viewType) {
                 case 0:
                     view = new TextSettingsCell(mContext);
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
+                    styleVerificationRow(view);
                     break;
                 case 1:
                 default:
@@ -1194,6 +1194,31 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
             return new RecyclerListView.Holder(view);
         }
 
+        private void styleVerificationRow(View view) {
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+                ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
+                return;
+            }
+
+            int horizontalInset = AndroidUtilities.dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 12
+                    : style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 6 : 8);
+            int verticalInset = AndroidUtilities.dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 3 : 2);
+            float radius = AndroidUtilities.dp(org.telegram.messenger.yumigram.style.StyleSpec.of(style).shapes.cardRadius);
+            android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+            mask.setColor(android.graphics.Color.WHITE);
+            mask.setCornerRadius(radius);
+            Theme.ResourcesProvider provider = getResourceProvider();
+            android.graphics.drawable.Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    provider, style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+            int selector = Theme.multAlpha(Theme.getColor(Theme.key_listSelector, provider), .65f);
+            view.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(selector),
+                    new android.graphics.drawable.InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
+                    new android.graphics.drawable.InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
+        }
+
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
@@ -1201,12 +1226,14 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
                     textCell.setTag(Theme.key_windowBackgroundWhiteBlackText);
                     ThemeBind.textColor(textCell.getTextView(), Theme.key_windowBackgroundWhiteBlackText);
+                    boolean telegramStyle = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                            == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
                     if (position == changePasswordRow) {
-                        textCell.setText(getString(R.string.ChangePassword), true);
+                        textCell.setText(getString(R.string.ChangePassword), telegramStyle);
                     } else if (position == setPasswordRow) {
-                        textCell.setText(getString(R.string.SetAdditionalPassword), true);
+                        textCell.setText(getString(R.string.SetAdditionalPassword), telegramStyle);
                     } else if (position == turnPasswordOffRow) {
-                        textCell.setText(getString(R.string.TurnPasswordOff), true);
+                        textCell.setText(getString(R.string.TurnPasswordOff), telegramStyle);
                     } else if (position == changeRecoveryEmailRow) {
                         textCell.setText(getString(R.string.ChangeRecoveryEmail), false);
                     } else if (position == setRecoveryEmailRow) {
