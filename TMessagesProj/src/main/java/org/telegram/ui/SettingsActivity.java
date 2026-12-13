@@ -319,7 +319,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         search = new ProfileActivity.SearchAdapter(this, context) {
             @Override
             public void notifyDataSetChanged() {
-                listView.adapter.update(true);
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(true);
+                }
             }
         };
         search.loadFaqWebPage();
