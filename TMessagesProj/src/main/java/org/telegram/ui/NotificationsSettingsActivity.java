@@ -1202,6 +1202,12 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     break;
                 }
             }
+            if (holder.itemView instanceof TextCheckCell
+                    || holder.itemView instanceof TextDetailSettingsCell
+                    || holder.itemView instanceof NotificationsCheckCell
+                    || holder.itemView instanceof TextSettingsCell) {
+                SettingsActivity.applySettingsRowSurface(holder.itemView, resourceProvider);
+            }
         }
 
         @Override
