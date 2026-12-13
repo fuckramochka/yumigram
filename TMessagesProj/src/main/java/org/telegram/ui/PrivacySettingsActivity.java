@@ -1401,6 +1401,12 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     textCell2.setDrawLoading(showLoading, loadingLen, animated);
                     break;
             }
+            if (holder.itemView instanceof TextSettingsCell
+                    || holder.itemView instanceof TextCheckCell
+                    || holder.itemView instanceof TextCell) {
+                SettingsActivity.applySettingsRowSurface(holder.itemView,
+                        PrivacySettingsActivity.this.getResourceProvider());
+            }
         }
 
         @Override
