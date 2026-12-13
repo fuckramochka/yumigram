@@ -375,5 +375,5 @@ def compileYumiBadges = tasks.register("compileYumiBadges", Exec) {
     // where the executable is named java.exe rather than java.
     commandLine "java", badgeCompiler.absolutePath, badgeSources.absolutePath, badgeOutput.get().asFile.absolutePath
 }
-android.sourceSets.main.java.srcDir(compileYumiBadges)
+android.sourceSets.main.java.srcDir(badgeOutput.get().asFile)
 preBuild.dependsOn compileYumiBadges
