@@ -228,6 +228,8 @@ public class SettingsSearchCell extends FrameLayout {
                 final MessagesController.FaqSearchResult r = (MessagesController.FaqSearchResult) item.object;
                 ((SettingsSearchCell) view).setTextAndValue(item.text, r.path, true, divider);
             }
+            org.telegram.messenger.yumigram.style.StyleComponentFactory
+                    .applySettingsRowSurface(view, null);
         }
 
         public static UItem of(CharSequence text, Object obj) {
