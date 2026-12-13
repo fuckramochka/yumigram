@@ -11,6 +11,11 @@ package org.telegram.ui.Adapters;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -1626,7 +1631,8 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         View view;
         switch (viewType) {
             case VIEW_TYPE_PROFILE_CELL:
-                view = new ProfileSearchCell(mContext).showPremiumBlock(dialogsType == DialogsActivity.DIALOGS_TYPE_FORWARD);
+                view = new ProfileSearchCell(mContext, resourcesProvider)
+                        .showPremiumBlock(dialogsType == DialogsActivity.DIALOGS_TYPE_FORWARD);
                 break;
             case VIEW_TYPE_GRAY_SECTION:
                 view = new GraySectionCell(mContext);
@@ -1697,7 +1703,8 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 innerListView = horizontalListView;
                 break;
             case VIEW_TYPE_INVITE_CONTACT_CELL:
-                view = new ProfileSearchCell(mContext);
+                view = new ProfileSearchCell(mContext, resourcesProvider);
+                styleVariantSearchRow(view);
                 break;
             case VIEW_TYPE_EMPTY_RESULT:
                 view = messagesEmptyLayout = new EmptyLayout(mContext, resourcesProvider, () -> {
@@ -1735,6 +1742,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             case VIEW_TYPE_PROFILE_CELL: {
                 ProfileSearchCell cell = (ProfileSearchCell) holder.itemView;
                 ThemeBind.backgroundColor(cell, Theme.key_windowBackgroundWhite);
+                styleVariantSearchRow(cell);
                 long oldDialogId = cell.getDialogId();
 
                 TLRPC.User user = null;
@@ -2150,7 +2158,10 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             case VIEW_TYPE_DIALOG_CELL:
             case VIEW_TYPE_PUBLIC_POST: {
                 DialogCell cell = (DialogCell) holder.itemView;
-                ThemeBind.backgroundColor(cell, Theme.key_windowBackgroundWhite);
+                ThemeBind.backgroundColor(cell,
+                        org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                                ? Theme.key_windowBackgroundWhite : Theme.key_windowBackgroundGray);
                 cell.useSeparator = (position != getItemCount() - 1);
                 MessageObject messageObject = (MessageObject) getItem(position);
                 boolean isLocalForum = searchForumResultMessages.contains(messageObject);
@@ -2188,11 +2199,29 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             }
             case VIEW_TYPE_INVITE_CONTACT_CELL: {
                 ProfileSearchCell profileSearchCell = (ProfileSearchCell) holder.itemView;
+                styleVariantSearchRow(profileSearchCell);
                 ContactsController.Contact contact = (ContactsController.Contact) getItem(position);
                 profileSearchCell.setData(contact, null, ContactsController.formatName(contact.first_name, contact.last_name), PhoneFormat.getInstance().format("+" + contact.shortPhones.get(0)), false, false);
                 break;
             }
         }
+    }
+
+    private void styleVariantSearchRow(View view) {
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
+        int horizontalInset = dp(8);
+        int verticalInset = dp(2);
+        float radius = dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(android.graphics.Color.WHITE);
+        mask.setCornerRadius(radius);
+        Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                resourcesProvider, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+        view.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, resourcesProvider)),
+                new InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
+                new InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
     }
 
     private ColoredImageSpan filterArrowsIcon;

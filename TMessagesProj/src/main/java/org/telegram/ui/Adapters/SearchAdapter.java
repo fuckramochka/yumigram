@@ -12,6 +12,11 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.removeSpans;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -54,6 +59,7 @@ import java.util.TimerTask;
 public class SearchAdapter extends RecyclerListView.SelectionAdapter {
 
     private Context mContext;
+    private final Theme.ResourcesProvider resourcesProvider;
     private LongSparseArray<TLRPC.User> ignoreUsers;
     private ArrayList<Object> searchResult = new ArrayList<>();
     private ArrayList<CharSequence> searchResultNames = new ArrayList<>();
@@ -79,6 +85,7 @@ public class SearchAdapter extends RecyclerListView.SelectionAdapter {
 
     public SearchAdapter(RecyclerListView listView, Context context, LongSparseArray<TLRPC.User> arg1, LongSparseArray<TLRPC.User> selected, boolean usernameSearch, boolean mutual, boolean chats, boolean bots, boolean self, boolean phones, int searchChannelId, Theme.ResourcesProvider resourcesProvider) {
         mContext = context;
+        this.resourcesProvider = resourcesProvider;
         ignoreUsers = arg1;
         selectedUsers = selected;
         onlyMutual = mutual;
@@ -348,10 +355,12 @@ public class SearchAdapter extends RecyclerListView.SelectionAdapter {
         switch (viewType) {
             case 0:
                 if (useUserCell) {
-                    view = new UserCell(mContext, 1, 1, false);
+                    view = new UserCell(mContext, 1, 1, false, resourcesProvider);
+                    styleVariantSearchRow(view);
                 } else {
-                    ProfileSearchCell cell = new ProfileSearchCell(mContext);
+                    ProfileSearchCell cell = new ProfileSearchCell(mContext, resourcesProvider);
                     cell.setCallCellStyle();
+                    styleVariantSearchRow(cell);
                     view = cell;
                 }
                 break;
@@ -384,12 +393,30 @@ public class SearchAdapter extends RecyclerListView.SelectionAdapter {
                 view = new TextCell(mContext, 16, false);
                 break;
             case 3:
-                ProfileSearchCell cell = new ProfileSearchCell(mContext);
+                ProfileSearchCell cell = new ProfileSearchCell(mContext, resourcesProvider);
                 cell.setCallCellStyle();
+                styleVariantSearchRow(cell);
                 view = cell;
                 break;
         }
         return new RecyclerListView.Holder(view);
+    }
+
+    private void styleVariantSearchRow(View view) {
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
+        int horizontalInset = dp(8);
+        int verticalInset = dp(2);
+        float radius = dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(android.graphics.Color.WHITE);
+        mask.setCornerRadius(radius);
+        Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                resourcesProvider, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+        view.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, resourcesProvider)),
+                new InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
+                new InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
     }
 
     @Override

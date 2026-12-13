@@ -1,6 +1,8 @@
 package org.telegram.messenger.yumigram.style;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
+import android.os.Build;
 import android.util.TypedValue;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -10,6 +12,8 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.utils.glass.GlassEngine;
+
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Single entry point for applying an {@link InterfaceStyle}.
@@ -32,6 +36,7 @@ public final class UiStyleManager {
     private static volatile StyleSpec cachedSpec;
     private static volatile InterfaceStyle cachedProfileStyle;
     private static volatile UiVariantProfile cachedProfile;
+    private static final AtomicInteger pendingViewRebuild = new AtomicInteger();
 
     private UiStyleManager() {}
 
@@ -68,7 +73,18 @@ public final class UiStyleManager {
     }
 
     public static boolean isReducedMotionEnabled() {
-        return getCurrent() != InterfaceStyle.STANDARD_TELEGRAM && profile().reducedMotion;
+        return getCurrent() != InterfaceStyle.STANDARD_TELEGRAM
+                && (profile().reducedMotion || isSystemMotionReductionEnabled());
+    }
+
+    /** Honor Android's system animation scale in addition to the per-variant preference. */
+    private static boolean isSystemMotionReductionEnabled() {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        try {
+            return !ValueAnimator.areAnimatorsEnabled();
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 
     public static InterfaceLayout layout() {
@@ -125,6 +141,12 @@ public final class UiStyleManager {
 
     public static PlayerMetrics player() {
         return spec().player;
+    }
+
+    /** Radius for grouped media tiles; Standard keeps Telegram's configured bubble geometry. */
+    public static int compactMediaRadius() {
+        return getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? Math.max(0, bubbleRadius() - 2) : spec().messages.compactMediaRadius;
     }
 
     public static FilterTabsMetrics filterTabs() {
@@ -214,7 +236,8 @@ public final class UiStyleManager {
     /** Resolves motion for an inactive style without changing the live interface. */
     public static long duration(InterfaceStyle style, long base) {
         InterfaceStyle target = style == null ? getCurrent() : style;
-        if (target != InterfaceStyle.STANDARD_TELEGRAM && profile(target).reducedMotion) {
+        if (target != InterfaceStyle.STANDARD_TELEGRAM
+                && (profile(target).reducedMotion || isSystemMotionReductionEnabled())) {
             return 1;
         }
         return StyleSpec.of(target).motion.duration(base);
@@ -255,7 +278,14 @@ public final class UiStyleManager {
             case COMPACT: return Math.min(4, bubbleRadius());
             case ROUNDED: return Math.max(shapes().bubbleNearRadius, bubbleRadius() - 10);
             case STYLE_DEFAULT:
-            default: return shapes().bubbleNearRadius;
+            default:
+                switch (layout().messageGrouping) {
+                    case GROUPED: return Math.min(5, bubbleRadius());
+                    case CONTINUOUS: return Math.min(2, bubbleRadius());
+                    case MODULAR: return Math.max(7, shapes().bubbleNearRadius);
+                    case TELEGRAM:
+                    default: return shapes().bubbleNearRadius;
+                }
         }
     }
 
@@ -307,8 +337,15 @@ public final class UiStyleManager {
         for (int account = 0; account < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; account++) {
             if (org.telegram.messenger.UserConfig.getInstance(account).isClientActivated()) {
                 hasExistingAccount = true;
-                break;
+                YumiSpacePreferences.migrateLegacyAccount(account);
+            } else {
+                YumiSpacePreferences.discardUnownedLegacyAccount(account);
             }
+        }
+        int selectedAccount = org.telegram.messenger.UserConfig.selectedAccount;
+        if (selectedAccount >= 0 && selectedAccount < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT
+                && org.telegram.messenger.UserConfig.getInstance(selectedAccount).isClientActivated()) {
+            org.telegram.messenger.yumigram.YumiGhostController.forAccount(selectedAccount);
         }
         InterfaceStyle style = YumiConfig.migrateMissingInterfaceStyle(hasExistingAccount);
         migrateLegacySnapshot(style);
@@ -353,12 +390,16 @@ public final class UiStyleManager {
     private static void rebuildViews() {
         // Keep the fragment stack, drafts, and a live voice recording intact. The new profile is
         // persisted immediately; only view recreation waits for the recording's safe boundary.
-        AndroidUtilities.runOnUIThread(UiStyleManager::rebuildViewsWhenSafe, 150);
+        // Rapid style changes replace the pending rebuild instead of recreating every fragment
+        // once for each intermediate selection.
+        int generation = pendingViewRebuild.incrementAndGet();
+        AndroidUtilities.runOnUIThread(() -> rebuildViewsWhenSafe(generation), 150);
     }
 
-    private static void rebuildViewsWhenSafe() {
+    private static void rebuildViewsWhenSafe(int generation) {
+        if (generation != pendingViewRebuild.get()) return;
         if (org.telegram.messenger.MediaController.getInstance().isRecordingAudio()) {
-            AndroidUtilities.runOnUIThread(UiStyleManager::rebuildViewsWhenSafe, 500);
+            AndroidUtilities.runOnUIThread(() -> rebuildViewsWhenSafe(generation), 500);
             return;
         }
         if (LaunchActivity.instance != null) {
@@ -377,6 +418,24 @@ public final class UiStyleManager {
             case ROUNDED: return target == InterfaceStyle.LIQUID_GLASS_IOS ? 30 : 26;
             case STYLE_DEFAULT:
             default: return StyleSpec.of(target).shapes.bubbleRadius;
+        }
+    }
+
+    /** Near edge radius for a message group while rendering an inactive-style preview. */
+    public static int bubbleNearRadius(InterfaceStyle style) {
+        InterfaceStyle target = style == null ? getCurrent() : style;
+        int radius = bubbleRadius(target);
+        if (target == InterfaceStyle.STANDARD_TELEGRAM) return Math.min(6, radius);
+        UiVariantProfile.MessageShape shape = profile(target).messageShape;
+        if (shape == UiVariantProfile.MessageShape.COMPACT) return Math.min(4, radius);
+        if (shape == UiVariantProfile.MessageShape.ROUNDED)
+            return Math.max(StyleSpec.of(target).shapes.bubbleNearRadius, radius - 10);
+        switch (StyleSpec.of(target).layout.messageGrouping) {
+            case GROUPED: return Math.min(5, radius);
+            case CONTINUOUS: return Math.min(2, radius);
+            case MODULAR: return Math.max(7, StyleSpec.of(target).shapes.bubbleNearRadius);
+            case TELEGRAM:
+            default: return StyleSpec.of(target).shapes.bubbleNearRadius;
         }
     }
 }

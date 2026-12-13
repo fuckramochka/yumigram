@@ -110,6 +110,15 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         counter.setTextSize(dp(10));
     }
 
+    public void centerNavigationIcon() {
+        textView.setVisibility(GONE);
+        View icon = backupImageView == null ? imageView : backupImageView;
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) icon.getLayoutParams();
+        params.gravity = Gravity.CENTER;
+        params.topMargin = 0;
+        icon.setLayoutParams(params);
+    }
+
     private boolean hasVisualWidth;
     private float visualWidth;
     public void setVisualWidth(float width) {

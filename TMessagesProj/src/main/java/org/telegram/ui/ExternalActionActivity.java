@@ -417,6 +417,7 @@ public class ExternalActionActivity extends Activity implements INavigationLayou
         ConnectionsManager.getInstance(UserConfig.selectedAccount).setAppPaused(true, false);
         UserConfig.selectedAccount = account;
         UserConfig.getInstance(0).saveConfig(false);
+        YumiGhostTileService.requestRefresh(this);
         if (!ApplicationLoader.mainInterfacePaused) {
             ConnectionsManager.getInstance(UserConfig.selectedAccount).setAppPaused(false, false);
         }

@@ -8,6 +8,7 @@ import android.os.Process;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DispatchQueue2;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.yumigram.util.YumiLocale;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -165,12 +166,14 @@ public class YumiLocalAiManager {
         try {
             YumiLocalInference.deleteModel(modelFile.getAbsolutePath(), (deleted, error) -> {
                 if (callback == null) return;
-                if (!Boolean.TRUE.equals(deleted)) callback.onError(error == null ? "Не удалось удалить локальную модель." : error);
+                if (!Boolean.TRUE.equals(deleted)) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiDeleteLocalModelFailed));
                 else callback.onSuccess();
             });
         } catch (Throwable e) {
             FileLog.e(TAG, e);
-            if (callback != null) mainHandler.post(() -> callback.onError("Не удалось выгрузить модель: " + e.getLocalizedMessage()));
+            if (callback != null) mainHandler.post(() -> callback.onError(YumiLocale.formatString(
+                    "YumiAiUnloadLocalModelFailed", org.telegram.messenger.R.string.YumiAiUnloadLocalModelFailed,
+                    e.getLocalizedMessage() == null ? "" : e.getLocalizedMessage())));
         }
     }
 
@@ -179,7 +182,7 @@ public class YumiLocalAiManager {
      */
     public static void downloadModel(String modelId, DownloadProgressCallback callback) {
         if (!isLocalInferenceSupported()) {
-            if (callback != null) mainHandler.post(() -> callback.onError("Локальная модель работает только в 64-битной arm64-сборке Yumigram."));
+            if (callback != null) mainHandler.post(() -> callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalUnsupportedInfo)));
             return;
         }
         LocalModelInfo info = getModelInfo(modelId);
@@ -188,7 +191,7 @@ public class YumiLocalAiManager {
         modelDownloadQueue.postRunnable(() -> {
             if (activeDownloads.putIfAbsent(info.id, true) != null) {
                 mainHandler.post(() -> {
-                    if (callback != null) callback.onError("Эта модель уже загружается.");
+                    if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadInProgress));
                 });
                 return;
             }
@@ -205,19 +208,20 @@ public class YumiLocalAiManager {
                 conn.setRequestProperty("User-Agent", "Yumigram-Android/1.0");
                 int code = conn.getResponseCode();
                 if (code != HttpURLConnection.HTTP_OK) {
-                    throw new IllegalStateException("Hugging Face вернул HTTP " + code);
+                    throw new IllegalStateException(YumiLocale.formatString("YumiAiLocalDownloadHttpError",
+                            org.telegram.messenger.R.string.YumiAiLocalDownloadHttpError, code));
                 }
 
                 long totalSize = conn.getContentLengthLong();
                 if (totalSize != info.expectedBytes) {
-                    throw new IllegalStateException("Размер файла модели не совпадает с закреплённой версией");
+                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalModelSizeMismatch));
                 }
                 if (totalSize > MAX_MODEL_BYTES) {
-                    throw new IllegalStateException("Файл модели превышает ограничение 8 ГБ");
+                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalModelTooLarge));
                 }
                 long neededSpace = totalSize > 0 ? totalSize : DISK_SPACE_RESERVE_BYTES;
                 if (getModelsDir().getUsableSpace() < neededSpace + DISK_SPACE_RESERVE_BYTES) {
-                    throw new IllegalStateException("Недостаточно свободного места для модели");
+                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalInsufficientSpace));
                 }
 
                 MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -234,7 +238,7 @@ public class YumiLocalAiManager {
                         digest.update(buffer, 0, bytesRead);
                         downloaded += bytesRead;
                         if (downloaded > MAX_MODEL_BYTES || (totalSize > 0 && downloaded > totalSize)) {
-                            throw new IllegalStateException("Размер загруженной модели не совпадает с ответом сервера");
+                            throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalModelSizeMismatch));
                         }
                         if (totalSize > 0) {
                             int percent = (int) ((downloaded * 100) / totalSize);
@@ -249,13 +253,13 @@ public class YumiLocalAiManager {
                     }
                     out.getFD().sync();
                     if (downloaded <= 1024L * 1024L || (totalSize > 0 && downloaded != totalSize)) {
-                        throw new IllegalStateException("Загрузка модели завершилась не полностью");
+                        throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadIncomplete));
                     }
                 }
 
                 String actualSha256 = toHex(digest.digest());
                 if (!info.sha256.equals(actualSha256)) {
-                    throw new IllegalStateException("SHA-256 модели не совпал. Загрузка удалена для защиты устройства.");
+                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalChecksumMismatch));
                 }
 
                 try (FileOutputStream checksumOutput = new FileOutputStream(checksumTemp)) {
@@ -263,19 +267,19 @@ public class YumiLocalAiManager {
                     checksumOutput.getFD().sync();
                 }
                 if (destination.exists() && !destination.delete()) {
-                    throw new IllegalStateException("Не удалось заменить повреждённый файл модели");
+                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
                 }
                 if (!tempFile.renameTo(destination)) {
-                    throw new IllegalStateException("Не удалось сохранить скачанную модель");
+                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
                 }
                 File checksumDestination = new File(destination.getAbsolutePath() + ".sha256");
                 if (checksumDestination.exists() && !checksumDestination.delete()) {
                     destination.delete();
-                    throw new IllegalStateException("Не удалось обновить проверку целостности модели");
+                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
                 }
                 if (!checksumTemp.renameTo(checksumDestination)) {
                     destination.delete();
-                    throw new IllegalStateException("Не удалось сохранить проверку целостности модели");
+                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
                 }
                 downloadedCompletely = true;
                 mainHandler.post(() -> {
@@ -283,9 +287,12 @@ public class YumiLocalAiManager {
                 });
             } catch (Exception e) {
                 FileLog.e(TAG, e);
-                String error = e.getLocalizedMessage() == null ? "неизвестная ошибка" : e.getLocalizedMessage();
+                String detail = e.getLocalizedMessage();
+                String error = e instanceof IllegalStateException && detail != null
+                        ? YumiLocale.formatString("YumiAiDownloadError", org.telegram.messenger.R.string.YumiAiDownloadError, detail)
+                        : YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFailed);
                 mainHandler.post(() -> {
-                    if (callback != null) callback.onError("Не удалось загрузить модель: " + error);
+                    if (callback != null) callback.onError(error);
                 });
             } finally {
                 if (conn != null) conn.disconnect();
@@ -301,30 +308,40 @@ public class YumiLocalAiManager {
     /**
      * Runs prompt inference locally on device.
      */
-    public static void inferLocal(String modelId, String prompt, YumiAiManager.AiCallback callback) {
-        inferLocal(modelId, prompt, "You are Yumi Copilot, an assistant inside the Yumigram Telegram client. Follow the user request and return a concise, useful answer.", callback);
+    public static Runnable inferLocal(String modelId, String prompt, YumiAiManager.AiCallback callback) {
+        return inferLocal(modelId, prompt, "You are Yumi Copilot, an assistant inside the Yumigram Telegram client. Follow the user request and return a concise, useful answer.", callback);
     }
 
-    public static void inferLocal(String modelId, String prompt, String systemPrompt, YumiAiManager.AiCallback callback) {
+    public static Runnable inferLocal(String modelId, String prompt, String systemPrompt, YumiAiManager.AiCallback callback) {
         if (!isLocalInferenceSupported()) {
-            if (callback != null) mainHandler.post(() -> callback.onError("Локальная модель недоступна в этой ABI-сборке. Используй облачный режим или установи arm64-вариант."));
-            return;
+            if (callback != null) mainHandler.post(() -> callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalUnsupportedInfo)));
+            return null;
         }
         if (!isModelDownloaded(modelId)) {
-            if (callback != null) mainHandler.post(() -> callback.onError("Локальна модель ще не завантажена з Hugging Face"));
-            return;
+            if (callback != null) mainHandler.post(() -> callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalModelNotDownloaded)));
+            return null;
         }
         File modelFile = getModelFile(modelId);
         FileLog.d(TAG + ": Running on-device inference with " + modelFile.getName());
         try {
-            YumiLocalInference.infer(modelFile.getAbsolutePath(), prompt, systemPrompt, (result, error) -> {
+            return YumiLocalInference.infer(modelFile.getAbsolutePath(), prompt, systemPrompt, (result, error) -> {
+                if (error != null) {
+                    org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                            org.telegram.messenger.yumigram.YumiDiagnostics.Event.AI_REQUEST_FAILED);
+                }
                 if (callback == null) return;
-                if (error != null) callback.onError("Помилка локального ШІ: " + error);
+                if (error != null) callback.onError(YumiLocale.formatString("YumiAiLocalInferenceError",
+                        org.telegram.messenger.R.string.YumiAiLocalInferenceError, error));
                 else callback.onSuccess(result == null ? "" : result.trim());
             });
         } catch (Throwable e) {
             FileLog.e(TAG, e);
-            if (callback != null) mainHandler.post(() -> callback.onError("Не вдалося запустити локальну модель: " + e.getLocalizedMessage()));
+            org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                    org.telegram.messenger.yumigram.YumiDiagnostics.Event.AI_REQUEST_FAILED);
+            if (callback != null) mainHandler.post(() -> callback.onError(YumiLocale.formatString(
+                    "YumiAiLocalInferenceStartError", org.telegram.messenger.R.string.YumiAiLocalInferenceStartError,
+                    e.getLocalizedMessage() == null ? "" : e.getLocalizedMessage())));
+            return null;
         }
     }
 

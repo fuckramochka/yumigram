@@ -10,9 +10,13 @@ import org.telegram.SQLite.SQLitePreparedStatement;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.util.YumiLocale;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /** Account-scoped local persistence for the AI conversation list and transcript. */
@@ -30,13 +34,15 @@ public final class YumiAgentConversationStore {
         public final long createdAt;
         public final long updatedAt;
         public final String preview;
+        public final boolean pinned;
 
-        public Conversation(String id, String title, long createdAt, long updatedAt, String preview) {
+        public Conversation(String id, String title, long createdAt, long updatedAt, String preview, boolean pinned) {
             this.id = id;
             this.title = title;
             this.createdAt = createdAt;
             this.updatedAt = updatedAt;
             this.preview = preview;
+            this.pinned = pinned;
         }
     }
 
@@ -48,8 +54,9 @@ public final class YumiAgentConversationStore {
         public final long createdAt;
         public final String attachmentName;
         public final String attachmentMime;
+        public final String sourceRefs;
 
-        public AgentMessage(String id, String conversationId, int role, String content, long createdAt, String attachmentName, String attachmentMime) {
+        public AgentMessage(String id, String conversationId, int role, String content, long createdAt, String attachmentName, String attachmentMime, String sourceRefs) {
             this.id = id;
             this.conversationId = conversationId;
             this.role = role;
@@ -57,6 +64,7 @@ public final class YumiAgentConversationStore {
             this.createdAt = createdAt;
             this.attachmentName = attachmentName;
             this.attachmentMime = attachmentMime;
+            this.sourceRefs = sourceRefs;
         }
     }
 
@@ -75,18 +83,18 @@ public final class YumiAgentConversationStore {
         String id = UUID.randomUUID().toString();
         long now = System.currentTimeMillis();
         run(account, callback, database -> {
-            execute(database, "INSERT INTO yumi_ai_conversations(id,title,created_at,updated_at,preview) VALUES(?,?,?,?,?)",
+            execute(database, "INSERT INTO yumi_ai_conversations(id,title,created_at,updated_at,preview,pinned) VALUES(?,?,?,?,?,0)",
                     id, DEFAULT_TITLE, now, now, "");
-            return new Conversation(id, DEFAULT_TITLE, now, now, "");
+            return new Conversation(id, DEFAULT_TITLE, now, now, "", false);
         });
     }
 
     public static void listConversations(int account, Callback<List<Conversation>> callback) {
         run(account, callback, database -> {
             ArrayList<Conversation> rows = new ArrayList<>();
-            SQLiteCursor cursor = database.queryFinalized("SELECT id,title,created_at,updated_at,preview FROM yumi_ai_conversations ORDER BY updated_at DESC");
+            SQLiteCursor cursor = database.queryFinalized("SELECT id,title,created_at,updated_at,preview,pinned FROM yumi_ai_conversations ORDER BY pinned DESC,updated_at DESC");
             try {
-                while (cursor.next()) rows.add(new Conversation(cursor.stringValue(0), cursor.stringValue(1), cursor.longValue(2), cursor.longValue(3), cursor.stringValue(4)));
+                while (cursor.next()) rows.add(new Conversation(cursor.stringValue(0), cursor.stringValue(1), cursor.longValue(2), cursor.longValue(3), cursor.stringValue(4), cursor.intValue(5) != 0));
             } finally {
                 cursor.dispose();
             }
@@ -98,34 +106,66 @@ public final class YumiAgentConversationStore {
         String needle = query == null ? "" : query.trim();
         run(account, callback, database -> {
             ArrayList<Conversation> rows = new ArrayList<>();
-            SQLiteCursor cursor;
             if (needle.isEmpty()) {
-                cursor = database.queryFinalized("SELECT id,title,created_at,updated_at,preview FROM yumi_ai_conversations ORDER BY updated_at DESC");
-            } else {
-                cursor = database.queryFinalized(
-                        "SELECT c.id,c.title,c.created_at,c.updated_at,c.preview FROM yumi_ai_conversations c " +
-                                "WHERE instr(lower(c.title),lower(?))>0 OR instr(lower(c.preview),lower(?))>0 " +
-                                "OR EXISTS (SELECT 1 FROM yumi_ai_messages m WHERE m.conversation_id=c.id AND instr(lower(m.content),lower(?))>0) " +
-                                "ORDER BY c.updated_at DESC",
-                        new Object[]{needle, needle, needle});
+                SQLiteCursor cursor = database.queryFinalized(
+                        "SELECT id,title,created_at,updated_at,preview,pinned FROM yumi_ai_conversations ORDER BY pinned DESC,updated_at DESC");
+                try {
+                    while (cursor.next()) rows.add(new Conversation(cursor.stringValue(0), cursor.stringValue(1),
+                            cursor.longValue(2), cursor.longValue(3), cursor.stringValue(4), cursor.intValue(5) != 0));
+                } finally {
+                    cursor.dispose();
+                }
+                return rows;
             }
+
+            String foldedNeedle = needle.toLowerCase(Locale.ROOT);
+            HashSet<String> matches = new HashSet<>();
+            HashSet<String> pending = new HashSet<>();
+            SQLiteCursor cursor = database.queryFinalized(
+                    "SELECT id,title,created_at,updated_at,preview,pinned FROM yumi_ai_conversations ORDER BY pinned DESC,updated_at DESC");
             try {
-                while (cursor.next()) rows.add(new Conversation(cursor.stringValue(0), cursor.stringValue(1), cursor.longValue(2), cursor.longValue(3), cursor.stringValue(4)));
+                while (cursor.next()) {
+                    String id = cursor.stringValue(0);
+                    String title = cursor.stringValue(1);
+                    String preview = cursor.stringValue(4);
+                    rows.add(new Conversation(id, title, cursor.longValue(2), cursor.longValue(3), preview, cursor.intValue(5) != 0));
+                    if (containsFolded(title, foldedNeedle) || containsFolded(preview, foldedNeedle)) matches.add(id);
+                    else pending.add(id);
+                }
             } finally {
                 cursor.dispose();
             }
+            if (!pending.isEmpty()) {
+                cursor = database.queryFinalized("SELECT conversation_id,content FROM yumi_ai_messages");
+                try {
+                    while (cursor.next() && !pending.isEmpty()) {
+                        String id = cursor.stringValue(0);
+                        if (pending.contains(id) && containsFolded(cursor.stringValue(1), foldedNeedle)) {
+                            matches.add(id);
+                            pending.remove(id);
+                        }
+                    }
+                } finally {
+                    cursor.dispose();
+                }
+            }
+            rows.removeIf(conversation -> !matches.contains(conversation.id));
             return rows;
         });
+    }
+
+    private static boolean containsFolded(String value, String foldedNeedle) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(foldedNeedle);
     }
 
     public static void loadMessages(int account, String conversationId, Callback<List<AgentMessage>> callback) {
         run(account, callback, database -> {
             ArrayList<AgentMessage> rows = new ArrayList<>();
             SQLiteCursor cursor = database.queryFinalized(
-                    "SELECT id,conversation_id,role,content,created_at,attachment_name,attachment_mime FROM yumi_ai_messages WHERE conversation_id=? ORDER BY created_at,id",
+                    "SELECT id,conversation_id,role,content,created_at,attachment_name,attachment_mime,source_refs FROM yumi_ai_messages WHERE conversation_id=? ORDER BY created_at,id",
                     new Object[]{conversationId});
             try {
-                while (cursor.next()) rows.add(new AgentMessage(cursor.stringValue(0), cursor.stringValue(1), cursor.intValue(2), cursor.stringValue(3), cursor.longValue(4), cursor.stringValue(5), cursor.stringValue(6)));
+                while (cursor.next()) rows.add(new AgentMessage(cursor.stringValue(0), cursor.stringValue(1), cursor.intValue(2), cursor.stringValue(3), cursor.longValue(4), cursor.stringValue(5), cursor.stringValue(6), cursor.stringValue(7)));
             } finally {
                 cursor.dispose();
             }
@@ -133,22 +173,20 @@ public final class YumiAgentConversationStore {
         });
     }
 
-    public static void saveMessage(int account, String conversationId, String messageId, int role, String content, String attachmentName, String attachmentMime, Callback<Boolean> callback) {
+    public static void saveMessage(int account, String conversationId, String messageId, int role, String content, String attachmentName, String attachmentMime, String sourceRefs, Callback<Boolean> callback) {
         if (TextUtils.isEmpty(conversationId) || TextUtils.isEmpty(messageId) || TextUtils.isEmpty(content) || (role != ROLE_USER && role != ROLE_ASSISTANT)) {
-            if (callback != null) callback.onError("Не удалось сохранить сообщение AI.");
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiStoreMessageSaveFailed));
             return;
         }
         long now = System.currentTimeMillis();
         String id = messageId;
-        String preview = content.replace('\n', ' ').trim();
-        if (preview.length() > 96) preview = preview.substring(0, 93) + "…";
-        String titleCandidate = content.replace('\n', ' ').trim();
-        if (titleCandidate.length() > 42) titleCandidate = titleCandidate.substring(0, 39) + "…";
+        String preview = truncateCodePoints(content.replace('\n', ' ').trim(), 96, 95);
+        String titleCandidate = truncateCodePoints(content.replace('\n', ' ').trim(), 42, 41);
         final String shortPreview = preview;
         final String title = titleCandidate;
         run(account, callback, database -> {
-            execute(database, "INSERT OR REPLACE INTO yumi_ai_messages(id,conversation_id,role,content,created_at,attachment_name,attachment_mime) VALUES(?,?,?,?,?,?,?)",
-                    id, conversationId, role, content, now, attachmentName, attachmentMime);
+            execute(database, "INSERT OR REPLACE INTO yumi_ai_messages(id,conversation_id,role,content,created_at,attachment_name,attachment_mime,source_refs) VALUES(?,?,?,?,?,?,?,?)",
+                    id, conversationId, role, content, now, attachmentName, attachmentMime, sourceRefs);
             execute(database, "UPDATE yumi_ai_conversations SET title=CASE WHEN title=? AND ?=? THEN ? ELSE title END, updated_at=?, preview=? WHERE id=?",
                     DEFAULT_TITLE, role, ROLE_USER, title, now, shortPreview, conversationId);
             return true;
@@ -156,32 +194,59 @@ public final class YumiAgentConversationStore {
     }
 
     public static void renameConversation(int account, String conversationId, String title, Callback<Boolean> callback) {
-        if (TextUtils.isEmpty(title) || TextUtils.isEmpty(title.trim())) {
-            if (callback != null) callback.onError("Название чата не может быть пустым.");
+        if (TextUtils.isEmpty(conversationId) || TextUtils.isEmpty(title) || TextUtils.isEmpty(title.trim())) {
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiConversationNameRequired));
             return;
         }
         String safeTitle = title.trim();
-        if (safeTitle.length() > 80) safeTitle = safeTitle.substring(0, 80);
+        safeTitle = truncateCodePoints(safeTitle, 80, 80);
         final String finalTitle = safeTitle;
-        run(account, callback, database -> execute(database,
-                "UPDATE yumi_ai_conversations SET title=?, updated_at=? WHERE id=?", finalTitle, System.currentTimeMillis(), conversationId) >= 0);
+        run(account, callback, database -> requireChanged(execute(database,
+                "UPDATE yumi_ai_conversations SET title=?, updated_at=? WHERE id=?", finalTitle, System.currentTimeMillis(), conversationId)));
+    }
+
+    public static void setConversationPinned(int account, String conversationId, boolean pinned, Callback<Boolean> callback) {
+        if (TextUtils.isEmpty(conversationId)) {
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiPinChangeFailed));
+            return;
+        }
+        run(account, callback, database -> requireChanged(execute(database,
+                "UPDATE yumi_ai_conversations SET pinned=? WHERE id=?", pinned ? 1 : 0, conversationId)));
     }
 
     public static void deleteConversation(int account, String conversationId, Callback<Boolean> callback) {
+        if (TextUtils.isEmpty(conversationId)) {
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiStoreError));
+            return;
+        }
         run(account, callback, database -> {
             execute(database, "DELETE FROM yumi_ai_messages WHERE conversation_id=?", conversationId);
-            execute(database, "DELETE FROM yumi_ai_conversations WHERE id=?", conversationId);
-            return true;
+            return requireChanged(execute(database, "DELETE FROM yumi_ai_conversations WHERE id=?", conversationId));
         });
     }
 
     public static void clearConversation(int account, String conversationId, Callback<Boolean> callback) {
+        if (TextUtils.isEmpty(conversationId)) {
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiStoreError));
+            return;
+        }
         long now = System.currentTimeMillis();
         run(account, callback, database -> {
             execute(database, "DELETE FROM yumi_ai_messages WHERE conversation_id=?", conversationId);
-            execute(database, "UPDATE yumi_ai_conversations SET preview='',updated_at=? WHERE id=?", now, conversationId);
-            return true;
+            return requireChanged(execute(database,
+                    "UPDATE yumi_ai_conversations SET preview='',updated_at=? WHERE id=?", now, conversationId));
         });
+    }
+
+    private static boolean requireChanged(int rows) {
+        if (rows <= 0) throw new IllegalStateException("Conversation no longer exists");
+        return true;
+    }
+
+    private static String truncateCodePoints(String value, int max, int contentLimit) {
+        int count = value.codePointCount(0, value.length());
+        if (count <= max) return value;
+        return value.substring(0, value.offsetByCodePoints(0, contentLimit)) + "…";
     }
 
     /** Imports the previous single JSON transcript once, into the currently selected account's DB. */
@@ -207,11 +272,9 @@ public final class YumiAgentConversationStore {
                 if (TextUtils.isEmpty(text)) continue;
                 int role = row.optBoolean("isAi") ? ROLE_ASSISTANT : ROLE_USER;
                 if (title.equals(DEFAULT_TITLE) && role == ROLE_USER) {
-                    title = text.replace('\n', ' ').trim();
-                    if (title.length() > 42) title = title.substring(0, 39) + "…";
+                    title = truncateCodePoints(text.replace('\n', ' ').trim(), 42, 41);
                 }
-                preview = text.replace('\n', ' ').trim();
-                if (preview.length() > 96) preview = preview.substring(0, 93) + "…";
+                preview = truncateCodePoints(text.replace('\n', ' ').trim(), 96, 95);
             }
             if (!TextUtils.isEmpty(preview)) {
                 execute(database, "INSERT OR IGNORE INTO yumi_ai_conversations(id,title,created_at,updated_at,preview) VALUES(?,?,?,?,?)",
@@ -232,17 +295,25 @@ public final class YumiAgentConversationStore {
     }
 
     private static <T> void run(int account, Callback<T> callback, DatabaseAction<T> action) {
-        if (account < 0 || account >= org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT) {
-            if (callback != null) callback.onError("Аккаунт Telegram недоступен.");
+        if (account < 0 || account >= org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT
+                || account != org.telegram.messenger.UserConfig.selectedAccount) {
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiStoreAccountUnavailable));
+            return;
+        }
+        final long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (owner == 0) {
+            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiStoreAccountUnavailable));
             return;
         }
         MessagesStorage storage = MessagesStorage.getInstance(account);
         storage.getStorageQueue().postRunnable(() -> {
+            if (!isCurrentOwner(account, owner)) return;
             T result = null;
             String error = null;
             try {
                 SQLiteDatabase database = storage.getDatabase();
-                if (database == null) throw new IllegalStateException("Локальная база ещё не открыта");
+                if (database == null) throw new IllegalStateException("Local database is not open");
+                if (!isCurrentOwner(account, owner)) return;
                 ensureSchema(database);
                 result = action.run(database);
             } catch (Throwable e) {
@@ -252,17 +323,49 @@ public final class YumiAgentConversationStore {
             T callbackResult = result;
             String callbackError = error;
             AndroidUtilities.runOnUIThread(() -> {
-                if (callback == null) return;
-                if (callbackError != null) callback.onError("Ошибка локальной истории AI: " + callbackError);
+                if (callback == null || !isCurrentOwner(account, owner)) return;
+                if (callbackError != null) callback.onError(YumiLocale.getString(R.string.YumiAiStoreError));
                 else callback.onResult(callbackResult);
             });
         });
     }
 
+    private static boolean isCurrentOwner(int account, long owner) {
+        return account >= 0 && account < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT
+                && account == org.telegram.messenger.UserConfig.selectedAccount
+                && owner != 0 && owner == org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+    }
+
     private static void ensureSchema(SQLiteDatabase database) throws Exception {
-        execute(database, "CREATE TABLE IF NOT EXISTS yumi_ai_conversations(id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, preview TEXT NOT NULL DEFAULT '')");
+        execute(database, "CREATE TABLE IF NOT EXISTS yumi_ai_conversations(id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, preview TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0)");
+        SQLiteCursor conversationColumns = database.queryFinalized("PRAGMA table_info(yumi_ai_conversations)");
+        boolean hasPinned = false;
+        try {
+            while (conversationColumns.next()) {
+                if ("pinned".equals(conversationColumns.stringValue(1))) {
+                    hasPinned = true;
+                    break;
+                }
+            }
+        } finally {
+            conversationColumns.dispose();
+        }
+        if (!hasPinned) execute(database, "ALTER TABLE yumi_ai_conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0");
         execute(database, "CREATE INDEX IF NOT EXISTS yumi_ai_conversations_updated ON yumi_ai_conversations(updated_at DESC)");
         execute(database, "CREATE TABLE IF NOT EXISTS yumi_ai_messages(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role INTEGER NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, attachment_name TEXT, attachment_mime TEXT)");
+        SQLiteCursor columns = database.queryFinalized("PRAGMA table_info(yumi_ai_messages)");
+        boolean hasRefs = false;
+        try {
+            while (columns.next()) {
+                if ("source_refs".equals(columns.stringValue(1))) {
+                    hasRefs = true;
+                    break;
+                }
+            }
+        } finally {
+            columns.dispose();
+        }
+        if (!hasRefs) execute(database, "ALTER TABLE yumi_ai_messages ADD COLUMN source_refs TEXT");
         execute(database, "CREATE INDEX IF NOT EXISTS yumi_ai_messages_conversation ON yumi_ai_messages(conversation_id, created_at)");
         execute(database, "CREATE TABLE IF NOT EXISTS yumi_ai_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     }

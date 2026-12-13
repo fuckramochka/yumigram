@@ -419,7 +419,13 @@ class PluginSettingsActivity : BasePreferencesActivity,
             if (item != null) {
                 item.id = getStableId(settingDef)
                 val linkAlias = item.settingItem?.linkAlias
-                if (!targetSettingName.isNullOrEmpty() && linkAlias == targetSettingName) {
+                val target = targetSettingName
+                val targetMatches = if (target != null && target.startsWith("__yumi_key__")) {
+                    settingKey(settingDef) == target.removePrefix("__yumi_key__")
+                } else {
+                    !target.isNullOrEmpty() && linkAlias == target
+                }
+                if (targetMatches) {
                     targetSettingItemId = item.id
                     targetSettingName = null
                     found = true
@@ -435,6 +441,14 @@ class PluginSettingsActivity : BasePreferencesActivity,
 
         translation.check(visibleTexts)
         updateTranslateItem(true)
+    }
+
+    private fun settingKey(setting: SettingItem): String? = when (setting) {
+        is SwitchSetting -> setting.key
+        is InputSetting -> setting.key
+        is SelectorSetting -> setting.key
+        is EditTextSetting -> setting.key
+        else -> null
     }
 
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {

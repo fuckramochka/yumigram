@@ -1,0 +1,268 @@
+package org.telegram.ui;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+
+import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.YumiConfig;
+import org.telegram.messenger.yumigram.player.YumiPlayerController;
+import org.telegram.messenger.yumigram.util.YumiLocale;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.Components.UniversalFragment;
+
+import java.util.ArrayList;
+
+/** Focused controls for audio playback features. */
+public class YumiPlayerSettingsActivity extends YumiSettingsPage {
+
+    private static final int ID_SPOTIFY_PLAYER = 1;
+    private static final int ID_DYNAMIC_COLOR = 2;
+    private static final int ID_ENHANCED_PLAYER = 3;
+    private static final int ID_EQUALIZER = 4;
+    private static final int ID_PRESETS = 6;
+
+    static int searchItemIdForQuery(String query) {
+        String normalized = query == null ? "" : query.toLowerCase(java.util.Locale.ROOT);
+        if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
+                "sleep timer bedtime таймер сна таймер відкладений таймер відтворення")) return ID_SLEEP_TIMER;
+        if (normalized.contains("preset") || normalized.contains("пресет")) return ID_PRESETS;
+        if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
+                "equalizer эквалайзер sound звук аудио")) return ID_EQUALIZER;
+        if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
+                "spotify dynamic color album cover обложка цвет обкладинка колір")) return ID_DYNAMIC_COLOR;
+        if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
+                "enhanced player full player расширенный плеер повний плеєр")) return ID_ENHANCED_PLAYER;
+        if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
+                "spotify player music музыка музика плеер плеєр")) return ID_SPOTIFY_PLAYER;
+        return ID_SPOTIFY_PLAYER;
+    }
+
+    static int searchFallbackItemId() { return ID_SPOTIFY_PLAYER; }
+    static int searchFallbackItemId(int requested) {
+        return requested == ID_PRESETS || requested == ID_EQUALIZER ? ID_EQUALIZER : ID_SPOTIFY_PLAYER;
+    }
+    private final Runnable refresh = this::updateList;
+    private final Handler timerHandler = new Handler(Looper.getMainLooper());
+    private final Runnable timerTick = new Runnable() {
+        @Override public void run() {
+            if (!YumiPlayerController.isSleepTimerActive()) return;
+            updateList();
+            timerHandler.postDelayed(this, 15_000L);
+        }
+    };
+
+    @Override public void onResume() {
+        super.onResume();
+        YumiPlayerController.listen(refresh);
+        updateList();
+        timerHandler.removeCallbacks(timerTick);
+        if (YumiPlayerController.isSleepTimerActive()) timerHandler.postDelayed(timerTick, 15_000L);
+    }
+
+    @Override public void onPause() {
+        YumiPlayerController.unlisten(refresh);
+        timerHandler.removeCallbacks(timerTick);
+        super.onPause();
+    }
+
+    private static final int ID_SLEEP_TIMER = 5;
+
+    @Override
+    protected CharSequence getTitle() {
+        return YumiLocale.getString(R.string.YumiMusicShort);
+    }
+
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    @Override
+    public View createView(Context context) {
+        setHasOwnBackground(true);
+        fragmentView = super.createView(context);
+        listView.setSections();
+        listView.setSectionsDrawBackground(true);
+        revealSearchTarget();
+        return fragmentView;
+    }
+
+    @Override
+    protected RecyclerListView getListViewForSimpleGlass() {
+        return listView;
+    }
+
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
+    protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiPlayerAppearance)));
+        items.add(UItem.asCheck(ID_SPOTIFY_PLAYER, YumiLocale.getString(R.string.YumiSpotifyPlayer))
+                .setChecked(YumiConfig.isSpotifyPlayerEnabled()));
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSpotifyPlayerInfo)));
+        if (YumiConfig.isSpotifyPlayerEnabled()) {
+            items.add(UItem.asCheck(ID_DYNAMIC_COLOR, YumiLocale.getString(R.string.YumiSpotifyDynamicColor))
+                    .setChecked(YumiConfig.isSpotifyDynamicColorEnabled()));
+        }
+        items.add(UItem.asCheck(ID_ENHANCED_PLAYER, YumiLocale.getString(R.string.YumiEnhancedPlayer))
+                .setChecked(YumiConfig.isEnhancedPlayerEnabled()));
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiPlayerSound)));
+        items.add(UItem.asCheck(ID_EQUALIZER, YumiLocale.getString(R.string.YumiEqualizer))
+                .setChecked(YumiConfig.isEqualizerEnabled()));
+        if (YumiConfig.isEqualizerEnabled()) {
+            var curve = YumiPlayerController.curve();
+            if (curve == null) {
+                items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiEqUnavailable)));
+            } else {
+                if (curve.presets.length > 0) {
+                    String activePreset = curve.currentPreset >= 0 && curve.currentPreset < curve.presets.length
+                            ? curve.presets[curve.currentPreset]
+                            : YumiLocale.getString(curve.currentPreset == -2
+                                    ? R.string.YumiEqDefault : R.string.YumiEqCustom);
+                    items.add(UItem.asButton(ID_PRESETS, R.drawable.msg_customize,
+                            YumiLocale.getString(R.string.YumiEqPresets), activePreset));
+                }
+                items.add(UItem.asCustom(new YumiEqualizerView(getContext(), curve, refresh)));
+            }
+        }
+
+        String timerValue = YumiPlayerController.isSleepTimerActive()
+                ? YumiLocale.formatString("YumiSleepTimerRemaining", R.string.YumiSleepTimerRemaining,
+                YumiPlayerController.getSleepTimerRemainingMinutes())
+                : YumiLocale.getString(R.string.YumiSleepTimerOff);
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiPlayerTools)));
+        items.add(UItem.asButton(ID_SLEEP_TIMER, R.drawable.msg_mini_autodelete_timer, YumiLocale.getString(R.string.YumiSleepTimer), timerValue));
+    }
+
+    @Override
+    protected void onClick(UItem item, View view, int position, float x, float y) {
+        switch (item.id) {
+            case ID_SPOTIFY_PLAYER:
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean(
+                        "spotify_player", !YumiConfig.isSpotifyPlayerEnabled());
+                updateList();
+                break;
+            case ID_DYNAMIC_COLOR:
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean(
+                        "spotify_dynamic_color", !YumiConfig.isSpotifyDynamicColorEnabled());
+                updateList();
+                break;
+            case ID_ENHANCED_PLAYER:
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean(
+                        "enhanced_player", !YumiConfig.isEnhancedPlayerEnabled());
+                updateList();
+                break;
+            case ID_PRESETS:
+                var curve = YumiPlayerController.curve();
+                if (curve != null) {
+                    String[] options = curve.presets.clone();
+                    if (curve.currentPreset >= 0 && curve.currentPreset < options.length)
+                        options[curve.currentPreset] = "✓  " + options[curve.currentPreset];
+                    showDialog(new AlertDialog.Builder(getParentActivity())
+                            .setTitle(YumiLocale.getString(R.string.YumiEqPresets))
+                            .setItems(options, (d, index) -> {
+                                int previous = curve.currentPreset;
+                                if (curve.preset(index)) {
+                                    var appliedCurve = YumiPlayerController.curve();
+                                    String before = previous >= 0 && previous < curve.presets.length
+                                            ? curve.presets[previous]
+                                            : YumiLocale.getString(previous == -2 ? R.string.YumiEqDefault : R.string.YumiEqCustom);
+                                    int selectedPreset = appliedCurve == null ? index : appliedCurve.currentPreset;
+                                    String[] appliedPresets = appliedCurve == null ? curve.presets : appliedCurve.presets;
+                                    String after = selectedPreset >= 0 && selectedPreset < appliedPresets.length
+                                            ? appliedPresets[selectedPreset]
+                                            : YumiLocale.getString(selectedPreset == -2 ? R.string.YumiEqDefault : R.string.YumiEqCustom);
+                                    org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
+                                            R.string.YumiEqPresets, before, after);
+                                    updateList();
+                                }
+                            }).create());
+                }
+                break;
+            case ID_EQUALIZER:
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean(
+                        "equalizer", !YumiConfig.isEqualizerEnabled());
+                updateList();
+                break;
+            case ID_SLEEP_TIMER:
+                showSleepTimerOptions();
+                break;
+        }
+    }
+
+    private void showSleepTimerOptions() {
+        String[] labels = {
+                YumiLocale.formatString("YumiSleepTimerMinutes", R.string.YumiSleepTimerMinutes, 15),
+                YumiLocale.formatString("YumiSleepTimerMinutes", R.string.YumiSleepTimerMinutes, 30),
+                YumiLocale.formatString("YumiSleepTimerMinutes", R.string.YumiSleepTimerMinutes, 45),
+                YumiLocale.formatString("YumiSleepTimerMinutes", R.string.YumiSleepTimerMinutes, 60),
+                YumiLocale.getString(R.string.YumiSleepTimerCustom),
+                YumiLocale.getString(R.string.YumiSleepTimerOff)
+        };
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(YumiLocale.getString(R.string.YumiSleepTimer));
+        builder.setItems(labels, (dialog, which) -> {
+            if (which >= 0 && which < 4) startSleepTimer((which + 1) * 15);
+            else if (which == 4) { showCustomSleepTimer(); return; }
+            else YumiPlayerController.cancelSleepTimer();
+            updateList();
+        });
+        showDialog(builder.create());
+    }
+
+    private void showCustomSleepTimer() {
+        android.widget.EditText input = new android.widget.EditText(getParentActivity());
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setHint(YumiLocale.getString(R.string.YumiSleepTimerCustomHint));
+        showDialog(new AlertDialog.Builder(getParentActivity())
+                .setTitle(YumiLocale.getString(R.string.YumiSleepTimerCustom))
+                .setView(input)
+                .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
+                .setPositiveButton(YumiLocale.getString(R.string.YumiSleepTimerStart), (dialog, which) -> {
+                    int minutes;
+                    try { minutes = Integer.parseInt(input.getText().toString()); }
+                    catch (NumberFormatException error) { minutes = 0; }
+                    if (minutes < 1 || minutes > 10080) {
+                        showDialog(new AlertDialog.Builder(getParentActivity())
+                                .setMessage(YumiLocale.getString(R.string.YumiSleepTimerRange))
+                                .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
+                        return;
+                    }
+                    startSleepTimer(minutes);
+                    updateList();
+                }).create());
+    }
+
+    private void startSleepTimer(int minutes) {
+        if (!YumiPlayerController.startSleepTimer(minutes) && getParentActivity() != null) {
+            showDialog(new AlertDialog.Builder(getParentActivity())
+                    .setMessage(YumiLocale.getString(R.string.YumiSleepTimerSaveFailed))
+                    .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
+        }
+    }
+
+    private void updateList() {
+        if (listView != null && listView.adapter != null) listView.adapter.update(true);
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        timerHandler.removeCallbacks(timerTick);
+        YumiPlayerController.unlisten(refresh);
+        super.onFragmentDestroy();
+    }
+
+    @Override
+    protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        return false;
+    }
+}

@@ -125,6 +125,12 @@
             android:exported="false"
             android:process=":analyzer" />
 
+        <service
+            android:name="org.telegram.messenger.yumigram.update.YumiUpdateDownloadService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <activity-alias
             android:enabled="true"
             android:name="org.telegram.messenger.DefaultIcon"
@@ -622,8 +628,33 @@
             <intent-filter>
                 <action android:name="org.telegram.start" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name="org.telegram.messenger.yumigram.player.YumiSleepTimerReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
+            android:name="org.telegram.messenger.yumigram.YumiGhostRefreshReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <service
+            android:name="org.telegram.ui.YumiGhostTileService"
+            android:label="@string/YumiGhostTileTitle"
+            android:icon="@drawable/yumi_qs_ghost"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <receiver android:name=".RefererReceiver" android:exported="true" android:permission="android.permission.INSTALL_PACKAGES">
             <intent-filter>

@@ -11,6 +11,7 @@ import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
@@ -20,6 +21,8 @@ import androidx.annotation.Nullable;
 import androidx.annotation.RawRes;
 
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
@@ -71,7 +74,8 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
 
         ScaleStateListAnimator.apply(this);
         if (!isSubButton) {
-            setOutlineProvider(ViewOutlineProviderImpl.BOUNDS_OVAL);
+            setOutlineProvider(UiStyleManager.getCurrent() == InterfaceStyle.MD3_PIXEL
+                    ? ViewOutlineProvider.BACKGROUND : ViewOutlineProviderImpl.BOUNDS_OVAL);
             setTranslationZ(dpf2(0.5f));
         }
 
@@ -149,6 +153,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
     private BlurredBackgroundColorProviderThemed iBlur3ColorProviderTabs;
 
     private Drawable themedBackground;
+    private InterfaceStyle themedBackgroundStyle;
     private int themedIconColor;
     private boolean themedIconColorSet;
     private int themedBackgroundColor, themedBackgroundPressedColor;
@@ -158,7 +163,9 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
         if (imageView == null || progressView == null) {
             return;
         }
-        final boolean recolorBackground = themedBackground != null && getBackground() == themedBackground;
+        final InterfaceStyle currentStyle = UiStyleManager.getCurrent();
+        final boolean recolorBackground = themedBackground != null && getBackground() == themedBackground
+                && themedBackgroundStyle == currentStyle;
         if (isSubButton) {
             final int iconColor = Theme.getColor(Theme.key_actionBarDefaultIcon, resourcesProvider);
             if (iconColor != themedIconColor || !themedIconColorSet) {
@@ -188,8 +195,11 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
                 }
             } else {
                 setBackground(themedBackground = Theme.createInsetRoundRectDrawable(themedBackgroundPressedColor = pressedColor, rad, dp(6)));
+                themedBackgroundStyle = currentStyle;
             }
         } else {
+            setOutlineProvider(currentStyle == InterfaceStyle.MD3_PIXEL
+                    ? ViewOutlineProvider.BACKGROUND : ViewOutlineProviderImpl.BOUNDS_OVAL);
             final int iconColor = Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider);
             if (iconColor != themedIconColor || !themedIconColorSet) {
                 themedIconColor = iconColor;
@@ -210,7 +220,13 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             } else {
                 themedBackgroundColor = color;
                 themedBackgroundPressedColor = pressedColor;
-                setBackground(themedBackground = Theme.createSimpleSelectorCircleDrawable(dp(48), color, pressedColor));
+                if (currentStyle == InterfaceStyle.MD3_PIXEL) {
+                    setBackground(themedBackground = Theme.createSimpleSelectorRoundRectDrawable(
+                            dp(16), color, pressedColor));
+                } else {
+                    setBackground(themedBackground = Theme.createSimpleSelectorCircleDrawable(dp(48), color, pressedColor));
+                }
+                themedBackgroundStyle = currentStyle;
             }
         }
     }

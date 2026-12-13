@@ -1,4 +1,10 @@
 <resources>
     <string name="YumigramBadgeTitle">Yumigram badges</string>
-    <string name="YumigramBadgeInfo">The Yumigram team assigns these badges to individual accounts. To ask about getting one, contact the project team. Badges are visible in Yumigram.</string>
+    <string name="YumigramBadgeInfo">Original vector badges for Yumigram, drawn from animated paths.</string>
+    <string name="YumigramBadgeFrameInfo">A Y mark framed by four corners that draw in around it.</string>
+    <string name="YumigramBadgeLayersInfo">Offset line layers fan out, then settle into one sharp Y.</string>
+    <string name="YumigramBadgePixelInfo">Geometric Y segments assemble from separate pixel blocks.</string>
+    <string name="YumiBadgeStill">Animation off</string>
+    <string name="YumiBadgeSoft">Subtle animation</string>
+    <string name="YumiBadgeFull">Full animation</string>
 </resources>

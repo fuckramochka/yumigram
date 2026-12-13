@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+  <path id="back" d="M3 7L11 2Q12 1 13 2L21 7Q23 8 21 9L13 14Q12 15 11 14L3 9Q1 8 3 7Z" fill="#6850db" data-start="0" data-duration="420" data-x="0" data-y="3" data-angle="-38"/>
+  <path id="middle" d="M2 12L11 17.5Q12 18 13 17.5L22 12" fill="none" stroke="#6850db" stroke-width="2" data-start="120" data-duration="380" data-x="0" data-y="-2" data-angle="28"/>
+  <path id="front" d="M3 17L11 21.5Q12 22 13 21.5L21 17" fill="none" stroke="#6850db" stroke-width="2" data-start="210" data-duration="350" data-x="0" data-y="-4" data-angle="-18"/>
+  <path id="cut-left" d="M8 6L12 9" fill="none" stroke="#ffffff" stroke-width="1.8" data-start="315" data-duration="160" data-x="0" data-y="0" data-angle="0"/>
+  <path id="cut-right" d="M16 6L12 9" fill="none" stroke="#ffffff" stroke-width="1.8" data-start="315" data-duration="160" data-x="0" data-y="0" data-angle="0"/>
+  <path id="cut-stem" d="M12 9V12" fill="none" stroke="#ffffff" stroke-width="1.8" data-start="475" data-duration="100" data-x="0" data-y="0" data-angle="0"/>
+</svg>

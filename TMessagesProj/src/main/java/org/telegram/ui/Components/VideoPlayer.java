@@ -1349,6 +1349,17 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         playerCounter--;
     }
 
+    private java.util.function.IntConsumer musicSessionListener;
+
+    public void setMusicSessionListener(java.util.function.IntConsumer listener) {
+        musicSessionListener = listener;
+    }
+
+    @Override
+    public void onAudioSessionIdChanged(EventTime eventTime, int audioSessionId) {
+        if (musicSessionListener != null) musicSessionListener.accept(audioSessionId);
+    }
+
     @Override
     public void onSeekStarted(EventTime eventTime) {
         if (delegate != null) {

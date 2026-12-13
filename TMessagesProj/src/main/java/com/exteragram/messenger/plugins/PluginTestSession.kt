@@ -63,6 +63,9 @@ object PluginTestSession {
     }
 
     internal fun record(plugin: String?, event: String, detail: String? = null, error: Throwable? = null) {
+        if (error != null) org.telegram.messenger.yumigram.YumiDiagnostics.record(
+            org.telegram.messenger.yumigram.YumiDiagnostics.Event.PLUGIN_ERROR
+        )
         if (!recording) return
         synchronized(lock) {
             if (state?.stopped != 0L) return

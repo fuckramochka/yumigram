@@ -1,5 +1,6 @@
 package org.telegram.ui.Stories;
 
+import org.telegram.messenger.yumigram.YumiGhostController;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Intent;
@@ -1345,7 +1346,7 @@ public class StoriesController {
             if (!profile) {
                 storiesStorage.updateMaxReadId(dialogId, newReadId);
             }
-            if (org.telegram.messenger.yumigram.YumiGhostController.shouldSuppressStoryView(dialogId, storyItem.id)) {
+            if (YumiGhostController.forAccount(currentAccount).suppress(YumiGhostController.STORY, dialogId)) {
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesReadUpdated);
                 return true;
             }

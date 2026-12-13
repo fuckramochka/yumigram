@@ -1,4 +1,10 @@
 <resources>
     <string name="YumigramBadgeTitle">Бейджи Yumigram</string>
-    <string name="YumigramBadgeInfo">Команда Yumigram выдаёт бейджи отдельным аккаунтам. Чтобы узнать, как получить бейдж, обратись к команде проекта. Бейджи видны в Yumigram.</string>
+    <string name="YumigramBadgeInfo">Авторские векторные бейджи Yumigram, нарисованные из анимированных контуров.</string>
+    <string name="YumigramBadgeFrameInfo">Знак Y в рамке: четыре угла прорисовываются вокруг него.</string>
+    <string name="YumigramBadgeLayersInfo">Смещённые слои расходятся веером и складываются в чёткую Y.</string>
+    <string name="YumigramBadgePixelInfo">Геометрические части Y собираются из отдельных пиксельных блоков.</string>
+    <string name="YumiBadgeStill">Без анимации</string>
+    <string name="YumiBadgeSoft">Лёгкая анимация</string>
+    <string name="YumiBadgeFull">Полная анимация</string>
 </resources>

@@ -362,3 +362,18 @@ task checkVisibility {
 }
 
 preBuild.dependsOn checkVisibility
+
+// Generate only from the authored SVG paths. No bitmap fallback or runtime XML parsing.
+def badgeOutput = layout.buildDirectory.dir("generated/yumiBadges/java")
+def badgeCompiler = file("tools/BadgeCompiler.java")
+def badgeSources = file("src/main/assets/yumigram/badges")
+def compileYumiBadges = tasks.register("compileYumiBadges", Exec) {
+    inputs.file(badgeCompiler)
+    inputs.dir(badgeSources)
+    outputs.dir(badgeOutput)
+    // Resolve the runtime through PATH so the build also works on Windows,
+    // where the executable is named java.exe rather than java.
+    commandLine "java", badgeCompiler.absolutePath, badgeSources.absolutePath, badgeOutput.get().asFile.absolutePath
+}
+android.sourceSets.main.java.srcDir(compileYumiBadges)
+preBuild.dependsOn compileYumiBadges

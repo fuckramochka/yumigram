@@ -1327,6 +1327,15 @@ public class SimpleTextView extends View implements Drawable.Callback {
         info.setVisibleToUser(true);
         info.setClassName("android.widget.TextView");
         info.setText(text);
+        if (yumigramBadge != null) {
+            CharSequence accessibleName = getContentDescription();
+            if (TextUtils.isEmpty(accessibleName)) accessibleName = text;
+            if (!TextUtils.isEmpty(accessibleName)) {
+                info.setContentDescription(TextUtils.concat(accessibleName, ", ", yumigramBadge.accessibleTitle()));
+            } else {
+                info.setContentDescription(yumigramBadge.accessibleTitle());
+            }
+        }
     }
 
     public void setFullLayoutAdditionalWidth(int fullLayoutAdditionalWidth, int fullLayoutLeftOffset) {
@@ -1379,7 +1388,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
         if (yumigramBadgePressed) {
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 yumigramBadgePressed = false;
-                if (action == MotionEvent.ACTION_UP && badgeHit) UserBadgeSpan.showInfo(this);
+                if (action == MotionEvent.ACTION_UP && badgeHit && yumigramBadge != null) yumigramBadge.open(this);
             }
             return true;
         }

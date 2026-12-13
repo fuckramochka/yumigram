@@ -8953,7 +8953,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void updateFloatingButtonVisibility(boolean animated) {
-        final boolean isVisible = !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
+        final boolean composeActionAvailable = !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
+        final boolean isVisible = composeActionAvailable && !pixelComposeButtonSuppressed;
+
+        if (mainTabsActivityController != null) {
+            mainTabsActivityController.setComposeActionAvailable(composeActionAvailable);
+        }
 
         if (floatingButton3 != null) {
             floatingButton3.setButtonVisible(isVisible, animated);
@@ -8961,6 +8966,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (floatingButtonStories != null) {
             floatingButtonStories.setButtonVisible(isVisible, animated);
         }
+    }
+
+    private boolean pixelComposeButtonSuppressed;
+
+    public void setPixelComposeButtonSuppressed(boolean suppressed) {
+        pixelComposeButtonSuppressed = suppressed;
+        updateFloatingButtonVisibility(false);
+    }
+
+    public boolean performNewMessageAction() {
+        if (floatingButton3 == null || floatingButtonHidden || (searching && !onlySelect) || (onlySelect && initialDialogsType != 10) || folderId != 0 || communityId != 0 || inPreviewMode) {
+            return false;
+        }
+        floatingButton3.performClick();
+        return true;
     }
 
     private void updateFloatingButtonOffset() {

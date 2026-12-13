@@ -928,16 +928,23 @@ public class ProfileActivity2 extends BaseFragment implements
     private final Paint sectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     public void drawBackgroundRect(Canvas canvas, RectF rect, float r, float alpha) {
         sectionPaint.setShadowLayer(dpf2(1.5f), 0, 0, multAlpha(Color.BLACK & 0x20FFFFFF, alpha));
-        sectionPaint.setColor(multAlpha(getThemedColor(Theme.key_windowBackgroundWhite), alpha));
         org.telegram.messenger.yumigram.style.InterfaceStyle style =
                 org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        int cardColor = getThemedColor(Theme.key_windowBackgroundWhite);
+        if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS) {
+            cardColor = multAlpha(cardColor, 0.78f);
+        } else if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
+            int accent = org.telegram.messenger.yumigram.style.UiStyleManager.theme(getResourceProvider()).accent;
+            cardColor = Theme.blendOver(cardColor, multAlpha(accent, 0.04f));
+        }
+        sectionPaint.setColor(multAlpha(cardColor, alpha));
         if (style != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
             r = Math.min(r, dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius));
         }
         canvas.drawRoundRect(rect, r, r, sectionPaint);
         if (style != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
             float outlineAlpha = style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 0.28f
-                    : style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 0.18f : 0.12f;
+                    : style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 0.46f : 0.22f;
             sectionPaint.setStyle(Paint.Style.STROKE);
             sectionPaint.setStrokeWidth(dp(1));
             sectionPaint.setColor(multAlpha(
@@ -994,8 +1001,12 @@ public class ProfileActivity2 extends BaseFragment implements
         private final Theme.ResourcesProvider resourcesProvider;
 
         public final RectF avatarRect = new RectF();
+        private final RectF headerSurfaceRect = new RectF();
         public final AvatarDrawable avatarDrawable = new AvatarDrawable();
         public final ImageReceiver imageReceiver = new ImageReceiver(this);
+        private final Paint headerSurfacePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint headerOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint headerAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         public AvatarImage(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context);
@@ -1051,9 +1062,79 @@ public class ProfileActivity2 extends BaseFragment implements
                 avatarCy + avatarH / 2.0f
             );
 
+            drawVariantHeader(canvas);
+
             imageReceiver.setImageCoords(avatarRect);
             imageReceiver.setRoundRadius((int) avatarRadius);
             imageReceiver.draw(canvas);
+        }
+
+        /** The variants use distinct profile-header materials; Standard stays pixel-identical. */
+        private void drawVariantHeader(Canvas canvas) {
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                    || getWidth() <= 0 || getHeight() <= 0) return;
+
+            float expand = Math.max(0f, Math.min(1f, relativeTop));
+            float side = lerp3(getWidth() * .12f, dp(18), dp(16), expand);
+            float top = lerp3(Math.max(dp(4), avatarRect.top - dp(12)), dp(10), dp(8), expand);
+            float bottom = lerp3(avatarRect.bottom + dp(8),
+                    Math.max(avatarRect.bottom + dp(18), expandedHeight - dp(12)),
+                    Math.max(avatarRect.bottom + dp(12), expandedHeight - dp(10)), expand);
+            headerSurfaceRect.set(side, top, getWidth() - side, Math.min(getHeight(), bottom));
+            if (headerSurfaceRect.height() <= 0) return;
+
+            int background = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+            int outline = org.telegram.messenger.yumigram.style.UiStyleManager.theme(resourcesProvider).outline;
+            int accent = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+            float radius;
+            if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS) {
+                radius = dp(28);
+                headerSurfacePaint.setColor(Theme.multAlpha(background, .46f));
+                canvas.drawRoundRect(headerSurfaceRect, radius, radius, headerSurfacePaint);
+                headerOutlinePaint.setStyle(Paint.Style.STROKE);
+                headerOutlinePaint.setStrokeWidth(dp(1));
+                headerOutlinePaint.setColor(Theme.multAlpha(Color.WHITE, .34f));
+                canvas.drawRoundRect(headerSurfaceRect, radius, radius, headerOutlinePaint);
+                headerOutlinePaint.setStyle(Paint.Style.FILL);
+                headerSurfacePaint.setColor(Theme.multAlpha(Color.WHITE, .18f));
+                canvas.drawRoundRect(headerSurfaceRect.left + dp(16), headerSurfaceRect.top + dp(2),
+                        headerSurfaceRect.right - dp(16), headerSurfaceRect.top + dp(4), dp(2), dp(2),
+                        headerSurfacePaint);
+            } else if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL) {
+                radius = dp(12);
+                headerSurfacePaint.setColor(Theme.multAlpha(background, .94f));
+                canvas.drawRoundRect(headerSurfaceRect, radius, radius, headerSurfacePaint);
+                headerOutlinePaint.setStyle(Paint.Style.STROKE);
+                headerOutlinePaint.setStrokeWidth(dp(1));
+                headerOutlinePaint.setColor(Theme.multAlpha(outline, .52f));
+                canvas.drawRoundRect(headerSurfaceRect, radius, radius, headerOutlinePaint);
+                headerOutlinePaint.setStyle(Paint.Style.FILL);
+                headerAccentPaint.setColor(accent);
+                float rail = dp(4);
+                canvas.drawRoundRect(headerSurfaceRect.left + dp(2), headerSurfaceRect.top + dp(14),
+                        headerSurfaceRect.left + dp(2) + rail, headerSurfaceRect.bottom - dp(14),
+                        rail / 2f, rail / 2f, headerAccentPaint);
+            } else {
+                radius = dp(22);
+                headerSurfacePaint.setColor(Theme.blendOver(background, Theme.multAlpha(accent, .055f)));
+                canvas.drawRoundRect(headerSurfaceRect, radius, radius, headerSurfacePaint);
+                headerOutlinePaint.setStyle(Paint.Style.STROKE);
+                headerOutlinePaint.setStrokeWidth(dp(1));
+                headerOutlinePaint.setColor(Theme.multAlpha(accent, .22f));
+                canvas.drawRoundRect(headerSurfaceRect, radius, radius, headerOutlinePaint);
+                headerOutlinePaint.setStyle(Paint.Style.FILL);
+                headerAccentPaint.setColor(accent);
+                float marker = dp(4);
+                float markerX = LocaleController.isRTL ? headerSurfaceRect.left + dp(14)
+                        : headerSurfaceRect.right - dp(14);
+                canvas.drawCircle(markerX, headerSurfaceRect.top + dp(16), marker, headerAccentPaint);
+                headerAccentPaint.setColor(Theme.multAlpha(accent, .42f));
+                canvas.drawRoundRect(headerSurfaceRect.left + dp(18), headerSurfaceRect.bottom - dp(5),
+                        headerSurfaceRect.right - dp(18), headerSurfaceRect.bottom - dp(3), dp(1), dp(1),
+                        headerAccentPaint);
+            }
         }
     }
 

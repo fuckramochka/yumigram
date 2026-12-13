@@ -533,6 +533,8 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
                     return null;
                 }
                 String content = UserObject.getUserName(cell.currentUser);
+                CharSequence badgeTitle = cell.getYumigramBadgeAccessibilityTitle();
+                if (!TextUtils.isEmpty(badgeTitle)) content += ", " + badgeTitle;
                 info.setText(content);
                 rect.set((int) cell.nameX, (int) cell.nameY, (int) (cell.nameX + cell.nameWidth), (int) (cell.nameY + (cell.nameLayout != null ? cell.nameLayout.getHeight() : 10)));
                 info.setBoundsInParent(rect);

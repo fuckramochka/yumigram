@@ -49,8 +49,26 @@ public class InviteUserCell extends FrameLayout implements Theme.Colorable {
         super(context);
         avatarDrawable = new AvatarDrawable();
 
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            int inset = AndroidUtilities.dp(8);
+            int verticalInset = AndroidUtilities.dp(2);
+            float radius = AndroidUtilities.dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius);
+            android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+            mask.setColor(android.graphics.Color.WHITE);
+            mask.setCornerRadius(radius);
+            setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector)),
+                    new android.graphics.drawable.InsetDrawable(
+                            org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(null,
+                                    org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD),
+                            inset, verticalInset, inset, verticalInset),
+                    new android.graphics.drawable.InsetDrawable(mask, inset, verticalInset, inset, verticalInset)));
+        }
+
         avatarImageView = new BackupImageView(context);
-        avatarImageView.setRoundRadius(AndroidUtilities.dp(23));
+        avatarImageView.setRoundRadius(AndroidUtilities.dp(
+                org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(23)));
         addView(avatarImageView, LayoutHelper.createFrame(46, 46, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 13, 6, 13, 6));
 
         LinearLayout nameAndButton = new LinearLayout(context);

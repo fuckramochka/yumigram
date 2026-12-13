@@ -6267,6 +6267,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private UserBadgeSpan yumigramAuthorBadge;
     private final UserBadgeSpan.Tap yumigramBadgeTap = new UserBadgeSpan.Tap();
 
+    CharSequence getYumigramBadgeAccessibilityTitle() {
+        return yumigramAuthorBadge == null ? null : yumigramAuthorBadge.accessibleTitle();
+    }
+
     private void setMessageContent(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {
         yumigramBadgeTap.clear();
         int latestBadgeGeneration = UserBadges.generation();
@@ -10280,7 +10284,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     tl = tr = br = bl = 0;
                 } else if (isCompactLayout()) {
                     // no bubble to fit into: every media item, album items included, is fully rounded
-                    tl = tr = br = bl = dp(UiStyleManager.spec().messages.compactMediaRadius);
+                    tl = tr = br = bl = dp(UiStyleManager.compactMediaRadius());
                 }
                 photoImage.setRoundRadius(tl, tr, br, bl);
             }
@@ -12219,6 +12223,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         ChatActivityDraftMessageMeasureController botDraftHeightController = getDraftMessageMeasureController();
         if (botDraftHeightController != null) {
             resultHeight = botDraftHeightController.getOverrideMeasureHeight(currentMessageObject, normHeight);
+        }
+
+        // Yumi presents standalone messages as separate modules instead of one continuous
+        // Telegram column. Keep grouped messages flush, but give each independent card its own
+        // breathing room. Other variants retain their configured (zero) spacing.
+        if (currentMessageObject != null && currentMessageObject.type != MessageObject.TYPE_DATE
+                && !drawPinnedBottom && currentPosition == null) {
+            int cardGap = org.telegram.messenger.yumigram.style.UiStyleManager.spec().messages.standaloneCardGap;
+            if (cardGap > 0) {
+                resultHeight += dp(cardGap);
+            }
         }
 
         additionalPaddingHeight = Math.max(0, resultHeight - normHeight);

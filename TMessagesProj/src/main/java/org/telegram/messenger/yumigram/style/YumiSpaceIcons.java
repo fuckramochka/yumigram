@@ -2,7 +2,7 @@ package org.telegram.messenger.yumigram.style;
 
 import org.telegram.messenger.MessagesController;
 
-/** Account-scoped emoji marks for Yumi spaces; empty means use the folder without a mark. */
+/** Owner-scoped emoji marks for Yumi spaces; empty means use the folder without a mark. */
 public final class YumiSpaceIcons {
 
     private static final String PREFIX = "yumi_space_icon_";
@@ -40,6 +40,6 @@ public final class YumiSpaceIcons {
     }
 
     private static String key(int account, int filterId) {
-        return PREFIX + account + "_" + filterId;
+        return YumiSpacePreferences.filterKey(account, PREFIX, filterId);
     }
 }

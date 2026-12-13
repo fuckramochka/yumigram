@@ -1,0 +1,202 @@
+package org.telegram.ui;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.view.View;
+import android.widget.Toast;
+import com.exteragram.messenger.plugins.ui.PluginsInfoActivity;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
+import org.telegram.messenger.yumigram.YumiDiagnostics;
+import org.telegram.messenger.yumigram.YumiDiagnostics.Component;
+import org.telegram.messenger.yumigram.update.YumiUpdateManager;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.Components.UniversalFragment;
+
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.DateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.Locale;
+
+import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
+
+public class YumiDiagnosticsActivity extends UniversalFragment {
+    private static final int RECORD = 1, CATEGORY = 2, PERIOD = 3, ERRORS = 4, SDK = 5, EXPORT = 6, CLEAR = 7;
+    private static final int SAVE = 5501;
+    private String query = "", preview = "", pending;
+    private int category, period;
+    private boolean errors;
+    private final long[] ages = {604800000L,86400000L,3600000L};
+
+    @Override protected CharSequence getTitle() { return getString(R.string.YumiDiagnosticsTitle); }
+    @Override protected boolean useSimpleActionBar() { return true; }
+    @Override protected RecyclerListView getListViewForSimpleGlass() { return listView; }
+    @Override public boolean isSupportEdgeToEdge() { return true; }
+    @Override protected boolean onLongClick(UItem item, View v, int position, float x, float y) { return false; }
+
+    @Override public View createView(Context context) {
+        setHasOwnBackground(true);
+        fragmentView = super.createView(context);
+        listView.setSections();
+        listView.setSectionsDrawBackground(true);
+        simpleActionBar.createMenu().addItem(0,R.drawable.outline_header_search,resourceProvider)
+                .setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+                    @Override public void onSearchCollapse() { query = ""; refresh(); }
+                    @Override public void onTextChanged(android.widget.EditText value) {
+                        query = value.getText().toString().trim().toLowerCase(Locale.ROOT);
+                        refresh();
+                    }
+                }).setSearchFieldHint(getString(R.string.Search));
+        return fragmentView;
+    }
+
+    private String[] components() {
+        return new String[]{getString(R.string.YumiLogAll), getString(R.string.YumiLogApp),
+                getString(R.string.YumiMenuUpdate), getString(R.string.YumiMenuAI),
+                getString(R.string.YumiMusicShort), getString(R.string.YumiSectionPlugins)};
+    }
+
+    private String eventName(YumiDiagnostics.Event event) {
+        int resource;
+        switch (event) {
+            case APP_ERROR: resource = R.string.YumiEventAppError; break;
+            case DOWNLOAD_STARTED: resource = R.string.YumiEventDownloadStarted; break;
+            case DOWNLOAD_RESUME_ATTEMPTED: resource = R.string.YumiEventDownloadResumeAttempted; break;
+            case DOWNLOAD_RANGE_FALLBACK: resource = R.string.YumiEventDownloadRangeFallback; break;
+            case CHECK_FAILED: resource = R.string.YumiEventUpdateCheckFailed; break;
+            case APK_VERIFIED: resource = R.string.YumiEventApkVerified; break;
+            case DOWNLOAD_FAILED: resource = R.string.YumiEventDownloadFailed; break;
+            case DOWNLOAD_PAUSED: resource = R.string.YumiEventDownloadPaused; break;
+            case RESEARCH_STARTED: resource = R.string.YumiEventResearchStarted; break;
+            case RESEARCH_DONE: resource = R.string.YumiEventResearchDone; break;
+            case RESEARCH_STOPPED: resource = R.string.YumiEventResearchStopped; break;
+            case ANALYSIS_FAILED: resource = R.string.YumiEventAnalysisFailed; break;
+            case AI_REQUEST_FAILED: resource = R.string.YumiEventAiRequestFailed; break;
+            case EQ_CONNECTED: resource = R.string.YumiEventEqConnected; break;
+            case EQ_FAILED: resource = R.string.YumiEventEqFailed; break;
+            case PLUGIN_ERROR: resource = R.string.YumiEventPluginError; break;
+            default: resource = R.string.YumiLogInfo;
+        }
+        return getString(resource);
+    }
+
+    @Override protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        String[] supportedAbis = Build.SUPPORTED_ABIS;
+        String primaryAbi = supportedAbis == null || supportedAbis.length == 0 ? Build.UNKNOWN : supportedAbis[0];
+        String system = "Yumigram " + YumiUpdateManager.CURRENT_VERSION + " · " + primaryAbi
+                + " · Android " + Build.VERSION.SDK_INT + " · " + YumiDashboard.style();
+        items.add(UItem.asShadow(system));
+        items.add(UItem.asCheck(RECORD,getString(R.string.YumiLogRecord)).setChecked(YumiDiagnostics.enabled()));
+        items.add(UItem.asShadow(getString(R.string.YumiLogPolicy)));
+        items.add(UItem.asButton(SDK,R.drawable.plugins_filled,getString(R.string.YumiLogTests)));
+        String[] names = components();
+        items.add(UItem.asHeader(getString(R.string.YumiLogTitle)));
+        items.add(UItem.asButton(CATEGORY,getString(R.string.YumiLogCategory),names[category]));
+        items.add(UItem.asButton(PERIOD,getString(R.string.YumiLogPeriod),periods()[period]));
+        items.add(UItem.asCheck(ERRORS,getString(R.string.YumiLogErrors)).setChecked(errors));
+        items.add(UItem.asButton(EXPORT,R.drawable.msg_download,getString(R.string.YumiLogPreview)));
+        items.add(UItem.asButton(CLEAR,R.drawable.msg_delete,getString(R.string.YumiLogClear)));
+        var rows = YumiDiagnostics.snapshot();
+        long cutoff = System.currentTimeMillis() - ages[period];
+        DateFormat format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
+        StringBuilder report = new StringBuilder(system);
+        report.append("\n\n").append(org.telegram.messenger.yumigram.util.YumiLocale.formatString(
+                "YumiLogReportFilters", R.string.YumiLogReportFilters,
+                names[category], periods()[period], getString(errors ? R.string.YumiLogErrors : R.string.YumiLogAll)));
+        if (!query.isEmpty()) report.append("\n").append(getString(R.string.YumiLogReportSearch));
+        int found = 0;
+        for (int i = rows.size()-1; i >= 0; i--) {
+            var row = rows.get(i);
+            int group = row.event.component.ordinal()+1;
+            if (row.time < cutoff || errors && !row.event.error || category != 0 && category != group) continue;
+            String line = format.format(new Date(row.time)) + " · " + names[group] + "\n"
+                    + getString(row.event.error ? R.string.YumiLogError : R.string.YumiLogInfo) + " · " + eventName(row.event);
+            if (!line.toLowerCase(Locale.ROOT).contains(query)) continue;
+            items.add(UItem.asShadow(line));
+            report.append("\n\n").append(line);
+            found++;
+        }
+        if (found == 0) items.add(UItem.asShadow(getString(R.string.NoResult)));
+        report.append("\n\n").append(org.telegram.messenger.yumigram.util.YumiLocale.formatString(
+                "YumiLogReportCount", R.string.YumiLogReportCount, found));
+        preview = report.toString();
+    }
+
+    private String[] periods() { return new String[]{getString(R.string.YumiLogWeek), getString(R.string.YumiLogDay), getString(R.string.YumiLogHour)}; }
+    private void refresh() { if (listView != null) listView.adapter.update(true); }
+    @Override public void onResume() { super.onResume(); refresh(); }
+
+    @Override protected void onClick(UItem item, View v, int position, float x, float y) {
+        switch (item.id) {
+            case RECORD -> YumiDiagnostics.enable(!YumiDiagnostics.enabled());
+            case ERRORS -> errors = !errors;
+            case CATEGORY, PERIOD -> {
+                boolean group = item.id == CATEGORY;
+                showDialog(new AlertDialog.Builder(getContext()).setItems(group ? components() : periods(), (d,index) -> {
+                    if (group) category = index; else period = index;
+                    refresh();
+                }).create());
+                return;
+            }
+            case SDK -> { presentFragment(new PluginsInfoActivity()); return; }
+            case CLEAR -> {
+                showDialog(new AlertDialog.Builder(getContext()).setTitle(getString(R.string.YumiLogClear))
+                        .setNegativeButton(getString(R.string.Cancel),null)
+                        .setPositiveButton(getString(R.string.Clear),(d,index) -> {
+                            YumiDiagnostics.clear();
+                            refresh();
+                        }).create());
+                return;
+            }
+            case EXPORT -> {
+                String snapshot = preview;
+                showDialog(new AlertDialog.Builder(getContext()).setTitle(getString(R.string.YumiLogPreview))
+                        .setMessage(snapshot).setNegativeButton(getString(R.string.Cancel),null)
+                        .setPositiveButton(getString(R.string.Save),(d,index) -> {
+                            pending = snapshot;
+                            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                                    .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "yumigram-report.txt");
+                            startActivityForResult(intent,SAVE);
+                        }).create());
+                return;
+            }
+        }
+        refresh();
+    }
+
+    @Override public void onActivityResultFragment(int request, int result, Intent data) {
+        super.onActivityResultFragment(request,result,data);
+        if (request != SAVE) return;
+        String snapshot = pending;
+        pending = null;
+        if (snapshot == null || data == null || data.getData() == null || result != Activity.RESULT_OK) return;
+        Context fragmentContext = getContext();
+        if (fragmentContext == null) return;
+        Context context = fragmentContext.getApplicationContext();
+        String savedMessage = getString(R.string.YumiLogSaved);
+        String failureMessage = getString(R.string.YumiLogFailed);
+        Utilities.globalQueue.postRunnable(() -> {
+            boolean saved = false;
+            try {
+                try (OutputStream out = context.getContentResolver().openOutputStream(data.getData(),"wt")) {
+                    if (out == null) throw new java.io.IOException();
+                    out.write(snapshot.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                }
+                saved = true;
+            } catch (Exception ignored) {}
+            final boolean success = saved;
+            AndroidUtilities.runOnUIThread(() -> Toast.makeText(context, success ? savedMessage : failureMessage,
+                    Toast.LENGTH_LONG).show());
+        });
+    }
+}

@@ -4,8 +4,10 @@ import dev.ffmpegkit.llama.Llama
 import dev.ffmpegkit.llama.LlamaConfig
 import dev.ffmpegkit.llama.LlamaModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -24,13 +26,13 @@ object YumiLocalInference {
     private var idleRelease: Job? = null
 
     @JvmStatic
-    fun infer(modelPath: String, prompt: String, callback: BiConsumer<String?, String?>) {
-        infer(modelPath, prompt, "You are Yumi Copilot, an assistant inside the Yumigram Telegram client. Follow the user request and return a concise, useful answer.", callback)
+    fun infer(modelPath: String, prompt: String, callback: BiConsumer<String?, String?>): Runnable {
+        return infer(modelPath, prompt, "You are Yumi Copilot, an assistant inside the Yumigram Telegram client. Follow the user request and return a concise, useful answer.", callback)
     }
 
     @JvmStatic
-    fun infer(modelPath: String, prompt: String, systemPrompt: String, callback: BiConsumer<String?, String?>) {
-        scope.launch {
+    fun infer(modelPath: String, prompt: String, systemPrompt: String, callback: BiConsumer<String?, String?>): Runnable {
+        val job = scope.launch {
             try {
                 val answer = mutex.withLock {
                     idleRelease?.cancel()
@@ -59,12 +61,14 @@ object YumiLocalInference {
                 }
                 withContext(Dispatchers.Main) { callback.accept(answer, null) }
             } catch (error: Throwable) {
-                mutex.withLock { scheduleIdleRelease() }
+                withContext(NonCancellable) { mutex.withLock { scheduleIdleRelease() } }
+                if (error is CancellationException) return@launch
                 withContext(Dispatchers.Main) {
                     callback.accept(null, error.localizedMessage ?: "Local model inference failed")
                 }
             }
         }
+        return Runnable { job.cancel() }
     }
 
     @JvmStatic

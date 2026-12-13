@@ -1196,6 +1196,10 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         if (nameLayout != null) {
             builder.append(nameLayout.getText());
         }
+        if (yumigramNameBadge != null) {
+            if (builder.length() > 0) builder.append(", ");
+            builder.append(yumigramNameBadge.accessibleTitle());
+        }
         if (drawCheck) {
             builder.append(", ").append(getString(R.string.AccDescrVerified)).append("\n");
         }

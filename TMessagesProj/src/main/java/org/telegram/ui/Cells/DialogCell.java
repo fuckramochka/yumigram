@@ -520,7 +520,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private Utilities.Callback<TLRPC.User> onOpenButtonClick;
     private final Paint interfaceSurfacePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint interfaceOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint interfaceAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint interfaceGlassHighlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF interfaceSurfaceRect = new RectF();
+    private final RectF interfaceAccentRect = new RectF();
+    private float interfaceSurfaceRadius;
     public DialogCell allowBotOpenButton(boolean allow, Utilities.Callback<TLRPC.User> onOpenClick) {
         allowBotOpenButton = allow;
         onOpenButtonClick = onOpenClick;
@@ -1103,7 +1107,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     private int getCollapsedHeight() {
         int height = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? heightThreeLines : heightDefault);
-        if (useSeparator || true) {
+        if (useSeparator || org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
             height += 1;
         }
         if (twoLinesForName) {
@@ -1328,7 +1333,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
 
-        if (useForceThreeLines || SharedConfig.useThreeLinesLayout || true) {
+        if (useForceThreeLines || SharedConfig.useThreeLinesLayout
+                || org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
             float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 16f) / (16f * AndroidUtilities.density);
             Theme.dialogs_namePaint[0].setTextSize(dp(17 * textScale));
             Theme.dialogs_nameEncryptedPaint[0].setTextSize(dp(17 * textScale));
@@ -3017,7 +3024,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (drawBotVerified) {
                     nameLeft += dp(21);
                 }
-                if ((dialogMuted || true) || drawUnmute || drawVerified || drawPremium || drawScam != 0) {
+                if (dialogMuted || org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                        == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                        || drawUnmute || dialogMutedProgress > 0 || drawVerified || drawPremium || drawScam != 0) {
                     nameMuteLeft = (int) (nameLeft + left + dp(6));
                     if (drawPremium) {
                         nameMutedIconLeft = nameMuteLeft + dp(24 + 6);
@@ -4135,9 +4144,21 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
         float cornersRadius = dp(8) * cornerProgress;
         if (isSelected) {
-            rect.set(0, 0, getMeasuredWidth(), AndroidUtilities.lerp(getMeasuredHeight(), getCollapsedHeight(), rightFragmentOpenedProgress));
-            rect.offset(0, -translateY + collapseOffset);
-            canvas.drawRoundRect(rect, cornersRadius, cornersRadius, Theme.dialogs_tabletSeletedPaint);
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList chatLayout =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.layout().chatList;
+            boolean useComposedSurface = style != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                    && chatLayout != org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.TELEGRAM_ROWS
+                    && customDialog == null && currentDialogId != 0 && translationX == 0f && cornerProgress == 0f;
+            if (useComposedSurface) {
+                canvas.drawRoundRect(interfaceSurfaceRect, interfaceSurfaceRadius, interfaceSurfaceRadius,
+                        Theme.dialogs_tabletSeletedPaint);
+            } else {
+                rect.set(0, 0, getMeasuredWidth(), AndroidUtilities.lerp(getMeasuredHeight(), getCollapsedHeight(), rightFragmentOpenedProgress));
+                rect.offset(0, -translateY + collapseOffset);
+                canvas.drawRoundRect(rect, cornersRadius, cornersRadius, Theme.dialogs_tabletSeletedPaint);
+            }
         }
 
         canvas.save();
@@ -5089,36 +5110,74 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     /** Draw the variant's list composition behind the existing Telegram row content. */
     private void drawInterfaceRowSurface(Canvas canvas) {
-        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+        org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
                 || customDialog != null || currentDialogId == 0
                 || translationX != 0f || cornerProgress != 0f) {
             return;
         }
         org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList layout =
                 org.telegram.messenger.yumigram.style.UiStyleManager.layout().chatList;
-        if (layout != org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.FLOATING_SURFACE
-                && layout != org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES) {
-            return;
-        }
-        float horizontalInset = dp(layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 8 : 10);
-        float verticalInset = dp(layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 2 : 3);
+        if (layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.TELEGRAM_ROWS) return;
+        boolean spaces = layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES;
+        boolean structured = layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.STRUCTURED_ROWS;
+        boolean glass = style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS;
+        float horizontalInset = dp(glass ? 12 : spaces ? 8 : structured ? 6 : 10);
+        float verticalInset = dp(glass ? 1 : spaces ? 2 : structured ? 3 : 3);
         interfaceSurfaceRect.set(horizontalInset, verticalInset,
                 getMeasuredWidth() - horizontalInset, getMeasuredHeight() - verticalInset);
         interfaceSurfacePaint.setStyle(Paint.Style.FILL);
-        interfaceSurfacePaint.setColor(Theme.getColor(
-                layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES
-                        ? Theme.key_windowBackgroundWhiteInputField : Theme.key_dialogBackground,
-                resourcesProvider));
-        float radius = dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sectionRadius);
+        int surfaceColor = Theme.getColor(spaces || structured || glass
+                ? Theme.key_windowBackgroundWhiteInputField : Theme.key_dialogBackground, resourcesProvider);
+        interfaceSurfacePaint.setColor(glass ? Theme.multAlpha(surfaceColor, 0.34f)
+                : structured ? Theme.multAlpha(surfaceColor, 0.68f) : surfaceColor);
+        float radius = glass
+                ? Math.min(dp(28), Math.max(0, getMeasuredHeight() / 2f - dp(1)))
+                : dp(structured ? 18 : spaces ? 20
+                : org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sectionRadius);
+        interfaceSurfaceRadius = radius;
         canvas.drawRoundRect(interfaceSurfaceRect, radius, radius, interfaceSurfacePaint);
 
-        interfaceOutlinePaint.setStyle(Paint.Style.STROKE);
-        interfaceOutlinePaint.setStrokeWidth(dp(1));
-        interfaceOutlinePaint.setColor(Theme.multAlpha(
-                Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider),
-                layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 0.28f : 0.18f));
-        canvas.drawRoundRect(interfaceSurfaceRect, radius, radius, interfaceOutlinePaint);
+        if (glass) {
+            interfaceGlassHighlightPaint.setStyle(Paint.Style.FILL);
+            interfaceGlassHighlightPaint.setColor(Theme.multAlpha(Color.WHITE, 0.13f));
+            float sheenInset = dp(9);
+            float sheenTop = interfaceSurfaceRect.top + dp(2);
+            float sheenBottom = Math.min(interfaceSurfaceRect.bottom - dp(3), sheenTop + dp(2));
+            if (sheenBottom > sheenTop) {
+                canvas.drawRoundRect(interfaceSurfaceRect.left + sheenInset, sheenTop,
+                        interfaceSurfaceRect.right - sheenInset, sheenBottom, dp(2), dp(2),
+                        interfaceGlassHighlightPaint);
+            }
+            interfaceOutlinePaint.setStyle(Paint.Style.STROKE);
+            interfaceOutlinePaint.setStrokeWidth(dp(.7f));
+            interfaceOutlinePaint.setColor(Theme.multAlpha(Color.WHITE, 0.22f));
+            canvas.drawRoundRect(interfaceSurfaceRect, radius, radius, interfaceOutlinePaint);
+        } else {
+            interfaceOutlinePaint.setStyle(Paint.Style.STROKE);
+            interfaceOutlinePaint.setStrokeWidth(dp(structured ? 1 : .7f));
+            interfaceOutlinePaint.setColor(Theme.multAlpha(
+                    Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider),
+                    spaces ? 0.32f : structured ? 0.34f : 0.18f));
+            canvas.drawRoundRect(interfaceSurfaceRect, radius, radius, interfaceOutlinePaint);
+        }
+        // Pixel uses an explicit status rail; Yumi keeps the same information as a softer
+        // module accent so the two layouts remain recognizable without relying on color themes.
+        if ((structured || spaces) && (unreadCount > 0 || drawMention)) {
+            float railWidth = dp(structured ? 4 : 3);
+            boolean rtl = org.telegram.messenger.LocaleController.isRTL;
+            float left = rtl ? interfaceSurfaceRect.right - railWidth - dp(structured ? 2 : 0)
+                    : interfaceSurfaceRect.left + dp(structured ? 2 : 0);
+            float inset = dp(structured ? 8 : 12);
+            interfaceAccentRect.set(left, interfaceSurfaceRect.top + inset,
+                    left + railWidth, interfaceSurfaceRect.bottom - inset);
+            interfaceAccentPaint.setStyle(Paint.Style.FILL);
+            interfaceAccentPaint.setColor(Theme.getColor(unreadCount > 0
+                    ? Theme.key_chats_unreadCounter : Theme.key_chats_unreadCounterMuted, resourcesProvider));
+            canvas.drawRoundRect(interfaceAccentRect, structured ? railWidth : dp(2),
+                    structured ? railWidth : dp(2), interfaceAccentPaint);
+        }
     }
 
     private TextPaint getTimeTextPaint() {
@@ -5730,6 +5789,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     } else {
                         sb.append(ContactsController.formatName(user.first_name, user.last_name));
                     }
+                }
+                if (yumigramNameBadge != null) {
+                    sb.append(", ").append(yumigramNameBadge.accessibleTitle());
                 }
                 sb.append(". ");
             } else if (chat != null) {

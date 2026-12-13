@@ -2583,6 +2583,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         getNotificationCenter().addWeakObserver(this, NotificationCenter.updateInterfaces);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.pluginMenuItemsUpdated);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.pluginSettingsRegistered);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.pluginSettingsUnregistered);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didReceiveNewMessages);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.closeChats);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.closeProfileActivity);
@@ -2756,6 +2758,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         getNotificationCenter().removeObserver(this, NotificationCenter.updateInterfaces);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginMenuItemsUpdated);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginSettingsRegistered);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginSettingsUnregistered);
         getNotificationCenter().removeObserver(this, NotificationCenter.closeChats);
         getNotificationCenter().removeObserver(this, NotificationCenter.closeProfileActivity);
         getNotificationCenter().removeObserver(this, NotificationCenter.didReceiveNewMessages);
@@ -6016,7 +6020,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         };
         nameTextView.setTextColor(getThemedColor(Theme.key_profile_title));
         nameTextView.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(4));
-        nameTextView.setTextSizePx(Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 17.5f)));
+        float profileNameSize = isVariantProfileEnabled()
+                ? org.telegram.messenger.yumigram.style.UiStyleManager.profileMetrics().titleSize : 17.5f;
+        nameTextView.setTextSizePx(Math.round(
+                org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, profileNameSize)));
         nameTextView.setGravity(Gravity.LEFT);
         Typeface nameTypeface = AndroidUtilities.bold();
         if (isProfileV2User() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -6795,17 +6802,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int getActionsRowHeight() {
         // First card is 99 below the circles, whose view has 8 of top padding.
-        if (!isProfileV2User()) {
-            return dp(74);
+        if (isProfileV2User()) {
+            org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader profileHeader =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.layout().profileHeader;
+            if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.IDENTITY_CARD) {
+                return dp(102);
+            } else if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.COLLAPSING_MEDIA) {
+                return dp(116);
+            }
+            return dp(107);
         }
-        org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader profileHeader =
-                org.telegram.messenger.yumigram.style.UiStyleManager.layout().profileHeader;
-        if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.IDENTITY_CARD) {
-            return dp(102);
-        } else if (profileHeader == org.telegram.messenger.yumigram.style.InterfaceLayout.ProfileHeader.COLLAPSING_MEDIA) {
-            return dp(116);
+        if (isVariantProfileEnabled() && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            return dp(org.telegram.messenger.yumigram.style.UiStyleManager.profileMetrics().actionRowHeight);
         }
-        return dp(107);
+        return dp(74);
     }
 
     private int getActionsExtraHeight() {
@@ -6818,10 +6829,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (isProfileV2User() && myProfile) {
             // Profile V2 omits the actions on the current user's profile.
             rowHeight -= dp(79);
-        } else if (isVariantProfileEnabled()
-                && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
-            rowHeight = dp(org.telegram.messenger.yumigram.style.UiStyleManager.profileMetrics().actionRowHeight);
         }
         return rowHeight + dp(withPills && (hasMusic || hasBalance) ? (isProfileV2User() ? 40 : 25) : 0);
     }
@@ -10100,6 +10107,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     pluginsMenuItem.setVisibility(View.GONE);
                 }
             }
+        } else if (id == NotificationCenter.pluginSettingsRegistered || id == NotificationCenter.pluginSettingsUnregistered) {
+            if (searchAdapter != null) {
+                searchAdapter.refreshPluginSettingsIndex();
+            }
         } else if (id == NotificationCenter.uploadStoryEnd || id == NotificationCenter.chatWasBoostedByUser) {
             checkCanSendStoryForPosting();
         } else if (id == NotificationCenter.updateInterfaces) {
@@ -10393,10 +10404,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         } else if (id == NotificationCenter.updateSearchSettings) {
             if (searchAdapter != null) {
-                searchAdapter.searchArray = searchAdapter.onCreateSearchArray(ProfileActivity.this);
-                searchAdapter.recentSearches.clear();
-                searchAdapter.updateSearchArray();
-                searchAdapter.search(searchAdapter.lastSearchString);
+                searchAdapter.baseSearchArray = searchAdapter.onCreateSearchArray(ProfileActivity.this);
+                searchAdapter.refreshPluginSettingsIndex();
             }
         } else if (id == NotificationCenter.reloadDialogPhotos) {
             updateProfileData(false);
@@ -10656,6 +10665,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         updateItemsUsername();
         needLayout(false);
+        if (searchAdapter != null) searchAdapter.refreshYumiSettingsState();
     }
 
     @Override
@@ -15602,6 +15612,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         public static class SearchResult {
 
             public String searchTitle;
+            public String searchTerms;
             public Runnable openRunnable;
             public String rowName;
             public String[] path;
@@ -15609,6 +15620,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             public int guid;
             public int num;
             public String link;
+            public String yumiSettingKey;
+            public int yumiSettingSectionTitle;
 
             public SearchResult(int g, String search, int icon, Runnable open) {
                 this(g, search, null, null, null, icon, open);
@@ -15640,6 +15653,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return this;
             }
 
+            public SearchResult withSearchTerms(String terms) {
+                searchTerms = terms;
+                return this;
+            }
+
+            public SearchResult withYumiSettingState(String key, int sectionTitle) {
+                yumiSettingKey = key;
+                yumiSettingSectionTitle = sectionTitle;
+                return this;
+            }
+
             @Override
             public boolean equals(Object obj) {
                 if (!(obj instanceof SearchResult)) {
@@ -15665,6 +15689,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         private SearchResult[] searchArray;
+        private SearchResult[] baseSearchArray;
         private ArrayList<MessagesController.FaqSearchResult> faqSearchArray = new ArrayList<>();
 
         private final BaseFragment fragment;
@@ -15685,11 +15710,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             this.fragment = fragment;
             this.currentAccount = fragment.getCurrentAccount();
             mContext = context;
-            searchArray = onCreateSearchArray(fragment);
-            updateSearchArray();
+            baseSearchArray = onCreateSearchArray(fragment);
+            searchArray = baseSearchArray;
+            refreshPluginSettingsIndex();
         }
 
         private void updateSearchArray() {
+            recentSearches.clear();
             HashMap<Integer, SearchResult> resultHashMap = new HashMap<>();
             for (int a = 0; a < searchArray.length; a++) {
                 if (searchArray[a] == null) {
@@ -15745,7 +15772,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         private static SearchResult[] onCreateSearchArray(final BaseFragment f) {
             final int currentAccount = f.getCurrentAccount();
             final Theme.ResourcesProvider resourcesProvider = f.getResourceProvider();
-            return new SearchResult[]{
+            ArrayList<SearchResult> results = new ArrayList<>(java.util.Arrays.asList(new SearchResult[]{
                     new SearchResult(500, getString(R.string.EditName), 0, () -> f.presentFragment(new ChangeNameActivity(resourcesProvider))),
                     new SearchResult(501, getString(R.string.ChangePhoneNumber), 0, () -> f.presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER))).withLink("tg://settings/edit/change-number"),
                     new SearchResult(502, getString(R.string.AddAnotherAccount), 0, () -> {
@@ -15797,7 +15824,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     new SearchResult(102, getString(R.string.PrivacyLastSeen), getString(R.string.PrivacySettings), R.drawable.msg_secret, () -> f.presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_LASTSEEN, true))).withLink("tg://settings/privacy/last-seen"),
                     new SearchResult(103, getString(R.string.PrivacyProfilePhoto), getString(R.string.PrivacySettings), R.drawable.msg_secret, () -> f.presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_PHOTO, true))).withLink("tg://settings/privacy/profile-photos"),
                     new SearchResult(104, getString(R.string.PrivacyForwards), getString(R.string.PrivacySettings), R.drawable.msg_secret, () -> f.presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_FORWARDS, true))).withLink("tg://settings/privacy/forwards"),
-                    new SearchResult(122, getString(R.string.PrivacyP2P), getString(R.string.PrivacySettings), R.drawable.msg_secret, () -> f.presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_P2P, true))).withLink("tg://settings/privacy/calls/p2p"),
+                    new SearchResult(915, getString(R.string.PrivacyP2P), getString(R.string.PrivacySettings), R.drawable.msg_secret, () -> f.presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_P2P, true))).withLink("tg://settings/privacy/calls/p2p"),
                     new SearchResult(106, getString(R.string.Calls), getString(R.string.PrivacySettings), R.drawable.msg_secret, () -> f.presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_CALLS, true))).withLink("tg://settings/privacy/calls"),
                     new SearchResult(107, getString(R.string.PrivacyInvites), getString(R.string.PrivacySettings), R.drawable.msg_secret, () -> f.presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_INVITE, true))).withLink("tg://settings/privacy/invites"),
                     new SearchResult(123, getString(R.string.PrivacyVoiceMessages), getString(R.string.PrivacySettings), R.drawable.msg_secret, () -> {
@@ -15807,7 +15834,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                         f.presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_VOICE_MESSAGES, true));
                     }).withLink("tg://settings/privacy/voice"),
-                    MessagesController.getInstance(currentAccount).config.autoarchiveAvailable.get() ? new SearchResult(121, getString(R.string.ArchiveAndMute), "newChatsRow", getString(R.string.PrivacySettings), R.drawable.msg2_secret, () -> f.presentFragment(new PrivacySettingsActivity())).withLink("tg://settings/privacy/archive-and-mute") : null,
+                    MessagesController.getInstance(currentAccount).config.autoarchiveAvailable.get() ? new SearchResult(916, getString(R.string.ArchiveAndMute), "newChatsRow", getString(R.string.PrivacySettings), R.drawable.msg2_secret, () -> f.presentFragment(new PrivacySettingsActivity())).withLink("tg://settings/privacy/archive-and-mute") : null,
                     new SearchResult(112, getString(R.string.DeleteAccountIfAwayFor2), "deleteAccountRow", getString(R.string.PrivacySettings), R.drawable.msg2_secret, () -> f.presentFragment(new PrivacySettingsActivity())).withLink("tg://settings/privacy/self-destruct"),
                     new SearchResult(113, getString(R.string.PrivacyPaymentsClear), "paymentsClearRow", getString(R.string.PrivacySettings), R.drawable.msg2_secret, () -> f.presentFragment(new PrivacySettingsActivity())).withLink("tg://settings/privacy/data-settings/clear-payment-info"),
                     new SearchResult(114, getString(R.string.WebSessionsTitle), getString(R.string.PrivacySettings), R.drawable.msg2_secret, () -> f.presentFragment(new SessionsActivity(1))).withLink("tg://settings/privacy/active-websites"),
@@ -16007,7 +16034,59 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     new SearchResult(402, getString(R.string.AskAQuestion), getString(R.string.SettingsHelp), R.drawable.msg2_help, () -> f.showDialog(AlertsCreator.createSupportAlert(f, null))).withLink("tg://settings/ask-question"),
                     new SearchResult(403, getString(R.string.TelegramFAQ), getString(R.string.SettingsHelp), R.drawable.msg2_help, () -> Browser.openUrl(f.getParentActivity(), getString(R.string.TelegramFaqUrl))).withLink("tg://settings/faq"),
                     new SearchResult(404, getString(R.string.PrivacyPolicy), getString(R.string.SettingsHelp), R.drawable.msg2_help, () -> Browser.openUrl(f.getParentActivity(), getString(R.string.PrivacyPolicyUrl))).withLink("tg://settings/privacy-policy"),
-            };
+            }));
+            java.util.ArrayList<org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.Entry> yumiEntries =
+                    new java.util.ArrayList<>(org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.entries());
+            yumiEntries.sort((first, second) -> first.key.compareTo(second.key));
+            java.util.HashSet<Integer> usedYumiIds = new java.util.HashSet<>();
+            for (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.Entry entry : yumiEntries) {
+                String title = getString(entry.title);
+                String terms = title + " " + entry.key + " " + entry.keywords + " yumigram";
+                int guid = 0x20000000 | (entry.key.hashCode() & 0x1fffffff);
+                while (!usedYumiIds.add(guid)) {
+                    guid = 0x20000000 | ((guid + 1) & 0x1fffffff);
+                }
+                int sectionTitle = org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.searchPathTitle(entry);
+                int sectionIcon = org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.searchPathIcon(entry);
+                boolean enabled = Boolean.TRUE.equals(
+                        org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.getBoolean(entry.key));
+                String state = getString(enabled ? R.string.YumiOn : R.string.YumiOff);
+                String path = getString(R.string.YumiSettings) + " › " + getString(sectionTitle) + " · " + state;
+                results.add(new SearchResult(guid, title, path,
+                        sectionIcon,
+                        () -> {
+                            if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                            f.presentFragment(YumiSettingsActivity.pageForSearch(entry.section, entry.title, entry.key));
+                        })
+                        .withSearchTerms(terms).withYumiSettingState(entry.key, sectionTitle));
+            }
+            com.exteragram.messenger.plugins.PluginsController pluginController =
+                    com.exteragram.messenger.plugins.PluginsController.getInstance();
+            int pluginGuid = 0x30000000;
+            for (java.util.Map.Entry<String, java.util.List<com.exteragram.messenger.plugins.models.SettingItem>> pluginEntry
+                    : pluginController.getSettings().entrySet()) {
+                com.exteragram.messenger.plugins.Plugin plugin = pluginController.plugins.get(pluginEntry.getKey());
+                if (plugin == null || !plugin.isEnabled()) continue;
+                for (com.exteragram.messenger.plugins.models.SettingItem setting : pluginEntry.getValue()) {
+                    String settingTitle = YumiSettingsActivity.getPluginSettingTitle(setting);
+                    if (TextUtils.isEmpty(settingTitle) || settingTitle.trim().isEmpty()) continue;
+                    String target = YumiSettingsActivity.getPluginSettingTarget(setting);
+                    String value = YumiSettingsActivity.getPluginSettingCurrentValue(plugin, setting);
+                    String path = getString(R.string.YumiSettings) + " › "
+                            + getString(R.string.YumiSectionPlugins) + " · " + plugin.getName();
+                    if (!TextUtils.isEmpty(value)) path += " · " + value;
+                    String terms = plugin.getName() + " " + settingTitle + " "
+                            + YumiSettingsActivity.getPluginSettingDetails(setting) + " plugin plugins setting Yumigram";
+                    while (!usedYumiIds.add(pluginGuid)) pluginGuid++;
+                    final int resultGuid = pluginGuid++;
+                    results.add(new SearchResult(resultGuid, settingTitle, path, R.drawable.msg_plugins, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount
+                                || !plugin.isEnabled()) return;
+                        f.presentFragment(new com.exteragram.messenger.plugins.ui.PluginSettingsActivity(plugin, target));
+                    }).withSearchTerms(terms));
+                }
+            }
+            return results.toArray(new SearchResult[0]);
         }
 
         private static boolean isPremiumFeatureAvailable(int currentAccount, int feature) {
@@ -16156,6 +16235,34 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     break;
                 }
             }
+        }
+
+        public void refreshPluginSettingsIndex() {
+            ArrayList<SearchResult> indexed = new ArrayList<>(java.util.Arrays.asList(baseSearchArray));
+            addPluginSettingsToIndex(indexed);
+            searchArray = indexed.toArray(new SearchResult[0]);
+            updateSearchArray();
+            if (!TextUtils.isEmpty(lastSearchString)) search(lastSearchString);
+            else notifyDataSetChanged();
+        }
+
+        public void refreshYumiSettingsState() {
+            if (currentAccount != UserConfig.selectedAccount) return;
+            boolean changed = false;
+            for (SearchResult result : searchArray) {
+                if (result == null || TextUtils.isEmpty(result.yumiSettingKey)) continue;
+                Boolean value = org.telegram.messenger.yumigram.settings.YumiSettingsRegistry
+                        .getBoolean(result.yumiSettingKey);
+                if (value == null) continue;
+                String state = getString(value ? R.string.YumiOn : R.string.YumiOff);
+                String path = getString(R.string.YumiSettings) + " › "
+                        + getString(result.yumiSettingSectionTitle) + " · " + state;
+                if (result.path == null || result.path.length != 1 || !path.equals(result.path[0])) {
+                    result.path = new String[]{path};
+                    changed = true;
+                }
+            }
+            if (changed) notifyDataSetChanged();
         }
 
         public void fillItems(ArrayList<UItem> items) {
@@ -16309,6 +16416,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (result == null) {
                         continue;
                     }
+                    if (result.searchTerms != null
+                            && org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(text, result.searchTerms)) {
+                        results.add(result);
+                        names.add(result.searchTitle);
+                        continue;
+                    }
                     String title = " " + result.searchTitle.toLowerCase();
                     SpannableStringBuilder stringBuilder = null;
                     for (int i = 0; i < searchArgs.length; i++) {
@@ -16400,6 +16513,68 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                 });
             }, 300);
+        }
+
+        private void addPluginSettingsToIndex(ArrayList<SearchResult> indexed) {
+            com.exteragram.messenger.plugins.PluginsController controller =
+                    com.exteragram.messenger.plugins.PluginsController.getInstance();
+            java.util.ArrayList<java.util.Map.Entry<String,
+                    java.util.List<com.exteragram.messenger.plugins.models.SettingItem>>> pluginEntries =
+                    new java.util.ArrayList<>(controller.getSettings().entrySet());
+            pluginEntries.sort((first, second) -> first.getKey().compareTo(second.getKey()));
+            java.util.HashSet<Integer> usedIds = new java.util.HashSet<>();
+            for (java.util.Map.Entry<String, java.util.List<com.exteragram.messenger.plugins.models.SettingItem>> pluginEntry
+                    : pluginEntries) {
+                com.exteragram.messenger.plugins.Plugin plugin = controller.getPlugins().get(pluginEntry.getKey());
+                if (plugin == null || !plugin.isEnabled()) continue;
+                for (int settingIndex = 0; settingIndex < pluginEntry.getValue().size(); settingIndex++) {
+                    com.exteragram.messenger.plugins.models.SettingItem setting = pluginEntry.getValue().get(settingIndex);
+                    String title = pluginSettingTitle(setting);
+                    if (TextUtils.isEmpty(title)) continue;
+                    String target = pluginSettingTarget(setting);
+                    String terms = plugin.getName() + " " + plugin.getId() + " " + title + " "
+                            + pluginSettingDetails(setting) + " " + setting.getLinkAlias() + " " + target
+                            + " plugins plugin плагин плагины";
+                    String identity = plugin.getId() + "|" + (target == null ? settingIndex : target);
+                    int guid = 0x40000000 | (identity.hashCode() & 0x3fffffff);
+                    while (!usedIds.add(guid)) {
+                        guid = 0x40000000 | ((guid + 1) & 0x3fffffff);
+                    }
+                    indexed.add(new SearchResult(guid, title, plugin.getName(), R.drawable.msg_plugins,
+                            () -> fragment.presentFragment(new com.exteragram.messenger.plugins.ui.PluginSettingsActivity(plugin, target)))
+                            .withSearchTerms(terms));
+                }
+            }
+        }
+
+        private static String pluginSettingTitle(com.exteragram.messenger.plugins.models.SettingItem setting) {
+            if (setting instanceof com.exteragram.messenger.plugins.models.SwitchSetting) return ((com.exteragram.messenger.plugins.models.SwitchSetting) setting).getText();
+            if (setting instanceof com.exteragram.messenger.plugins.models.InputSetting) return ((com.exteragram.messenger.plugins.models.InputSetting) setting).getText();
+            if (setting instanceof com.exteragram.messenger.plugins.models.SelectorSetting) return ((com.exteragram.messenger.plugins.models.SelectorSetting) setting).getText();
+            if (setting instanceof com.exteragram.messenger.plugins.models.TextSetting) return ((com.exteragram.messenger.plugins.models.TextSetting) setting).getText();
+            if (setting instanceof com.exteragram.messenger.plugins.models.EditTextSetting) return ((com.exteragram.messenger.plugins.models.EditTextSetting) setting).getHint();
+            return null;
+        }
+
+        private static String pluginSettingDetails(com.exteragram.messenger.plugins.models.SettingItem setting) {
+            if (setting instanceof com.exteragram.messenger.plugins.models.SwitchSetting) return ((com.exteragram.messenger.plugins.models.SwitchSetting) setting).getSubtext();
+            if (setting instanceof com.exteragram.messenger.plugins.models.InputSetting) return ((com.exteragram.messenger.plugins.models.InputSetting) setting).getSubtext();
+            if (setting instanceof com.exteragram.messenger.plugins.models.SelectorSetting) {
+                String[] options = ((com.exteragram.messenger.plugins.models.SelectorSetting) setting).getItems();
+                return options == null ? "" : TextUtils.join(" ", options);
+            }
+            if (setting instanceof com.exteragram.messenger.plugins.models.TextSetting) return ((com.exteragram.messenger.plugins.models.TextSetting) setting).getSubtext();
+            return "";
+        }
+
+        private static String pluginSettingTarget(com.exteragram.messenger.plugins.models.SettingItem setting) {
+            if (!TextUtils.isEmpty(setting.getLinkAlias())) return setting.getLinkAlias();
+            String key = null;
+            if (setting instanceof com.exteragram.messenger.plugins.models.SwitchSetting) key = ((com.exteragram.messenger.plugins.models.SwitchSetting) setting).getKey();
+            else if (setting instanceof com.exteragram.messenger.plugins.models.InputSetting) key = ((com.exteragram.messenger.plugins.models.InputSetting) setting).getKey();
+            else if (setting instanceof com.exteragram.messenger.plugins.models.SelectorSetting) key = ((com.exteragram.messenger.plugins.models.SelectorSetting) setting).getKey();
+            else if (setting instanceof com.exteragram.messenger.plugins.models.EditTextSetting) key = ((com.exteragram.messenger.plugins.models.EditTextSetting) setting).getKey();
+            return TextUtils.isEmpty(key) ? null : "__yumi_key__" + key;
         }
 
         public boolean isSearchWas() {

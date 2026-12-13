@@ -2,6 +2,8 @@ package org.telegram.messenger.yumigram.storage;
 
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.DialogObject;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
 
@@ -20,13 +22,21 @@ public class YumiStorage {
         public final int messageId;
         public final int deletedDate;
         public final String text;
+        public final String fileName;
         public final boolean hasMedia;
+        public final long sender, bytes;
+        public final int kind;
 
-        public DeletedMessage(long dialogId, int messageId, int deletedDate, String text, boolean hasMedia) {
+        public DeletedMessage(long dialogId, int messageId, int deletedDate, String text, String fileName,
+                              boolean hasMedia, long sender, long bytes, int kind) {
+            this.sender = sender;
+            this.bytes = bytes;
+            this.kind = kind;
             this.dialogId = dialogId;
             this.messageId = messageId;
             this.deletedDate = deletedDate;
             this.text = text;
+            this.fileName = fileName;
             this.hasMedia = hasMedia;
         }
     }
@@ -90,18 +100,29 @@ public class YumiStorage {
         if (database == null) return result;
         org.telegram.SQLite.SQLiteCursor cursor = null;
         try {
-            cursor = database.queryFinalized("SELECT d.uid, d.mid, d.deleted_date, m.data FROM yumi_deleted_messages d JOIN messages_v2 m ON m.uid = d.uid AND m.mid = d.mid ORDER BY d.deleted_date DESC");
+            cursor = database.queryFinalized("SELECT d.uid, d.mid, d.deleted_date, m.data, length(m.data) FROM yumi_deleted_messages d JOIN messages_v2 m ON m.uid = d.uid AND m.mid = d.mid ORDER BY d.deleted_date DESC");
             while (cursor.next()) {
                 long uid = cursor.longValue(0);
                 int mid = cursor.intValue(1);
                 int date = cursor.intValue(2);
                 NativeByteBuffer data = cursor.byteBufferValue(3);
                 String text = "";
+                String fileName = "";
                 boolean hasMedia = false;
+                int kind = 0;
+                long sender = 0;
                 if (data != null) {
                     try {
                         TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                         if (message != null) {
+                            if (message.from_id != null) sender = DialogObject.getPeerDialogId(message.from_id);
+                            TLRPC.Document document = MessageObject.getDocument(message);
+                            if (document != null) {
+                                fileName = org.telegram.messenger.FileLoader.getDocumentFileName(document);
+                                if (fileName == null) fileName = "";
+                            }
+                            kind = MessageObject.isPhoto(message) ? 1 : MessageObject.isVideoMessage(message) ? 2 :
+                                    MessageObject.isVoiceMessage(message) ? 3 : MessageObject.getDocument(message) != null ? 4 : 0;
                             text = message.message == null ? "" : message.message;
                             hasMedia = message.media != null && !(message.media instanceof TLRPC.TL_messageMediaEmpty);
                         }
@@ -109,7 +130,7 @@ public class YumiStorage {
                         data.reuse();
                     }
                 }
-                result.add(new DeletedMessage(uid, mid, date, text, hasMedia));
+                result.add(new DeletedMessage(uid, mid, date, text, fileName, hasMedia, sender, cursor.longValue(4), kind));
             }
         } catch (Exception e) {
             FileLog.e(TAG, e);
@@ -123,10 +144,18 @@ public class YumiStorage {
         if (database == null) return;
         long cutoff = System.currentTimeMillis() / 1000L - Math.max(1, retentionDays) * 86400L;
         try {
+            String affected = "SELECT uid FROM yumi_deleted_messages WHERE deleted_date < " + cutoff;
             deleteRelatedRows(database, " AND d.deleted_date < " + cutoff);
-            database.executeFast("UPDATE media_counts_v2 SET old = 1 WHERE uid IN (SELECT uid FROM yumi_deleted_messages WHERE deleted_date < " + cutoff + ")").stepThis().dispose();
-            database.executeFast("UPDATE media_counts_topics SET old = 1 WHERE uid IN (SELECT uid FROM yumi_deleted_messages WHERE deleted_date < " + cutoff + ")").stepThis().dispose();
+            database.executeFast("UPDATE media_counts_v2 SET old = 1 WHERE uid IN (" + affected + ")").stepThis().dispose();
+            database.executeFast("UPDATE media_counts_topics SET old = 1 WHERE uid IN (" + affected + ")").stepThis().dispose();
             database.executeFast("DELETE FROM messages_v2 WHERE EXISTS (SELECT 1 FROM yumi_deleted_messages d WHERE d.uid = messages_v2.uid AND d.mid = messages_v2.mid AND d.deleted_date < " + cutoff + ")").stepThis().dispose();
+            StringBuilder update = new StringBuilder("UPDATE dialogs SET ");
+            for (String[] column : new String[][]{{"last_mid","mid"},{"last_mid_group","group_id"},{"date","date"}}) {
+                if (!column[0].equals("last_mid")) update.append(", ");
+                update.append(column[0]).append(" = COALESCE((SELECT ").append(column[1])
+                        .append(" FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC, m.mid DESC LIMIT 1), 0)");
+            }
+            database.executeFast(update + " WHERE did IN (" + affected + ")").stepThis().dispose();
             database.executeFast("DELETE FROM yumi_deleted_messages WHERE deleted_date < " + cutoff).stepThis().dispose();
             reloadCache(database, account);
         } catch (Exception e) {
@@ -135,14 +164,30 @@ public class YumiStorage {
     }
 
     public static void clearArchive(SQLiteDatabase database, int account) {
+        clearArchive(database, account, null);
+    }
+
+    public static void clearArchive(SQLiteDatabase database, int account, DeletedMessage selected) {
         if (database == null) return;
+        String where = selected == null ? "" : " AND d.uid = " + selected.dialogId + " AND d.mid = " +
+                selected.messageId + " AND d.deleted_date = " + selected.deletedDate;
+        String affected = "SELECT d.uid FROM yumi_deleted_messages d WHERE 1=1" + where;
         try {
-            deleteRelatedRows(database, "");
-            database.executeFast("UPDATE media_counts_v2 SET old = 1 WHERE uid IN (SELECT uid FROM yumi_deleted_messages)").stepThis().dispose();
-            database.executeFast("UPDATE media_counts_topics SET old = 1 WHERE uid IN (SELECT uid FROM yumi_deleted_messages)").stepThis().dispose();
-            database.executeFast("DELETE FROM messages_v2 WHERE EXISTS (SELECT 1 FROM yumi_deleted_messages d WHERE d.uid = messages_v2.uid AND d.mid = messages_v2.mid)").stepThis().dispose();
-            database.executeFast("DELETE FROM yumi_deleted_messages").stepThis().dispose();
-            cacheForAccount(account).clear();
+            deleteRelatedRows(database, where);
+            for (String table : new String[]{"media_counts_v2", "media_counts_topics"}) {
+                database.executeFast("UPDATE " + table + " SET old = 1 WHERE uid IN (" + affected + ")").stepThis().dispose();
+            }
+            database.executeFast("DELETE FROM messages_v2 WHERE EXISTS (SELECT 1 FROM yumi_deleted_messages d WHERE d.uid = messages_v2.uid AND d.mid = messages_v2.mid" + where + ")").stepThis().dispose();
+            StringBuilder update = new StringBuilder("UPDATE dialogs SET ");
+            for (String[] column : new String[][]{{"last_mid","mid"},{"last_mid_group","group_id"},{"date","date"}}) {
+                if (!column[0].equals("last_mid")) update.append(", ");
+                update.append(column[0]).append(" = COALESCE((SELECT ").append(column[1])
+                        .append(" FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC, m.mid DESC LIMIT 1), 0)");
+            }
+            database.executeFast(update + " WHERE did IN (" + affected + ")").stepThis().dispose();
+            database.executeFast("DELETE FROM yumi_deleted_messages WHERE 1=1" + where.replace("d.", "")).stepThis().dispose();
+            if (selected == null) cacheForAccount(account).clear();
+            else reloadCache(database, account);
         } catch (Exception e) {
             FileLog.e(TAG, e);
         }

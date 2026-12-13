@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+  <path id="north-west" d="M2 8V4Q2 2 4 2H8" fill="none" stroke="#e72557" stroke-width="2" data-start="0" data-duration="180" data-x="-2" data-y="-2" data-angle="0"/>
+  <path id="north-east" d="M16 2H20Q22 2 22 4V8" fill="none" stroke="#e72557" stroke-width="2" data-start="0" data-duration="180" data-x="2" data-y="-2" data-angle="0"/>
+  <path id="south-east" d="M22 16V20Q22 22 20 22H16" fill="none" stroke="#e72557" stroke-width="2" data-start="0" data-duration="180" data-x="2" data-y="2" data-angle="0"/>
+  <path id="south-west" d="M8 22H4Q2 22 2 20V16" fill="none" stroke="#e72557" stroke-width="2" data-start="0" data-duration="180" data-x="-2" data-y="2" data-angle="0"/>
+  <path id="left-branch" d="M6 7L12 13" fill="none" stroke="#e72557" stroke-width="3" data-start="180" data-duration="200" data-x="0" data-y="0" data-angle="0"/>
+  <path id="right-branch" d="M18 7L12 13" fill="none" stroke="#e72557" stroke-width="3" data-start="180" data-duration="200" data-x="0" data-y="0" data-angle="0"/>
+  <path id="stem" d="M12 13V19" fill="none" stroke="#e72557" stroke-width="3" data-start="380" data-duration="140" data-x="0" data-y="0" data-angle="0"/>
+</svg>

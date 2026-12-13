@@ -57,7 +57,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
 
         // Title
         TextView titleView = new TextView(context);
-        titleView.setText("🔑 Google Gemini API Key");
+        titleView.setText("🔑 " + YumiLocale.getString(R.string.YumiAiApiKeyTitle));
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
@@ -66,7 +66,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
 
         // Subtitle
         TextView descView = new TextView(context);
-        descView.setText("Enter your Gemini API key to use Gemini cloud models. Choose the model in AI settings.");
+        descView.setText(YumiLocale.getString(R.string.YumiAiApiKeyDescription));
         descView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         descView.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
         descView.setGravity(Gravity.CENTER);
@@ -91,15 +91,32 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         inputField.setHintTextColor(Theme.getColor(Theme.key_dialogTextGray2));
         inputField.setBackground(null);
         inputField.setSingleLine(true);
+        inputField.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         inputContainer.addView(inputField, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f));
+
+        TextView visibilityButton = new TextView(context);
+        visibilityButton.setText(YumiLocale.getString(R.string.YumiRevealSecret));
+        visibilityButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        visibilityButton.setTypeface(AndroidUtilities.bold());
+        visibilityButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton));
+        visibilityButton.setPadding(dp(6), dp(8), dp(6), dp(8));
+        visibilityButton.setOnClickListener(v -> {
+            int selection = inputField.getSelectionStart();
+            boolean reveal = inputField.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod;
+            inputField.setTransformationMethod(reveal ? null : android.text.method.PasswordTransformationMethod.getInstance());
+            inputField.setSelection(Math.max(0, Math.min(selection, inputField.length())));
+            visibilityButton.setText(YumiLocale.getString(reveal ? R.string.YumiConcealSecret : R.string.YumiRevealSecret));
+        });
+        inputContainer.addView(visibilityButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
         // Paste button
         TextView pasteButton = new TextView(context);
-        pasteButton.setText("📋 Paste");
+        pasteButton.setText("📋 " + YumiLocale.getString(R.string.YumiPaste));
         pasteButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         pasteButton.setTypeface(AndroidUtilities.bold());
         pasteButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton));
-        pasteButton.setPadding(dp(10), dp(8), dp(10), dp(8));
+        pasteButton.setPadding(dp(6), dp(8), dp(6), dp(8));
         GradientDrawable pasteBg = new GradientDrawable();
         pasteBg.setCornerRadius(dp(8));
         pasteBg.setColor(Theme.getColor(Theme.key_featuredStickers_addButton) & 0x1FFFFFFF);
@@ -122,7 +139,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
 
         // Direct link to get API Key
         TextView getKeyLink = new TextView(context);
-        getKeyLink.setText("🔗 Get free key at Google AI Studio (aistudio.google.com)");
+        getKeyLink.setText("🔗 " + YumiLocale.getString(R.string.YumiAiGetFreeKey));
         getKeyLink.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         getKeyLink.setTextColor(Theme.getColor(Theme.key_chat_messageLinkIn));
         getKeyLink.setGravity(Gravity.CENTER);
@@ -166,7 +183,11 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         saveBtn.setPadding(0, dp(12), 0, dp(12));
         saveBtn.setOnClickListener(v -> {
             String key = inputField.getText().toString().trim();
-            YumiConfig.setAiApiKey(key);
+            if (!YumiConfig.setAiApiKey(key)) {
+                android.widget.Toast.makeText(context,
+                        YumiLocale.getString(R.string.YumiAiKeySecureStorageError), android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
             if (listener != null) {
                 listener.onKeySaved(key);
             }

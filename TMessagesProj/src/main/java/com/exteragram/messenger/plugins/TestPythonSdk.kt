@@ -112,8 +112,11 @@ internal object TestPythonSdk {
 
     fun confirm(directory: File) = synchronized(lock) {
         val id = File(directory, ".archive-id").readText()
-        writeSlot(good, directory.name)
+        // Keep the previous good slot authoritative until the in-progress marker
+        // is gone. If the process dies after this point, startup falls back to
+        // the old SDK rather than mistaking a half-committed candidate for good.
         if (!trying.delete()) throw IOException("Could not confirm the test SDK")
+        writeSlot(good, directory.name)
         activeId = id
         FileLog.d("Test Python SDK active: $id")
     }

@@ -2265,6 +2265,9 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 if (validationResult.plugin != null) {
                     InstallPluginBottomSheet(fragment, validationResult, params).show()
                 } else {
+                    org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                        org.telegram.messenger.yumigram.YumiDiagnostics.Event.PLUGIN_ERROR
+                    )
                     BulletinFactory.of(fragment).createSimpleBulletin(
                         R.raw.error,
                         LocaleController.formatString(R.string.PluginInstallError, fileName),

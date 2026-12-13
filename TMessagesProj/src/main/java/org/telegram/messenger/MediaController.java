@@ -80,6 +80,7 @@ import androidx.media3.common.Player;
 import androidx.media3.extractor.jpeg.MotionPhotoDescription;
 import androidx.media3.extractor.jpeg.XmpMotionPhotoDescriptionParser;
 
+import org.telegram.messenger.yumigram.player.YumiPlayerController;
 import org.telegram.ui.AspectRatioFrameLayout;
 import com.google.android.gms.cast.MediaMetadata;
 import com.google.android.gms.common.images.WebImage;
@@ -2623,6 +2624,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     FileLog.e(e);
                 }
             }
+            YumiPlayerController.attachEqualizer(0);
             audioPlayer = null;
             Theme.unrefAudioVisualizeDrawable(playingMessageObject);
         } else if (videoPlayer != null) {
@@ -3101,6 +3103,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
+                    YumiPlayerController.attachEqualizer(0);
                     audioPlayer = null;
                     Theme.unrefAudioVisualizeDrawable(playingMessageObject);
                 } else {
@@ -3990,6 +3993,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             closeRoundPip();
             try {
                 audioPlayer = new VideoPlayer();
+                if (messageObject.isMusic()) {
+                    VideoPlayer music = audioPlayer;
+                    music.setMusicSessionListener(session -> {
+                        if (audioPlayer == music) YumiPlayerController.attachEqualizer(session);
+                    });
+                }
                 int tag = ++playerNum;
                 audioPlayer.setDelegate(new VideoPlayer.VideoPlayerDelegate() {
                     @Override
@@ -4169,6 +4178,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         reporter = null;
                     }
                     audioPlayer.releasePlayer(true);
+                    YumiPlayerController.attachEqualizer(0);
                     audioPlayer = null;
                     Theme.unrefAudioVisualizeDrawable(playingMessageObject);
                     isPaused = false;
@@ -6103,19 +6113,47 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public static void saveFile(String fullPath, Context context, final int type, final String name, final String mime, final Utilities.Callback<Uri> onSaved, boolean showProgress) {
+        saveFile(fullPath, context, type, name, mime, onSaved, showProgress, null);
+    }
+
+    /** Optional completion callback reports both success and failure; existing callers retain success-only semantics. */
+    public static void saveFile(String fullPath, Context context, final int type, final String name, final String mime,
+                                final Utilities.Callback<Uri> onSaved, boolean showProgress,
+                                final Utilities.Callback<Boolean> onFinished) {
+        saveFile(fullPath, context, type, name, mime, onSaved, showProgress, onFinished, false);
+    }
+
+    /** Export app-owned media after the caller has applied the message's export policy. */
+    public static void saveTrustedAppMediaFile(String fullPath, Context context, final int type,
+                                               final Utilities.Callback<Boolean> onFinished) {
+        saveFile(fullPath, context, type, null, null, null, true, onFinished, true);
+    }
+
+    public static void saveTrustedAppMediaFile(String fullPath, Context context, final int type,
+                                               final Utilities.Callback<Uri> onSaved,
+                                               final Utilities.Callback<Boolean> onFinished) {
+        saveFile(fullPath, context, type, null, null, onSaved, true, onFinished, true);
+    }
+
+    /** Trusted app-owned media may be copied out when its caller has already checked export policy. */
+    private static void saveFile(String fullPath, Context context, final int type, final String name, final String mime,
+                                 final Utilities.Callback<Uri> onSaved, boolean showProgress,
+                                 final Utilities.Callback<Boolean> onFinished, boolean allowInternalSource) {
         if (fullPath == null || context == null) {
+            if (onFinished != null) AndroidUtilities.runOnUIThread(() -> onFinished.run(false));
             return;
         }
 
         File file = null;
         if (!TextUtils.isEmpty(fullPath)) {
             file = new File(fullPath);
-            if (!file.exists() || AndroidUtilities.isInternalUri(Uri.fromFile(file))) {
+            if (!file.exists() || !allowInternalSource && AndroidUtilities.isInternalUri(Uri.fromFile(file))) {
                 file = null;
             }
         }
 
         if (file == null) {
+            if (onFinished != null) AndroidUtilities.runOnUIThread(() -> onFinished.run(false));
             return;
         }
 
@@ -6155,11 +6193,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     } else {
                         File destFile;
                         if (type == 0) {
-                            destFile = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Telegram");
+                            destFile = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                                    allowInternalSource ? "Yumigram" : "Telegram");
                             destFile.mkdirs();
                             destFile = new File(destFile, AndroidUtilities.generateFileName(0, FileLoader.getFileExtension(sourceFile)));
                         } else if (type == 1) {
-                            destFile = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Telegram");
+                            destFile = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                                    allowInternalSource ? "Yumigram" : "Telegram");
                             destFile.mkdirs();
                             destFile = new File(destFile, AndroidUtilities.generateFileName(1, FileLoader.getFileExtension(sourceFile)));
                         } else {
@@ -6197,7 +6237,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                             try {
                                 @SuppressLint("DiscouragedPrivateApi") Method getInt = FileDescriptor.class.getDeclaredMethod("getInt$");
                                 int fdint = (Integer) getInt.invoke(inputStream.getFD());
-                                if (AndroidUtilities.isInternalUri(fdint)) {
+                                if (!allowInternalSource && AndroidUtilities.isInternalUri(fdint)) {
                                     if (finalProgress != null) {
                                         AndroidUtilities.runOnUIThread(() -> {
                                             try {
@@ -6249,11 +6289,20 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         }
                         uri = Uri.fromFile(destFile);
                     }
-                    if (result && onSaved != null) {
-                        AndroidUtilities.runOnUIThread(() -> onSaved.run(uri));
+                    final boolean saved = result;
+                    if (saved && onSaved != null || onFinished != null) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (saved && onSaved != null) {
+                                try { onSaved.run(uri); } catch (Exception callbackError) { FileLog.e(callbackError); }
+                            }
+                            if (onFinished != null) {
+                                try { onFinished.run(saved); } catch (Exception callbackError) { FileLog.e(callbackError); }
+                            }
+                        });
                     }
                 } catch (Exception e) {
                     FileLog.e(e);
+                    if (onFinished != null) AndroidUtilities.runOnUIThread(() -> onFinished.run(false));
                 }
                 if (finalProgress != null) {
                     AndroidUtilities.runOnUIThread(() -> {
@@ -6269,6 +6318,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     });
                 }
             }).start();
+        } else if (onFinished != null) {
+            AndroidUtilities.runOnUIThread(() -> onFinished.run(false));
         }
     }
 

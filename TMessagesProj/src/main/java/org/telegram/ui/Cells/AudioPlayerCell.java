@@ -27,6 +27,7 @@ import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import androidx.core.view.ViewCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DownloadController;
@@ -41,6 +42,8 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.yumigram.YumiConfig;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -84,6 +87,8 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
     private StaticLayout descriptionLayout;
 
     private final ImageView optionsButton;
+    private int moveUpAccessibilityAction;
+    private int moveDownAccessibilityAction;
 
     private MessageObject currentMessageObject;
     private boolean needDivider;
@@ -119,7 +124,7 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         });
 
         radialProgress = new RadialProgress2(this, resourcesProvider);
-        if (YumiConfig.isSpotifyPlayerEnabled() || Theme.isCurrentThemeDark()) {
+        if (isSpotifyYumiPlayerEnabled() || Theme.isCurrentThemeDark()) {
             radialProgress.setColors(0xFF282828, 0xFF383838, 0xFF1DB954, 0xFF1ED760);
         } else {
             radialProgress.setColorKeys(Theme.key_chat_inLoader, Theme.key_chat_inLoaderSelected, Theme.key_chat_inMediaIcon, Theme.key_chat_inMediaIconSelected);
@@ -194,6 +199,8 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         optionsButton.setVisibility(reorder || onOptions != null ? View.VISIBLE : View.GONE);
         optionsButton.setOnClickListener(onOptions);
         optionsButton.setOnTouchListener(onReorderTouchListener);
+        optionsButton.setContentDescription(LocaleController.getString(reorder
+                ? R.string.YumiDockDragToReorder : R.string.AccDescrMoreOptions));
         final TLRPC.Document document = messageObject.getDocument();
         final TLRPC.PhotoSize thumb = document != null ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 90) : null;
         if (thumb instanceof TLRPC.TL_photoSize || thumb instanceof TLRPC.TL_photoSizeProgressive) {
@@ -206,7 +213,7 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
                 radialProgress.setColorKeys(Theme.key_chat_inLoader, Theme.key_chat_inLoaderSelected, Theme.key_chat_inMediaIcon, Theme.key_chat_inMediaIconSelected);
             } else {
                 radialProgress.setImageOverlay(null, null, null);
-                if (YumiConfig.isSpotifyPlayerEnabled() || Theme.isCurrentThemeDark()) {
+                if (isSpotifyYumiPlayerEnabled() || Theme.isCurrentThemeDark()) {
                     radialProgress.setColors(0xFF282828, 0xFF383838, 0xFF1DB954, 0xFF1ED760);
                 } else {
                     radialProgress.setColorKeys(Theme.key_chat_inLoader, Theme.key_chat_inLoaderSelected, Theme.key_chat_inMediaIcon, Theme.key_chat_inMediaIconSelected);
@@ -215,6 +222,37 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         }
         requestLayout();
         updateButtonState(false, false);
+    }
+
+    /** Exposes keyboard/screen-reader reorder actions on the visible drag handle. */
+    public void setReorderAccessibilityActions(Runnable moveUp, Runnable moveDown) {
+        if (moveUpAccessibilityAction != 0) {
+            ViewCompat.removeAccessibilityAction(optionsButton, moveUpAccessibilityAction);
+            moveUpAccessibilityAction = 0;
+        }
+        if (moveDownAccessibilityAction != 0) {
+            ViewCompat.removeAccessibilityAction(optionsButton, moveDownAccessibilityAction);
+            moveDownAccessibilityAction = 0;
+        }
+        if (moveUp != null) {
+            moveUpAccessibilityAction = ViewCompat.addAccessibilityAction(optionsButton,
+                    LocaleController.getString(R.string.YumiDockUp), (view, arguments) -> {
+                        moveUp.run();
+                        return true;
+                    });
+        }
+        if (moveDown != null) {
+            moveDownAccessibilityAction = ViewCompat.addAccessibilityAction(optionsButton,
+                    LocaleController.getString(R.string.YumiDockDown), (view, arguments) -> {
+                        moveDown.run();
+                        return true;
+                    });
+        }
+    }
+
+    private static boolean isSpotifyYumiPlayerEnabled() {
+        return UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM
+                && YumiConfig.isSpotifyPlayerEnabled();
     }
 
     @Override

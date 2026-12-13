@@ -1,0 +1,373 @@
+package org.telegram.ui;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.ClipData;
+import android.text.TextUtils;
+import android.view.DragEvent;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.exteragram.messenger.badges.YumiBadgeDrawable;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.yumigram.YumiConfig;
+import org.telegram.messenger.yumigram.YumiGhostController;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+import org.telegram.messenger.yumigram.update.YumiUpdateManager;
+import org.telegram.messenger.yumigram.settings.YumiSettingsRegistry;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+
+import static org.telegram.messenger.AndroidUtilities.dp;
+import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
+
+/** The shortcuts are account-specific. Assigning an existing shortcut swaps the two slots. */
+final class YumiDashboard extends LinearLayout {
+    private final YumiSettingsActivity owner;
+    private final SharedPreferences prefs;
+    private final int[] labels = {R.string.YumiSectionGhost, R.string.YumiSectionAI, R.string.YumiStyleShort,
+            R.string.YumiMusicShort, R.string.YumigramBadgeTitle, R.string.YumiSectionPlugins};
+    private final int[] icons = {R.drawable.yumi_category_ghost, R.drawable.yumi_category_ai,
+            R.drawable.yumi_category_interface, R.drawable.yumi_category_player,
+            R.drawable.yumi_category_badge, R.drawable.yumi_category_plugins};
+    private final int[] slots = new int[3];
+    private final int accent;
+    private HomeComposition composition;
+
+    YumiDashboard(Context context, YumiSettingsActivity owner) {
+        super(context);
+        this.owner = owner;
+        setOrientation(VERTICAL);
+        setPadding(dp(12), dp(10), dp(12), dp(10));
+        accent = Theme.getColor(Theme.key_featuredStickers_addButton, owner.getResourceProvider());
+        composition = HomeComposition.create(owner.getResourceProvider());
+        int account = owner.getCurrentAccount();
+        long id = UserConfig.getInstance(account).getClientUserId();
+        // A logged-out account slot must not share quick shortcuts with other
+        // empty slots. Keep the historical owner key for signed-in accounts.
+        String preferenceOwner = id != 0 ? Long.toString(id) : "slot" + account;
+        prefs = context.getSharedPreferences("yumi_home_" + preferenceOwner, Context.MODE_PRIVATE);
+        loadSlots();
+    }
+
+    private void loadSlots() {
+        boolean[] used = new boolean[labels.length];
+        boolean changed = false;
+        for (int i = 0; i < slots.length; i++) {
+            int stored = prefs.getInt("shortcut" + i, i);
+            int slot = stored;
+            if (slot < 0 || slot >= labels.length || used[slot]) {
+                slot = -1;
+                for (int candidate = 0; candidate < labels.length; candidate++) {
+                    if (!used[candidate]) { slot = candidate; break; }
+                }
+            }
+            if (slot < 0) slot = i % labels.length;
+            slots[i] = slot;
+            used[slot] = true;
+            changed |= stored != slot;
+        }
+        if (changed) {
+            SharedPreferences.Editor editor = prefs.edit();
+            for (int i = 0; i < slots.length; i++) editor.putInt("shortcut" + i, slots[i]);
+            editor.apply();
+        }
+    }
+
+    static String style() {
+        int label = switch (UiStyleManager.getCurrent()) {
+            case MD3_PIXEL -> R.string.YumiStyleMd3Pixel;
+            case LIQUID_GLASS_IOS -> R.string.YumiStyleLiquidGlass;
+            case STANDARD_TELEGRAM -> R.string.YumiStyleStandard;
+            case YUMI -> R.string.YumiStyleYumi;
+        };
+        return getString(label);
+    }
+
+    private String value(int action) {
+        YumiGhostController ghost = YumiGhostController.forAccount(owner.getCurrentAccount());
+        return switch (action) {
+            case 0 -> ghost.active() ? Integer.bitCount(ghost.mask()) + " / 5" : getString(R.string.YumiOff);
+            case 1 -> !YumiConfig.isAiEnabled() ? getString(R.string.YumiOff)
+                    : YumiConfig.isLocalAi() ? getString(R.string.YumiLocalShort) : getString(R.string.YumiAiModeCloud);
+            case 2 -> style();
+            case 3 -> getString(R.string.YumiEqualizer) + " · " + getString(YumiConfig.isEqualizerEnabled() ? R.string.YumiOn : R.string.YumiOff);
+            case 4 -> getString(R.string.YumigramBadgeFrame) + " · " + getString(R.string.YumigramBadgeLayers)
+                    + " · " + getString(R.string.YumigramBadgePixel);
+            default -> getString(R.string.YumiPluginsOpen);
+        };
+    }
+
+    private TextView text(String label, int size, boolean strong) {
+        TextView t = new TextView(getContext());
+        t.setText(label);
+        t.setTextSize(size);
+        t.setTextColor(strong ? Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, owner.getResourceProvider()) : accent);
+        if (strong) t.setTypeface(AndroidUtilities.bold());
+        return t;
+    }
+
+    private LinearLayout panel(boolean vertical, int radius, float tint) {
+        LinearLayout panel = new LinearLayout(getContext());
+        panel.setOrientation(vertical ? VERTICAL : HORIZONTAL);
+        panel.setGravity(vertical ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        panel.setPadding(dp(10),dp(13),dp(10),dp(13));
+        boolean hasVariantMaterial = composition != null;
+        GradientDrawable shape = hasVariantMaterial
+                ? org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                        owner.getResourceProvider(), composition.style,
+                        org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD)
+                : new GradientDrawable();
+        shape.setCornerRadius(dp(radius));
+        if (!hasVariantMaterial) shape.setColor(Theme.multAlpha(accent, tint));
+        panel.setBackground(shape);
+        panel.setForeground(Theme.createRadSelectorDrawable(Theme.multAlpha(accent, .14f), radius, radius));
+        return panel;
+    }
+
+    void refresh() {
+        loadSlots();
+        composition = HomeComposition.create(owner.getResourceProvider());
+        removeAllViews();
+        LinearLayout release = panel(false, 22, .11f);
+        ImageView logo = new ImageView(getContext());
+        logo.setImageDrawable(new YumiBadgeDrawable(1));
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        release.addView(logo,dp(40),dp(40));
+        LinearLayout info = new LinearLayout(getContext());
+        info.setOrientation(VERTICAL);
+        info.setPadding(dp(14),0,0,0);
+        String releaseTitle = "Yumigram  " + YumiUpdateManager.CURRENT_VERSION;
+        info.addView(text(releaseTitle,18,true));
+        YumiUpdateManager.UpdateInfo latest = YumiUpdateManager.getCachedUpdate();
+        String releaseStatus = latest != null && latest.isNewerThan(YumiUpdateManager.CURRENT_VERSION)
+                ? getString(R.string.YumiUpdateAvailable) + "  " + latest.tagName : getString(R.string.YumiUpdateCheckButton);
+        info.addView(text(releaseStatus,14,false));
+        release.addView(info, new LayoutParams(0,LayoutParams.WRAP_CONTENT,1));
+        release.setFocusable(true);
+        release.setClickable(true);
+        release.setContentDescription(releaseTitle + ", " + releaseStatus);
+        release.setOnClickListener(v -> owner.presentFragment(new YumiUpdateActivity()));
+        addView(release);
+        LinearLayout quickHeader = new LinearLayout(getContext());
+        quickHeader.setGravity(Gravity.CENTER_VERTICAL);
+        quickHeader.setPadding(dp(6), dp(10), dp(2), dp(4));
+        TextView quick = text(getString(R.string.YumiQuickAccess), 14, true);
+        quickHeader.addView(quick, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        ImageView edit = new ImageView(getContext());
+        edit.setImageResource(R.drawable.msg_edit);
+        edit.setColorFilter(accent);
+        edit.setPadding(dp(9), dp(9), dp(9), dp(9));
+        edit.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(accent, .14f), 18, 18));
+        edit.setContentDescription(getString(R.string.Edit) + " · " + getString(R.string.YumiQuickAccess));
+        edit.setFocusable(true);
+        edit.setClickable(true);
+        edit.setOnClickListener(v -> editSlot());
+        quickHeader.addView(edit, dp(36), dp(36));
+        addView(quickHeader);
+        boolean stacked = getResources().getConfiguration().fontScale >= 1.3f ||
+                getResources().getConfiguration().screenWidthDp < 350;
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(stacked ? VERTICAL : HORIZONTAL);
+        addView(row);
+        for (int i = 0; i < slots.length; i++) {
+            final int slot = i, action = slots[i];
+            LinearLayout tile = panel(!stacked, 16, .075f);
+            ImageView icon = new ImageView(getContext());
+            icon.setImageResource(icons[action]);
+            icon.setColorFilter(accent);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            tile.addView(icon,dp(23),dp(23));
+            TextView label = text(getString(labels[action]),14,true);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(dp(4),stacked ? 0 : dp(7),dp(4),dp(2));
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            tile.addView(label,stacked ? new LayoutParams(0,LayoutParams.WRAP_CONTENT,1)
+                    : new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT));
+            TextView summary = text(value(action),12,false);
+            summary.setGravity(Gravity.CENTER);
+            summary.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            tile.addView(summary);
+            ImageView dragHandle = new ImageView(getContext());
+            dragHandle.setImageResource(R.drawable.yumi_drag_handle);
+            dragHandle.setColorFilter(Theme.multAlpha(accent, .72f));
+            dragHandle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LayoutParams handleParams = new LayoutParams(dp(16), dp(16));
+            if (stacked) handleParams.setMarginStart(dp(5));
+            else handleParams.topMargin = dp(5);
+            tile.addView(dragHandle, handleParams);
+            tile.setFocusable(true);
+            tile.setClickable(true);
+            tile.setContentDescription(getString(labels[action]) + ", " + value(action)
+                    + ". " + getString(R.string.YumiDragToReorder));
+            tile.setOnClickListener(v -> owner.openShortcut(action, v));
+            tile.setOnLongClickListener(v -> {
+                if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return true; }
+                ClipData data = ClipData.newPlainText("yumi-shortcut", Integer.toString(slot));
+                View.DragShadowBuilder shadow = new View.DragShadowBuilder(v);
+                if (android.os.Build.VERSION.SDK_INT >= 24) {
+                    return v.startDragAndDrop(data, shadow, slot, 0);
+                }
+                return v.startDrag(data, shadow, slot, 0);
+            });
+            tile.setOnDragListener((target, event) -> {
+                switch (event.getAction()) {
+                    case DragEvent.ACTION_DRAG_STARTED:
+                        return event.getClipDescription() != null
+                                && TextUtils.equals("yumi-shortcut", event.getClipDescription().getLabel());
+                    case DragEvent.ACTION_DRAG_ENTERED:
+                        target.setAlpha(.72f);
+                        target.setScaleX(.97f);
+                        target.setScaleY(.97f);
+                        return true;
+                    case DragEvent.ACTION_DRAG_EXITED:
+                    case DragEvent.ACTION_DRAG_ENDED:
+                        target.setAlpha(1f);
+                        target.setScaleX(1f);
+                        target.setScaleY(1f);
+                        return true;
+                    case DragEvent.ACTION_DROP:
+                        if (!owner.isSettingsAccountCurrent()) {
+                            owner.showSettingsAccountChanged();
+                            return false;
+                        }
+                        Object local = event.getLocalState();
+                        if (!(local instanceof Integer)) return false;
+                        int from = (Integer) local;
+                        if (from < 0 || from >= slots.length) return false;
+                        int to = slot;
+                        if (from != to) {
+                            int displaced = slots[to];
+                            int value = slots[from];
+                            slots[from] = slots[to];
+                            slots[to] = value;
+                            SharedPreferences.Editor editor = prefs.edit();
+                            for (int i = 0; i < slots.length; i++) editor.putInt("shortcut" + i, slots[i]);
+                            editor.apply();
+                            org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
+                                    R.string.YumiQuickAccess,
+                                    getString(labels[displaced]), getString(labels[value]));
+                            post(YumiDashboard.this::refresh);
+                        }
+                        return true;
+                    default:
+                        return true;
+                }
+            });
+            LayoutParams lp = stacked ? new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT)
+                    : new LayoutParams(0,LayoutParams.MATCH_PARENT,1);
+            if (i > 0) { if (stacked) lp.topMargin = dp(6); else lp.setMarginStart(dp(7)); }
+            row.addView(tile,lp);
+        }
+        java.util.Set<String> favorites = prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet());
+        if (!favorites.isEmpty()) {
+            TextView pinned = text(getString(R.string.YumiPinnedSettings), 14, true);
+            pinned.setPadding(dp(6), dp(16), dp(6), dp(8));
+            addView(pinned);
+            for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
+                if (!favorites.contains(entry.key)) continue;
+                LinearLayout item = panel(false, 14, .055f);
+                TextView title = text(getString(entry.title), 14, true);
+                title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                item.addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+                Boolean enabled = YumiSettingsRegistry.getBoolean(entry.key);
+                String state = getString(Boolean.TRUE.equals(enabled) ? R.string.YumiOn : R.string.YumiOff);
+                TextView stateView = text(state, 13, false);
+                stateView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                item.addView(stateView);
+                item.setFocusable(true);
+                item.setClickable(true);
+                item.setContentDescription(getString(entry.title) + ", " + state);
+                item.setOnClickListener(v -> owner.openSetting(entry.section, entry.title, entry.key));
+                item.setOnLongClickListener(v -> {
+                    if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return true; }
+                    toggleFavorite(entry.key);
+                    refresh();
+                    return true;
+                });
+                LayoutParams itemParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                itemParams.topMargin = dp(5);
+                addView(item, itemParams);
+            }
+        }
+    }
+
+    boolean toggleFavorite(String key) {
+        if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return false; }
+        java.util.HashSet<String> updated = new java.util.HashSet<>(prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet()));
+        boolean removed = !updated.add(key);
+        if (removed) updated.remove(key);
+        prefs.edit().putStringSet("favoriteSettings", updated).apply();
+        YumiSettingsRegistry.Entry entry = null;
+        for (YumiSettingsRegistry.Entry candidate : YumiSettingsRegistry.entries())
+            if (candidate.key.equals(key)) { entry = candidate; break; }
+        if (entry != null) YumiSettingsRegistry.recordNamedChange(entry.title,
+                getString(removed ? R.string.YumiPinnedShort : R.string.YumiUnpinnedShort),
+                getString(removed ? R.string.YumiUnpinnedShort : R.string.YumiPinnedShort));
+        refresh();
+        return !removed;
+    }
+
+    boolean isFavorite(String key) {
+        return prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet()).contains(key);
+    }
+
+    boolean hasCustomPreferences() {
+        if (!prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet()).isEmpty()) return true;
+        for (int i = 0; i < slots.length; i++) if (prefs.getInt("shortcut" + i, i) != i) return true;
+        return false;
+    }
+
+    void resetPreferences() {
+        SharedPreferences.Editor editor = prefs.edit().remove("favoriteSettings");
+        for (int i = 0; i < slots.length; i++) {
+            slots[i] = i;
+            editor.remove("shortcut" + i);
+        }
+        editor.apply();
+    }
+
+    boolean matchesPreferences(java.util.List<Integer> shortcuts, java.util.Set<String> favorites) {
+        if (shortcuts == null || shortcuts.size() != slots.length || favorites == null) return false;
+        for (int i = 0; i < slots.length; i++) if (prefs.getInt("shortcut" + i, i) != shortcuts.get(i)) return false;
+        return prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet()).equals(favorites);
+    }
+
+    private void editSlot() {
+        if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
+        String[] titles = new String[slots.length];
+        for (int i = 0; i < slots.length; i++) titles[i] = getString(labels[slots[i]]);
+        owner.showDialog(new AlertDialog.Builder(getContext()).setTitle(getString(R.string.YumiQuickAccess))
+                .setItems(titles, (d, slot) -> {
+                    if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
+                    choose(slot);
+                }).create());
+    }
+
+    private void choose(int slot) {
+        if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
+        String[] choices = new String[labels.length];
+        for (int i = 0; i < choices.length; i++) choices[i] = getString(labels[i]);
+        owner.showDialog(new AlertDialog.Builder(getContext()).setTitle(getString(R.string.YumiQuickAccess))
+                .setItems(choices, (dialog, action) -> {
+                    if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
+                    String previousAction = getString(labels[slots[slot]]);
+                    for (int i = 0; i < slots.length; i++) if (slots[i] == action) slots[i] = slots[slot];
+                    slots[slot] = action;
+                    SharedPreferences.Editor editor = prefs.edit();
+                    for (int i = 0; i < slots.length; i++) editor.putInt("shortcut" + i, slots[i]);
+                    editor.apply();
+                    if (!previousAction.equals(getString(labels[action])))
+                        YumiSettingsRegistry.recordNamedChange(R.string.YumiQuickAccess,
+                                previousAction, getString(labels[action]));
+                    refresh();
+                }).create());
+    }
+}

@@ -24,7 +24,7 @@ on:
           - sdk-test
 
 permissions:
-  contents: write
+  contents: read
 
 # Keep only the newest build for each ref. This avoids spending runner time on
 # commits that have already been superseded while a previous APK is compiling.
@@ -99,6 +99,8 @@ jobs:
     name: Build Yumigram APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
@@ -201,21 +203,82 @@ jobs:
               subprocess.run([sys.executable, "Tools/check_chaquopy_refs.py", str(apk)], check=True)
           PY
 
+      - name: Generate APK checksums
+        if: inputs.target != 'plugin-test'
+        run: |
+          find TMessagesProj/build/outputs/apk -type f -name '*.apk' -execdir sh -c 'sha256sum "$1" > "$1.sha256"' sh {} \;
+
+      - name: Generate stable release changelog
+        if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch --force --unshallow origin "+refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+          fi
+          git fetch --force --tags origin
+          previous_tag="$(git describe --tags --abbrev=0 "${GITHUB_SHA}^" 2>/dev/null || true)"
+          {
+            printf '## Yumigram %s\n\n' "$RELEASE_TAG"
+            if [ -n "$previous_tag" ]; then
+              printf 'Changes since %s:\n\n' "$previous_tag"
+              git log --no-merges --format='- %s (%h)%n%b' "${previous_tag}..${GITHUB_SHA}"
+              printf '\n\n[Compare changes](https://github.com/%s/compare/%s...%s)\n' "$GITHUB_REPOSITORY" "$previous_tag" "$RELEASE_TAG"
+            else
+              printf 'Changes included in this release:\n\n'
+              git log --no-merges -n 100 --format='- %s (%h)%n%b' "$GITHUB_SHA"
+            fi
+          } > "$RUNNER_TEMP/yumigram-release-notes.md"
+          if [ ! -s "$RUNNER_TEMP/yumigram-release-notes.md" ]; then
+            printf '## Yumigram %s\n\nMaintenance release.\n' "$RELEASE_TAG" > "$RUNNER_TEMP/yumigram-release-notes.md"
+          fi
+
+      - name: Upload release changelog
+        if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test'
+        uses: actions/upload-artifact@v4
+        with:
+          name: yumigram-release-notes
+          path: ${{ runner.temp }}/yumigram-release-notes.md
+          if-no-files-found: error
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.target == 'plugin-test' && 'Yumigram-plugin-test-arm64-v8a' || 'Yumigram-arm64-v8a' }}
-          path: TMessagesProj/build/outputs/apk/**/*.apk
+          path: |
+            TMessagesProj/build/outputs/apk/**/*.apk
+            TMessagesProj/build/outputs/apk/**/*.apk.sha256
           if-no-files-found: error
 
-      - name: Release APK
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK and checksum artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: Yumigram-arm64-v8a
+          path: release-assets
+
+      - name: Download release changelog
+        uses: actions/download-artifact@v4
+        with:
+          name: yumigram-release-notes
+          path: release-notes
+
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test'
         with:
           tag_name: ${{ github.ref_name }}
           name: "Yumigram ${{ github.ref_name }} (arm64-v8a)"
-          body: "Yumigram Android ${{ github.ref_name }}. Built from ${{ github.sha }}."
+          body_path: release-notes/yumigram-release-notes.md
+          generate_release_notes: false
           files: |
-            TMessagesProj/build/outputs/apk/**/*.apk
+            release-assets/**/*.apk
+            release-assets/**/*.apk.sha256
           draft: false
           prerelease: false

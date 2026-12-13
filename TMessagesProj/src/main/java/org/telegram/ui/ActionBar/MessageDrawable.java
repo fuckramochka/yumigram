@@ -37,6 +37,7 @@ public class MessageDrawable extends Drawable {
     private int currentBackgroundHeight;
     public Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Paint selectedPaint;
+    private final Paint interfaceOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int currentColor;
     private int currentGradientColor1;
     private int currentGradientColor2;
@@ -595,7 +596,8 @@ public class MessageDrawable extends Drawable {
             return;
         }
         Rect bounds = getBounds();
-        if (paintToUse == null && paint.getStyle() == Paint.Style.FILL && gradientShader == null && overrideRoundRadius == 0 && overrideRounding <= 0) {
+        if (paintToUse == null && UiStyleManager.getCurrent() == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                && paint.getStyle() == Paint.Style.FILL && gradientShader == null && overrideRoundRadius == 0 && overrideRounding <= 0) {
             Drawable background = getBackgroundDrawable();
             if (background != null) {
                 background.setBounds(bounds);
@@ -659,6 +661,43 @@ public class MessageDrawable extends Drawable {
             selectedPaint.setColor(ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * alpha / 255f)));
             canvas.drawPath(path, selectedPaint);
         }
+        drawInterfaceOutline(canvas, path, paintToUse);
+    }
+
+    /** Give non-Telegram variants a restrained contour while preserving the user's theme colors. */
+    private void drawInterfaceOutline(Canvas canvas, Path bubblePath, Paint paintToUse) {
+        if (paintToUse != null || currentType == TYPE_PREVIEW || isCompact()) return;
+        org.telegram.messenger.yumigram.style.InterfaceStyle style = UiStyleManager.getCurrent();
+        if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
+
+        float strength;
+        float width;
+        int color;
+        switch (style) {
+            case MD3_PIXEL:
+                strength = 0.15f;
+                width = 0.9f;
+                color = getColor(Theme.key_chat_messagePanelText);
+                break;
+            case LIQUID_GLASS_IOS:
+                strength = 0.22f;
+                width = 0.75f;
+                color = getColor(Theme.key_windowBackgroundWhiteGrayText);
+                break;
+            case YUMI:
+            default:
+                strength = 0.12f;
+                width = 0.85f;
+                color = getColor(Theme.key_featuredStickers_addButton);
+                break;
+        }
+        interfaceOutlinePaint.setStyle(Paint.Style.STROKE);
+        interfaceOutlinePaint.setStrokeWidth(dp(width));
+        interfaceOutlinePaint.setStrokeJoin(Paint.Join.ROUND);
+        interfaceOutlinePaint.setStrokeCap(Paint.Cap.ROUND);
+        interfaceOutlinePaint.setColor(Theme.multAlpha(color, strength * (alpha / 255f)));
+        canvas.drawPath(bubblePath, interfaceOutlinePaint);
+        interfaceOutlinePaint.setStyle(Paint.Style.FILL);
     }
 
     public Path makePath() {

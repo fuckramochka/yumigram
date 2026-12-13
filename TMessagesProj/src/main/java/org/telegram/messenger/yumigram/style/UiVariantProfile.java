@@ -150,12 +150,34 @@ public final class UiVariantProfile {
         try {
             JSONObject json = new JSONObject(value);
             int schema = json.optInt("schema", 0);
-            return schema >= OLDEST_SCHEMA_VERSION && schema <= SCHEMA_VERSION
-                    && (expectedVariant == null || expectedVariant.key.equals(json.optString("variant", "")))
-                    && Density.valueOf(json.optString("density", "").toUpperCase(java.util.Locale.ROOT)) != null
-                    && json.has("reduced_motion")
-                    && (schema < SCHEMA_VERSION || enumValue(TextScale.class,
-                            json.optString("text_scale", ""), null) != null);
+            if (schema < OLDEST_SCHEMA_VERSION || schema > SCHEMA_VERSION
+                    || expectedVariant != null && !expectedVariant.key.equals(json.optString("variant", ""))
+                    || !validEnum(Density.class, json, "density")
+                    || !(json.opt("reduced_motion") instanceof Boolean)) return false;
+            boolean completeCurrentSchema = schema < SCHEMA_VERSION
+                    || json.has("glass_effects") && json.has("avatar_shape") && json.has("message_shape")
+                    && json.has("profile_header") && json.has("text_scale");
+            return completeCurrentSchema
+                    && optionalEnum(GlassEffects.class, json, "glass_effects")
+                    && optionalEnum(AvatarShape.class, json, "avatar_shape")
+                    && optionalEnum(MessageShape.class, json, "message_shape")
+                    && optionalEnum(ProfileHeaderStyle.class, json, "profile_header")
+                    && (schema < SCHEMA_VERSION && !json.has("text_scale")
+                        || validEnum(TextScale.class, json, "text_scale"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static <T extends Enum<T>> boolean optionalEnum(Class<T> type, JSONObject json, String key) {
+        return !json.has(key) || validEnum(type, json, key);
+    }
+
+    private static <T extends Enum<T>> boolean validEnum(Class<T> type, JSONObject json, String key) {
+        if (!json.has(key)) return false;
+        try {
+            Enum.valueOf(type, json.getString(key).toUpperCase(java.util.Locale.ROOT));
+            return true;
         } catch (Exception ignored) {
             return false;
         }

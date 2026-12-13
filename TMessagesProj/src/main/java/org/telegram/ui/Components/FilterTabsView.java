@@ -1664,9 +1664,12 @@ public class FilterTabsView extends FrameLayout {
             final float add = additionalTabWidth / 2f;
 
             final int indicatorHeight = dp(styleMetrics.indicatorHeight);
-            final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - indicatorHeight / 2;
-            selectorDrawable.setBounds((int) (indicatorX - dp(styleMetrics.itemInset) - add), y,
-                    (int) (indicatorX + indicatorWidth + dp(styleMetrics.itemInset) + add), y + indicatorHeight);
+            final int inset = dp(styleMetrics.underlineIndicator ? 4 : styleMetrics.itemInset);
+            final int y = styleMetrics.underlineIndicator
+                    ? listView.getTop() + listView.getMeasuredHeight() - indicatorHeight - dp(2)
+                    : listView.getTop() + listView.getMeasuredHeight() / 2 - indicatorHeight / 2;
+            selectorDrawable.setBounds((int) (indicatorX - inset - add), y,
+                    (int) (indicatorX + indicatorWidth + inset + add), y + indicatorHeight);
             selectorDrawable.setAlpha(styleMetrics.indicatorAlpha);
             selectorDrawable.draw(canvas);
             canvas.restore();

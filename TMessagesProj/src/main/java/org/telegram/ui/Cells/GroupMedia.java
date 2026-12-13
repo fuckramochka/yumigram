@@ -226,8 +226,9 @@ public class GroupMedia {
         hidden = false;
         final int p = dp(1);
         final int minRad = dp(4);
-        final int rad = dp(UiStyleManager.bubbleRadius() - (UiStyleManager.bubbleRadius() > 2 ? 2 : 0));
-        final int nearRad = Math.min(dp(3), rad);
+        final int rad = dp(UiStyleManager.compactMediaRadius());
+        final int nearRad = UiStyleManager.getCurrent() == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                ? Math.min(dp(3), rad) : dp(UiStyleManager.bubbleNearRadius());
         for (int i = 0; i < holders.size(); ++i) {
             final MediaHolder holder = holders.get(i);
             final GroupedMessagePosition pos = layout.getPosition(holder.media);

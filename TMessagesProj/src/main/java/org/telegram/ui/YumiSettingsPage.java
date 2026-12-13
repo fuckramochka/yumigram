@@ -1,0 +1,56 @@
+package org.telegram.ui;
+
+import android.text.TextUtils;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.util.YumiLocale;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.UniversalFragment;
+
+/** Resolve after the adapter has applied conditional rows and headers. */
+abstract class YumiSettingsPage extends UniversalFragment {
+    int searchTitle;
+    int searchItemId;
+
+    final void revealSearchTarget() {
+        if (searchTitle == 0 && searchItemId == 0) return;
+        listView.post(() -> {
+            if (listView == null || listView.adapter == null || listView.layoutManager == null) return;
+            int position = searchItemId == 0 ? -1 : locateId(searchItemId);
+            if (position < 0 && searchTitle != 0) position = locate(searchTitle);
+            if (position < 0 && searchTitle == R.string.YumiSaveDeletedMedia)
+                position = locate(R.string.YumiAntiDelete);
+            if (position < 0 && searchTitle == R.string.YumiSpotifyDynamicColor)
+                position = locate(R.string.YumiSpotifyPlayer);
+            if (position < 0 && this instanceof YumiAiSettingsActivity)
+                position = locateId(YumiAiSettingsActivity.searchFallbackItemId());
+            if (position < 0 && this instanceof YumiPlayerSettingsActivity)
+                position = locateId(YumiPlayerSettingsActivity.searchFallbackItemId(searchItemId));
+            if (position < 0 && this instanceof YumiUpdateActivity)
+                position = locateId(YumiUpdateActivity.searchFallbackItemId());
+            if (position < 0) return;
+            final int row = position;
+            listView.layoutManager.scrollToPositionWithOffset(row, AndroidUtilities.dp(72));
+            listView.highlightRow(() -> row, 1400);
+        });
+    }
+
+    private int locate(int title) {
+        String label = YumiLocale.getString(title);
+        for (int i = 0; i < listView.adapter.getItemCount(); i++) {
+            UItem item = listView.adapter.getItem(i);
+            if (item != null && item.id != 0 && TextUtils.equals(item.text, label)) return i;
+        }
+        return -1;
+    }
+
+    private int locateId(int id) {
+        if (id == 0) return -1;
+        for (int i = 0; i < listView.adapter.getItemCount(); i++) {
+            UItem item = listView.adapter.getItem(i);
+            if (item != null && item.id == id) return i;
+        }
+        return -1;
+    }
+}

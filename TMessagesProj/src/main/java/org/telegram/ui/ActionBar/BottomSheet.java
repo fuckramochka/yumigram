@@ -1369,8 +1369,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (Build.VERSION.SDK_INT >= 21
                 && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
-            variantSheetBackground = new GradientDrawable();
-            variantSheetBackground.setColor(internalBackgroundColor);
+            variantSheetBackground = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    resourcesProvider,
+                    org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE);
             variantSheetBackground.setCornerRadius(dp(
                     org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sheetRadius));
         }
@@ -1496,6 +1497,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (color != internalBackgroundColor) {
                 shadowDrawable.setColorFilter(themedBackgroundFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
                 internalBackgroundColor = color;
+                if (variantSheetBackground != null) {
+                    variantSheetBackground = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                            resourcesProvider,
+                            org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE);
+                    variantSheetBackground.setCornerRadius(dp(
+                            org.telegram.messenger.yumigram.style.UiStyleManager.shapes().sheetRadius));
+                    if (containerView != null) containerView.setBackgroundDrawable(variantSheetBackground);
+                }
                 if (container != null) {
                     container.invalidate();
                 }

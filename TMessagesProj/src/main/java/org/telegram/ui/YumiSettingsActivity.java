@@ -5,30 +5,30 @@ import android.view.View;
 
 import com.exteragram.messenger.plugins.PluginsConstants;
 import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.plugins.Plugin;
 import com.exteragram.messenger.plugins.hooks.MenuItemRecord;
 import com.exteragram.messenger.plugins.ui.PluginsActivity;
+import com.exteragram.messenger.plugins.ui.PluginSettingsActivity;
 import com.exteragram.messenger.plugins.utils.MenuContextBuilder;
 
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
+import org.telegram.messenger.yumigram.settings.YumiSettingsRegistry;
+import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.update.YumiUpdateManager;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
+import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 
 import java.util.ArrayList;
 
-/**
- * Clean & Minimalist Yumigram Hub.
- * Displays only sleek, clear category buttons without cluttered subtitles:
- * 1. Ghost Mode & Privacy
- * 2. Yumi AI Agent
- * 3. Spotify Music Player & Interface
- * 4. Auto-Updates & Releases
- */
-public class YumiSettingsActivity extends UniversalFragment {
+import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
+
+public class YumiSettingsActivity extends UniversalFragment implements org.telegram.messenger.NotificationCenter.NotificationCenterDelegate {
 
     private static final int ID_MENU_GHOST = 1;
     private static final int ID_MENU_AI = 2;
@@ -36,9 +36,34 @@ public class YumiSettingsActivity extends UniversalFragment {
     private static final int ID_MENU_UPDATE = 4;
     private static final int ID_PLUGINS = 5;
     private static final int ID_EXTERAGRAM_ATTRIBUTION = 6;
+    private static final int ID_BADGES = 8;
+    private static final int ID_MENU_PLAYER = 7;
     private static final int ID_PLUGIN_MENU_START = 1000;
+    private static final int ID_PLUGIN_SETTING_START = 20000;
 
     private java.util.List<MenuItemRecord> pluginMenuItems = java.util.Collections.emptyList();
+    private java.util.List<PluginSettingSearchResult> pluginSettingResults = java.util.Collections.emptyList();
+    private YumiDashboard dashboard;
+    private static final int ID_DIAGNOSTICS = 11;
+    private static final int ID_HISTORY = 12, ID_RESET = 13, ID_BACKUPS = 14;
+    private static final int ID_ARCHIVE = 9, ID_MEDIA = 10;
+    private static final int REQUEST_EXPORT_BACKUP = 5510, REQUEST_IMPORT_BACKUP = 5511;
+    private String settingsQuery = "";
+    private String pendingBackup;
+    private int backupAccount = -1;
+    private long backupOwner;
+    private long settingsOwner;
+
+    private static final class PluginSettingSearchResult {
+        final Plugin plugin;
+        final String title;
+        final String target;
+        PluginSettingSearchResult(Plugin plugin, String title, String target) {
+            this.plugin = plugin;
+            this.title = title;
+            this.target = target;
+        }
+    }
 
     @Override
     protected CharSequence getTitle() {
@@ -53,10 +78,70 @@ public class YumiSettingsActivity extends UniversalFragment {
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
+        YumiSettingsRegistry.beginTracking(this);
+        dashboard = new YumiDashboard(context, this);
+        dashboard.refresh();
         fragmentView = super.createView(context);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
+        SimpleActionBarMenu menu = simpleActionBar.createMenu();
+        ActionBarMenuItem search = menu.addItem(0, R.drawable.outline_header_search, resourceProvider)
+                .setIsSearchField(true)
+                .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+                    @Override
+                    public void onSearchCollapse() {
+                        settingsQuery = "";
+                        updateSettingsList();
+                    }
+
+                    @Override
+                    public void onSearchExpand() {
+                        settingsQuery = "";
+                        updateSettingsList();
+                    }
+
+                    @Override
+                    public void onTextChanged(android.widget.EditText editText) {
+                        settingsQuery = editText.getText().toString();
+                        updateSettingsList();
+                    }
+                });
+        search.setSearchFieldHint(YumiLocale.getString(R.string.Search));
+        org.telegram.messenger.NotificationCenter.getGlobalInstance().addObserver(this,
+                org.telegram.messenger.NotificationCenter.pluginSettingsRegistered);
+        org.telegram.messenger.NotificationCenter.getGlobalInstance().addObserver(this,
+                org.telegram.messenger.NotificationCenter.pluginSettingsUnregistered);
+        loadMissingPluginSettings();
         return fragmentView;
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        org.telegram.messenger.NotificationCenter.getGlobalInstance().removeObserver(this,
+                org.telegram.messenger.NotificationCenter.pluginSettingsRegistered);
+        org.telegram.messenger.NotificationCenter.getGlobalInstance().removeObserver(this,
+                org.telegram.messenger.NotificationCenter.pluginSettingsUnregistered);
+        YumiSettingsRegistry.endTracking(this);
+        super.onFragmentDestroy();
+    }
+
+    @Override
+    public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == org.telegram.messenger.NotificationCenter.pluginSettingsRegistered
+                || id == org.telegram.messenger.NotificationCenter.pluginSettingsUnregistered) {
+            updateSettingsList();
+        }
+    }
+
+    private void loadMissingPluginSettings() {
+        PluginsController controller = PluginsController.getInstance();
+        for (Plugin plugin : controller.getPlugins().values()) {
+            if (plugin != null && plugin.isEnabled()
+                    && controller.getPluginSettingsList(plugin.getId()) == null) {
+                controller.loadPluginSettings(plugin.getId());
+            }
+        }
     }
 
     @Override
@@ -71,74 +156,797 @@ public class YumiSettingsActivity extends UniversalFragment {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSettings)));
-
-        // 1. Ghost Mode & Privacy
-        items.add(UItem.asButton(ID_MENU_GHOST, R.drawable.settings_privacy, YumiLocale.getString(R.string.YumiMenuGhost)));
-
-        // 2. Yumi AI Agent
-        items.add(UItem.asButton(ID_MENU_AI, R.drawable.msg_bot, YumiLocale.getString(R.string.YumiMenuAI)));
-
-        // 3. Spotify Music Player & Interface
-        items.add(UItem.asButton(ID_MENU_INTERFACE, R.drawable.player_new_repeatall, YumiLocale.getString(R.string.YumiMenuInterface)));
-
-        // 4. Auto-Updates & Releases
-        items.add(UItem.asButton(ID_MENU_UPDATE, R.drawable.msg_download_settings, YumiLocale.getString(R.string.YumiMenuUpdate)));
+        int firstResult = items.size();
+        boolean searching = !settingsQuery.trim().isEmpty();
+        if (searching) {
+            var results = YumiSettingsRegistry.search(settingsQuery);
+            for (String section : new String[]{"privacy","interface","player","ai","updates"}) {
+                int label = switch (section) {
+                    case "privacy" -> R.string.YumiPrivacyGroup;
+                    case "interface" -> R.string.YumiMenuInterface;
+                    case "player" -> R.string.YumiMusicShort;
+                    case "ai" -> R.string.YumiMenuAI;
+                    default -> R.string.YumiMenuUpdate;
+                };
+                boolean header = false;
+                for (YumiSettingsRegistry.Entry entry : results) {
+                    if (!entry.section.equals(section)) continue;
+                    if (!header) addResettableHeader(items, getString(label), section);
+                    header = true;
+                    boolean checked = Boolean.TRUE.equals(YumiSettingsRegistry.getBoolean(entry.key));
+                    String state = getString(settingsPathTitle(entry)) + " · "
+                            + getString(checked ? R.string.YumiOn : R.string.YumiOff);
+                    if (dashboard != null && dashboard.isFavorite(entry.key)) state += " · " + getString(R.string.YumiPinnedShort);
+                    UItem row = UItem.asButton(100 + YumiSettingsRegistry.entries().indexOf(entry),
+                            getString(entry.title), state);
+                    row.object = entry;
+                    items.add(row);
+                }
+            }
+        } else {
+            items.add(UItem.asCustom(dashboard));
+            addResettableHeader(items, getString(R.string.YumiPrivacyGroup), "privacy");
+        }
+        if (matches("ghost privacy stealth temporary timer profile presets приватність расписание розклад исключения винятки таймер временно временный профили профіль тимчасово таймер retention deleted retention storage срок хранения хранить архив зберігання термін", R.string.YumiSectionGhost)) {
+            var profile = org.telegram.messenger.yumigram.YumiGhostController.forAccount(currentAccount);
+            items.add(UItem.asButton(ID_MENU_GHOST, R.drawable.yumi_category_ghost, getString(R.string.YumiSectionGhost),
+                    profile.active() ? Integer.bitCount(profile.mask()) + " / 5" : getString(R.string.YumiOff)));
+        }
+        if (matches("archive deleted messages deleted archive search удаленные сообщения архив поиск видалені повідомлення архів пошук", R.string.YumiDeletedArchive))
+            items.add(UItem.asButton(ID_ARCHIVE, R.drawable.msg_delete, getString(R.string.YumiDeletedArchive)));
+        if (matches("secret view once gallery storage occupied space used size auto autosave automatic save selected chats галерея место занято автосохранение автозбереження місце сховище", R.string.YumiSectionSecretMedia))
+            items.add(UItem.asButton(ID_MEDIA, R.drawable.msg_gallery, getString(R.string.YumiSectionSecretMedia)));
+        if (!searching) addResettableHeader(items, getString(R.string.YumiPersonalGroup), "personalization");
+        if (matches("interface style glass pixel yumi design theme density text size avatar profile message shape дизайн интерфейс стиль щільність розмір профіль аватар", R.string.YumiMenuInterface))
+            items.add(UItem.asButton(ID_MENU_INTERFACE, R.drawable.yumi_category_interface, getString(R.string.YumiMenuInterface), YumiDashboard.style()));
+        if (matches("player music spotify audio sleep timer equalizer presets preset dynamic color enhanced плеер музыка таймер сна таймер сну эквалайзер пресеты пресет динамический цвет расширенный", R.string.YumiMusicShort))
+            items.add(UItem.asButton(ID_MENU_PLAYER, R.drawable.yumi_category_player, getString(R.string.YumiMusicShort)));
+        if (matches("badge badges frame layers pixel animation бейджі бейджики значки анімація анимация", R.string.YumigramBadgeTitle))
+            items.add(UItem.asButton(ID_BADGES, R.drawable.yumi_category_badge, getString(R.string.YumigramBadgeTitle)));
+        if (!searching) addResettableHeader(items, getString(R.string.YumiToolsGroup), "ai");
+        if (matches("ai agent assistant copilot gemini model models primary fallback local api key token settings artificial intelligence искусственный интеллект ии агент перевод ответ суммаризация модель основная резервная локальная ключ api токен", R.string.YumiMenuAI))
+            items.add(UItem.asButton(ID_MENU_AI, R.drawable.yumi_category_ai, getString(R.string.YumiMenuAI)));
 
         pluginMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
                 PluginsConstants.MenuItemTypes.MAIN_MENU,
                 MenuContextBuilder.from(this).build());
-        if (!pluginMenuItems.isEmpty()) {
-            items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSectionPlugins)));
-            for (int i = 0; i < pluginMenuItems.size(); i++) {
-                MenuItemRecord record = pluginMenuItems.get(i);
-                if (record.getText() == null || record.getText().isEmpty()) {
-                    continue;
-                }
+        for (int i = 0; i < pluginMenuItems.size(); i++) {
+            MenuItemRecord record = pluginMenuItems.get(i);
+            if (record.getText() != null && !record.getText().isEmpty()
+                    && !settingsQuery.trim().isEmpty()
+                    && YumiSettingsRegistry.matches(settingsQuery, record.getText().toString())) {
                 items.add(UItem.asButton(ID_PLUGIN_MENU_START + i,
-                        record.getIconResId() != 0 ? record.getIconResId() : R.drawable.msg_plugins,
-                        record.getText()));
+                        record.getIconResId() != 0 ? record.getIconResId() : R.drawable.msg_plugins, record.getText()));
             }
         }
+        pluginSettingResults = new java.util.ArrayList<>();
+        if (searching) {
+            PluginsController controller = PluginsController.getInstance();
+            for (java.util.Map.Entry<String, java.util.List<com.exteragram.messenger.plugins.models.SettingItem>> pluginEntry
+                    : controller.getSettings().entrySet()) {
+                Plugin plugin = controller.plugins.get(pluginEntry.getKey());
+                if (plugin == null || !plugin.isEnabled()) continue;
+                for (com.exteragram.messenger.plugins.models.SettingItem setting : pluginEntry.getValue()) {
+                    String settingTitle = getPluginSettingTitle(setting);
+                    if (settingTitle == null || settingTitle.trim().isEmpty()) continue;
+                    String terms = plugin.getName() + " " + settingTitle + " " + getPluginSettingDetails(setting);
+                    if (!YumiSettingsRegistry.matches(settingsQuery, terms)) continue;
+                    String target = getPluginSettingTarget(setting);
+                    pluginSettingResults.add(new PluginSettingSearchResult(plugin, settingTitle, target));
+                    int resultIndex = pluginSettingResults.size() - 1;
+                    String currentValue = getPluginSettingCurrentValue(plugin, setting);
+                    String subtitle = plugin.getName();
+                    if (currentValue != null && !currentValue.isEmpty()) subtitle += " · " + currentValue;
+                    items.add(UItem.asButton(ID_PLUGIN_SETTING_START + resultIndex,
+                            R.drawable.msg_plugins, settingTitle, subtitle));
+                }
+            }
+        }
+        if (matches("plugin plugins extension плагин плагины расширения", R.string.YumiSectionPlugins))
+            items.add(UItem.asButton(ID_PLUGINS, R.drawable.yumi_category_plugins, getString(R.string.YumiSectionPlugins)));
+        if (!searching) addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates");
+        if (matches("update release notes version versions history changelog download install stable apk developer builds token github actions automatic auto check automatically background scheduled проверка обновлений автоматическая проверка обновлений автоматически фоновая автоматична перевірка оновлень оновлення", R.string.YumiMenuUpdate))
+            items.add(UItem.asButton(ID_MENU_UPDATE, R.drawable.yumi_category_update, getString(R.string.YumiMenuUpdate), YumiUpdateManager.CURRENT_VERSION));
+        if (matches("logs debug sdk testing test логи журнали тестування тестирование ошибки помилки", R.string.YumiDiagnosticsTitle))
+            items.add(UItem.asButton(ID_DIAGNOSTICS, R.drawable.msg_customize, getString(R.string.YumiDiagnosticsTitle)));
+        if (matches("about version app yumigram exteragram о приложении версия", R.string.YumiAboutApp))
+            items.add(UItem.asButton(ID_EXTERAGRAM_ATTRIBUTION, R.drawable.msg_info, getString(R.string.YumiAboutApp)));
+        if (!searching) {
+            items.add(UItem.asButton(ID_BACKUPS, R.drawable.msg_download, getString(R.string.YumiStorageBackup)));
+            items.add(UItem.asButton(ID_HISTORY, R.drawable.msg_recent, getString(R.string.YumiSettingsHistory)));
+            items.add(UItem.asButton(ID_RESET, R.drawable.msg_delete, getString(R.string.YumiResetAll)));
+        } else {
+            if (matches("backup export import settings резервная копия экспорт импорт настройки резервна копія експорт імпорт налаштування", R.string.YumiStorageBackup))
+                items.add(UItem.asButton(ID_BACKUPS, R.drawable.msg_download, getString(R.string.YumiStorageBackup)));
+            if (matches("history recent changes settings history история изменений последние изменения історія змін останні зміни", R.string.YumiSettingsHistory))
+                items.add(UItem.asButton(ID_HISTORY, R.drawable.msg_recent, getString(R.string.YumiSettingsHistory)));
+            if (matches("reset settings restore defaults clear configuration сброс сбросить настройки восстановить значения по умолчанию скинути налаштування відновити типові", R.string.YumiResetAll))
+                items.add(UItem.asButton(ID_RESET, R.drawable.msg_delete, getString(R.string.YumiResetAll)));
+        }
+        if (!settingsQuery.trim().isEmpty() && items.size() == firstResult) {
+            items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSettingsNoResults)));
+        }
+    }
 
-        items.add(UItem.asShadow("Yumigram " + YumiUpdateManager.CURRENT_VERSION + " (arm64-v8a)"));
-        items.add(UItem.asButton(ID_PLUGINS, R.drawable.plugins_filled,
-                YumiLocale.getString(R.string.YumiPluginsOpen)));
-        items.add(UItem.asButton(ID_EXTERAGRAM_ATTRIBUTION, R.drawable.msg_info,
-                YumiLocale.getString(R.string.YumiExteraGramAttribution)));
+    private boolean matches(String terms, int label) {
+        String query = settingsQuery == null ? "" : settingsQuery.trim();
+        return query.isEmpty() || YumiSettingsRegistry.matches(query, terms + " " + getString(label));
+    }
+
+    private int settingsPathTitle(YumiSettingsRegistry.Entry entry) {
+        return YumiSettingsRegistry.searchPathTitle(entry);
+    }
+
+    private void addResettableHeader(ArrayList<UItem> items, CharSequence title, String scope) {
+        UItem header = UItem.asGraySection(title, getString(R.string.YumiResetSection), view -> confirmResetSection(scope));
+        header.object = scope;
+        items.add(header);
+    }
+
+    private java.util.List<YumiSettingsRegistry.Entry> entriesForScope(String scope) {
+        java.util.ArrayList<YumiSettingsRegistry.Entry> result = new java.util.ArrayList<>();
+        for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
+            boolean include = "personalization".equals(scope)
+                    ? "interface".equals(entry.section) || "player".equals(entry.section)
+                    : scope.equals(entry.section);
+            if (include) result.add(entry);
+        }
+        return result;
+    }
+
+    private int styleTitle(org.telegram.messenger.yumigram.style.InterfaceStyle style) {
+        return switch (style) {
+            case MD3_PIXEL -> R.string.YumiStyleMd3Pixel;
+            case LIQUID_GLASS_IOS -> R.string.YumiStyleLiquidGlass;
+            case YUMI -> R.string.YumiStyleYumi;
+            default -> R.string.YumiStyleStandard;
+        };
+    }
+
+    private void appendProfileResetPreview(StringBuilder preview,
+            java.util.List<org.telegram.messenger.yumigram.style.InterfaceStyle> profiles) {
+        for (var style : profiles) {
+            preview.append(getString(R.string.YumiResetProfileChange, getString(styleTitle(style)))).append('\n');
+        }
+    }
+
+    private boolean appendDashboardResetPreview(StringBuilder preview) {
+        if (dashboard == null || !dashboard.hasCustomPreferences()) return false;
+        preview.append(getString(R.string.YumiResetDashboardChange)).append('\n');
+        return true;
+    }
+
+    private boolean appendDockResetPreview(StringBuilder preview) {
+        if (!YumiActionDock.hasCustomPreferences(getParentActivity(), currentAccount)) return false;
+        preview.append(getString(R.string.YumiResetDockChange)).append('\n');
+        return true;
+    }
+
+    private boolean appendSpaceResetPreview(StringBuilder preview) {
+        if (!YumiSettingsRegistry.hasCurrentSpaceOverrides()) return false;
+        preview.append(getString(R.string.YumiSpacesTitle)).append('\n');
+        return true;
+    }
+
+    private boolean appendGhostResetPreview(StringBuilder preview) {
+        boolean changed = org.telegram.messenger.yumigram.YumiGhostController.selected().hasResettableConfiguration();
+        if (changed) preview.append(getString(R.string.YumiResetGhostChange)).append('\n');
+        return changed;
+    }
+
+    private boolean appendGalleryRulesResetPreview(StringBuilder preview) {
+        boolean changed = new org.telegram.messenger.yumigram.YumiGallery(currentAccount).hasAutoSaveChats();
+        if (changed) preview.append(getString(R.string.YumiResetGalleryRulesChange)).append('\n');
+        return changed;
+    }
+
+    boolean isSettingsAccountCurrent() {
+        return settingsOwner != 0 && currentAccount >= 0
+                && currentAccount < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT
+                && org.telegram.messenger.UserConfig.selectedAccount == currentAccount
+                && org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId() == settingsOwner;
+    }
+
+    private void confirmResetSection(String scope) {
+        java.util.List<YumiSettingsRegistry.Entry> entries = entriesForScope(scope);
+        java.util.List<org.telegram.messenger.yumigram.style.InterfaceStyle> profiles = "personalization".equals(scope)
+                ? YumiSettingsRegistry.changedInterfaceProfiles() : java.util.Collections.emptyList();
+        boolean dashboardChanged = "personalization".equals(scope) && dashboard != null && dashboard.hasCustomPreferences();
+        boolean dockChanged = "personalization".equals(scope)
+                && YumiActionDock.hasCustomPreferences(getParentActivity(), currentAccount);
+        boolean spacesChanged = "personalization".equals(scope) && YumiSettingsRegistry.hasCurrentSpaceOverrides();
+        boolean retentionChanged = "privacy".equals(scope)
+                && YumiConfig.getDeletedRetentionDays() != 30;
+        boolean ghostScheduleChanged = "privacy".equals(scope)
+                && org.telegram.messenger.yumigram.YumiGhostController.selected().hasResettableConfiguration();
+        boolean galleryRulesChanged = "privacy".equals(scope)
+                && new org.telegram.messenger.yumigram.YumiGallery(currentAccount).hasAutoSaveChats();
+        boolean badgeMotionChanged = "personalization".equals(scope)
+                && YumiSettingsRegistry.getBadgeMotion() != 2;
+        boolean equalizerCurveChanged = "personalization".equals(scope)
+                && org.telegram.messenger.yumigram.player.YumiPlayerController.hasSavedCurve();
+        java.util.ArrayList<YumiSettingsRegistry.Entry> changes = new java.util.ArrayList<>();
+        StringBuilder preview = new StringBuilder();
+        for (YumiSettingsRegistry.Entry entry : entries) {
+            boolean before = Boolean.TRUE.equals(YumiSettingsRegistry.getBoolean(entry.key));
+            boolean after = YumiSettingsRegistry.defaultValue(entry.key);
+            if (before == after) continue;
+            changes.add(entry);
+            preview.append(getString(entry.title)).append(" · ")
+                    .append(getString(before ? R.string.YumiOn : R.string.YumiOff)).append(" → ")
+                    .append(getString(after ? R.string.YumiOn : R.string.YumiOff)).append('\n');
+        }
+        appendProfileResetPreview(preview, profiles);
+        if (dashboardChanged) appendDashboardResetPreview(preview);
+        if (dockChanged) appendDockResetPreview(preview);
+        if (spacesChanged) appendSpaceResetPreview(preview);
+        if (retentionChanged) preview.append(YumiLocale.formatString("YumiBackupRetentionWillUpdate",
+                R.string.YumiBackupRetentionWillUpdate, YumiConfig.getDeletedRetentionDays(), 30)).append('\n');
+        if (ghostScheduleChanged) preview.append(getString(R.string.YumiResetGhostChange)).append('\n');
+        if (galleryRulesChanged) preview.append(getString(R.string.YumiResetGalleryRulesChange)).append('\n');
+        if (badgeMotionChanged) appendBadgeMotionResetPreview(preview);
+        if (equalizerCurveChanged) preview.append(getString(R.string.YumiResetEqualizerChange)).append('\n');
+        if (changes.isEmpty() && profiles.isEmpty() && !dashboardChanged && !dockChanged && !spacesChanged && !retentionChanged && !ghostScheduleChanged && !galleryRulesChanged && !badgeMotionChanged && !equalizerCurveChanged) {
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                    .setTitle(getString(R.string.YumiResetSection)).setMessage(getString(R.string.YumiResetNoChanges))
+                    .setPositiveButton(getString(R.string.OK), null).create());
+            return;
+        }
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview.toString())
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.Reset), (dialog, which) -> {
+                    if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+                    for (YumiSettingsRegistry.Entry entry : changes)
+                        YumiSettingsRegistry.setBoolean(entry.key, YumiSettingsRegistry.defaultValue(entry.key));
+                    if (!profiles.isEmpty()) YumiSettingsRegistry.resetInterfaceProfiles();
+                    if (dashboardChanged && dashboard != null) dashboard.resetPreferences();
+                    if (dockChanged) YumiActionDock.resetPreferences(getParentActivity(), currentAccount);
+                    if (spacesChanged) YumiSettingsRegistry.resetCurrentSpaces();
+                    if (retentionChanged) YumiSettingsRegistry.resetDeletedRetentionDays();
+                    if (ghostScheduleChanged)
+                        org.telegram.messenger.yumigram.YumiGhostController.selected().resetConfiguration();
+                    if (galleryRulesChanged)
+                        new org.telegram.messenger.yumigram.YumiGallery(currentAccount).resetAutoSaveChats();
+                    if (badgeMotionChanged) YumiSettingsRegistry.resetBadgeMotion();
+                    if (equalizerCurveChanged)
+                        org.telegram.messenger.yumigram.player.YumiPlayerController.resetSavedCurve();
+                    if (dashboard != null) dashboard.refresh();
+                    updateSettingsList();
+                }).create());
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        if (!isSettingsAccountCurrent()) {
+            showSettingsAccountChanged();
+            return;
+        }
+        if (dashboard != null) dashboard.refresh();
+        updateSettingsList();
+    }
+
+    void openShortcut(int action, View host) {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        switch (action) {
+            case 0 -> presentFragment(new YumiGhostSettingsActivity());
+            case 1 -> presentFragment(new YumiAiSettingsActivity());
+            case 2 -> presentFragment(new YumiInterfaceSettingsActivity());
+            case 3 -> presentFragment(new YumiPlayerSettingsActivity());
+            case 4 -> com.exteragram.messenger.badges.UserBadgeSpan.showGallery(host);
+            case 5 -> presentFragment(new PluginsActivity());
+        }
+    }
+
+    void openSetting(String section, int title) {
+        openSetting(section, title, "");
+    }
+
+    void openSetting(String section, int title, String query) {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        openTarget(section, title, query);
+    }
+
+    static YumiSettingsPage pageForSearch(String section, int title) {
+        return pageForSearch(section, title, "");
+    }
+
+    static YumiSettingsPage pageForSearch(String section, int title, String query) {
+        String targetQuery = query == null ? "" : query;
+        String targetKey = "";
+        for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
+            if (entry.key.equals(targetQuery)) {
+                targetKey = entry.key;
+                targetQuery = entry.key.replace('_', ' ');
+                break;
+            }
+        }
+        YumiSettingsPage page = switch (section) {
+            case "privacy" -> new YumiGhostSettingsActivity(targetQuery);
+            case "interface" -> new YumiInterfaceSettingsActivity(targetQuery);
+            case "ai" -> new YumiAiSettingsActivity();
+            case "player" -> new YumiPlayerSettingsActivity();
+            default -> new YumiUpdateActivity();
+        };
+        page.searchTitle = title;
+        if (!targetKey.isEmpty() && page instanceof YumiGhostSettingsActivity)
+            page.searchItemId = YumiGhostSettingsActivity.searchItemIdForSetting(targetKey);
+        if (!android.text.TextUtils.isEmpty(targetQuery) && page instanceof YumiAiSettingsActivity)
+            page.searchItemId = YumiAiSettingsActivity.searchItemIdForQuery(targetQuery);
+        else if (!targetKey.isEmpty() && page instanceof YumiInterfaceSettingsActivity)
+            page.searchItemId = YumiInterfaceSettingsActivity.searchItemIdForSetting(targetKey);
+        else if (!android.text.TextUtils.isEmpty(targetQuery) && page instanceof YumiPlayerSettingsActivity)
+            page.searchItemId = YumiPlayerSettingsActivity.searchItemIdForQuery(targetQuery);
+        else if (!android.text.TextUtils.isEmpty(targetQuery) && page instanceof YumiUpdateActivity)
+            page.searchItemId = YumiUpdateActivity.searchItemIdForQuery(targetQuery);
+        return page;
+    }
+
+    private void openTarget(String section, int title) {
+        openTarget(section, title, settingsQuery);
+    }
+
+    private void openTarget(String section, int title, String query) {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(pageForSearch(section, title, query));
+    }
+
+    private void updateSettingsList() {
+        if (listView != null && listView.adapter != null) listView.adapter.update(true);
     }
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        if (item.id >= ID_PLUGIN_SETTING_START && item.id < ID_PLUGIN_SETTING_START + pluginSettingResults.size()) {
+            PluginSettingSearchResult result = pluginSettingResults.get(item.id - ID_PLUGIN_SETTING_START);
+            presentFragment(new PluginSettingsActivity(result.plugin, result.target));
+            return;
+        }
         if (item.id >= ID_PLUGIN_MENU_START && item.id < ID_PLUGIN_MENU_START + pluginMenuItems.size()) {
             MenuItemRecord record = pluginMenuItems.get(item.id - ID_PLUGIN_MENU_START);
             record.executeClick(MenuContextBuilder.from(this).build());
             return;
         }
+        if (item.object instanceof YumiSettingsRegistry.Entry entry) {
+            openTarget(entry.section, entry.title, entry.key);
+            return;
+        }
         switch (item.id) {
+            case ID_HISTORY:
+                showHistory();
+                break;
+            case ID_RESET:
+                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                        .setTitle(getString(R.string.YumiResetAll))
+                        .setMessage(getString(R.string.YumiResetConfirm))
+                        .setNegativeButton(getString(R.string.Cancel), null)
+                        .setPositiveButton(getString(R.string.Reset), (d, which) -> {
+                            if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+                            var before = YumiSettingsRegistry.snapshotBooleans();
+                            StringBuilder preview = new StringBuilder();
+                            for (var entry : YumiSettingsRegistry.entries()) {
+                                boolean reset = YumiSettingsRegistry.defaultValue(entry.key);
+                                Boolean value = before.get(entry.key);
+                                if (value != null && value != reset) preview.append(getString(entry.title)).append(" · ")
+                                        .append(getString(reset ? R.string.YumiOn : R.string.YumiOff)).append('\n');
+                            }
+                            appendProfileResetPreview(preview, YumiSettingsRegistry.changedInterfaceProfiles());
+                            boolean dashboardChanged = appendDashboardResetPreview(preview);
+                            boolean dockChanged = appendDockResetPreview(preview);
+                            appendSpaceResetPreview(preview);
+                            appendGhostResetPreview(preview);
+                            appendGalleryRulesResetPreview(preview);
+                            appendBadgeMotionResetPreview(preview);
+                            if (org.telegram.messenger.yumigram.player.YumiPlayerController.hasSavedCurve())
+                                preview.append(getString(R.string.YumiResetEqualizerChange)).append('\n');
+                            if (YumiSettingsRegistry.hasDeletedRetentionOverride()
+                                    && YumiConfig.getDeletedRetentionDays() != 30)
+                                preview.append(YumiLocale.formatString("YumiBackupRetentionWillUpdate",
+                                        R.string.YumiBackupRetentionWillUpdate, YumiConfig.getDeletedRetentionDays(), 30)).append('\n');
+                            if (preview.length() == 0) {
+                                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                                        .setTitle(getString(R.string.YumiResetAll))
+                                        .setMessage(getString(R.string.YumiResetNoChanges))
+                                        .setPositiveButton(getString(R.string.OK), null).create());
+                                return;
+                            }
+                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                                    .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview.toString())
+                                    .setNegativeButton(getString(R.string.Cancel), null)
+                                    .setPositiveButton(getString(R.string.Reset), (confirm, button) -> {
+                                        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+                                        YumiSettingsRegistry.resetAll();
+                                        if (dashboardChanged && dashboard != null) dashboard.resetPreferences();
+                                        if (dockChanged) YumiActionDock.resetPreferences(getParentActivity(), currentAccount);
+                                        dashboard.refresh();
+                                        updateSettingsList();
+                                    }).show());
+                        }).create());
+                break;
+            case ID_DIAGNOSTICS:
+                presentFragment(new YumiDiagnosticsActivity());
+                break;
+            case ID_BACKUPS:
+                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                        .setTitle(getString(R.string.YumiStorageBackup))
+                        .setMessage(getString(R.string.YumiBackupDescription))
+                        .setItems(new String[]{getString(R.string.YumiBackupExport), getString(R.string.YumiBackupImport)}, (d, index) -> {
+                            if (index == 0) beginBackupExport(); else beginBackupImport();
+                        }).create());
+                break;
+            case ID_ARCHIVE:
+                presentFragment(new YumiDeletedArchiveActivity());
+                break;
+            case ID_MEDIA:
+                presentFragment(new YumiGhostSettingsActivity(settingsQuery));
+                break;
             case ID_MENU_GHOST:
-                presentFragment(new YumiGhostSettingsActivity());
+                presentFragment(new YumiGhostSettingsActivity(settingsQuery));
                 break;
             case ID_MENU_AI:
-                presentFragment(new YumiAiSettingsActivity());
+            {
+                YumiAiSettingsActivity aiSettings = new YumiAiSettingsActivity();
+                if (!settingsQuery.trim().isEmpty()) aiSettings.searchItemId = YumiAiSettingsActivity.searchItemIdForQuery(settingsQuery);
+                presentFragment(aiSettings);
                 break;
+            }
             case ID_MENU_INTERFACE:
-                presentFragment(new YumiInterfaceSettingsActivity());
+                presentFragment(new YumiInterfaceSettingsActivity(settingsQuery));
                 break;
+            case ID_BADGES:
+                com.exteragram.messenger.badges.UserBadgeSpan.showGallery(view);
+                break;
+            case ID_MENU_PLAYER:
+            {
+                YumiPlayerSettingsActivity playerSettings = new YumiPlayerSettingsActivity();
+                if (!settingsQuery.trim().isEmpty()) playerSettings.searchItemId = YumiPlayerSettingsActivity.searchItemIdForQuery(settingsQuery);
+                presentFragment(playerSettings);
+                break;
+            }
             case ID_MENU_UPDATE:
-                presentFragment(new YumiUpdateActivity());
+            {
+                YumiUpdateActivity updateSettings = new YumiUpdateActivity();
+                if (!settingsQuery.trim().isEmpty()) updateSettings.searchItemId = YumiUpdateActivity.searchItemIdForQuery(settingsQuery);
+                presentFragment(updateSettings);
                 break;
+            }
             case ID_PLUGINS:
                 presentFragment(new PluginsActivity());
                 break;
             case ID_EXTERAGRAM_ATTRIBUTION:
-                Browser.openUrl(getParentActivity(), "https://github.com/exteraSquad/exteraGram");
+                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                        .setTitle("Yumigram " + YumiUpdateManager.CURRENT_VERSION)
+                        .setItems(new String[]{getString(R.string.YumiExteraGramAttribution), "GitHub", "GPL-2.0"},
+                                (d, index) -> Browser.openUrl(getParentActivity(), index == 0
+                                ? "https://github.com/exteraSquad/exteraGram" : index == 1
+                                ? "https://github.com/" + YumiUpdateManager.GITHUB_REPO
+                                : "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html")).create());
                 break;
         }
     }
 
+    public static String getPluginSettingTitle(com.exteragram.messenger.plugins.models.SettingItem setting) {
+        if (setting instanceof com.exteragram.messenger.plugins.models.SwitchSetting) return ((com.exteragram.messenger.plugins.models.SwitchSetting) setting).getText();
+        if (setting instanceof com.exteragram.messenger.plugins.models.InputSetting) return ((com.exteragram.messenger.plugins.models.InputSetting) setting).getText();
+        if (setting instanceof com.exteragram.messenger.plugins.models.SelectorSetting) return ((com.exteragram.messenger.plugins.models.SelectorSetting) setting).getText();
+        if (setting instanceof com.exteragram.messenger.plugins.models.TextSetting) return ((com.exteragram.messenger.plugins.models.TextSetting) setting).getText();
+        if (setting instanceof com.exteragram.messenger.plugins.models.HeaderSetting) return null;
+        if (setting instanceof com.exteragram.messenger.plugins.models.EditTextSetting) return ((com.exteragram.messenger.plugins.models.EditTextSetting) setting).getHint();
+        return null;
+    }
+
+    public static String getPluginSettingTarget(com.exteragram.messenger.plugins.models.SettingItem setting) {
+        if (setting.getLinkAlias() != null && !setting.getLinkAlias().isEmpty()) return setting.getLinkAlias();
+        String key = null;
+        if (setting instanceof com.exteragram.messenger.plugins.models.SwitchSetting) key = ((com.exteragram.messenger.plugins.models.SwitchSetting) setting).getKey();
+        else if (setting instanceof com.exteragram.messenger.plugins.models.InputSetting) key = ((com.exteragram.messenger.plugins.models.InputSetting) setting).getKey();
+        else if (setting instanceof com.exteragram.messenger.plugins.models.SelectorSetting) key = ((com.exteragram.messenger.plugins.models.SelectorSetting) setting).getKey();
+        else if (setting instanceof com.exteragram.messenger.plugins.models.EditTextSetting) key = ((com.exteragram.messenger.plugins.models.EditTextSetting) setting).getKey();
+        return key == null || key.isEmpty() ? null : "__yumi_key__" + key;
+    }
+
+    public static String getPluginSettingDetails(com.exteragram.messenger.plugins.models.SettingItem setting) {
+        if (setting instanceof com.exteragram.messenger.plugins.models.SwitchSetting) return ((com.exteragram.messenger.plugins.models.SwitchSetting) setting).getSubtext();
+        if (setting instanceof com.exteragram.messenger.plugins.models.InputSetting) return ((com.exteragram.messenger.plugins.models.InputSetting) setting).getSubtext();
+        if (setting instanceof com.exteragram.messenger.plugins.models.SelectorSetting) {
+            String[] options = ((com.exteragram.messenger.plugins.models.SelectorSetting) setting).getItems();
+            return options == null ? "" : android.text.TextUtils.join(" ", options);
+        }
+        if (setting instanceof com.exteragram.messenger.plugins.models.TextSetting) return ((com.exteragram.messenger.plugins.models.TextSetting) setting).getSubtext();
+        return "";
+    }
+
+    public static String getPluginSettingCurrentValue(Plugin plugin,
+            com.exteragram.messenger.plugins.models.SettingItem setting) {
+        if (setting instanceof com.exteragram.messenger.plugins.models.SwitchSetting) {
+            var toggle = (com.exteragram.messenger.plugins.models.SwitchSetting) setting;
+            if (toggle.getKey() == null) return null;
+            boolean enabled = PluginsController.getInstance().getPluginSettingBoolean(
+                    plugin.getId(), toggle.getKey(), toggle.getDefaultValue());
+            return getString(enabled ? R.string.YumiOn : R.string.YumiOff);
+        }
+        if (setting instanceof com.exteragram.messenger.plugins.models.SelectorSetting) {
+            var selector = (com.exteragram.messenger.plugins.models.SelectorSetting) setting;
+            String[] options = selector.getItems();
+            if (selector.getKey() == null || options == null || options.length == 0) return null;
+            int selected = PluginsController.getInstance().getPluginSettingInt(
+                    plugin.getId(), selector.getKey(), selector.getDefaultValue());
+            return selected >= 0 && selected < options.length ? options[selected] : null;
+        }
+        // Input settings may contain API keys, tokens or private values. They
+        // remain searchable by title and description but are never displayed here.
+        return null;
+    }
+
+    private void showHistory() {
+        java.util.List<String> rows = YumiSettingsRegistry.recentChanges();
+        java.util.List<String> namedRows = YumiSettingsRegistry.recentNamedChanges();
+        if (rows.isEmpty() && namedRows.isEmpty()) {
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                    .setTitle(getString(R.string.YumiSettingsHistory)).setMessage(getString(R.string.YumiHistoryEmpty))
+                    .setPositiveButton(getString(R.string.OK), null).create());
+            return;
+        }
+        StringBuilder content = new StringBuilder();
+        java.util.ArrayList<String[]> displayRows = new java.util.ArrayList<>();
+        java.text.DateFormat date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+        for (String row : rows) {
+            String[] parts = row.split("\\|", 3);
+            if (parts.length != 3) continue;
+            String line = date.format(new java.util.Date(Long.parseLong(parts[0]))) + " · "
+                    + getString(Integer.parseInt(parts[1])) + " · "
+                    + getString(Boolean.parseBoolean(parts[2]) ? R.string.YumiOn : R.string.YumiOff);
+            displayRows.add(new String[]{parts[0], line});
+        }
+        for (String row : namedRows) {
+            String[] parts = row.split("\\|", 4);
+            if (parts.length != 4) continue;
+            String line = date.format(new java.util.Date(Long.parseLong(parts[0]))) + " · "
+                    + getString(Integer.parseInt(parts[1])) + " · " + parts[2] + " → " + parts[3];
+            displayRows.add(new String[]{parts[0], line});
+        }
+        displayRows.sort((first, second) -> Long.compare(Long.parseLong(second[0]), Long.parseLong(first[0])));
+        for (String[] row : displayRows) content.append(row[1]).append('\n');
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                .setTitle(getString(R.string.YumiSettingsHistory)).setMessage(content.toString())
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.YumiHistoryClear), (d, which) -> {
+                    YumiSettingsRegistry.clearHistory();
+                    updateSettingsList();
+                }).create());
+    }
+
+    private void beginBackupExport() {
+        try {
+            if (currentAccount != org.telegram.messenger.UserConfig.selectedAccount) { showBackupError(); return; }
+            backupAccount = currentAccount;
+            backupOwner = org.telegram.messenger.UserConfig.getInstance(backupAccount).getClientUserId();
+            if (backupOwner == 0) { showBackupError(); return; }
+            pendingBackup = YumiSettingsRegistry.exportBackup();
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/json")
+                    .putExtra(android.content.Intent.EXTRA_TITLE, "yumigram-settings.json");
+            startActivityForResult(intent, REQUEST_EXPORT_BACKUP);
+        } catch (org.json.JSONException error) {
+            showBackupError();
+        }
+    }
+
+    private void beginBackupImport() {
+        if (currentAccount != org.telegram.messenger.UserConfig.selectedAccount) { showBackupError(); return; }
+        backupAccount = currentAccount;
+        backupOwner = org.telegram.messenger.UserConfig.getInstance(backupAccount).getClientUserId();
+        if (backupOwner == 0) { showBackupError(); return; }
+        android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/json")
+                .putExtra(android.content.Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain"});
+        startActivityForResult(intent, REQUEST_IMPORT_BACKUP);
+    }
+
+    @Override
+    public void onActivityResultFragment(int request, int result, android.content.Intent data) {
+        super.onActivityResultFragment(request, result, data);
+        if (request == REQUEST_EXPORT_BACKUP) {
+            String content = pendingBackup;
+            pendingBackup = null;
+            if (result != android.app.Activity.RESULT_OK || data == null || data.getData() == null || content == null) return;
+            if (!backupAccountIsCurrent()) { showBackupError(); return; }
+            android.content.Context currentContext = getContext();
+            if (currentContext == null) return;
+            android.content.Context context = currentContext.getApplicationContext();
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                boolean saved = false;
+                try (java.io.OutputStream output = context.getContentResolver().openOutputStream(data.getData(), "wt")) {
+                    if (output == null) throw new java.io.IOException();
+                    output.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    saved = true;
+                } catch (Exception ignored) {}
+                final boolean success = saved;
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                    if (!isResumed()) return;
+                    if (success) showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                            .setMessage(getString(R.string.YumiBackupExported)).setPositiveButton(getString(R.string.OK), null).create());
+                    else showBackupError();
+                });
+            });
+            return;
+        }
+        if (request != REQUEST_IMPORT_BACKUP || result != android.app.Activity.RESULT_OK || data == null || data.getData() == null) return;
+        android.content.Context currentContext = getContext();
+        if (currentContext == null) return;
+        android.content.Context context = currentContext.getApplicationContext();
+        android.net.Uri uri = data.getData();
+        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+            YumiSettingsRegistry.BackupData values = null;
+            try (java.io.InputStream input = context.getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new java.io.IOException();
+                java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[4096];
+                int count;
+                while ((count = input.read(chunk)) != -1) {
+                    if (buffer.size() + count > 65536) throw new java.io.IOException("Backup is too large");
+                    buffer.write(chunk, 0, count);
+                }
+                values = YumiSettingsRegistry.parseBackupData(buffer.toString(java.nio.charset.StandardCharsets.UTF_8.name()));
+            } catch (Exception ignored) {}
+            YumiSettingsRegistry.BackupData imported = values;
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                if (!isResumed()) return;
+                if (imported == null) showBackupError(); else showBackupPreview(imported);
+            });
+        });
+    }
+
+    private void showBackupError() {
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                .setTitle(getString(R.string.YumiBackupInvalid)).setPositiveButton(getString(R.string.OK), null).create());
+    }
+
+    void showSettingsAccountChanged() {
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                .setMessage(getString(R.string.YumiSettingsAccountChanged))
+                .setPositiveButton(getString(R.string.OK), null).create());
+    }
+
+    private boolean backupAccountIsCurrent() {
+        return backupAccount >= 0 && backupOwner != 0
+                && org.telegram.messenger.UserConfig.selectedAccount == backupAccount
+                && org.telegram.messenger.UserConfig.getInstance(backupAccount).getClientUserId() == backupOwner;
+    }
+
+    private void showBackupPreview(YumiSettingsRegistry.BackupData backup) {
+        if (!backupAccountIsCurrent() || backup == null) { showBackupError(); return; }
+        java.util.Map<String, Boolean> values = backup.toggles;
+        var current = YumiSettingsRegistry.snapshotBooleans();
+        StringBuilder changes = new StringBuilder();
+        for (var value : values.entrySet()) {
+            Boolean before = current.get(value.getKey());
+            if (before == null || before.equals(value.getValue())) continue;
+            for (var setting : YumiSettingsRegistry.entries()) {
+                if (!setting.key.equals(value.getKey())) continue;
+                changes.append(getString(setting.title)).append(" · ")
+                        .append(getString(before ? R.string.YumiOn : R.string.YumiOff)).append(" → ")
+                        .append(getString(value.getValue() ? R.string.YumiOn : R.string.YumiOff)).append('\n');
+                break;
+            }
+        }
+        for (var profile : backup.interfaceProfiles.entrySet()) {
+            var before = org.telegram.messenger.yumigram.YumiConfig.getUiVariantProfile(profile.getKey());
+            if (before.toJson().equals(profile.getValue().toJson())) continue;
+            int styleName = switch (profile.getKey()) {
+                case MD3_PIXEL -> R.string.YumiStyleMd3Pixel;
+                case LIQUID_GLASS_IOS -> R.string.YumiStyleLiquidGlass;
+                case YUMI -> R.string.YumiStyleYumi;
+                case STANDARD_TELEGRAM -> R.string.YumiStyleStandard;
+            };
+            changes.append(YumiLocale.formatString("YumiBackupProfileWillUpdate",
+                    R.string.YumiBackupProfileWillUpdate, getString(styleName))).append('\n');
+        }
+        if (backup.hasDashboard && dashboard != null
+                && !dashboard.matchesPreferences(backup.dashboardShortcuts, backup.favoriteSettings)) {
+            changes.append(getString(R.string.YumiBackupDashboardWillUpdate)).append('\n');
+        }
+        if (backup.hasDock && !YumiSettingsRegistry.dockMatches(backup))
+            changes.append(getString(R.string.YumiBackupDockWillUpdate)).append('\n');
+        if (backup.hasSpaces && !YumiSettingsRegistry.spacesMatch(backup))
+            changes.append(getString(R.string.YumiSpacesTitle)).append('\n');
+        if (backup.hasSpaces && !YumiSettingsRegistry.spaceOwnerMatchesCurrent(backup))
+            changes.append(getString(R.string.YumiBackupSpacesAccountMismatch)).append('\n');
+        if (backup.hasRetention && backup.deletedRetentionDays != YumiConfig.getDeletedRetentionDays())
+            changes.append(YumiLocale.formatString("YumiBackupRetentionWillUpdate", R.string.YumiBackupRetentionWillUpdate,
+                    YumiConfig.getDeletedRetentionDays(), backup.deletedRetentionDays)).append('\n');
+        if (backup.hasGhostProfile && !YumiSettingsRegistry.ghostProfileMatches(backup))
+            changes.append(getString(R.string.YumiBackupGhostWillUpdate)).append('\n');
+        if (backup.hasBadgeMotion && currentBadgeMotion() != backup.badgeMotion)
+            changes.append(YumiLocale.formatString("YumiBackupBadgeMotionWillUpdate",
+                    R.string.YumiBackupBadgeMotionWillUpdate,
+                    getString(badgeMotionName(currentBadgeMotion())), getString(badgeMotionName(backup.badgeMotion)))).append('\n');
+        if (backup.hasEqualizerCurve && !YumiSettingsRegistry.equalizerCurveMatches(backup))
+            changes.append(getString(R.string.YumiBackupEqualizerWillUpdate)).append('\n');
+        if (changes.length() == 0) {
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                    .setTitle(getString(R.string.YumiBackupPreview)).setMessage(getString(R.string.YumiBackupNoChanges))
+                    .setPositiveButton(getString(R.string.OK), null).create());
+            return;
+        }
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.YumiBackupApply), (d, which) -> {
+                    if (!backupAccountIsCurrent()) { showBackupError(); return; }
+                    YumiSettingsRegistry.applyBackup(backup);
+                    if (dashboard != null) dashboard.refresh();
+                    updateSettingsList();
+                    showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                            .setMessage(getString(R.string.YumiBackupApplied)).setPositiveButton(getString(R.string.OK), null).create());
+                }).create());
+    }
+
+    private int currentBadgeMotion() {
+        return YumiSettingsRegistry.getBadgeMotion();
+    }
+
+    private int badgeMotionName(int motion) {
+        return switch (Math.max(0, Math.min(2, motion))) {
+            case 0 -> R.string.YumiBadgeStill;
+            case 1 -> R.string.YumiBadgeSoft;
+            default -> R.string.YumiBadgeFull;
+        };
+    }
+
+    private void appendBadgeMotionResetPreview(StringBuilder preview) {
+        int current = currentBadgeMotion();
+        if (current != 2) preview.append(YumiLocale.formatString("YumiBackupBadgeMotionWillUpdate",
+                R.string.YumiBackupBadgeMotionWillUpdate, getString(badgeMotionName(current)),
+                getString(R.string.YumiBadgeFull))).append('\n');
+    }
+
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return true; }
+        if (item.object instanceof YumiSettingsRegistry.Entry entry && dashboard != null) {
+            boolean favorite = dashboard.isFavorite(entry.key);
+            String[] actions = {
+                    getString(favorite ? R.string.YumiFavoriteRemoveAction : R.string.YumiFavoriteAddAction),
+                    getString(R.string.YumiResetThisSetting)
+            };
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                    .setTitle(getString(entry.title))
+                    .setItems(actions, (dialog, action) -> {
+                        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+                        if (action == 0) {
+                            boolean added = dashboard.toggleFavorite(entry.key);
+                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                                    .setMessage(YumiLocale.formatString(added ? "YumiFavoriteAdded" : "YumiFavoriteRemoved",
+                                            added ? R.string.YumiFavoriteAdded : R.string.YumiFavoriteRemoved, getString(entry.title)))
+                                    .setPositiveButton(getString(R.string.OK), null).create());
+                            updateSettingsList();
+                            return;
+                        }
+                        boolean before = Boolean.TRUE.equals(YumiSettingsRegistry.getBoolean(entry.key));
+                        boolean after = YumiSettingsRegistry.defaultValue(entry.key);
+                        if (before == after) {
+                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                                    .setTitle(getString(R.string.YumiResetThisSetting))
+                                    .setMessage(getString(R.string.YumiResetNoChanges))
+                                    .setPositiveButton(getString(R.string.OK), null).create());
+                            return;
+                        }
+                        String preview = getString(entry.title) + "\n" + getString(before ? R.string.YumiOn : R.string.YumiOff)
+                                + " → " + getString(after ? R.string.YumiOn : R.string.YumiOff);
+                        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                                .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview)
+                                .setNegativeButton(getString(R.string.Cancel), null)
+                                .setPositiveButton(getString(R.string.Reset), (confirm, which) -> {
+                                    if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+                                    YumiSettingsRegistry.setBoolean(entry.key, after);
+                                    if (dashboard != null) dashboard.refresh();
+                                    updateSettingsList();
+                                }).create());
+                    }).create());
+            return true;
+        }
         return false;
     }
 }

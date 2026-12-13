@@ -1367,6 +1367,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
                     break;
                 case 1:
                     view = new GroupCreateUserCell(context, 1, 0, false);//.showPremiumBlocked();
+                    styleGroupCreateRow(view);
                     break;
                 case 3:
                     StickerEmptyView stickerEmptyView = new StickerEmptyView(context, null, StickerEmptyView.STICKER_TYPE_NO_CONTACTS) {
@@ -1388,6 +1389,26 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
                     break;
             }
             return new RecyclerListView.Holder(view);
+        }
+
+        private void styleGroupCreateRow(View view) {
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
+            int horizontalInset = dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 12 : 8);
+            int verticalInset = dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 3 : 2);
+            float radius = dp(org.telegram.messenger.yumigram.style.StyleSpec.of(style).shapes.cardRadius);
+            android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+            mask.setColor(android.graphics.Color.WHITE);
+            mask.setCornerRadius(radius);
+            android.graphics.drawable.Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    resourceProvider, style,
+                    org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+            int selector = Theme.multAlpha(Theme.getColor(Theme.key_listSelector, resourceProvider), .65f);
+            view.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(selector),
+                    new android.graphics.drawable.InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
+                    new android.graphics.drawable.InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
         }
 
         @Override

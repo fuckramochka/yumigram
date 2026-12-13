@@ -5,7 +5,6 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.animation.ValueAnimator;
 import android.os.Build;
-import android.os.SystemClock;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;

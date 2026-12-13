@@ -165,6 +165,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private boolean castAvailable;
     private LineProgressView progressView;
     private SeekBarView seekBarView;
+    private YumiWaveformView yumiWaveformView;
     private SimpleTextView timeTextView;
     private ActionBarMenuItem playbackSpeedButton;
     private SpeedIconDrawable speedIcon;
@@ -645,6 +646,14 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         };
         playerLayout.addView(authorTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                 Gravity.TOP | Gravity.LEFT, Math.max(12, playerInset - 6), 47, playerTextRightInset, 0));
+
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                && org.telegram.messenger.yumigram.YumiConfig.isEnhancedPlayerEnabled()) {
+            yumiWaveformView = new YumiWaveformView(context, resourcesProvider);
+            playerLayout.addView(yumiWaveformView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
+                    22, Gravity.TOP | Gravity.LEFT, 21, 76, 21, 0));
+        }
 
         seekBarView = new SeekBarView(context, resourcesProvider) {
             @Override
@@ -1421,7 +1430,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             itemTouchHelper = new ItemTouchHelper(new ItemTouchHelper.Callback() {
                 @Override
                 public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
-                    if (viewHolder.getItemViewType() != 0) {
+                    if (viewHolder.getItemViewType() != 0 || searchWas) {
                         return 0;
                     }
                     return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
@@ -1431,17 +1440,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, @NonNull RecyclerView.ViewHolder target) {
                     int fromPosition = viewHolder.getAdapterPosition();
                     int toPosition = target.getAdapterPosition();
-                    if (padWithItem) {
-                        if (fromPosition <= 0 || toPosition <= 0)
-                            return false;
-                        savedMusicList.move(fromPosition - 1, toPosition - 1);
-                    } else {
-                        savedMusicList.move(fromPosition, toPosition);
-                    }
-                    playlist.clear();
-                    playlist.addAll(savedMusicList.list);
-                    listAdapter.notifyItemMoved(fromPosition, toPosition);
-                    return true;
+                    return moveSavedMusicItem(fromPosition, toPosition);
                 }
 
                 @Override
@@ -1929,6 +1928,13 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 updateProgress(messageObject);
             }
         } else if (id == NotificationCenter.messagePlayingSpeedChanged) {
+            MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
+            if (playbackSpeedButton != null) {
+                int duration = messageObject == null ? 0 : (int) messageObject.getDuration();
+                boolean visible = messageObject != null && messageObject.isMusic()
+                        && (duration > 60 * 10 || isEnhancedYumiPlayerEnabled());
+                playbackSpeedButton.setVisibility(visible ? View.VISIBLE : View.GONE);
+            }
             updatePlaybackButton(true);
         } else if (id == NotificationCenter.musicDidLoad) {
             savedMusicList = MediaController.getInstance().currentSavedMusicList;
@@ -2211,6 +2217,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             int newTime;
             if (seekBarView.isDragging()) {
                 newTime = (int) (messageObject.getDuration() * seekBarView.getProgress());
+                if (yumiWaveformView != null) yumiWaveformView.setProgress(seekBarView.getProgress());
             } else {
                 boolean updateRewinding = rewindingProgress >= 0 && (rewindingState == -1 || (rewindingState == 1 && MediaController.getInstance().isMessagePaused()));
                 if (updateRewinding) {
@@ -2241,6 +2248,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 } else {
                     newTime = messageObject.audioProgressSec;
                 }
+                if (yumiWaveformView != null) yumiWaveformView.setProgress(seekBarView.getProgress());
             }
             if (lastTime != newTime) {
                 lastTime = newTime;
@@ -2339,6 +2347,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 playPauseDrawable.setPause(true);
                 playButton.setContentDescription(LocaleController.getString(R.string.AccActionPause));
             }
+            if (yumiWaveformView != null) {
+                yumiWaveformView.setProgress(messageObject.audioProgress);
+                yumiWaveformView.setPlaying(!MediaController.getInstance().isMessagePaused());
+            }
             String title = messageObject.getMusicTitle();
             String author = messageObject.getMusicAuthor();
             titleTextView.setText(title);
@@ -2354,7 +2366,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 durationTextView.setText(duration != 0 ? AndroidUtilities.formatShortDuration(duration) : "-:--");
             }
 
-            if (duration > 60 * 10) {
+            if (duration > 60 * 10 || isEnhancedYumiPlayerEnabled()) {
                 playbackSpeedButton.setVisibility(View.VISIBLE);
             } else {
                 playbackSpeedButton.setVisibility(View.GONE);
@@ -2572,7 +2584,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             if (messageObject != null) {
                 messageObject.setQuery(searchQuery);
             }
-            if (isMyList()) {
+            boolean reorderEnabled = isMyList() && !searchWas;
+            if (reorderEnabled) {
                 onReorderTouch = (v, e) -> {
                     if (e.getAction() == MotionEvent.ACTION_DOWN) {
                         itemTouchHelper.startDrag(listView.getChildViewHolder(cell));
@@ -2583,7 +2596,54 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 onReorderTouch = null;
             }
             ThemeBind.backgroundColor(cell, Theme.key_dialogBackground, resourcesProvider);
-            cell.setMessageObject(messageObject, isMyList(), isMyList() || noforwards || messageObject.getId() <= 0 ? null : btn -> showOptions(cell, messageObject), needDivider, onReorderTouch);
+            cell.setMessageObject(messageObject, reorderEnabled, isMyList() || noforwards || messageObject.getId() <= 0 ? null : btn -> showOptions(cell, messageObject), needDivider, onReorderTouch);
+            if (reorderEnabled) {
+                final RecyclerView.ViewHolder boundHolder = holder;
+                cell.setReorderAccessibilityActions(
+                        () -> {
+                            int current = boundHolder.getAdapterPosition();
+                            int firstTrack = padWithItem ? 1 : 0;
+                            if (current > firstTrack && moveSavedMusicItem(current, current - 1)) {
+                                int trackCount = Math.max(0, getItemCount() - firstTrack);
+                                cell.announceForAccessibility(LocaleController.formatString(
+                                        "YumiTrackMovedPosition", R.string.YumiTrackMovedPosition,
+                                        current - firstTrack, trackCount));
+                            }
+                        },
+                        () -> {
+                            int current = boundHolder.getAdapterPosition();
+                            int firstTrack = padWithItem ? 1 : 0;
+                            if (current >= firstTrack && current + 1 < getItemCount()
+                                    && moveSavedMusicItem(current, current + 1)) {
+                                int trackCount = Math.max(0, getItemCount() - firstTrack);
+                                cell.announceForAccessibility(LocaleController.formatString(
+                                        "YumiTrackMovedPosition", R.string.YumiTrackMovedPosition,
+                                        current - firstTrack + 2, trackCount));
+                            }
+                        });
+            } else {
+                cell.setReorderAccessibilityActions(null, null);
+            }
+        }
+
+        private boolean moveSavedMusicItem(int fromPosition, int toPosition) {
+            if (!isMyList() || searchWas || savedMusicList == null) return false;
+            int listSize = savedMusicList.list.size();
+            int fromIndex = fromPosition - (padWithItem ? 1 : 0);
+            int toIndex = toPosition - (padWithItem ? 1 : 0);
+            if (fromIndex < 0 || toIndex < 0 || fromIndex >= listSize || toIndex >= listSize)
+                return false;
+            // The saved-music model keeps its canonical order even when the
+            // player displays it reversed. Translate visible positions first.
+            if (SharedConfig.playOrderReversed) {
+                fromIndex = listSize - 1 - fromIndex;
+                toIndex = listSize - 1 - toIndex;
+            }
+            savedMusicList.move(fromIndex, toIndex);
+            playlist.clear();
+            playlist.addAll(savedMusicList.list);
+            notifyItemMoved(fromPosition, toPosition);
+            return true;
         }
 
         @Override
@@ -2875,6 +2935,24 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
         final ItemOptions o = ItemOptions.makeOptions(container, resourcesProvider, v, true);
         ItemOptions o2 = buildSaveOptions(o, messageObject);
+        boolean yumiPlayerInterface = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent() !=
+                org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+        if (yumiPlayerInterface) {
+            String sleepTimerLabel = org.telegram.messenger.yumigram.player.YumiPlayerController.isSleepTimerActive()
+                    ? org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiSleepTimerRemaining",
+                            R.string.YumiSleepTimerRemaining,
+                            org.telegram.messenger.yumigram.player.YumiPlayerController.getSleepTimerRemainingMinutes())
+                    : org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiSleepTimer);
+            o.add(R.drawable.msg_mini_autodelete_timer,
+                    sleepTimerLabel, () -> {
+                        o.dismiss();
+                        showYumiSleepTimerOptions();
+                    });
+            o.add(R.drawable.msg_customize, getString(R.string.YumiPlayerTools), () -> {
+                dismiss();
+                parentActivity.presentFragment(new org.telegram.ui.YumiPlayerSettingsActivity(), false, false);
+            });
+        }
         if (!isMyList()) {
             o.addIf(!noforwards, R.drawable.msg_stories_save, getString(R.string.AudioSaveTo), () -> o.openSwipeback(o2));
             if (!noforwards && o.getLast() != null)
@@ -2911,6 +2989,68 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         });
         o.setTranslationY(dp(64));
         o.show();
+    }
+
+    private void showYumiSleepTimerOptions() {
+        String[] labels = {
+                org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiSleepTimerMinutes", R.string.YumiSleepTimerMinutes, 15),
+                org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiSleepTimerMinutes", R.string.YumiSleepTimerMinutes, 30),
+                org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiSleepTimerMinutes", R.string.YumiSleepTimerMinutes, 45),
+                org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiSleepTimerMinutes", R.string.YumiSleepTimerMinutes, 60),
+                org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiSleepTimerCustom),
+                org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiSleepTimerOff)
+        };
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(parentActivity)
+                .setTitle(org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiSleepTimer))
+                .setItems(labels, (dialog, which) -> {
+                    if (which >= 0 && which < 4) {
+                        int[] minutes = {15, 30, 45, 60};
+                        startYumiSleepTimer(minutes[which]);
+                    } else if (which == 4) {
+                        showYumiCustomSleepTimer();
+                    } else {
+                        org.telegram.messenger.yumigram.player.YumiPlayerController.cancelSleepTimer();
+                    }
+                })
+                .show();
+    }
+
+    private void showYumiCustomSleepTimer() {
+        android.widget.EditText input = new android.widget.EditText(parentActivity);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setHint(org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiSleepTimerCustomHint));
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(parentActivity)
+                .setTitle(org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiSleepTimerCustom))
+                .setView(input)
+                .setNegativeButton(org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.Cancel), null)
+                .setPositiveButton(org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiSleepTimerStart), (dialog, which) -> {
+                    int minutes;
+                    try { minutes = Integer.parseInt(input.getText().toString()); }
+                    catch (NumberFormatException ignored) { minutes = 0; }
+                    if (minutes < 1 || minutes > 10080) {
+                        new org.telegram.ui.ActionBar.AlertDialog.Builder(parentActivity)
+                                .setMessage(org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiSleepTimerRange))
+                                .setPositiveButton(org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.OK), null)
+                                .show();
+                        return;
+                    }
+                    startYumiSleepTimer(minutes);
+                })
+                .show();
+    }
+
+    private void startYumiSleepTimer(int minutes) {
+        if (!org.telegram.messenger.yumigram.player.YumiPlayerController.startSleepTimer(minutes)) {
+            android.widget.Toast.makeText(parentActivity,
+                    org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiSleepTimerSaveFailed),
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private boolean isEnhancedYumiPlayerEnabled() {
+        return org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                && org.telegram.messenger.yumigram.YumiConfig.isEnhancedPlayerEnabled();
     }
 
     private ItemOptions buildSaveOptions(ItemOptions o, MessageObject messageObject) {
@@ -3256,7 +3396,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 });
                 int coverRadius = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                         == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
-                        ? (org.telegram.messenger.yumigram.YumiConfig.isSpotifyPlayerEnabled() ? 8 : 4)
+                        ? 4
                         : org.telegram.messenger.yumigram.style.UiStyleManager.player().coverRadius;
                 imageViews[i].setRoundRadius(dp(coverRadius));
                 if (i == 1) {

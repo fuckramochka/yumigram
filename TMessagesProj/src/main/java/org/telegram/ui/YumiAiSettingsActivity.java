@@ -14,6 +14,7 @@ import android.widget.TextView;
 import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.ai.YumiLocalAiManager;
+import org.telegram.messenger.yumigram.settings.YumiSettingsRegistry;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.RecyclerListView;
@@ -38,7 +39,7 @@ import java.util.List;
  * - Beautiful Gemini API key sheet with clipboard paste and Get Key shortcut
  * - Full AI Agent permissions & voice transcription
  */
-public class YumiAiSettingsActivity extends UniversalFragment {
+public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     private static final int ID_AI_OPEN_COPILOT = 1;
     private static final int ID_AI_ENABLED = 2;
@@ -47,6 +48,9 @@ public class YumiAiSettingsActivity extends UniversalFragment {
     private static final int ID_AI_AGENT_SEND_MESSAGES = 11;
     private static final int ID_AI_AGENT_SMART_REPLIES = 12;
     private static final int ID_AI_VOICE_TRANSCRIPTION = 13;
+    private static final int ID_AI_AGENT_CHANGE_SETTINGS = 14;
+    private static final int ID_AI_AGENT_ACCESS_FILES = 15;
+    private static final int ID_AI_AGENT_READ_SETTINGS = 16;
 
     private static final int ID_AI_MODE_TOGGLE = 20;
     private static final int ID_AI_GET_KEY = 21;
@@ -58,6 +62,51 @@ public class YumiAiSettingsActivity extends UniversalFragment {
 
     private String downloadStatus = null;
     private String switchToLocalAfterDownloadModelId = null;
+    private long downloadUiGeneration;
+    private long settingsOwner;
+    private boolean settingsPageDestroyed;
+
+    private static void setAiModeWithHistory(String mode) {
+        String before = YumiLocale.getString(YumiConfig.isLocalAi()
+                ? R.string.YumiAiModeLocal : R.string.YumiAiModeCloud);
+        YumiConfig.setAiMode(mode);
+        String after = YumiLocale.getString("local".equals(mode)
+                ? R.string.YumiAiModeLocal : R.string.YumiAiModeCloud);
+        YumiSettingsRegistry.recordNamedChange(R.string.YumiAiMode, before, after);
+    }
+
+    private static void setAiModelWithHistory(int title, String before, String after,
+                                               java.util.function.Consumer<String> setter) {
+        setter.accept(after);
+        YumiSettingsRegistry.recordNamedChange(title, before, after);
+    }
+
+    static int searchItemIdForQuery(String query) {
+        for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.search(query)) {
+            if (!"ai".equals(entry.section)) continue;
+            switch (entry.key) {
+                case "ai_enabled": return ID_AI_ENABLED;
+                case "ai_read_chat": return ID_AI_AGENT_READ_CHAT;
+                case "ai_read_settings": return ID_AI_AGENT_READ_SETTINGS;
+                case "ai_send_messages": return ID_AI_AGENT_SEND_MESSAGES;
+                case "ai_change_settings": return ID_AI_AGENT_CHANGE_SETTINGS;
+                case "ai_access_files": return ID_AI_AGENT_ACCESS_FILES;
+                case "ai_smart_replies": return ID_AI_AGENT_SMART_REPLIES;
+                case "ai_voice_transcription": return ID_AI_VOICE_TRANSCRIPTION;
+            }
+        }
+        if (YumiSettingsRegistry.matches(query, "ai assistant agent api key gemini developer token ключ api ключ токен")) return ID_AI_API_KEY;
+        if (YumiSettingsRegistry.matches(query, "ai assistant agent fallback model backup secondary запасная резервная резервний запасна модель")) return ID_AI_FALLBACK_MODEL;
+        if (YumiSettingsRegistry.matches(query, "ai assistant agent local model offline локальная локальна офлайн модель")) return ID_AI_LOCAL_MODEL;
+        if (YumiSettingsRegistry.matches(query, "ai assistant agent model gemini primary main модель основная основна")) return ID_AI_PRIMARY_MODEL;
+        if (YumiSettingsRegistry.matches(query, "ai assistant agent download local model скачать модель завантажити модель")) return ID_AI_DOWNLOAD_LOCAL;
+        return ID_AI_ENABLED;
+    }
+
+    static int searchFallbackItemId() {
+        if (!YumiConfig.isAiEnabled()) return ID_AI_ENABLED;
+        return ID_AI_MODE_TOGGLE;
+    }
 
     private View createAgentHero(Context context) {
         LinearLayout card = new LinearLayout(context);
@@ -136,9 +185,13 @@ public class YumiAiSettingsActivity extends UniversalFragment {
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        settingsPageDestroyed = false;
+        settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
+        downloadUiGeneration++;
         fragmentView = super.createView(context);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
+        revealSearchTarget();
         return fragmentView;
     }
 
@@ -172,8 +225,17 @@ public class YumiAiSettingsActivity extends UniversalFragment {
         // 3. Agent Capabilities & Telegram Access
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiAiAgentPermissions)));
         items.add(UItem.asCheck(ID_AI_AGENT_READ_CHAT, YumiLocale.getString(R.string.YumiAiAgentReadChat)).setChecked(YumiConfig.isAiAgentReadChatEnabled()));
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentReadChatInfo)));
+        items.add(UItem.asCheck(ID_AI_AGENT_READ_SETTINGS, YumiLocale.getString(R.string.YumiAiAgentReadSettings)).setChecked(YumiConfig.isAiAgentReadSettingsEnabled()));
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentReadSettingsInfo)));
         items.add(UItem.asCheck(ID_AI_AGENT_SEND_MESSAGES, YumiLocale.getString(R.string.YumiAiAgentSendMessages)).setChecked(YumiConfig.isAiAgentSendMessagesEnabled()));
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentSendMessagesInfo)));
+        items.add(UItem.asCheck(ID_AI_AGENT_CHANGE_SETTINGS, YumiLocale.getString(R.string.YumiAiAgentChangeSettings)).setChecked(YumiConfig.isAiAgentChangeSettingsEnabled()));
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentChangeSettingsInfo)));
+        items.add(UItem.asCheck(ID_AI_AGENT_ACCESS_FILES, YumiLocale.getString(R.string.YumiAiAgentAccessFiles)).setChecked(YumiConfig.isAiAgentAccessFilesEnabled()));
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentAccessFilesInfo)));
         items.add(UItem.asCheck(ID_AI_AGENT_SMART_REPLIES, YumiLocale.getString(R.string.YumiAiAgentSmartReplies)).setChecked(YumiConfig.isAiAgentSmartRepliesEnabled()));
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentSmartRepliesInfo)));
         items.add(UItem.asCheck(ID_AI_VOICE_TRANSCRIPTION, YumiLocale.getString(R.string.YumiAiVoiceTranscription)).setChecked(YumiConfig.isAiVoiceTranscriptionEnabled()));
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiVoiceTranscriptionInfo)));
 
@@ -218,23 +280,35 @@ public class YumiAiSettingsActivity extends UniversalFragment {
                 presentFragment(new YumiAiCopilotActivity());
                 break;
             case ID_AI_ENABLED:
-                YumiConfig.setAiEnabled(!YumiConfig.isAiEnabled());
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("ai_enabled", !YumiConfig.isAiEnabled());
                 updateList();
                 break;
             case ID_AI_AGENT_READ_CHAT:
-                YumiConfig.setAiAgentReadChatEnabled(!YumiConfig.isAiAgentReadChatEnabled());
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("ai_read_chat", !YumiConfig.isAiAgentReadChatEnabled());
+                updateList();
+                break;
+            case ID_AI_AGENT_READ_SETTINGS:
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("ai_read_settings", !YumiConfig.isAiAgentReadSettingsEnabled());
                 updateList();
                 break;
             case ID_AI_AGENT_SEND_MESSAGES:
-                YumiConfig.setAiAgentSendMessagesEnabled(!YumiConfig.isAiAgentSendMessagesEnabled());
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("ai_send_messages", !YumiConfig.isAiAgentSendMessagesEnabled());
+                updateList();
+                break;
+            case ID_AI_AGENT_CHANGE_SETTINGS:
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("ai_change_settings", !YumiConfig.isAiAgentChangeSettingsEnabled());
+                updateList();
+                break;
+            case ID_AI_AGENT_ACCESS_FILES:
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("ai_access_files", !YumiConfig.isAiAgentAccessFilesEnabled());
                 updateList();
                 break;
             case ID_AI_AGENT_SMART_REPLIES:
-                YumiConfig.setAiAgentSmartRepliesEnabled(!YumiConfig.isAiAgentSmartRepliesEnabled());
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("ai_smart_replies", !YumiConfig.isAiAgentSmartRepliesEnabled());
                 updateList();
                 break;
             case ID_AI_VOICE_TRANSCRIPTION:
-                YumiConfig.setAiVoiceTranscriptionEnabled(!YumiConfig.isAiVoiceTranscriptionEnabled());
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("ai_voice_transcription", !YumiConfig.isAiVoiceTranscriptionEnabled());
                 updateList();
                 break;
             case ID_AI_MODE_TOGGLE:
@@ -246,7 +320,7 @@ public class YumiAiSettingsActivity extends UniversalFragment {
                         showApiKeySheet();
                         break;
                     }
-                    YumiConfig.setAiMode("cloud");
+                    setAiModeWithHistory("cloud");
                     switchToLocalAfterDownloadModelId = null;
                 } else {
                     if (!YumiLocalAiManager.isLocalInferenceSupported()) {
@@ -265,8 +339,9 @@ public class YumiAiSettingsActivity extends UniversalFragment {
                                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                                 .setPositiveButton(YumiLocale.getString(R.string.YumiAiSwitchLocalDownloadAction), (dialog, which) -> {
                                     if (YumiLocalAiManager.isModelDownloaded(model.id)) {
-                                        YumiConfig.setAiLocalModelId(model.id);
-                                        YumiConfig.setAiMode("local");
+                                        setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
+                                                YumiConfig.getAiLocalModelId(), model.id, YumiConfig::setAiLocalModelId);
+                                        setAiModeWithHistory("local");
                                         updateList();
                                         return;
                                     }
@@ -275,7 +350,7 @@ public class YumiAiSettingsActivity extends UniversalFragment {
                                 }).show();
                         break;
                     }
-                    YumiConfig.setAiMode("local");
+                    setAiModeWithHistory("local");
                 }
                 updateList();
                 break;
@@ -327,9 +402,11 @@ public class YumiAiSettingsActivity extends UniversalFragment {
         String title = YumiLocale.getString(isPrimary ? R.string.YumiAiSelectPrimaryModel : R.string.YumiAiSelectFallbackModel);
         new YumiWheelPickerDialog(getParentActivity(), title, models, initialIndex, (index, value) -> {
             if (isPrimary) {
-                YumiConfig.setAiPrimaryModel(value);
+                setAiModelWithHistory(R.string.YumiAiSelectPrimaryModel,
+                        YumiConfig.getAiPrimaryModel(), value, YumiConfig::setAiPrimaryModel);
             } else {
-                YumiConfig.setAiFallbackModel(value);
+                setAiModelWithHistory(R.string.YumiAiSelectFallbackModel,
+                        YumiConfig.getAiFallbackModel(), value, YumiConfig::setAiFallbackModel);
             }
             updateList();
         }).show();
@@ -361,7 +438,8 @@ public class YumiAiSettingsActivity extends UniversalFragment {
                             .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                             .setPositiveButton(YumiLocale.getString(R.string.YumiAiSwitchLocalDownloadAction), (dialog, which) -> {
                                 if (YumiLocalAiManager.isModelDownloaded(selected.id)) {
-                                    YumiConfig.setAiLocalModelId(selected.id);
+                                    setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
+                                            YumiConfig.getAiLocalModelId(), selected.id, YumiConfig::setAiLocalModelId);
                                     updateList();
                                     return;
                                 }
@@ -370,7 +448,8 @@ public class YumiAiSettingsActivity extends UniversalFragment {
                             }).show();
                     return;
                 }
-                YumiConfig.setAiLocalModelId(selected.id);
+                setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
+                        YumiConfig.getAiLocalModelId(), selected.id, YumiConfig::setAiLocalModelId);
                 updateList();
             }
         }).show();
@@ -382,11 +461,15 @@ public class YumiAiSettingsActivity extends UniversalFragment {
 
     private void startLocalModelDownload(String modelId) {
         if (downloadStatus != null) return;
+        final int account = currentAccount;
+        final long owner = settingsOwner;
+        final long generation = downloadUiGeneration;
         YumiLocalAiManager.LocalModelInfo info = YumiLocalAiManager.getModelInfo(modelId);
         if (YumiLocalAiManager.isModelDownloaded(info.id)) {
             if (switchToLocalAfterDownloadModelId != null && switchToLocalAfterDownloadModelId.equals(info.id)) {
-                YumiConfig.setAiLocalModelId(info.id);
-                YumiConfig.setAiMode("local");
+                setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
+                        YumiConfig.getAiLocalModelId(), info.id, YumiConfig::setAiLocalModelId);
+                setAiModeWithHistory("local");
                 switchToLocalAfterDownloadModelId = null;
                 updateList();
                 return;
@@ -396,21 +479,28 @@ public class YumiAiSettingsActivity extends UniversalFragment {
                     .setMessage(String.format(YumiLocale.getString(R.string.YumiAiDeleteLocalModelMessage), info.name, info.size))
                     .setNegativeButton(YumiLocale.getString(R.string.YumiAiDeleteLocalModelCancel), null)
                     .setPositiveButton(YumiLocale.getString(R.string.YumiAiDeleteLocalModelAction), (dialog, which) -> {
+                        if (!isDownloadUiCurrent(generation, account, owner)) return;
                         downloadStatus = YumiLocale.getString(R.string.YumiAiRemovingLocalModel);
                         updateList();
                         YumiLocalAiManager.deleteModel(info.id, new YumiLocalAiManager.DeleteModelCallback() {
                             @Override public void onSuccess() {
-                                downloadStatus = null;
                                 if (YumiConfig.isLocalAi() && YumiConfig.getAiLocalModelId().equals(info.id)) {
-                                    YumiConfig.setAiMode("cloud");
+                                    setAiModeWithHistory("cloud");
                                 }
+                                if (!isDownloadUiCurrent(generation, account, owner)) return;
+                                downloadStatus = null;
                                 updateList();
-                                BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.chats_infotip, YumiLocale.getString(R.string.YumiAiLocalModelRemoved)).show();
+                                if (canShowDownloadNotice(generation, account, owner)) {
+                                    BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.chats_infotip,
+                                            YumiLocale.getString(R.string.YumiAiLocalModelRemoved)).show();
+                                }
                             }
                             @Override public void onError(String error) {
+                                if (!isDownloadUiCurrent(generation, account, owner)) return;
                                 downloadStatus = null;
                                 updateList();
-                                BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.error, error).show();
+                                if (canShowDownloadNotice(generation, account, owner))
+                                    BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.error, error).show();
                             }
                         });
                     }).show();
@@ -423,6 +513,7 @@ public class YumiAiSettingsActivity extends UniversalFragment {
         YumiLocalAiManager.downloadModel(info.id, new YumiLocalAiManager.DownloadProgressCallback() {
             @Override
             public void onProgress(int percent, long downloadedBytes, long totalBytes) {
+                if (!isDownloadUiCurrent(generation, account, owner)) return;
                 downloadStatus = "⏳ " + percent + "% (" + (downloadedBytes / (1024 * 1024)) + "/" + (totalBytes / (1024 * 1024)) + " MB)";
                 updateList();
             }
@@ -431,24 +522,51 @@ public class YumiAiSettingsActivity extends UniversalFragment {
             public void onSuccess(File modelFile) {
                 downloadStatus = null;
                 if (switchToLocalAfterDownloadModelId != null && info.id.equals(switchToLocalAfterDownloadModelId)) {
-                    YumiConfig.setAiLocalModelId(info.id);
-                    YumiConfig.setAiMode("local");
+                    setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
+                            YumiConfig.getAiLocalModelId(), info.id, YumiConfig::setAiLocalModelId);
+                    setAiModeWithHistory("local");
                     switchToLocalAfterDownloadModelId = null;
                 }
+                if (!isDownloadUiCurrent(generation, account, owner)) return;
                 updateList();
-                BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.chats_infotip,
-                        YumiConfig.isLocalAi() ? YumiLocale.getString(R.string.YumiAiLocalModeEnabledAfterDownload) : YumiLocale.getString(R.string.YumiAiModelDownloaded)).show();
+                if (canShowDownloadNotice(generation, account, owner)) {
+                    BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.chats_infotip,
+                            YumiConfig.isLocalAi() ? YumiLocale.getString(R.string.YumiAiLocalModeEnabledAfterDownload)
+                                    : YumiLocale.getString(R.string.YumiAiModelDownloaded)).show();
+                }
             }
 
             @Override
             public void onError(String error) {
                 downloadStatus = null;
                 switchToLocalAfterDownloadModelId = null;
+                if (!isDownloadUiCurrent(generation, account, owner)) return;
                 updateList();
-                BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.error,
-                        String.format(YumiLocale.getString(R.string.YumiAiDownloadError), error)).show();
+                if (canShowDownloadNotice(generation, account, owner)) {
+                    BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.error,
+                            String.format(YumiLocale.getString(R.string.YumiAiDownloadError), error)).show();
+                }
             }
         });
+    }
+
+    private boolean isDownloadUiCurrent(long generation, int account, long owner) {
+        return !settingsPageDestroyed && generation == downloadUiGeneration
+                && getParentActivity() != null && account == currentAccount
+                && account >= 0 && account < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT
+                && account == org.telegram.messenger.UserConfig.selectedAccount && owner != 0
+                && owner == org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+    }
+
+    private boolean canShowDownloadNotice(long generation, int account, long owner) {
+        return isDownloadUiCurrent(generation, account, owner) && isResumed();
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        settingsPageDestroyed = true;
+        downloadUiGeneration++;
+        super.onFragmentDestroy();
     }
 
     @Override

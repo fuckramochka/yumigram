@@ -197,6 +197,8 @@ public class ApplicationLoader extends Application {
         }
         applicationInited = true;
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
+        Utilities.globalQueue.postRunnable(
+                org.telegram.messenger.yumigram.YumiSecretStore::migrateLegacyAiApiKey);
 
         if (PluginConfig.INSTANCE.getEnabled()) {
             try {
@@ -364,6 +366,12 @@ public class ApplicationLoader extends Application {
         }
 
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
+
+        // Apply the diagnostics retention window on every normal app launch, even
+        // when no new events are recorded or the diagnostics screen is never opened.
+        try {
+            org.telegram.messenger.yumigram.YumiDiagnostics.snapshot();
+        } catch (Throwable ignored) {}
 
         try {
             ConnectionsManager.native_setJava(false);

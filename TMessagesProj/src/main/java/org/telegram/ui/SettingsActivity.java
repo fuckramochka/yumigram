@@ -207,6 +207,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             observersGroup.removeAllObservers();
             observersGroup = null;
         }
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginSettingsRegistered);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginSettingsUnregistered);
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pluginSettingsRegistered);
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pluginSettingsUnregistered);
 
         observersGroup = getNotificationCenter()
             .createObserversGroup(this)
@@ -495,6 +499,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginSettingsRegistered);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginSettingsUnregistered);
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
             observersGroup = null;
@@ -514,6 +520,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (listView != null) {
                 listView.adapter.update(true);
             }
+        } else if (id == NotificationCenter.pluginSettingsRegistered
+                || id == NotificationCenter.pluginSettingsUnregistered) {
+            if (search != null) search.refreshPluginSettingsIndex();
         }
     }
 
@@ -609,8 +618,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
+        loadMissingPluginSettings();
+        if (search != null) {
+            search.refreshPluginSettingsIndex();
+            search.refreshYumiSettingsState();
+        }
         if (listView.adapter != null) {
             listView.adapter.update(false);
+        }
+    }
+
+    private void loadMissingPluginSettings() {
+        com.exteragram.messenger.plugins.PluginsController controller =
+                com.exteragram.messenger.plugins.PluginsController.getInstance();
+        for (com.exteragram.messenger.plugins.Plugin plugin : controller.getPlugins().values()) {
+            if (plugin != null && plugin.isEnabled()
+                    && controller.getPluginSettingsList(plugin.getId()) == null) {
+                controller.loadPluginSettings(plugin.getId());
+            }
         }
     }
 

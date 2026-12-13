@@ -633,8 +633,29 @@ public class InviteContactsActivity extends BaseFragment implements Notification
                 view = new ShadowSectionCell(context, 12);
             } else {
                 view = new InviteUserCell(context, true);
+                styleInviteRow(view);
             }
             return new RecyclerListView.Holder(view);
+        }
+
+        private void styleInviteRow(View view) {
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
+            int horizontalInset = AndroidUtilities.dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 12 : 8);
+            int verticalInset = AndroidUtilities.dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 3 : 2);
+            float radius = AndroidUtilities.dp(org.telegram.messenger.yumigram.style.StyleSpec.of(style).shapes.cardRadius);
+            android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+            mask.setColor(android.graphics.Color.WHITE);
+            mask.setCornerRadius(radius);
+            android.graphics.drawable.Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    resourceProvider, style,
+                    org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+            int selector = Theme.multAlpha(Theme.getColor(Theme.key_listSelector, resourceProvider), .65f);
+            view.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(selector),
+                    new android.graphics.drawable.InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
+                    new android.graphics.drawable.InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
         }
 
         @Override

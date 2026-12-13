@@ -7,7 +7,7 @@ import org.telegram.ui.ActionBar.Theme;
 /** Creates theme-bound surfaces from the active variant's geometry contracts. */
 public final class StyleComponentFactory {
 
-    public enum Surface { CARD, MODULE, MESSAGE, INPUT }
+    public enum Surface { CARD, MODULE, MESSAGE, INPUT, NAVIGATION }
 
     private StyleComponentFactory() {}
 
@@ -23,6 +23,12 @@ public final class StyleComponentFactory {
         int radius;
         int color;
         switch (surface) {
+            case NAVIGATION:
+                radius = variant == InterfaceStyle.MD3_PIXEL ? 20
+                        : variant == InterfaceStyle.YUMI ? 22
+                        : variant == InterfaceStyle.LIQUID_GLASS_IOS ? 30 : 28;
+                color = colors.surface;
+                break;
             case MODULE:
                 radius = shapes.sectionRadius;
                 color = colors.elevatedSurface;
@@ -42,10 +48,30 @@ public final class StyleComponentFactory {
                 color = colors.surface;
                 break;
         }
+
+        // Keep the active theme authoritative while giving each variant its own
+        // material treatment. Glass surfaces let the preview underneath show
+        // through, Pixel uses a crisp low-contrast keyline, and Yumi gets a small
+        // accent wash that echoes its modular cards.
+        if (variant == InterfaceStyle.LIQUID_GLASS_IOS) {
+            color = Theme.multAlpha(color, surface == Surface.MESSAGE ? 0.78f : 0.68f);
+        } else if (variant == InterfaceStyle.YUMI) {
+            color = Theme.blendOver(color,
+                    Theme.multAlpha(colors.accent, surface == Surface.MESSAGE ? 0.045f
+                            : surface == Surface.NAVIGATION ? 0.035f : 0.065f));
+        }
         drawable.setColor(color);
         drawable.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(radius));
-        if (variant != InterfaceStyle.STANDARD_TELEGRAM) {
-            drawable.setStroke(org.telegram.messenger.AndroidUtilities.dp(1), colors.outline);
+        if (variant == InterfaceStyle.MD3_PIXEL) {
+            drawable.setStroke(org.telegram.messenger.AndroidUtilities.dp(surface == Surface.NAVIGATION ? 1.25f : 1),
+                    Theme.multAlpha(colors.outline, surface == Surface.NAVIGATION ? 0.5f : 0.30f));
+        } else if (variant == InterfaceStyle.LIQUID_GLASS_IOS) {
+            drawable.setStroke(org.telegram.messenger.AndroidUtilities.dp(1), Theme.multAlpha(colors.outline, 0.48f));
+        } else if (variant == InterfaceStyle.YUMI) {
+            int outline = surface == Surface.CARD || surface == Surface.MODULE
+                    ? Theme.blendOver(colors.outline, Theme.multAlpha(colors.accent, 0.12f))
+                    : Theme.multAlpha(colors.outline, 0.32f);
+            drawable.setStroke(org.telegram.messenger.AndroidUtilities.dp(1), outline);
         }
         return drawable;
     }

@@ -6,6 +6,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.yumigram.style.InterfaceStyle;
 import org.telegram.messenger.yumigram.style.UiStylePreset;
 import org.telegram.messenger.yumigram.style.UiVariantProfile;
+import org.telegram.messenger.yumigram.settings.YumiSettingsRegistry;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -66,7 +67,10 @@ public class YumiConfig {
     // --- 6. Built-in AI Assistant ---
     public static final String KEY_AI_ENABLED = "yumi_ai_enabled";
     public static final String KEY_AI_AGENT_READ_CHAT = "yumi_ai_agent_read_chat";
+    public static final String KEY_AI_AGENT_READ_SETTINGS = "yumi_ai_agent_read_settings";
     public static final String KEY_AI_AGENT_SEND_MESSAGES = "yumi_ai_agent_send_messages";
+    public static final String KEY_AI_AGENT_CHANGE_SETTINGS = "yumi_ai_agent_change_settings";
+    public static final String KEY_AI_AGENT_ACCESS_FILES = "yumi_ai_agent_access_files";
     public static final String KEY_AI_AGENT_SMART_REPLIES = "yumi_ai_agent_smart_replies";
     public static final String KEY_AI_VOICE_TRANSCRIPTION = "yumi_ai_voice_transcription";
     public static final String KEY_AI_MODE = "yumi_ai_mode"; // "cloud", "local"
@@ -118,88 +122,23 @@ public class YumiConfig {
 
     // --- Ghost Mode Getters & Setters ---
 
-    public static boolean isGhostModeEnabled() {
-        SharedPreferences p = getPrefs();
-        return p != null && p.getBoolean(KEY_GHOST_MODE, false);
-    }
+    public static boolean isGhostModeEnabled() { return YumiGhostController.selected().active(); }
+    public static void setGhostModeEnabled(boolean enabled) { YumiGhostController.selected().enable(enabled, 0); }
 
-    public static void setGhostModeEnabled(boolean enabled) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            SharedPreferences.Editor editor = p.edit().putBoolean(KEY_GHOST_MODE, enabled);
-            if (!enabled) {
-                // Ghost off must really turn everything off, not just the master flag.
-                editor.putBoolean(KEY_HIDE_READ, false)
-                        .putBoolean(KEY_HIDE_TYPING, false)
-                        .putBoolean(KEY_HIDE_STORIES_SEEN, false)
-                        .putBoolean(KEY_HIDE_VOICE_LISTEN, false)
-                        .putBoolean(KEY_STAY_OFFLINE, false);
-            }
-            editor.apply();
-        }
-    }
+    public static boolean isHideReadEnabled() { return YumiGhostController.selected().has(YumiGhostController.READ); }
+    public static void setHideReadEnabled(boolean enabled) { YumiGhostController.selected().set(YumiGhostController.READ, enabled); }
 
-    public static boolean isHideReadEnabled() {
-        SharedPreferences p = getPrefs();
-        return p != null && (isGhostModeEnabled() || p.getBoolean(KEY_HIDE_READ, false));
-    }
+    public static boolean isHideTypingEnabled() { return YumiGhostController.selected().has(YumiGhostController.TYPING); }
+    public static void setHideTypingEnabled(boolean enabled) { YumiGhostController.selected().set(YumiGhostController.TYPING, enabled); }
 
-    public static void setHideReadEnabled(boolean enabled) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putBoolean(KEY_HIDE_READ, enabled).apply();
-        }
-    }
+    public static boolean isHideStoriesSeenEnabled() { return YumiGhostController.selected().has(YumiGhostController.STORY); }
+    public static void setHideStoriesSeenEnabled(boolean enabled) { YumiGhostController.selected().set(YumiGhostController.STORY, enabled); }
 
-    public static boolean isHideTypingEnabled() {
-        SharedPreferences p = getPrefs();
-        return p != null && (isGhostModeEnabled() || p.getBoolean(KEY_HIDE_TYPING, false));
-    }
+    public static boolean isHideVoiceListenEnabled() { return YumiGhostController.selected().has(YumiGhostController.VOICE); }
+    public static void setHideVoiceListenEnabled(boolean enabled) { YumiGhostController.selected().set(YumiGhostController.VOICE, enabled); }
 
-    public static void setHideTypingEnabled(boolean enabled) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putBoolean(KEY_HIDE_TYPING, enabled).apply();
-        }
-    }
-
-    public static boolean isHideStoriesSeenEnabled() {
-        SharedPreferences p = getPrefs();
-        return p != null && (isGhostModeEnabled() || p.getBoolean(KEY_HIDE_STORIES_SEEN, false));
-    }
-
-    public static void setHideStoriesSeenEnabled(boolean enabled) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putBoolean(KEY_HIDE_STORIES_SEEN, enabled).apply();
-        }
-    }
-
-    public static boolean isHideVoiceListenEnabled() {
-        SharedPreferences p = getPrefs();
-        return p != null && (isGhostModeEnabled() || p.getBoolean(KEY_HIDE_VOICE_LISTEN, false));
-    }
-
-    public static void setHideVoiceListenEnabled(boolean enabled) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putBoolean(KEY_HIDE_VOICE_LISTEN, enabled).apply();
-        }
-    }
-
-    public static boolean isStayOfflineEnabled() {
-        SharedPreferences p = getPrefs();
-        return p != null && p.getBoolean(KEY_STAY_OFFLINE, false);
-    }
-
-    public static void setStayOfflineEnabled(boolean enabled) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putBoolean(KEY_STAY_OFFLINE, enabled).apply();
-        }
-    }
-
-    // --- Anti-Delete Getters & Setters ---
+    public static boolean isStayOfflineEnabled() { return YumiGhostController.selected().has(YumiGhostController.ONLINE); }
+    public static void setStayOfflineEnabled(boolean enabled) { YumiGhostController.selected().set(YumiGhostController.ONLINE, enabled); }
 
     public static boolean isAntiDeleteEnabled() {
         SharedPreferences p = getPrefs();
@@ -232,7 +171,33 @@ public class YumiConfig {
 
     public static void setDeletedRetentionDays(int days) {
         SharedPreferences p = getPrefs();
-        if (p != null) p.edit().putInt(KEY_DELETED_RETENTION_DAYS, Math.max(1, Math.min(days, 365))).apply();
+        if (p == null) return;
+        int normalized = Math.max(1, Math.min(days, 365));
+        if (p.getInt(KEY_DELETED_RETENTION_DAYS, 30) == normalized) return;
+        p.edit().putInt(KEY_DELETED_RETENTION_DAYS, normalized).apply();
+        cleanupDeletedArchiveForActiveAccounts();
+    }
+
+    public static void resetDeletedRetentionDays() {
+        SharedPreferences p = getPrefs();
+        if (p == null) return;
+        int previous = p.getInt(KEY_DELETED_RETENTION_DAYS, 30);
+        if (!p.contains(KEY_DELETED_RETENTION_DAYS)) return;
+        p.edit().remove(KEY_DELETED_RETENTION_DAYS).apply();
+        if (previous != 30) cleanupDeletedArchiveForActiveAccounts();
+    }
+
+    private static void cleanupDeletedArchiveForActiveAccounts() {
+        // Apply shorter retention as soon as the user changes it. Otherwise
+        // expired rows and their cached media could linger until the next
+        // archive visit or the periodic daily cleanup. Retention is global,
+        // while each logged-in Telegram account has its own storage database.
+        if (ApplicationLoader.applicationContext == null) return;
+        for (int account = 0; account < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            if (org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() != 0) {
+                org.telegram.messenger.MessagesStorage.getInstance(account).cleanupDeletedMessageArchive();
+            }
+        }
     }
 
     // --- View-Once (Secret) Media Getters & Setters ---
@@ -522,15 +487,11 @@ public class YumiConfig {
     }
 
     public static String getAiApiKey() {
-        SharedPreferences p = getPrefs();
-        return p != null ? p.getString(KEY_AI_API_KEY, "") : "";
+        return YumiSecretStore.getAiApiKey();
     }
 
-    public static void setAiApiKey(String apiKey) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putString(KEY_AI_API_KEY, apiKey).apply();
-        }
+    public static boolean setAiApiKey(String apiKey) {
+        return YumiSecretStore.setAiApiKey(apiKey);
     }
 
     public static String getAiMode() {
@@ -633,6 +594,8 @@ public class YumiConfig {
         SharedPreferences p = getPrefs();
         if (p != null) {
             p.edit().putBoolean(KEY_ENHANCED_PLAYER, enabled).apply();
+            org.telegram.messenger.NotificationCenter.getGlobalInstance()
+                    .postNotificationName(org.telegram.messenger.NotificationCenter.messagePlayingSpeedChanged);
         }
     }
 
@@ -645,6 +608,8 @@ public class YumiConfig {
         SharedPreferences p = getPrefs();
         if (p != null) {
             p.edit().putBoolean(KEY_EQUALIZER_ENABLED, enabled).apply();
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(
+                    org.telegram.messenger.yumigram.player.YumiPlayerController::refreshEqualizer);
         }
     }
 
@@ -662,6 +627,16 @@ public class YumiConfig {
         }
     }
 
+    public static boolean isAiAgentReadSettingsEnabled() {
+        SharedPreferences p = getPrefs();
+        return p == null || p.getBoolean(KEY_AI_AGENT_READ_SETTINGS, true);
+    }
+
+    public static void setAiAgentReadSettingsEnabled(boolean enabled) {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putBoolean(KEY_AI_AGENT_READ_SETTINGS, enabled).apply();
+    }
+
     public static boolean isAiAgentSendMessagesEnabled() {
         SharedPreferences p = getPrefs();
         return p == null || p.getBoolean(KEY_AI_AGENT_SEND_MESSAGES, true);
@@ -672,6 +647,26 @@ public class YumiConfig {
         if (p != null) {
             p.edit().putBoolean(KEY_AI_AGENT_SEND_MESSAGES, enabled).apply();
         }
+    }
+
+    public static boolean isAiAgentChangeSettingsEnabled() {
+        SharedPreferences p = getPrefs();
+        return p == null || p.getBoolean(KEY_AI_AGENT_CHANGE_SETTINGS, true);
+    }
+
+    public static void setAiAgentChangeSettingsEnabled(boolean enabled) {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putBoolean(KEY_AI_AGENT_CHANGE_SETTINGS, enabled).apply();
+    }
+
+    public static boolean isAiAgentAccessFilesEnabled() {
+        SharedPreferences p = getPrefs();
+        return p == null || p.getBoolean(KEY_AI_AGENT_ACCESS_FILES, true);
+    }
+
+    public static void setAiAgentAccessFilesEnabled(boolean enabled) {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putBoolean(KEY_AI_AGENT_ACCESS_FILES, enabled).apply();
     }
 
     public static boolean isAiAgentSmartRepliesEnabled() {
@@ -774,65 +769,11 @@ public class YumiConfig {
 
     /** Reads an explicitly supported Yumigram toggle; null means the name is unknown. */
     public static Boolean getAiManagedToggle(String name) {
-        if (name == null) return null;
-        switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
-            case "ghost_mode": return isGhostModeEnabled();
-            case "hide_read": return isHideReadEnabled();
-            case "hide_typing": return isHideTypingEnabled();
-            case "hide_story_views": return isHideStoriesSeenEnabled();
-            case "hide_voice_listen": return isHideVoiceListenEnabled();
-            case "stay_offline": return isStayOfflineEnabled();
-            case "anti_delete": return isAntiDeleteEnabled();
-            case "save_deleted_media": return isSaveDeletedMediaEnabled();
-            case "save_secret_media": return isSaveSecretMediaEnabled();
-            case "allow_secret_screenshots": return isAllowScreenshotsInSecretMedia();
-            case "hide_sponsored": return isHideSponsoredEnabled();
-            case "ai_enabled": return isAiEnabled();
-            case "ai_read_chat": return isAiAgentReadChatEnabled();
-            case "ai_send_messages": return isAiAgentSendMessagesEnabled();
-            case "ai_smart_replies": return isAiAgentSmartRepliesEnabled();
-            case "ai_voice_transcription": return isAiVoiceTranscriptionEnabled();
-            case "enhanced_player": return isEnhancedPlayerEnabled();
-            case "equalizer": return isEqualizerEnabled();
-            case "spotify_player": return isSpotifyPlayerEnabled();
-            case "spotify_dynamic_color": return isSpotifyDynamicColorEnabled();
-            case "profile_v2": return isProfileV2Enabled();
-            case "hide_stories": return isHideStoriesEnabled();
-            case "confirm_voice_call": return isConfirmVoiceCallEnabled();
-            case "auto_check_updates": return isAutoCheckUpdatesEnabled();
-            default: return null;
-        }
+        return YumiSettingsRegistry.getBoolean(name);
     }
 
     /** Applies only an explicitly supported Yumigram toggle; unknown names are rejected. */
     public static boolean setAiManagedToggle(String name, boolean enabled) {
-        if (name == null) return false;
-        switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
-            case "ghost_mode": setGhostModeEnabled(enabled); return true;
-            case "hide_read": setHideReadEnabled(enabled); return true;
-            case "hide_typing": setHideTypingEnabled(enabled); return true;
-            case "hide_story_views": setHideStoriesSeenEnabled(enabled); return true;
-            case "hide_voice_listen": setHideVoiceListenEnabled(enabled); return true;
-            case "stay_offline": setStayOfflineEnabled(enabled); return true;
-            case "anti_delete": setAntiDeleteEnabled(enabled); return true;
-            case "save_deleted_media": setSaveDeletedMediaEnabled(enabled); return true;
-            case "save_secret_media": setSaveSecretMediaEnabled(enabled); return true;
-            case "allow_secret_screenshots": setAllowScreenshotsInSecretMedia(enabled); return true;
-            case "hide_sponsored": setHideSponsoredEnabled(enabled); return true;
-            case "ai_enabled": setAiEnabled(enabled); return true;
-            case "ai_read_chat": setAiAgentReadChatEnabled(enabled); return true;
-            case "ai_send_messages": setAiAgentSendMessagesEnabled(enabled); return true;
-            case "ai_smart_replies": setAiAgentSmartRepliesEnabled(enabled); return true;
-            case "ai_voice_transcription": setAiVoiceTranscriptionEnabled(enabled); return true;
-            case "enhanced_player": setEnhancedPlayerEnabled(enabled); return true;
-            case "equalizer": setEqualizerEnabled(enabled); return true;
-            case "spotify_player": setSpotifyPlayerEnabled(enabled); return true;
-            case "spotify_dynamic_color": setSpotifyDynamicColorEnabled(enabled); return true;
-            case "profile_v2": setProfileV2Enabled(enabled); return true;
-            case "hide_stories": setHideStoriesEnabled(enabled); return true;
-            case "confirm_voice_call": setConfirmVoiceCallEnabled(enabled); return true;
-            case "auto_check_updates": setAutoCheckUpdatesEnabled(enabled); return true;
-            default: return false;
-        }
+        return YumiSettingsRegistry.setBoolean(name, enabled);
     }
 }

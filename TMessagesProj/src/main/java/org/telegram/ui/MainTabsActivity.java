@@ -8,10 +8,13 @@ import static org.telegram.ui.Components.Premium.LimitReachedBottomSheet.TYPE_AC
 import org.telegram.messenger.FileLog;
 import android.animation.Animator;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,6 +30,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -136,6 +140,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private UpdateLayoutWrapper updateLayoutWrapper;
     private FrameLayout tabsViewWrapper;
     private MainTabsLayout tabsView;
+    private ImageView pixelComposeButton;
+    private boolean pixelComposeActionAvailable = true;
+    private HomeComposition composition;
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
 
@@ -261,6 +268,18 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         };
     }
 
+    @Override
+    public void clearViews() {
+        // The Pixel compose FAB belongs to the content view hierarchy. A style
+        // change rebuilds that hierarchy; keeping this reference makes
+        // createPixelComposeButton() mistake the detached view for the new one.
+        if (pixelComposeButton != null) {
+            pixelComposeButton.setOnClickListener(null);
+            pixelComposeButton = null;
+        }
+        super.clearViews();
+    }
+
     private int getEstBackgroundColor() {
         return ColorUtils.blendARGB(
                 getThemedColor(Theme.key_windowBackgroundGray),
@@ -277,26 +296,43 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private boolean tabletLayout;
     public void updateLayout() {
-//        if (tabletLayout == AndroidUtilities.isTablet()) return;
-//        tabletLayout = AndroidUtilities.isTablet();
-//
-//        final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
-//        final int updateLayoutHeight = isUpdateLayoutVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
-//        int bottomMargin = isUpdateLayoutVisible ? (navigationBarHeight + updateLayoutHeight) : 0;
-//        if (tabletLayout) {
-//            bottomMargin = Math.max(bottomMargin, navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
-//        }
-//        final FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL);
-//        if (tabletLayout) {
-//            lp.leftMargin = dp(6);
-//            lp.rightMargin = dp(6);
-//            lp.topMargin = dp(6);
-//        }
-//        lp.bottomMargin = bottomMargin;
-//
-//        viewPager.setLayoutParams(lp);
-//        viewPager.setTabletLayout(tabletLayout);
-//        checkUi_fadeView();
+        if (viewPager == null || tabsViewWrapper == null || updateLayoutWrapper == null || composition == null) return;
+        boolean shouldUseRail = AndroidUtilities.isTablet();
+        composition.updateFormFactor(shouldUseRail);
+        if (tabletLayout != shouldUseRail) {
+            tabletLayout = shouldUseRail;
+            viewPager.setTabletLayout(tabletLayout);
+            tabsView.setOrientation(tabletLayout ? android.widget.LinearLayout.VERTICAL : android.widget.LinearLayout.HORIZONTAL);
+            FrameLayout.LayoutParams wrapperParams = (FrameLayout.LayoutParams) tabsViewWrapper.getLayoutParams();
+            wrapperParams.width = tabletLayout ? dp(88) : LayoutHelper.MATCH_PARENT;
+            wrapperParams.height = tabletLayout ? LayoutHelper.MATCH_PARENT : LayoutHelper.WRAP_CONTENT;
+            wrapperParams.gravity = tabletLayout ? Gravity.START | Gravity.TOP : Gravity.BOTTOM;
+            tabsViewWrapper.setLayoutParams(wrapperParams);
+            FrameLayout.LayoutParams tabsParams = (FrameLayout.LayoutParams) tabsView.getLayoutParams();
+            tabsParams.width = LayoutHelper.MATCH_PARENT;
+            tabsParams.height = tabletLayout ? LayoutHelper.MATCH_PARENT : DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS;
+            tabsParams.gravity = tabletLayout ? Gravity.FILL : Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            tabsView.setLayoutParams(tabsParams);
+            tabsView.setMaxWidth(composition.maxWidth);
+        }
+        final int updateHeight = updateLayoutWrapper.isUpdateLayoutVisible() ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
+        FrameLayout.LayoutParams wrapperParams = (FrameLayout.LayoutParams) tabsViewWrapper.getLayoutParams();
+        wrapperParams.leftMargin = tabletLayout && !org.telegram.messenger.LocaleController.isRTL ? insetLeft : 0;
+        wrapperParams.rightMargin = tabletLayout && org.telegram.messenger.LocaleController.isRTL ? insetRight : 0;
+        tabsViewWrapper.setLayoutParams(wrapperParams);
+        tabsViewWrapper.setPadding(tabletLayout ? 0 : insetLeft,
+                tabletLayout ? AndroidUtilities.statusBarHeight + dp(10) : 0,
+                tabletLayout ? 0 : insetRight,
+                navigationBarHeight + updateHeight + (tabletLayout ? dp(10) : 0));
+        FrameLayout.LayoutParams pagerParams = (FrameLayout.LayoutParams) viewPager.getLayoutParams();
+        boolean railOnRight = org.telegram.messenger.LocaleController.isRTL;
+        pagerParams.leftMargin = insetLeft + (tabletLayout ? dp(railOnRight ? 6 : 100) : 0);
+        pagerParams.rightMargin = insetRight + (tabletLayout ? dp(railOnRight ? 100 : 6) : 0);
+        pagerParams.topMargin = tabletLayout ? dp(6) : 0;
+        pagerParams.bottomMargin = navigationBarHeight + updateHeight;
+        viewPager.setLayoutParams(pagerParams);
+        checkUi_fadeView();
+        checkUi_tabsPosition();
     }
 
     @Override
@@ -347,19 +383,25 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public View createView(Context context) {
         super.createView(context);
-        tabletLayout = false;
 
         boolean standardInterface = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
         int tabInset = standardInterface ? DialogsActivity.MAIN_TABS_MARGIN + 4
                 : org.telegram.messenger.yumigram.style.UiStyleManager.spacing().navigationInset;
 
+        composition = HomeComposition.create(resourceProvider);
+        tabletLayout = composition != null && composition.tabletRail;
+        viewPager.setTabletLayout(tabletLayout);
+        if (composition != null) tabInset = composition.inset;
         tabsView = new MainTabsLayout(context, resourceProvider);
+        tabsView.setComposition(composition);
+        tabsView.setOrientation(tabletLayout ? android.widget.LinearLayout.VERTICAL : android.widget.LinearLayout.HORIZONTAL);
         tabsView.setClipChildren(false);
         tabsView.setPadding(dp(tabInset), dp(tabInset), dp(tabInset), dp(tabInset));
         tabsView.setMaxWidth(dp(standardInterface ? 328 + DialogsActivity.MAIN_TABS_MARGIN * 2
                 : 328 + tabInset * 2));
 
+        if (composition != null) tabsView.setMaxWidth(composition.maxWidth);
         tabs = new GlassTabView[INDEX_PROFILE + 1];
         tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats);
         tabs[INDEX_NEWS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.NEWS, R.string.NewsTitle);
@@ -367,6 +409,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabs[INDEX_SETTINGS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.SETTINGS, R.string.Settings);
         tabs[INDEX_CALLS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls);
         tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, resourceProvider, currentAccount, R.string.MainTabsProfile);
+        if (composition != null) composition.setPageViews(new View[][]{
+                {tabs[INDEX_CHATS]},
+                {tabs[INDEX_NEWS], tabs[INDEX_CONTACTS]},
+                {tabs[INDEX_SETTINGS], tabs[INDEX_CALLS]},
+                {tabs[INDEX_PROFILE]}
+        });
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
         tabs[INDEX_CONTACTS].setOnLongClickListener(this::openContactsSelector);
         tabs[INDEX_CALLS].setOnLongClickListener(this::openCallsSelector);
@@ -399,6 +447,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 viewPager.scrollToPosition(position);
             });
 
+            if (composition != null) {
+                composition.configure(view);
+                if (index == INDEX_SETTINGS && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
+                    View hub = composition.createHub(context, this::showYumiActions,
+                            () -> presentFragment(new YumiGhostSettingsActivity()));
+                    tabsView.addView(hub);
+                    tabsView.setViewVisible(hub, true, false);
+                }
+            }
             tabsView.addView(tabs[index]);
             tabsView.setViewVisible(view, true, false);
         }
@@ -432,7 +489,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewBackground.setRadius(dp(dockRadius));
         tabsViewBackground.setPadding(standardInterface
                 ? dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f) : dp(tabInset));
-        tabsView.setBackground(tabsViewBackground);
+        if (composition != null && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL) {
+            tabsView.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    resourceProvider, composition.style,
+                    org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.NAVIGATION));
+        } else {
+            if (composition != null) tabsViewBackground.setRadius(dp(composition.style ==
+                    org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI ? 21 : 28));
+            tabsView.setBackground(tabsViewBackground);
+        }
 
         BlurredBackgroundDrawableViewFactory iBlur3FactoryFade = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
         iBlur3FactoryFade.setSourceRootView(viewPositionWatcher, contentView);
@@ -446,9 +511,21 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         tabsViewWrapper = new FrameLayout(context);
         tabsViewWrapper.setOnClickListener(v -> {});
-        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        tabsViewWrapper.addView(tabsView, tabletLayout
+                ? LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL)
+                : LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         tabsViewWrapper.setClipToPadding(false);
-        contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+        if (tabletLayout) {
+            tabsViewWrapper.setPadding(0, AndroidUtilities.statusBarHeight + dp(10), 0,
+                    navigationBarHeight + dp(10));
+        }
+        contentView.addView(tabsViewWrapper, tabletLayout
+                ? LayoutHelper.createFrame(dp(88), LayoutHelper.MATCH_PARENT, Gravity.START | Gravity.TOP)
+                : LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+
+        if (composition != null && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL) {
+            createPixelComposeButton(context);
+        }
 
         updateLayoutWrapper = new UpdateLayoutWrapper(context);
         contentView.addView(updateLayoutWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
@@ -459,8 +536,54 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         updateLayout();
+        updatePixelComposeButton(viewPager != null ? viewPager.getPositionAnimated() : POSITION_CHATS);
         checkUnreadCount(false);
         return contentView;
+    }
+
+    private void createPixelComposeButton(Context context) {
+        if (pixelComposeButton != null) return;
+        pixelComposeButton = new ImageView(context);
+        pixelComposeButton.setImageResource(R.drawable.filled_fab_compose_32);
+        pixelComposeButton.setColorFilter(getThemedColor(Theme.key_chats_actionIcon));
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.OVAL);
+        background.setColor(getThemedColor(Theme.key_chats_actionBackground));
+        pixelComposeButton.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(getThemedColor(Theme.key_chats_actionPressedBackground)),
+                background,
+                null));
+        pixelComposeButton.setElevation(dp(6));
+        pixelComposeButton.setScaleType(ImageView.ScaleType.CENTER);
+        pixelComposeButton.setContentDescription(getString(R.string.NewMessageTitle));
+        pixelComposeButton.setFocusable(true);
+        pixelComposeButton.setClickable(true);
+        pixelComposeButton.setOnClickListener(v -> {
+            if (dialogsActivity != null && !dialogsActivity.performNewMessageAction()) {
+                updatePixelComposeButton(viewPager != null ? viewPager.getPositionAnimated() : POSITION_CHATS);
+            }
+        });
+        pixelComposeButton.setVisibility(View.GONE);
+        int composeStartInset = LocaleController.isRTL ? 18 : 0;
+        int composeEndInset = LocaleController.isRTL ? 0 : 18;
+        contentView.addView(pixelComposeButton, LayoutHelper.createFrame(56, 56,
+                Gravity.END | Gravity.BOTTOM, composeStartInset, 0, composeEndInset,
+                DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + 18));
+        if (dialogsActivity != null) dialogsActivity.setPixelComposeButtonSuppressed(true);
+    }
+
+    private void updatePixelComposeButton(float position) {
+        if (pixelComposeButton == null) return;
+        final float pageFactor = MathUtils.clamp(1f - Math.abs(position - POSITION_CHATS), 0f, 1f);
+        final float tabsFactor = animatorTabsVisible.getFloatValue();
+        final float visibleFactor = pageFactor * tabsFactor * (pixelComposeActionAvailable ? 1f : 0f);
+        final boolean reduceMotion = org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
+        pixelComposeButton.setVisibility(visibleFactor > 0.01f ? View.VISIBLE : View.GONE);
+        pixelComposeButton.setAlpha(visibleFactor);
+        pixelComposeButton.setScaleX(reduceMotion ? 1f : 0.82f + 0.18f * visibleFactor);
+        pixelComposeButton.setScaleY(reduceMotion ? 1f : 0.82f + 0.18f * visibleFactor);
+        pixelComposeButton.setTranslationY(reduceMotion ? 0f : dp(18) * (1f - visibleFactor));
+        pixelComposeButton.setClickable(visibleFactor > 0.95f);
     }
 
     private void checkUnreadCount(boolean animated) {
@@ -814,6 +937,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
+            updatePixelComposeButton(currentPosition);
             checkReplacedFragments(true);
             if (currentPosition != POSITION_PROFILE) {
                 dropFragmentAtPosition(POSITION_PROFILE);
@@ -832,6 +956,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (tabsView != null) {
             final float position = viewPager.getPositionAnimated();
+            if (composition != null) composition.page = position;
+            updatePixelComposeButton(position);
             setGestureSelectedOverride(position, isDragByGesture);
             if (isDragByGesture) {
                 selectTab(Math.round(position), true);
@@ -879,6 +1005,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         bundle.putBoolean("hasMainTabs", true);
         dialogsActivity = new DialogsActivity(bundle);
         dialogsActivity.setMainTabsActivityController(new MainTabsActivityControllerImpl());
+        configureDialogsComposeButton(dialogsActivity);
         putFragmentAtPosition(POSITION_CHATS, dialogsActivity);
         return dialogsActivity;
     }
@@ -909,6 +1036,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             args.putBoolean("hasMainTabs", true);
             dialogsActivity = new DialogsActivity(args);
             dialogsActivity.setMainTabsActivityController(new MainTabsActivityControllerImpl());
+            configureDialogsComposeButton(dialogsActivity);
             return dialogsActivity;
         } else if (position == POSITION_PROFILE) {
             Bundle args = new Bundle();
@@ -921,6 +1049,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return null;
     }
 
+    private void configureDialogsComposeButton(DialogsActivity activity) {
+        activity.setPixelComposeButtonSuppressed(org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL);
+    }
+
+    private void showYumiActions() {
+        if (getParentActivity() != null) showDialog(new YumiActionDock(this).build());
+    }
+
     public DialogsActivity getDialogsActivity() {
         return dialogsActivity;
     }
@@ -930,6 +1067,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public GlassTabView[] tabs;
 
     public void selectTab(int position, boolean animated) {
+        if (composition != null && !animated) composition.page = position;
         for (int a = 0; a < tabs.length; a++) {
             GlassTabView tab = tabs[a];
             tab.setSelected(indexToPosition(a) == position, animated);
@@ -1013,7 +1151,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         ViewGroup.MarginLayoutParams lp;
         {
-            final int height = navigationBarHeight + updateLayoutHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+            final int height = tabletLayout ? 0
+                    : navigationBarHeight + updateLayoutHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
             lp = (ViewGroup.MarginLayoutParams) fadeView.getLayoutParams();
             if (lp.height != height) {
                 lp.height = height;
@@ -1022,19 +1161,30 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         {
             int bottomMargin = isUpdateLayoutVisible ? (navigationBarHeight + updateLayoutHeight) : 0;
-            if (tabletLayout) {
-                bottomMargin = Math.max(bottomMargin, navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
-            }
             lp = (ViewGroup.MarginLayoutParams) viewPager.getLayoutParams();
-            if (lp.bottomMargin != bottomMargin || lp.leftMargin != systemInsets.left || lp.rightMargin != systemInsets.right) {
-                lp.leftMargin = systemInsets.left;
-                lp.rightMargin = systemInsets.right;
+            boolean railOnRight = org.telegram.messenger.LocaleController.isRTL;
+            int leftMargin = systemInsets.left + (tabletLayout ? dp(railOnRight ? 6 : 100) : 0);
+            int rightMargin = systemInsets.right + (tabletLayout ? dp(railOnRight ? 100 : 6) : 0);
+            int topMargin = tabletLayout ? dp(6) : 0;
+            if (lp.bottomMargin != bottomMargin || lp.leftMargin != leftMargin || lp.rightMargin != rightMargin || lp.topMargin != topMargin) {
+                lp.leftMargin = leftMargin;
+                lp.rightMargin = rightMargin;
                 lp.bottomMargin = bottomMargin;
+                lp.topMargin = topMargin;
                 viewPager.setLayoutParams(lp);
             }
         }
 
-        tabsViewWrapper.setPadding(systemInsets.left, 0, systemInsets.right, navigationBarHeight);
+        if (tabletLayout) {
+            FrameLayout.LayoutParams railParams = (FrameLayout.LayoutParams) tabsViewWrapper.getLayoutParams();
+            railParams.leftMargin = org.telegram.messenger.LocaleController.isRTL ? 0 : systemInsets.left;
+            railParams.rightMargin = org.telegram.messenger.LocaleController.isRTL ? systemInsets.right : 0;
+            tabsViewWrapper.setLayoutParams(railParams);
+            tabsViewWrapper.setPadding(0, AndroidUtilities.statusBarHeight + dp(10), 0,
+                    navigationBarHeight + updateLayoutHeight + dp(10));
+        } else {
+            tabsViewWrapper.setPadding(systemInsets.left, 0, systemInsets.right, navigationBarHeight);
+        }
 
         final WindowInsetsCompat consumed = isUpdateLayoutVisible ?
             insets.inset(0, 0, 0, navigationBarHeight) : insets;
@@ -1228,14 +1378,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final int normalY = -(updateLayoutHeight);
         final int hiddenY = normalY + dp(40);
 
-        final float factor = animatorTabsVisible.getFloatValue();
+        final float factor = tabletLayout ? 1f : animatorTabsVisible.getFloatValue();
         final float scale = lerp(0.85f, 1f, factor);
 
-        tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, factor));
-        tabsView.setClickable(factor > 1);
-        tabsView.setEnabled(factor > 1);
+        tabsViewWrapper.setTranslationY(tabletLayout ? 0 : lerp(hiddenY, normalY, factor));
+        tabsViewWrapper.setTranslationX(0);
+        tabsView.setClickable(factor > 0);
+        tabsView.setEnabled(factor > 0);
         tabsView.setAlpha(factor);
         tabsView.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
+        updatePixelComposeButton(viewPager != null ? viewPager.getPositionAnimated() : POSITION_CHATS);
     }
 
     @Override
@@ -1253,6 +1405,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         @Override
         public void setTabsVisible(boolean visible) {
             animatorTabsVisible.setValue(visible, true);
+        }
+
+        @Override
+        public void setComposeActionAvailable(boolean available) {
+            pixelComposeActionAvailable = available;
+            updatePixelComposeButton(viewPager != null ? viewPager.getPositionAnimated() : POSITION_CHATS);
         }
     }
 
@@ -1408,6 +1566,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void blur3_updateColors() {
         blur3_updateFadeColors();
+        if (composition != null && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL && tabsView != null) {
+            tabsView.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    resourceProvider, composition.style,
+                    org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.NAVIGATION));
+        }
         if (tabsViewBackground != null) {
             tabsViewBackground.updateColors();
         }

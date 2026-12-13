@@ -68,6 +68,37 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (composition != null) {
+            int width = MeasureSpec.getSize(widthMeasureSpec);
+            int height = MeasureSpec.getSize(heightMeasureSpec);
+            if (!composition.tabletRail && maxWidthPx > 0) width = Math.min(width, maxWidthPx);
+            int available = Math.max(0, (composition.tabletRail ? height : width)
+                    - (composition.tabletRail ? getPaddingTop() + getPaddingBottom()
+                    : getPaddingLeft() + getPaddingRight()));
+            int count = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                if (isViewVisible(getChildAt(i))) count++;
+            }
+            int slot = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                int size = 0;
+                if (isViewVisible(child)) {
+                    size = available * (slot + 1) / count - available * slot / count;
+                    slot++;
+                }
+                if (composition.tabletRail) {
+                    child.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - getPaddingLeft() - getPaddingRight()), MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY));
+                } else {
+                    child.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(Math.max(0, height - getPaddingTop() - getPaddingBottom()), MeasureSpec.EXACTLY));
+                }
+            }
+            setMeasuredDimension(width, height);
+            calculateTotalSizesAfterMeasure();
+            return;
+        }
         int width = MeasureSpec.getSize(widthMeasureSpec);
         final int height = MeasureSpec.getSize(heightMeasureSpec);
         final int tabHeight = height - getPaddingTop() - getPaddingBottom();
@@ -255,7 +286,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         for (int a = 0, N = getEntriesCount(); a < N; a++) {
             final ListAnimator.Entry<Holder> entry = getEntry(a);
             final float width = entry.getRectF().width();
-            ((GlassTabView) entry.item.view).setVisualWidth(width);
+            if (entry.item.view instanceof GlassTabView) ((GlassTabView) entry.item.view).setVisualWidth(width);
         }
     }
 
@@ -293,6 +324,12 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     private final Runnable restoreDrawSelector = () -> setSkipDrawSelector(false);
 
+    private HomeComposition composition;
+
+    void setComposition(HomeComposition value) {
+        composition = value;
+    }
+
     private boolean drawCustomSelector;
     private void setSkipDrawSelector(boolean skipDrawSelector) {
         drawCustomSelector = skipDrawSelector;
@@ -320,6 +357,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
+        if (composition != null) composition.drawIndicator(canvas, this);
         if (drawCustomSelector) {
             final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
             final float sWidth = getInterpolatedWidthByX(x, this);
@@ -617,7 +655,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        clickHelper.onTouchEvent(this, ev);
+        if (composition == null) clickHelper.onTouchEvent(this, ev);
         return super.dispatchTouchEvent(ev);
     }
 

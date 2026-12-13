@@ -403,6 +403,7 @@ public class FileLog {
     }
 
     public static void e(final String message, final Throwable exception) {
+        org.telegram.messenger.yumigram.YumiDiagnostics.record(org.telegram.messenger.yumigram.YumiDiagnostics.Event.APP_ERROR);
         if (!BuildVars.LOGS_ENABLED) {
             return;
         }
@@ -426,6 +427,7 @@ public class FileLog {
     }
 
     public static void e(final String message) {
+        org.telegram.messenger.yumigram.YumiDiagnostics.record(org.telegram.messenger.yumigram.YumiDiagnostics.Event.APP_ERROR);
         if (!BuildVars.LOGS_ENABLED) {
             return;
         }
@@ -448,6 +450,7 @@ public class FileLog {
     }
 
     public static void e(final Throwable e, boolean logToAppCenter) {
+        org.telegram.messenger.yumigram.YumiDiagnostics.record(org.telegram.messenger.yumigram.YumiDiagnostics.Event.APP_ERROR);
         if (!BuildVars.LOGS_ENABLED) {
             return;
         }

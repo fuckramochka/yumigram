@@ -12,6 +12,8 @@ import androidx.annotation.NonNull;
 
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.voip.VoIPToggleButton;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,8 +22,28 @@ import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
 public class GroupCallActivityButtonsLayout extends ViewGroup {
-    private static final int BUTTON_WIDTH = 50;
-    private static final int BUTTON_HEIGHT = 76;
+    private static int buttonWidthDp() {
+        return switch (UiStyleManager.getCurrent()) {
+            case MD3_PIXEL -> 54;
+            case LIQUID_GLASS_IOS -> 58;
+            case YUMI -> 56;
+            default -> 50;
+        };
+    }
+
+    private static int buttonHeightDp() {
+        return switch (UiStyleManager.getCurrent()) {
+            case MD3_PIXEL -> 80;
+            case LIQUID_GLASS_IOS -> 82;
+            case YUMI -> 80;
+            default -> 76;
+        };
+    }
+
+    private static int motionDuration(int standardDuration) {
+        return UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? standardDuration : (int) UiStyleManager.duration(standardDuration);
+    }
 
     public GroupCallActivityButtonsLayout(@NonNull Context context) {
         super(context);
@@ -106,18 +128,18 @@ public class GroupCallActivityButtonsLayout extends ViewGroup {
 
         final int viewWidth, viewHeight, paddingStart;
         if (orientation == LinearLayout.HORIZONTAL) {
-            final int availWidth = width - dp(BUTTON_WIDTH) * count;
+            final int availWidth = width - dp(buttonWidthDp()) * count;
             final int gap = Math.max((int) (availWidth / (count + 0.333f)), 0);
 
-            viewWidth = Math.min(dp(BUTTON_WIDTH) + gap, width / count);
-            viewHeight = dp(BUTTON_HEIGHT);
+            viewWidth = Math.min(dp(buttonWidthDp()) + gap, width / count);
+            viewHeight = dp(buttonHeightDp());
             paddingStart = (width - viewWidth * count) / 2;
         } else {
-            final int availHeight = height - dp(BUTTON_WIDTH) * count;
+            final int availHeight = height - dp(buttonWidthDp()) * count;
             final int gap = Math.max((int) (availHeight / (count + 0.333f)), 0);
 
             viewWidth = width;
-            viewHeight = Math.min(dp(BUTTON_WIDTH) + gap, height / count);
+            viewHeight = Math.min(dp(buttonWidthDp()) + gap, height / count);
             paddingStart = (height - viewHeight * count) / 2;
         }
 
@@ -168,10 +190,10 @@ public class GroupCallActivityButtonsLayout extends ViewGroup {
         private static final int ANIMATOR_Y = 2;
         private static final int ANIMATOR_ENABLED = 3;
 
-        public final FactorAnimator xAnimator = new FactorAnimator(ANIMATOR_X, this, CubicBezierInterpolator.EASE_OUT_QUINT, 350);
-        public final FactorAnimator yAnimator = new FactorAnimator(ANIMATOR_Y, this, CubicBezierInterpolator.EASE_OUT_QUINT, 350);
-        public final BoolAnimator visibility = new BoolAnimator(ANIMATOR_VISIBILITY, this, CubicBezierInterpolator.EASE_OUT_QUINT, 350, true);
-        public final BoolAnimator enabled = new BoolAnimator(ANIMATOR_ENABLED, this, CubicBezierInterpolator.EASE_OUT_QUINT, 350, true);
+        public final FactorAnimator xAnimator = new FactorAnimator(ANIMATOR_X, this, CubicBezierInterpolator.EASE_OUT_QUINT, motionDuration(350));
+        public final FactorAnimator yAnimator = new FactorAnimator(ANIMATOR_Y, this, CubicBezierInterpolator.EASE_OUT_QUINT, motionDuration(350));
+        public final BoolAnimator visibility = new BoolAnimator(ANIMATOR_VISIBILITY, this, CubicBezierInterpolator.EASE_OUT_QUINT, motionDuration(350), true);
+        public final BoolAnimator enabled = new BoolAnimator(ANIMATOR_ENABLED, this, CubicBezierInterpolator.EASE_OUT_QUINT, motionDuration(350), true);
         public final VoIPToggleButton view;
         private final Runnable invalidateRunnable;
 
@@ -200,8 +222,9 @@ public class GroupCallActivityButtonsLayout extends ViewGroup {
             if (id == ANIMATOR_VISIBILITY) {
                 float alpha = visibility.getFloatValue() * lerp(0.5f, 1f, enabled.getFloatValue());
                 view.setAlpha(alpha);
-                view.setScaleX(lerp(0.3f, 1f, factor));
-                view.setScaleY(lerp(0.3f, 1f, factor));
+                float scale = UiStyleManager.isReducedMotionEnabled() ? 1f : lerp(0.3f, 1f, factor);
+                view.setScaleX(scale);
+                view.setScaleY(scale);
                 view.setVisibility(factor > 0 ? VISIBLE : GONE);
             }
             if (id == ANIMATOR_ENABLED) {

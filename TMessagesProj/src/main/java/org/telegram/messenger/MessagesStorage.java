@@ -250,13 +250,19 @@ public class MessagesStorage extends BaseController {
     }
 
     public void clearDeletedMessageArchive(Runnable callback) {
+        clearDeletedMessageArchive(null, callback);
+    }
+
+    public void clearDeletedMessageArchive(org.telegram.messenger.yumigram.storage.YumiStorage.DeletedMessage selected, Runnable callback) {
         storageQueue.postRunnable(() -> {
             SQLiteCursor cursor = null;
             ArrayList<File> files = new ArrayList<>();
             ArrayList<String> names = new ArrayList<>();
             ArrayList<Pair<Long, Integer>> fileIds = new ArrayList<>();
             try {
-                cursor = database.queryFinalized("SELECT m.data FROM messages_v2 m INNER JOIN yumi_deleted_messages d ON d.uid = m.uid AND d.mid = m.mid");
+                String condition = selected == null ? "" : " WHERE d.uid = " + selected.dialogId
+                        + " AND d.mid = " + selected.messageId + " AND d.deleted_date = " + selected.deletedDate;
+                cursor = database.queryFinalized("SELECT m.data FROM messages_v2 m INNER JOIN yumi_deleted_messages d ON d.uid = m.uid AND d.mid = m.mid" + condition);
                 while (cursor.next()) {
                     NativeByteBuffer data = cursor.byteBufferValue(0);
                     if (data != null) {
@@ -273,8 +279,7 @@ public class MessagesStorage extends BaseController {
                 deleteFromDownloadQueue(fileIds, true);
                 AndroidUtilities.runOnUIThread(() -> getFileLoader().cancelLoadFiles(names));
                 getFileLoader().deleteFiles(files, 0);
-                database.executeFast("UPDATE dialogs SET last_mid = COALESCE((SELECT mid FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0), last_mid_group = COALESCE((SELECT group_id FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0), date = COALESCE((SELECT date FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0) WHERE did IN (SELECT uid FROM yumi_deleted_messages)").stepThis().dispose();
-                org.telegram.messenger.yumigram.storage.YumiStorage.clearArchive(database, currentAccount);
+                org.telegram.messenger.yumigram.storage.YumiStorage.clearArchive(database, currentAccount, selected);
                 AndroidUtilities.runOnUIThread(() -> {
                     getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
                     if (callback != null) callback.run();
@@ -330,7 +335,6 @@ public class MessagesStorage extends BaseController {
                 AndroidUtilities.runOnUIThread(() -> getFileLoader().cancelLoadFiles(names));
                 getFileLoader().deleteFiles(files, 0);
             }
-            database.executeFast("UPDATE dialogs SET last_mid = COALESCE((SELECT mid FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0), last_mid_group = COALESCE((SELECT group_id FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0), date = COALESCE((SELECT date FROM messages_v2 m WHERE m.uid = dialogs.did ORDER BY m.date DESC LIMIT 1), 0) WHERE did IN (SELECT uid FROM yumi_deleted_messages WHERE deleted_date < " + cutoff + ")").stepThis().dispose();
             org.telegram.messenger.yumigram.storage.YumiStorage.removeExpired(database, currentAccount, org.telegram.messenger.yumigram.YumiConfig.getDeletedRetentionDays());
             AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload));
         } catch (Exception e) {

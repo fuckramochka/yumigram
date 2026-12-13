@@ -66,6 +66,8 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
@@ -344,7 +346,11 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             protected void onSizeChanged(int w, int h, int oldw, int oldh) {
                 super.onSizeChanged(w, h, oldw, oldh);
                 startMessagingButtonBackground.setBounds(0, 0, w, h);
-                startMessagingButtonBackground.setCornerRadius(Math.min(w, h) / 2f);
+                InterfaceStyle style = UiStyleManager.getCurrent();
+                float radius = style == InterfaceStyle.MD3_PIXEL ? dp(18)
+                        : style == InterfaceStyle.YUMI ? dp(22)
+                        : Math.min(w, h) / 2f;
+                startMessagingButtonBackground.setCornerRadius(Math.min(radius, h / 2f));
                 cellFlickerDrawable.setParentWidth(w);
             }
 
@@ -366,7 +372,11 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 int size = MeasureSpec.getSize(widthMeasureSpec);
                 if (size > dp(260)) {
-                    super.onMeasure(MeasureSpec.makeMeasureSpec(dp(320), MeasureSpec.EXACTLY), heightMeasureSpec);
+                    int width = dp(320);
+                    if (UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM) {
+                        width = Math.min(width, size);
+                    }
+                    super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec);
                 } else {
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec);
                 }
@@ -378,7 +388,12 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         startMessagingButton.setTypeface(AndroidUtilities.bold());
         startMessagingButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         startMessagingButton.setPadding(dp(34), 0, dp(34), 0);
-        frameContainerView.addView(startMessagingButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 16, 0, 16, 76));
+        InterfaceStyle introStyle = UiStyleManager.getCurrent();
+        int introButtonHeight = introStyle == InterfaceStyle.STANDARD_TELEGRAM ? 48
+                : introStyle == InterfaceStyle.MD3_PIXEL ? 52
+                : introStyle == InterfaceStyle.YUMI ? 54 : 48;
+        int introButtonSideMargin = introStyle == InterfaceStyle.LIQUID_GLASS_IOS ? 28 : 16;
+        frameContainerView.addView(startMessagingButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, introButtonHeight, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, introButtonSideMargin, 0, introButtonSideMargin, 76));
         startMessagingButton.setOnClickListener(view -> {
             if (startPressed) {
                 return;
@@ -390,7 +405,16 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         });
 
         bottomPages = new BottomPagesView(context, viewPager, 6);
-        frameContainerView.addView(bottomPages, LayoutHelper.createFrame(66, 5, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, ICON_HEIGHT_DP + 200, 0, 0));
+        int pageIndicatorWidth = switch (UiStyleManager.getCurrent()) {
+            case MD3_PIXEL -> 82;
+            case LIQUID_GLASS_IOS -> 54;
+            case YUMI -> 70;
+            case STANDARD_TELEGRAM -> 66;
+        };
+        int pageIndicatorHeight = UiStyleManager.getCurrent() == InterfaceStyle.MD3_PIXEL ? 4
+                : UiStyleManager.getCurrent() == InterfaceStyle.YUMI ? 3 : 5;
+        frameContainerView.addView(bottomPages, LayoutHelper.createFrame(pageIndicatorWidth, pageIndicatorHeight,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, ICON_HEIGHT_DP + 200, 0, 0));
 
         switchLanguageTextView = new TextView(context);
         switchLanguageTextView.setGravity(Gravity.CENTER);

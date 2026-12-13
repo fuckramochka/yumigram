@@ -23,7 +23,9 @@ public final class ChatListMetrics {
     }
 
     public static ChatListMetrics md3() {
-        return new ChatListMetrics(74, 82, 94, 90, 50);
+        // MD3's structured, content-forward rows need more vertical breathing room than the
+        // compact Yumi spaces list and the original Telegram rows.
+        return new ChatListMetrics(80, 90, 102, 96, 54);
     }
 
     public static ChatListMetrics glass() {

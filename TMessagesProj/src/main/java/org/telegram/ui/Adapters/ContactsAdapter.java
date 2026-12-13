@@ -12,8 +12,12 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -476,6 +480,7 @@ public class ContactsAdapter extends RecyclerListView.SectionsAdapter {
             case USER_CELL: {
                 UserCell cell = new UserCell(mContext, 58, 1, false);
                 cell.setCallCellStyle(58);
+                styleVariantContactRow(cell);
                 view = cell;
                 break;
             }
@@ -536,6 +541,25 @@ public class ContactsAdapter extends RecyclerListView.SectionsAdapter {
 
         }
         return new RecyclerListView.Holder(view);
+    }
+
+    private void styleVariantContactRow(View view) {
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
+        int horizontalInset = dp(8);
+        int verticalInset = dp(2);
+        float radius = dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(android.graphics.Color.WHITE);
+        mask.setCornerRadius(radius);
+        Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                fragment == null ? null : fragment.getResourceProvider(),
+                org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+        view.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector,
+                        fragment == null ? null : fragment.getResourceProvider())),
+                new InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
+                new InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
     }
 
     @Override

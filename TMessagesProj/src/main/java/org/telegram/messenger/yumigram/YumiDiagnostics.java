@@ -1,0 +1,112 @@
+package org.telegram.messenger.yumigram;
+
+import android.content.SharedPreferences;
+import org.telegram.messenger.ApplicationLoader;
+
+import java.util.ArrayList;
+import java.util.concurrent.TimeUnit;
+
+/** No free-form payload API. Only the timestamp and a known event can be recorded. */
+public final class YumiDiagnostics {
+    public enum Component { APP, UPDATES, AI, PLAYER, PLUGINS }
+    public enum Event {
+        APP_ERROR(Component.APP, true),
+        DOWNLOAD_STARTED(Component.UPDATES, false), DOWNLOAD_RESUME_ATTEMPTED(Component.UPDATES, false),
+        DOWNLOAD_RANGE_FALLBACK(Component.UPDATES, false),
+        CHECK_FAILED(Component.UPDATES, true), APK_VERIFIED(Component.UPDATES, false),
+        DOWNLOAD_FAILED(Component.UPDATES, true), DOWNLOAD_PAUSED(Component.UPDATES, false),
+        RESEARCH_STARTED(Component.AI, false), RESEARCH_DONE(Component.AI, false),
+        RESEARCH_STOPPED(Component.AI, false), ANALYSIS_FAILED(Component.AI, true),
+        AI_REQUEST_FAILED(Component.AI, true),
+        EQ_CONNECTED(Component.PLAYER, false), EQ_FAILED(Component.PLAYER, true),
+        PLUGIN_ERROR(Component.PLUGINS, true);
+        public final Component component;
+        public final boolean error;
+        Event(Component component, boolean error) { this.component = component; this.error = error; }
+    }
+
+    public static final class Row {
+        public final long time;
+        public final Event event;
+        Row(long time, Event event) { this.time = time; this.event = event; }
+    }
+
+    private static final int LIMIT = 250;
+    private static final long TTL = TimeUnit.DAYS.toMillis(7);
+    private static final ArrayList<Row> rows = new ArrayList<>();
+    private static volatile boolean enabled;
+    private static SharedPreferences storage;
+
+    private static SharedPreferences prefs() {
+        if (ApplicationLoader.applicationContext == null) return null;
+        if (storage == null) {
+            storage = ApplicationLoader.applicationContext.getSharedPreferences("yumi_diagnostics", 0);
+            enabled = storage.getBoolean("enabled", false);
+            for (String line : storage.getString("events","").split("\n")) {
+                int split = line.indexOf(' ');
+                if (split < 1) continue;
+                try {
+                    rows.add(new Row(Long.parseLong(line.substring(0, split)), Event.valueOf(line.substring(split+1))));
+                } catch (IllegalArgumentException ignored) {}
+            }
+            if (prune(System.currentTimeMillis())) save();
+        }
+        return storage;
+    }
+
+    public static synchronized boolean enabled() { return prefs() != null && enabled; }
+    public static synchronized void enable(boolean value) {
+        SharedPreferences preferences = prefs();
+        if (preferences == null) return;
+        preferences.edit().putBoolean("enabled", value).apply();
+        enabled = value;
+    }
+
+    public static synchronized void record(Event event) {
+        if (ApplicationLoader.applicationContext == null || !enabled()) return;
+        long now = System.currentTimeMillis();
+        if (!rows.isEmpty()) {
+            Row last = rows.get(rows.size()-1);
+            if (last.event == event && now >= last.time && now - last.time < 2000) return;
+        }
+        rows.add(new Row(now,event));
+        prune(now);
+        save();
+    }
+
+    private static boolean prune(long now) {
+        boolean changed = false;
+        // Keep this compatible with Android releases where Collection.removeIf
+        // is not available on the platform collection implementation.
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            long time = rows.get(i).time;
+            if (time < now - TTL || time > now) {
+                rows.remove(i);
+                changed = true;
+            }
+        }
+        while (rows.size() > LIMIT) {
+            rows.remove(0);
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static void save() {
+        StringBuilder out = new StringBuilder();
+        for (Row row : rows) out.append(row.time).append(' ').append(row.event.name()).append('\n');
+        storage.edit().putString("events",out.toString()).apply();
+    }
+
+    public static synchronized void clear() {
+        if (prefs() == null) return;
+        rows.clear();
+        save();
+    }
+
+    public static synchronized ArrayList<Row> snapshot() {
+        if (prefs() == null) return new ArrayList<>();
+        if (prune(System.currentTimeMillis())) save();
+        return new ArrayList<>(rows);
+    }
+}

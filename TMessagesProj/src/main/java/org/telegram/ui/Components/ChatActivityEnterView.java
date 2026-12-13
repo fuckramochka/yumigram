@@ -4001,10 +4001,22 @@ public class ChatActivityEnterView extends FrameLayout implements
         };
         textFieldContainer.setClipChildren(false);
         textFieldContainer.setClipToPadding(false);
+        org.telegram.messenger.yumigram.style.InterfaceLayout interfaceLayout =
+                org.telegram.messenger.yumigram.style.UiStyleManager.layout();
+        org.telegram.messenger.yumigram.style.InterfaceStyle interfaceStyle =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        boolean insetComposer = interfaceLayout.floatingComposer
+                || interfaceStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL
+                || interfaceStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI;
         int composerInset = org.telegram.messenger.yumigram.style.UiStyleManager.composer().verticalInset;
+        int composerHorizontalInset = insetComposer
+                ? org.telegram.messenger.yumigram.style.UiStyleManager.spacing().contentInset : 0;
+        int composerBottomInset = insetComposer
+                ? Math.max(4, org.telegram.messenger.yumigram.style.UiStyleManager.spacing().sectionGap / 2) : 0;
         textFieldContainer.setPadding(0, dp(1 + composerInset), 0, 0);
         addView(textFieldContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
-                Gravity.LEFT | Gravity.BOTTOM, 0, 1 + composerInset, 0, 0));
+                Gravity.LEFT | Gravity.BOTTOM, composerHorizontalInset, 1 + composerInset,
+                composerHorizontalInset, composerBottomInset));
 
         FrameLayout frameLayout = messageEditTextContainer = new FrameLayout(context) {
             @Override
@@ -7282,6 +7294,12 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (!shouldDrawBackground) {
             return;
         }
+        org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        if (style != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            drawVariantComposerBackground(canvas, style);
+            return;
+        }
         int top = animatedTop;
         top += Theme.chat_composeShadowDrawable.getIntrinsicHeight() * (1f - composeShadowAlpha);
         if (topView != null && topView.getVisibility() == View.VISIBLE) {
@@ -7306,6 +7324,67 @@ public class ChatActivityEnterView extends FrameLayout implements
         } else {
             canvas.drawRect(0, bottom, getWidth(), getHeight(), getThemedPaint(Theme.key_paint_chatComposeBackground));
         }
+    }
+
+    private final RectF floatingComposerBounds = new RectF();
+    private final Path floatingComposerPath = new Path();
+    private final Paint floatingComposerOutline = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private void drawVariantComposerBackground(Canvas canvas,
+            org.telegram.messenger.yumigram.style.InterfaceStyle style) {
+        int inset = dp(org.telegram.messenger.yumigram.style.UiStyleManager.spacing().contentInset);
+        int bottomInset = dp(Math.max(4,
+                org.telegram.messenger.yumigram.style.UiStyleManager.spacing().sectionGap / 2));
+        int top = animatedTop;
+        if (topView != null && topView.getVisibility() == View.VISIBLE) {
+            top += (1f - getTopViewEnterProgress()) * topView.getLayoutParams().height;
+        }
+        floatingComposerBounds.set(inset, top, getWidth() - inset, getHeight() - bottomInset);
+        if (floatingComposerBounds.width() <= 0 || floatingComposerBounds.height() <= 0) return;
+
+        org.telegram.messenger.yumigram.style.ShapeTokens shapes =
+                org.telegram.messenger.yumigram.style.UiStyleManager.shapes();
+        // Pixel treats the complete composer as one Material pill. Glass keeps
+        // its floating, softly rounded island; Yumi keeps the compact module.
+        float radius = dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL
+                ? shapes.buttonRadius : shapes.sectionRadius);
+        floatingComposerPath.rewind();
+        floatingComposerPath.addRoundRect(floatingComposerBounds, radius, radius, Path.Direction.CW);
+        canvas.save();
+        canvas.clipPath(floatingComposerPath);
+        boolean glass = style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS;
+        int surface = getThemedColor(glass ? Theme.key_chat_messagePanelBackground
+                : style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL
+                ? Theme.key_windowBackgroundWhite : Theme.key_windowBackgroundWhiteInputField);
+        backgroundPaint.setColor(surface);
+        if (glass && allowBlur && SharedConfig.chatBlurEnabled() && sizeNotifierLayout != null
+                && org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed()) {
+            blurBounds.set(floatingComposerBounds);
+            sizeNotifierLayout.drawBlurRect(canvas, getTop(), blurBounds, backgroundPaint, false);
+            backgroundPaint.setColor(Theme.multAlpha(surface, 0.58f));
+        } else if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
+            backgroundPaint.setColor(Theme.blendOver(Theme.multAlpha(
+                    getThemedColor(Theme.key_featuredStickers_addButton), 0.055f), surface));
+        }
+        canvas.drawRoundRect(floatingComposerBounds, radius, radius, backgroundPaint);
+        floatingComposerOutline.setStyle(Paint.Style.STROKE);
+        boolean focused = messageEditText != null && messageEditText.hasFocus();
+        floatingComposerOutline.setStrokeWidth(dp(focused ? 1.6f
+                : style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 1.25f : 1));
+        int outlineColor = style == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI
+                ? getThemedColor(Theme.key_featuredStickers_addButton)
+                : getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
+        if (focused) {
+            int focusColor = getThemedColor(Theme.key_chat_messagePanelSend);
+            outlineColor = Theme.blendOver(Theme.multAlpha(focusColor,
+                    style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 0.58f : 0.72f),
+                    outlineColor);
+        }
+        floatingComposerOutline.setColor(Theme.multAlpha(outlineColor,
+                focused ? 0.72f
+                        : style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 0.14f : glass ? 0.18f : 0.10f));
+        canvas.drawRoundRect(floatingComposerBounds, radius, radius, floatingComposerOutline);
+        canvas.restore();
     }
 
     public float getVisualHeight() {
@@ -8292,6 +8371,12 @@ public class ChatActivityEnterView extends FrameLayout implements
             private final Paint dictFadePaint = new Paint();
             private LinearGradient dictFadeShader;
             private final Matrix dictFadeMatrix = new Matrix();
+            @Override
+            protected void onFocusChanged(boolean focused, int direction, android.graphics.Rect previouslyFocusedRect) {
+                super.onFocusChanged(focused, direction, previouslyFocusedRect);
+                if (textFieldContainer != null) textFieldContainer.invalidate();
+            }
+
             @Override
             protected void onDraw(Canvas canvas) {
                 // [DICTATION] scrolled text: the first visible line dissolves over one line height instead of being sliced

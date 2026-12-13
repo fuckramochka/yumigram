@@ -22,7 +22,7 @@ public final class AppBarMetrics {
     }
 
     public static AppBarMetrics md3() {
-        return new AppBarMetrics(1.04f, 1f, 6);
+        return new AppBarMetrics(1.14f, 1.04f, 9);
     }
 
     public static AppBarMetrics glass() {

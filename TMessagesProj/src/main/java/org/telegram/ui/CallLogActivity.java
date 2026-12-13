@@ -199,7 +199,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			emptyTextView1 = new TextView(context);
 			ThemeBind.textColor(emptyTextView1, Theme.key_windowBackgroundWhiteBlackText);
 			emptyTextView1.setText(getString(R.string.MakeYourFirstCall));
-			emptyTextView1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+			emptyTextView1.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
+					org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(20));
 			emptyTextView1.setTypeface(AndroidUtilities.bold());
 			emptyTextView1.setGravity(Gravity.CENTER);
 			addView(emptyTextView1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 17, 40, 17, 0));
@@ -211,7 +212,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			}
 			emptyTextView2.setText(help);
 			ThemeBind.textColor(emptyTextView2, Theme.key_emptyListPlaceholder);
-			emptyTextView2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+			emptyTextView2.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
+					org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(14));
 			emptyTextView2.setGravity(Gravity.CENTER);
 			emptyTextView2.setLineSpacing(AndroidUtilities.dp(2), 1);
 			addView(emptyTextView2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 17, 80, 17, 0));
@@ -225,17 +227,19 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		}
 
 		public void showProgress() {
-			imageView.animate().alpha(0f).setDuration(150).start();
-			emptyTextView1.animate().alpha(0f).setDuration(150).start();
-			emptyTextView2.animate().alpha(0f).setDuration(150).start();
-			progressView.animate().alpha(1f).setDuration(150).start();
+			long duration = org.telegram.messenger.yumigram.style.UiStyleManager.duration(150);
+			imageView.animate().alpha(0f).setDuration(duration).start();
+			emptyTextView1.animate().alpha(0f).setDuration(duration).start();
+			emptyTextView2.animate().alpha(0f).setDuration(duration).start();
+			progressView.animate().alpha(1f).setDuration(duration).start();
 		}
 
 		public void showTextView() {
-			imageView.animate().alpha(1f).setDuration(150).start();
-			emptyTextView1.animate().alpha(1f).setDuration(150).start();
-			emptyTextView2.animate().alpha(1f).setDuration(150).start();
-			progressView.animate().alpha(0f).setDuration(150).start();
+			long duration = org.telegram.messenger.yumigram.style.UiStyleManager.duration(150);
+			imageView.animate().alpha(1f).setDuration(duration).start();
+			emptyTextView1.animate().alpha(1f).setDuration(duration).start();
+			emptyTextView2.animate().alpha(1f).setDuration(duration).start();
+			progressView.animate().alpha(0f).setDuration(duration).start();
 			imageView.playAnimation();
 		}
 
@@ -432,15 +436,36 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		private final ProfileSearchCell profileSearchCell;
 		private final CheckBox2 checkBox;
 
-		public CallCell(Context context, int currentAccount) {
+		public CallCell(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
 			super(context);
 			this.currentAccount = currentAccount;
+			boolean standard = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+					== org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+			if (!standard) {
+				android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+				mask.setColor(android.graphics.Color.WHITE);
+				mask.setCornerRadius(dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius));
+				setBackground(new android.graphics.drawable.RippleDrawable(
+						android.content.res.ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, resourcesProvider)),
+						org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(resourcesProvider,
+								org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD), mask));
+				setClipToOutline(true);
+			}
 
 			profileSearchCell = new ProfileSearchCell(context);
 			profileSearchCell.setCallCellStyle();
 			profileSearchCell.setPadding(LocaleController.isRTL ? AndroidUtilities.dp(32) : 0, 0, LocaleController.isRTL ? 0 : AndroidUtilities.dp(32), 0);
 			profileSearchCell.setSublabelOffset(AndroidUtilities.dp(LocaleController.isRTL ? 2 : -2), -AndroidUtilities.dp(7));
-			addView(profileSearchCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+			FrameLayout.LayoutParams profileParams = (FrameLayout.LayoutParams)
+					LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT);
+			if (!standard) {
+				int horizontal = org.telegram.messenger.yumigram.style.UiStyleManager.spacing().navigationInset;
+				profileParams.leftMargin = dp(horizontal);
+				profileParams.rightMargin = dp(horizontal);
+				profileParams.topMargin = dp(3);
+				profileParams.bottomMargin = dp(3);
+			}
+			addView(profileSearchCell, profileParams);
 
 			avatarsImageView = new AvatarsImageView(context, false);
 			avatarsImageView.setAvatarsTextSize(dp(18));
@@ -573,7 +598,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 			@Override
 			public CallCell createView(Context context, RecyclerListView listView, int currentAccount, int classGuid, Theme.ResourcesProvider resourcesProvider) {
-				return new CallCell(context, currentAccount);
+				return new CallCell(context, currentAccount, resourcesProvider);
 			}
 
 			@Override

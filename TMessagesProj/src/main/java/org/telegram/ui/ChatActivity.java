@@ -3841,7 +3841,21 @@ public class ChatActivity extends BaseFragment implements
 
         actionBar.setAddToContainer(false);
         actionBar.setCastShadows(false);
-        actionBar.setBackground(null);
+        org.telegram.messenger.yumigram.style.InterfaceStyle chatStyle =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        if (chatStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL) {
+            actionBar.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    getResourceProvider(), chatStyle,
+                    org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.NAVIGATION));
+        } else if (chatStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
+            actionBar.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    getResourceProvider(), chatStyle,
+                    org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE));
+        } else {
+            // Standard retains Telegram's transparent header; Liquid Glass uses
+            // the wallpaper-backed blur supplied by the chat's material layer.
+            actionBar.setBackground(null);
+        }
         // actionBar.setOccupyStatusBar(false);
         if (inPreviewMode) {
             actionBar.setBackButtonDrawable(null);
@@ -31701,6 +31715,26 @@ public class ChatActivity extends BaseFragment implements
 
     public long getDraftThreadId() {
         return computeDraftThreadId(replyingMessageObject);
+    }
+
+    @Override
+    public void clearViews() {
+        // Style changes rebuild fragment views without pausing the visible fragment.
+        // Capture the chat's transient UI state here before BaseFragment drops its views.
+        if (chatMode == 0 || chatMode == MODE_SAVED || chatMode == MODE_SUGGESTIONS && ChatObject.isMonoForum(currentChat)) {
+            saveDraft();
+        }
+        if (chatListView != null && chatLayoutManager != null && chatMode != MODE_SCHEDULED) {
+            int position = chatLayoutManager.findFirstVisibleItemPosition();
+            if (position != RecyclerView.NO_POSITION) {
+                RecyclerListView.Holder holder = (RecyclerListView.Holder) chatListView.findViewHolderForAdapterPosition(position);
+                if (holder != null) {
+                    scrollToPositionOnRecreate = position;
+                    scrollToOffsetOnRecreate = chatListView.getMeasuredHeight() - holder.itemView.getBottom() - chatListView.getPaddingBottom();
+                }
+            }
+        }
+        super.clearViews();
     }
 
     private long computeDraftThreadId(MessageObject replyMessage) {

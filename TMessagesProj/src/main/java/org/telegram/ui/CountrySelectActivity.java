@@ -9,8 +9,13 @@
 package org.telegram.ui;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
@@ -378,6 +383,7 @@ public class CountrySelectActivity extends BaseFragment {
             switch (viewType) {
                 case TYPE_COUNTRY:
                     view = createSettingsCell(mContext);
+                    styleCountryRow(view);
                     break;
                 case TYPE_DIVIDER:
                 default:
@@ -530,7 +536,9 @@ public class CountrySelectActivity extends BaseFragment {
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            return new RecyclerListView.Holder(createSettingsCell(mContext));
+            TextSettingsCell cell = createSettingsCell(mContext);
+            styleCountryRow(cell);
+            return new RecyclerListView.Holder(cell);
         }
 
         @Override
@@ -567,6 +575,24 @@ public class CountrySelectActivity extends BaseFragment {
             }
         });
         return view;
+    }
+
+    private void styleCountryRow(View view) {
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
+        int horizontalInset = AndroidUtilities.dp(8);
+        int verticalInset = AndroidUtilities.dp(2);
+        float radius = AndroidUtilities.dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(android.graphics.Color.WHITE);
+        mask.setCornerRadius(radius);
+        Theme.ResourcesProvider provider = getResourceProvider();
+        Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                provider, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+        view.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, provider)),
+                new InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
+                new InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
     }
 
     private static CharSequence getCountryNameWithFlag(Country c) {
@@ -624,7 +650,7 @@ public class CountrySelectActivity extends BaseFragment {
                     listView.getFastScroll().invalidate();
                 }
             }
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }
