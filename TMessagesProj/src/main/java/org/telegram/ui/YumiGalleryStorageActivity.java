@@ -7,7 +7,10 @@ import android.os.Build;
 import android.text.TextUtils;
 import android.view.View;
 
+import androidx.core.content.FileProvider;
+
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.YumiGallery;
 import org.telegram.messenger.yumigram.util.YumiLocale;
@@ -162,14 +165,20 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
         if (!ownerCurrent(owner)) { reload(); return; }
         YumiGallery.SavedMedia saved = (YumiGallery.SavedMedia) item.object;
         try {
+            Uri openUri = saved.uri;
+            if ("file".equals(openUri.getScheme())) {
+                if (openUri.getPath() == null) throw new IllegalArgumentException("Missing saved media path");
+                openUri = FileProvider.getUriForFile(getParentActivity(),
+                        ApplicationLoader.getApplicationId() + ".provider", new java.io.File(openUri.getPath()));
+            }
             Intent intent = new Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(saved.uri, saved.video ? "video/*" : "image/*")
+                    .setDataAndType(openUri, saved.video ? "video/*" : "image/*")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             if (Build.VERSION.SDK_INT >= 21) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
             getParentActivity().startActivity(intent);
         } catch (Exception ignored) {
             showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                    .setMessage(YumiLocale.getString(R.string.YumiExportUnsupported))
+                    .setMessage(YumiLocale.getString(R.string.YumiGalleryOpenFailed))
                     .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
         }
     }
