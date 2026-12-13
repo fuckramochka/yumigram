@@ -2638,6 +2638,8 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                         textCell2.setTextAndValueAndColorfulIcon(LocaleController.getString(R.string.CacheStories), value, false, R.drawable.msg_filled_stories, 0xFFF45255, 0xFFDF3955, false);
                     }
                     textCell2.setSubtitle(subtitle);
+                    org.telegram.messenger.yumigram.style.StyleComponentFactory
+                            .applySettingsRowSurface(textCell2, getResourceProvider());
                     break;
                 case VIEW_TYPE_TEXT_SETTINGS:
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
@@ -2648,6 +2650,8 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     if (position == migrateOldFolderRow) {
                         textCell.setTextAndValue(LocaleController.getString(R.string.MigrateOldFolder), null, false);
                     }
+                    org.telegram.messenger.yumigram.style.StyleComponentFactory
+                            .applySettingsRowSurface(textCell, getResourceProvider());
                     break;
                 case VIEW_TYPE_INFO:
                     TextInfoPrivacyCell privacyCell = (TextInfoPrivacyCell) holder.itemView;
