@@ -649,6 +649,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
             switch (viewType) {
                 case VIEW_TYPE_LANGUAGE: {
                     view = new TextRadioCell(mContext);
+                    styleLanguageRow(view);
                     break;
                 }
                 case VIEW_TYPE_SWITCH:
@@ -675,6 +676,28 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
                 }
             }
             return new RecyclerListView.Holder(view);
+        }
+
+        private void styleLanguageRow(View view) {
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
+
+            int horizontalInset = AndroidUtilities.dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 12
+                    : style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 6 : 8);
+            int verticalInset = AndroidUtilities.dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 3 : 2);
+            float radius = AndroidUtilities.dp(org.telegram.messenger.yumigram.style.StyleSpec.of(style).shapes.cardRadius);
+            android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+            mask.setColor(android.graphics.Color.WHITE);
+            mask.setCornerRadius(radius);
+            Theme.ResourcesProvider provider = getResourceProvider();
+            android.graphics.drawable.Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                    provider, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+            int selector = Theme.multAlpha(Theme.getColor(Theme.key_listSelector, provider), .65f);
+            view.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(selector),
+                    new android.graphics.drawable.InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
+                    new android.graphics.drawable.InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
         }
 
         @Override
@@ -713,10 +736,12 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
                         last = position == sortedLanguages.size() - 1;
                     }
                     if (localeInfo != null) {
+                        boolean telegramStyle = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
                         if (localeInfo.isLocal()) {
-                            textSettingsCell.setTextAndValueAndCheck(String.format("%1$s (%2$s)", localeInfo.name, LocaleController.getString(R.string.LanguageCustom)), localeInfo.nameEnglish, false, false, !last);
+                            textSettingsCell.setTextAndValueAndCheck(String.format("%1$s (%2$s)", localeInfo.name, LocaleController.getString(R.string.LanguageCustom)), localeInfo.nameEnglish, false, false, telegramStyle && !last);
                         } else {
-                            textSettingsCell.setTextAndValueAndCheck(localeInfo.name, localeInfo.nameEnglish, false, false, !last);
+                            textSettingsCell.setTextAndValueAndCheck(localeInfo.name, localeInfo.nameEnglish, false, false, telegramStyle && !last);
                         }
                     }
                     textSettingsCell.setChecked(localeInfo == LocaleController.getInstance().getCurrentLocaleInfo());
