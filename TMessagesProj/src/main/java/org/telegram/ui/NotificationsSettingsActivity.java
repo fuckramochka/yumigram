@@ -1206,7 +1206,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     || holder.itemView instanceof TextDetailSettingsCell
                     || holder.itemView instanceof NotificationsCheckCell
                     || holder.itemView instanceof TextSettingsCell) {
-                SettingsActivity.applySettingsRowSurface(holder.itemView, resourceProvider);
+                org.telegram.messenger.yumigram.style.StyleComponentFactory
+                        .applySettingsRowSurface(holder.itemView, resourceProvider);
             }
         }
 

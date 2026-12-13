@@ -2841,7 +2841,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     || holder.itemView instanceof TextCheckCell
                     || holder.itemView instanceof NotificationsCheckCell
                     || holder.itemView instanceof TextCell) {
-                SettingsActivity.applySettingsRowSurface(holder.itemView, resourceProvider);
+                org.telegram.messenger.yumigram.style.StyleComponentFactory
+                        .applySettingsRowSurface(holder.itemView, resourceProvider);
             }
         }
 

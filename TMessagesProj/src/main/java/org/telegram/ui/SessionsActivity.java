@@ -1010,7 +1010,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     break;
             }
             if (holder.itemView instanceof TextCell || holder.itemView instanceof TextSettingsCell) {
-                SettingsActivity.applySettingsRowSurface(holder.itemView, resourceProvider);
+                org.telegram.messenger.yumigram.style.StyleComponentFactory
+                        .applySettingsRowSurface(holder.itemView, resourceProvider);
             }
         }
 

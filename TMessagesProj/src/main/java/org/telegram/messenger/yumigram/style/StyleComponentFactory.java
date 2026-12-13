@@ -1,6 +1,7 @@
 package org.telegram.messenger.yumigram.style;
 
 import android.graphics.drawable.GradientDrawable;
+import android.view.View;
 
 import org.telegram.ui.ActionBar.Theme;
 
@@ -74,5 +75,35 @@ public final class StyleComponentFactory {
             drawable.setStroke(org.telegram.messenger.AndroidUtilities.dp(1), outline);
         }
         return drawable;
+    }
+
+    /** Applies a theme-aware selectable card surface to a settings row for non-Standard variants. */
+    public static void applySettingsRowSurface(View view, Theme.ResourcesProvider provider) {
+        InterfaceStyle style = UiStyleManager.getCurrent();
+        if (style == InterfaceStyle.STANDARD_TELEGRAM) {
+            view.setBackground(null);
+            return;
+        }
+        int horizontal = style == InterfaceStyle.LIQUID_GLASS_IOS ? 10
+                : style == InterfaceStyle.MD3_PIXEL ? 6 : 8;
+        int vertical = style == InterfaceStyle.LIQUID_GLASS_IOS ? 3 : 2;
+        int radius = StyleSpec.of(style).shapes.cardRadius;
+        GradientDrawable surface = createSurface(provider, style, Surface.CARD);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
+        mask.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(radius));
+        int selector = Theme.multAlpha(Theme.getColor(Theme.key_listSelector, provider), .7f);
+        view.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(selector),
+                new android.graphics.drawable.InsetDrawable(surface,
+                        org.telegram.messenger.AndroidUtilities.dp(horizontal),
+                        org.telegram.messenger.AndroidUtilities.dp(vertical),
+                        org.telegram.messenger.AndroidUtilities.dp(horizontal),
+                        org.telegram.messenger.AndroidUtilities.dp(vertical)),
+                new android.graphics.drawable.InsetDrawable(mask,
+                        org.telegram.messenger.AndroidUtilities.dp(horizontal),
+                        org.telegram.messenger.AndroidUtilities.dp(vertical),
+                        org.telegram.messenger.AndroidUtilities.dp(horizontal),
+                        org.telegram.messenger.AndroidUtilities.dp(vertical))));
     }
 }

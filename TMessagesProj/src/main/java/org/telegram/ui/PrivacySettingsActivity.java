@@ -1404,7 +1404,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
             if (holder.itemView instanceof TextSettingsCell
                     || holder.itemView instanceof TextCheckCell
                     || holder.itemView instanceof TextCell) {
-                SettingsActivity.applySettingsRowSurface(holder.itemView,
+                org.telegram.messenger.yumigram.style.StyleComponentFactory.applySettingsRowSurface(holder.itemView,
                         PrivacySettingsActivity.this.getResourceProvider());
             }
         }

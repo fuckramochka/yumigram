@@ -429,7 +429,8 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 }
             }
             if (viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_CHECKBOX || viewType == VIEW_TYPE_SWITCH2) {
-                SettingsActivity.applySettingsRowSurface(holder.itemView, getResourceProvider());
+                org.telegram.messenger.yumigram.style.StyleComponentFactory
+                        .applySettingsRowSurface(holder.itemView, getResourceProvider());
             }
         }
 

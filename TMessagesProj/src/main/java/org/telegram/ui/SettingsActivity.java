@@ -1128,31 +1128,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         return WindowInsetsCompat.CONSUMED;
     }
 
-    static void applySettingsRowSurface(View view, Theme.ResourcesProvider provider) {
-        org.telegram.messenger.yumigram.style.InterfaceStyle style =
-                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
-        if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
-            view.setBackground(null);
-            return;
-        }
-        int horizontal = style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 10
-                : style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 6 : 8;
-        int vertical = style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 3 : 2;
-        int radius = org.telegram.messenger.yumigram.style.StyleSpec.of(style).shapes.cardRadius;
-        android.graphics.drawable.Drawable surface =
-                org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
-                        provider, style,
-                        org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
-        android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
-        mask.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, provider));
-        mask.setCornerRadius(dp(radius));
-        int selector = Theme.multAlpha(Theme.getColor(Theme.key_listSelector, provider), .7f);
-        view.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(selector),
-                new android.graphics.drawable.InsetDrawable(surface, dp(horizontal), dp(vertical), dp(horizontal), dp(vertical)),
-                new android.graphics.drawable.InsetDrawable(mask, dp(horizontal), dp(vertical), dp(horizontal), dp(vertical))));
-    }
-
     public static class AccountCell extends LinearLayout implements Theme.Colorable {
 
         private final Theme.ResourcesProvider resourcesProvider;
@@ -1316,7 +1291,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
                 AccountCell cell = (AccountCell) view;
                 cell.set(item.intValue);
-                applySettingsRowSurface(cell, cell.resourcesProvider);
+                org.telegram.messenger.yumigram.style.StyleComponentFactory
+                        .applySettingsRowSurface(cell, cell.resourcesProvider);
             }
 
             public static UItem of(int id, int account) {
@@ -1521,7 +1497,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     item.subtext,
                     item.textValue
                 );
-                applySettingsRowSurface(cell, cell.resourcesProvider);
+                org.telegram.messenger.yumigram.style.StyleComponentFactory
+                        .applySettingsRowSurface(cell, cell.resourcesProvider);
             }
 
             public static UItem of(int id, int iconColorTop, int iconColorBottom, int icon, CharSequence title) {
