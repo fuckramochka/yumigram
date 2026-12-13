@@ -427,7 +427,7 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
                 updateList();
                 break;
             case ID_GALLERY_STORAGE:
-                refreshGalleryStats();
+                presentFragment(new YumiGalleryStorageActivity());
                 break;
             case ID_SEND_SECRET_MEDIA_READ:
                 org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean(

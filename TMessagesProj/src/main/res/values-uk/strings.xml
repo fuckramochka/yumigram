@@ -779,6 +779,8 @@
     <string name="YumiExportSaved">Збережено в альбомі Yumigram</string>
     <string name="YumiGalleryStorage">Місце в галереї Yumigram</string>
     <string name="YumiGalleryStorageEmpty">Збережених медіа немає</string>
+    <string name="YumiGalleryDeleteConfirm">Видалити цю збережену копію з альбому Yumigram?</string>
+    <string name="YumiGalleryManageHint">Торкніться файлу, щоб відкрити його. Утримуйте, щоб видалити копію Yumigram.</string>
     <string name="YumiGalleryStorageValue">%1$d файлів · %2$s</string>
     <string name="YumiSettingsHistory">Останні зміни</string>
     <string name="YumiSettingsAccountChanged">Активний акаунт змінився. Відкрийте налаштування Yumigram знову, щоб застосувати зміну.</string>

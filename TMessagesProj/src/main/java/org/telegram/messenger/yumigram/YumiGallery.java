@@ -97,7 +97,116 @@ public final class YumiGallery {
         StorageStats(int count, long bytes) { this.count = count; this.bytes = bytes; }
     }
 
+    public static final class SavedMedia {
+        public final String key;
+        public final Uri uri;
+        public final String name;
+        public final long bytes, dateAdded;
+        public final boolean video;
+        private SavedMedia(String key, Uri uri, String name, long bytes, long dateAdded, boolean video) {
+            this.key = key; this.uri = uri; this.name = name; this.bytes = bytes;
+            this.dateAdded = dateAdded; this.video = video;
+        }
+    }
+
     public interface StatsCallback { void done(StorageStats stats); }
+    public interface SavedMediaCallback { void done(ArrayList<SavedMedia> media); }
+
+    /** Lists only media still owned by this account's export records and Yumigram album. */
+    public void loadSavedMedia(SavedMediaCallback callback) {
+        if (!isCurrentOwner()) {
+            if (callback != null) AndroidUtilities.runOnUIThread(() -> callback.done(new ArrayList<>()));
+            return;
+        }
+        final int requestedAccount = account;
+        final long requestedOwner = owner;
+        Writer.queue.postRunnable(() -> {
+            ArrayList<SavedMedia> result = new ArrayList<>();
+            HashSet<String> stale = new HashSet<>();
+            ContentResolver resolver = ApplicationLoader.applicationContext.getContentResolver();
+            for (java.util.Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+                if (!entry.getKey().startsWith("saved_")) continue;
+                long[] parts = savedKeyParts(entry.getKey());
+                if (parts == null || !(entry.getValue() instanceof String)) { stale.add(entry.getKey()); continue; }
+                Uri uri;
+                try { uri = Uri.parse((String) entry.getValue()); }
+                catch (RuntimeException ignored) { stale.add(entry.getKey()); continue; }
+                boolean video;
+                String name;
+                long bytes, dateAdded;
+                if ("file".equals(uri.getScheme())) {
+                    File file = uri.getPath() == null ? null : new File(uri.getPath());
+                    if (file == null || !file.isFile() || file.length() <= 0) { stale.add(entry.getKey()); continue; }
+                    video = isLegacyAlbumFile(file, true);
+                    if (!video && !isLegacyAlbumFile(file, false)) { stale.add(entry.getKey()); continue; }
+                    name = file.getName();
+                    bytes = file.length();
+                    dateAdded = file.lastModified() / 1000L;
+                } else {
+                    video = MediaStore.Video.Media.EXTERNAL_CONTENT_URI.getAuthority().equals(uri.getAuthority())
+                            && uri.getPath() != null && uri.getPath().startsWith(
+                            MediaStore.Video.Media.EXTERNAL_CONTENT_URI.getPath() + "/");
+                    String uniqueKey = owner + "|" + parts[0] + "|" + parts[1];
+                    if (!isOwnedExport(resolver, uri, video, uniqueKey, -1)) { stale.add(entry.getKey()); continue; }
+                    try (Cursor cursor = resolver.query(uri, new String[]{MediaStore.MediaColumns.DISPLAY_NAME,
+                            MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_ADDED}, null, null, null)) {
+                        if (cursor == null || !cursor.moveToFirst()) { stale.add(entry.getKey()); continue; }
+                        name = cursor.getString(0);
+                        bytes = Math.max(0, cursor.getLong(1));
+                        dateAdded = cursor.getLong(2);
+                    } catch (Exception ignored) { stale.add(entry.getKey()); continue; }
+                }
+                String friendlyName = prefs.getString(savedNameKey(entry.getKey()), null);
+                if (friendlyName == null || friendlyName.isEmpty()) friendlyName = name == null ? uri.getLastPathSegment() : name;
+                result.add(new SavedMedia(entry.getKey(), uri, friendlyName, bytes, dateAdded, video));
+            }
+            if (!stale.isEmpty()) {
+                SharedPreferences.Editor editor = prefs.edit();
+                for (String key : stale) editor.remove(key).remove(savedNameKey(key));
+                editor.apply();
+            }
+            result.sort((left, right) -> Long.compare(right.dateAdded, left.dateAdded));
+            if (callback != null) AndroidUtilities.runOnUIThread(() -> {
+                if (requestedOwner == owner && requestedAccount == account && isCurrentOwner()) callback.done(result);
+            });
+        });
+    }
+
+    /** Deletes one tracked export, refusing to touch unrelated files or MediaStore rows. */
+    public void deleteSavedMedia(SavedMedia media, java.util.function.Consumer<Boolean> callback) {
+        if (!isCurrentOwner() || media == null || media.uri == null) {
+            if (callback != null) AndroidUtilities.runOnUIThread(() -> callback.accept(false));
+            return;
+        }
+        final int requestedAccount = account;
+        final long requestedOwner = owner;
+        Writer.queue.postRunnable(() -> {
+            boolean deleted = false;
+            try {
+                long[] parts = savedKeyParts(media.key);
+                String stored = prefs.getString(media.key, null);
+                if (parts != null && media.uri.toString().equals(stored) && isCurrentOwner()) {
+                    if ("file".equals(media.uri.getScheme())) {
+                        File file = media.uri.getPath() == null ? null : new File(media.uri.getPath());
+                        if (file != null && (isLegacyAlbumFile(file, false) || isLegacyAlbumFile(file, true)))
+                            deleted = !file.exists() || file.delete();
+                    } else {
+                        String uniqueKey = owner + "|" + parts[0] + "|" + parts[1];
+                        if (isOwnedExport(ApplicationLoader.applicationContext.getContentResolver(), media.uri,
+                                media.video, uniqueKey, -1)) {
+                            int count = ApplicationLoader.applicationContext.getContentResolver().delete(media.uri, null, null);
+                            deleted = count > 0;
+                        }
+                    }
+                    if (deleted) prefs.edit().remove(media.key).remove(savedNameKey(media.key)).apply();
+                }
+            } catch (RuntimeException ignored) {}
+            final boolean result = deleted;
+            if (callback != null) AndroidUtilities.runOnUIThread(() -> {
+                if (requestedOwner == owner && requestedAccount == account && isCurrentOwner()) callback.accept(result);
+            });
+        });
+    }
 
     /** Reads only media URIs recorded by this account's own export flow. */
     public void loadStorageStats(StatsCallback callback) {
@@ -148,7 +257,7 @@ public final class YumiGallery {
             }
             if (!stale.isEmpty()) {
                 SharedPreferences.Editor editor = prefs.edit();
-                for (String key : stale) editor.remove(key);
+                for (String key : stale) editor.remove(key).remove(savedNameKey(key));
                 editor.apply();
             }
             StorageStats stats = new StorageStats(count, bytes);
@@ -212,8 +321,12 @@ public final class YumiGallery {
                     saved = publish(resolver, source, video, item.getMimeType(), item.getFileName(),
                             owner + "|" + dialog + "|" + item.getId(),
                             () -> exportAllowed(item, video, automatic));
-                    prefs.edit().putString(key,saved.toString()).apply();
-                } else if (automatic) return;
+                }
+                if (saved != null) {
+                    prefs.edit().putString(key, saved.toString())
+                            .putString(savedNameKey(key), safeDisplayName(item.getFileName())).apply();
+                }
+                if (automatic && saved != null) return;
             } catch (IOException | RuntimeException ignored) {
                 if (!exportAllowed(item, video, automatic)) error = denialReason(item, video, automatic);
             }
@@ -252,8 +365,11 @@ public final class YumiGallery {
         File file;
         try { file = new File(uri.getPath()); }
         catch (RuntimeException invalid) { return; }
-        if (file.isFile() && file.length() > 0 && isLegacyAlbumFile(file, video))
-            prefs.edit().putString(savedKey(item), uri.toString()).apply();
+        if (file.isFile() && file.length() > 0 && isLegacyAlbumFile(file, video)) {
+            String key = savedKey(item);
+            prefs.edit().putString(key, uri.toString())
+                    .putString(savedNameKey(key), safeDisplayName(item.getFileName())).apply();
+        }
     }
 
     public boolean beginLegacyExport(MessageObject item) {
@@ -268,6 +384,24 @@ public final class YumiGallery {
 
     private static String savedKey(MessageObject item) {
         return "saved_" + item.getDialogId() + "_" + item.getId();
+    }
+
+    private static String savedNameKey(String key) {
+        return key != null && key.startsWith("saved_") ? "name_" + key.substring(6) : "";
+    }
+
+    private static String safeDisplayName(String name) {
+        if (name == null) return "";
+        StringBuilder clean = new StringBuilder();
+        int points = 0;
+        for (int i = 0; i < name.length() && points < 80;) {
+            int codePoint = name.codePointAt(i);
+            i += Character.charCount(codePoint);
+            if (Character.isISOControl(codePoint) || codePoint == '/' || codePoint == '\\') continue;
+            clean.appendCodePoint(codePoint);
+            points++;
+        }
+        return clean.toString().trim();
     }
 
     private static boolean isLegacyAlbumFile(File file, boolean video) {
