@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 public final class YumiDiagnostics {
     public enum Component { APP, UPDATES, AI, PLAYER, PLUGINS }
     public enum Event {
-        APP_ERROR(Component.APP, true),
+        APP_ERROR(Component.APP, true), FATAL_CRASH(Component.APP, true),
         DOWNLOAD_STARTED(Component.UPDATES, false), DOWNLOAD_RESUME_ATTEMPTED(Component.UPDATES, false),
         DOWNLOAD_RANGE_FALLBACK(Component.UPDATES, false),
         CHECK_FAILED(Component.UPDATES, true), APK_VERIFIED(Component.UPDATES, false),

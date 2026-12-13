@@ -743,6 +743,7 @@
     <string name="YumiLogError">ПОМИЛКА</string>
     <string name="YumiLogInfo">ІНФОРМАЦІЯ</string>
     <string name="YumiEventAppError">Помилка застосунку</string>
+    <string name="YumiEventAppCrash">Збій застосунку</string>
     <string name="YumiEventDownloadStarted">Почато завантаження оновлення</string>
     <string name="YumiEventDownloadResumeAttempted">Спроба продовжити попереднє завантаження оновлення</string>
     <string name="YumiEventDownloadRangeFallback">Сервер відхилив завантаження діапазонами; увімкнено один потік</string>

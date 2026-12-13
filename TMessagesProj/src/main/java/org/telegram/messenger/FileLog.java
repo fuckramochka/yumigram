@@ -535,6 +535,8 @@ public class FileLog {
     }
 
     public static void fatal(final Throwable e, boolean logToAppCenter) {
+        org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                org.telegram.messenger.yumigram.YumiDiagnostics.Event.FATAL_CRASH);
         if (!BuildVars.LOGS_ENABLED) {
             return;
         }

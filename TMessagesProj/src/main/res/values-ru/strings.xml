@@ -718,6 +718,7 @@
     <string name="YumiLogError">ОШИБКА</string>
     <string name="YumiLogInfo">ИНФОРМАЦИЯ</string>
     <string name="YumiEventAppError">Ошибка приложения</string>
+    <string name="YumiEventAppCrash">Сбой приложения</string>
     <string name="YumiEventDownloadStarted">Начата загрузка обновления</string>
     <string name="YumiEventDownloadResumeAttempted">Попытка продолжить предыдущую загрузку обновления</string>
     <string name="YumiEventDownloadRangeFallback">Сервер отклонил загрузку по диапазонам; включён один поток</string>
