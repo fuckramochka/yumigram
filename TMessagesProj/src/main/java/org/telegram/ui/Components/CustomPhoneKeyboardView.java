@@ -224,13 +224,15 @@ public class CustomPhoneKeyboardView extends ViewGroup {
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        int btnWidth = (getWidth() - dp(SIDE_PADDING * 2 + BUTTON_PADDING * 2)) / 3;
-        int btnHeight = (getHeight() - dp(SIDE_PADDING * 3 + BUTTON_PADDING * 2)) / 4;
+        int sidePadding = sidePadding();
+        int buttonPadding = buttonPadding();
+        int btnWidth = (getWidth() - dp(sidePadding * 2 + buttonPadding * 2)) / 3;
+        int btnHeight = (getHeight() - dp(sidePadding * 3 + buttonPadding * 2)) / 4;
 
         for (int i = 0; i < views.length; i++) {
             int rowX = i % 3, rowY = i / 3;
-            int left = rowX * (btnWidth + dp(BUTTON_PADDING)) + dp(SIDE_PADDING);
-            int top = rowY * (btnHeight + dp(BUTTON_PADDING)) + dp(SIDE_PADDING);
+            int left = rowX * (btnWidth + dp(buttonPadding)) + dp(sidePadding);
+            int top = rowY * (btnHeight + dp(buttonPadding)) + dp(sidePadding);
             if (views[i] != null) {
                 views[i].layout(left, top, left + btnWidth, top + btnHeight);
             }
@@ -241,8 +243,10 @@ public class CustomPhoneKeyboardView extends ViewGroup {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec));
 
-        int btnWidth = (getWidth() - dp(SIDE_PADDING * 2 + BUTTON_PADDING * 2)) / 3;
-        int btnHeight = (getHeight() - dp(SIDE_PADDING * 3 + BUTTON_PADDING * 2)) / 4;
+        int sidePadding = sidePadding();
+        int buttonPadding = buttonPadding();
+        int btnWidth = (getWidth() - dp(sidePadding * 2 + buttonPadding * 2)) / 3;
+        int btnHeight = (getHeight() - dp(sidePadding * 3 + buttonPadding * 2)) / 4;
 
         for (View v : views) {
             if (v != null) {
@@ -251,7 +255,40 @@ public class CustomPhoneKeyboardView extends ViewGroup {
         }
     }
 
+    private static org.telegram.messenger.yumigram.style.InterfaceStyle interfaceStyle() {
+        return org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+    }
+
+    private static int sidePadding() {
+        return interfaceStyle() == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS
+                ? SIDE_PADDING + 2 : SIDE_PADDING;
+    }
+
+    private static int buttonPadding() {
+        return switch (interfaceStyle()) {
+            case MD3_PIXEL -> 4;
+            case LIQUID_GLASS_IOS -> 9;
+            case YUMI -> 7;
+            default -> BUTTON_PADDING;
+        };
+    }
+
     private static Drawable getButtonDrawable(int index) {
+        org.telegram.messenger.yumigram.style.InterfaceStyle style = interfaceStyle();
+        if (style != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            int radius = switch (style) {
+                case MD3_PIXEL -> 8;
+                case LIQUID_GLASS_IOS -> 25;
+                case YUMI -> 17;
+                default -> 12;
+            };
+            final int defaultColor = Theme.getColor(Theme.key_listSelector);
+            final int pressedColor = ColorUtils.setAlphaComponent(defaultColor, 30);
+            return Theme.createSimpleSelectorRoundRectDrawable(
+                    dp(radius), dp(radius), dp(radius), dp(radius),
+                    defaultColor, pressedColor, pressedColor);
+        }
+
         final boolean isTop = index < 3;        // 0 1 2
         final boolean isLeft = index % 3 == 0;  // 0 3 6 9
         final boolean isRight = index % 3 == 2; // 2 5 8 11
