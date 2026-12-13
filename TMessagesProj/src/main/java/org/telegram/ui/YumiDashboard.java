@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import com.exteragram.messenger.badges.YumiBadgeDrawable;
@@ -40,6 +41,8 @@ final class YumiDashboard extends LinearLayout {
     private final int[] slots = new int[3];
     private final int accent;
     private HomeComposition composition;
+    private TextView releaseStatusView;
+    private ProgressBar releaseProgressView;
 
     YumiDashboard(Context context, YumiSettingsActivity owner) {
         super(context);
@@ -146,14 +149,21 @@ final class YumiDashboard extends LinearLayout {
         info.setPadding(dp(14),0,0,0);
         String releaseTitle = "Yumigram  " + YumiUpdateManager.CURRENT_VERSION;
         info.addView(text(releaseTitle,18,true));
-        YumiUpdateManager.UpdateInfo latest = YumiUpdateManager.getCachedUpdate();
-        String releaseStatus = latest != null && latest.isNewerThan(YumiUpdateManager.CURRENT_VERSION)
-                ? getString(R.string.YumiUpdateAvailable) + "  " + latest.tagName : getString(R.string.YumiUpdateCheckButton);
-        info.addView(text(releaseStatus,14,false));
+        releaseStatusView = text("",14,false);
+        info.addView(releaseStatusView);
+        releaseProgressView = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
+        releaseProgressView.setMax(100);
+        releaseProgressView.setIndeterminate(false);
+        releaseProgressView.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+        releaseProgressView.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.multAlpha(accent, .16f)));
+        LayoutParams progressParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(3));
+        progressParams.topMargin = dp(7);
+        info.addView(releaseProgressView, progressParams);
+        bindReleaseStatus();
         release.addView(info, new LayoutParams(0,LayoutParams.WRAP_CONTENT,1));
         release.setFocusable(true);
         release.setClickable(true);
-        release.setContentDescription(releaseTitle + ", " + releaseStatus);
+        release.setContentDescription(releaseTitle + ", " + releaseStatusView.getText());
         release.setOnClickListener(v -> owner.presentFragment(new YumiUpdateActivity()));
         addView(release);
         LinearLayout quickHeader = new LinearLayout(getContext());
@@ -297,6 +307,43 @@ final class YumiDashboard extends LinearLayout {
                 itemParams.topMargin = dp(5);
                 addView(item, itemParams);
             }
+        }
+    }
+
+    private void bindReleaseStatus() {
+        if (releaseStatusView == null || releaseProgressView == null) return;
+        YumiUpdateManager.UpdateInfo latest = YumiUpdateManager.getCachedUpdate();
+        YumiUpdateManager.DownloadSnapshot download = YumiUpdateManager.getDownloadSnapshot();
+        if (latest != null && (!download.active || !latest.tagName.equals(download.tag)
+                || !latest.sha256.equalsIgnoreCase(download.sha256))) {
+            download = YumiUpdateManager.getDownloadSnapshot(latest);
+        }
+        if (download.active || download.paused) {
+            int progress = download.total > 0
+                    ? (int) Math.min(100, download.bytes * 100 / download.total) : 0;
+            String status;
+            if (download.verifying) {
+                status = getString(R.string.YumiUpdateVerify);
+            } else if (download.paused) {
+                status = org.telegram.messenger.yumigram.util.YumiLocale.formatString(
+                        "YumiUpdatePausedProgress", R.string.YumiUpdatePausedProgress,
+                        AndroidUtilities.formatFileSize(download.bytes),
+                        AndroidUtilities.formatFileSize(download.total), progress);
+            } else {
+                status = org.telegram.messenger.yumigram.util.YumiLocale.formatString(
+                        "YumiUpdateDownloading", R.string.YumiUpdateDownloading, progress,
+                        AndroidUtilities.formatFileSize(download.bytes),
+                        AndroidUtilities.formatFileSize(download.total));
+            }
+            releaseStatusView.setText(status);
+            releaseProgressView.setProgress(progress);
+            releaseProgressView.setVisibility(View.VISIBLE);
+        } else {
+            String status = latest != null && latest.isNewerThan(YumiUpdateManager.CURRENT_VERSION)
+                    ? getString(R.string.YumiUpdateAvailable) + "  " + latest.tagName
+                    : getString(R.string.YumiUpdateCheckButton);
+            releaseStatusView.setText(status);
+            releaseProgressView.setVisibility(View.GONE);
         }
     }
 
