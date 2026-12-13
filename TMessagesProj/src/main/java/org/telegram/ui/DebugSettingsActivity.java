@@ -123,6 +123,7 @@ public class DebugSettingsActivity extends UniversalFragment {
     public View createView(Context context) {
         setHasOwnBackground(true);
         fragmentView = super.createView(context);
+        listView.adapter.setSettingsRowSurfacesEnabled(true);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
         return fragmentView;

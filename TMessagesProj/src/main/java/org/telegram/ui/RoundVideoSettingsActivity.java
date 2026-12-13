@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.utils.settings.SharedSettings;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -238,6 +239,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
                         SharedSettings.roundVideoComposition.get(),
                         false
                 );
+                StyleComponentFactory.applySettingsRowSurface(cell, getResourceProvider());
             } else if (holder.getItemViewType() == TYPE_VALUE) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                 if (position == ROW_OUTPUT_RESOLUTION) {
@@ -265,6 +267,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
                             false
                     );
                 }
+                StyleComponentFactory.applySettingsRowSurface(cell, getResourceProvider());
             } else {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                 cell.setText(position == ROW_GENERAL_INFO
