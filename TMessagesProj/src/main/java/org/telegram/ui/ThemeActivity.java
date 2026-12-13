@@ -2837,6 +2837,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     cell.set(getUserConfig().getCurrentUser());
                 }
             }
+            if (holder.itemView instanceof TextSettingsCell
+                    || holder.itemView instanceof TextCheckCell
+                    || holder.itemView instanceof NotificationsCheckCell
+                    || holder.itemView instanceof TextCell) {
+                SettingsActivity.applySettingsRowSurface(holder.itemView, resourceProvider);
+            }
         }
 
         @Override
