@@ -428,6 +428,9 @@ public class LiteModeSettingsActivity extends BaseFragment {
                     textCell.setTextAndCheck(item.text, animations, false);
                 }
             }
+            if (viewType == VIEW_TYPE_SWITCH || viewType == VIEW_TYPE_CHECKBOX || viewType == VIEW_TYPE_SWITCH2) {
+                SettingsActivity.applySettingsRowSurface(holder.itemView, getResourceProvider());
+            }
         }
 
         @Override
