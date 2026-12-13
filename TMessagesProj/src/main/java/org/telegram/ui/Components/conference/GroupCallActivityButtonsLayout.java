@@ -152,7 +152,7 @@ public class GroupCallActivityButtonsLayout extends ViewGroup {
                 final int l, t;
                 if (orientation == LinearLayout.HORIZONTAL) {
                     l = paddingStart + viewWidth * index + (viewWidth - holder.view.getMeasuredWidth()) / 2;
-                    t = getMeasuredHeight() - dp(BUTTON_HEIGHT);
+                    t = getMeasuredHeight() - dp(buttonHeightDp());
                 } else {
                     l = getMeasuredWidth() - viewWidth + (viewWidth - holder.view.getMeasuredWidth()) / 2;;
                     t = paddingStart + viewHeight * index;

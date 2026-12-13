@@ -642,9 +642,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 .setCustomView(root)
                 .setApplyTopPadding(true)
                 .setApplyBottomPadding(true);
+        builder.setUseFullWidth(true);
+        builder.setUseFullscreen(true);
         BottomSheet sheet = builder.create();
-        sheet.setUseFullWidth(true);
-        sheet.setUseFullscreen(true);
         cancel.setOnClickListener(v -> sheet.dismiss());
         select.setOnClickListener(v -> {
                     stagedStyle = style == UiStyleManager.getCurrent() ? null : style;
@@ -1351,7 +1351,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                             UiVariantProfile before = UiStyleManager.profile();
                             UiVariantProfile defaults = UiVariantProfile.defaults(UiStyleManager.getCurrent());
                             if (!before.toJson().equals(defaults.toJson())) recordProfileChange(R.string.YumiStyleTitle,
-                                    YumiLocale.getString(R.string.YumiCustom), YumiLocale.getString(R.string.Default));
+                                    R.string.YumiCustom, R.string.Default);
                             YumiConfig.setUiVariantProfile(defaults);
                             UiStyleManager.applyProfileChanges();
                             updateList();

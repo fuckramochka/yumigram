@@ -23,6 +23,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.DispatchQueue2;
+import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 
 import java.io.BufferedReader;

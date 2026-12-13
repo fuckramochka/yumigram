@@ -559,7 +559,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     }
 
     private boolean canShowDownloadNotice(long generation, int account, long owner) {
-        return isDownloadUiCurrent(generation, account, owner) && isResumed();
+        return isDownloadUiCurrent(generation, account, owner) && !isPaused();
     }
 
     @Override

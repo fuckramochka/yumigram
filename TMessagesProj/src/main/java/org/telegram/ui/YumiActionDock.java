@@ -336,12 +336,14 @@ final class YumiActionDock {
         LinearLayout labels = new LinearLayout(context);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = label(track.getMusicTitle(), 14, true);
+        TextView title = label(track.getMusicTitle(), 14,
+                Theme.key_windowBackgroundWhiteBlackText);
         title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         labels.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        TextView subtitle = label(track.getMusicAuthor(), 12, false);
+        TextView subtitle = label(track.getMusicAuthor(), 12,
+                Theme.key_windowBackgroundWhiteGrayText);
         subtitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         subtitle.setSingleLine(true);
         subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);

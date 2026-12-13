@@ -224,7 +224,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             PluginsController controller = PluginsController.getInstance();
             for (java.util.Map.Entry<String, java.util.List<com.exteragram.messenger.plugins.models.SettingItem>> pluginEntry
                     : controller.getSettings().entrySet()) {
-                Plugin plugin = controller.plugins.get(pluginEntry.getKey());
+                Plugin plugin = controller.getPlugins().get(pluginEntry.getKey());
                 if (plugin == null || !plugin.isEnabled()) continue;
                 for (com.exteragram.messenger.plugins.models.SettingItem setting : pluginEntry.getValue()) {
                     String settingTitle = getPluginSettingTitle(setting);
@@ -306,7 +306,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     private void appendProfileResetPreview(StringBuilder preview,
             java.util.List<org.telegram.messenger.yumigram.style.InterfaceStyle> profiles) {
         for (var style : profiles) {
-            preview.append(getString(R.string.YumiResetProfileChange, getString(styleTitle(style)))).append('\n');
+            preview.append(YumiLocale.formatString("YumiResetProfileChange",
+                    R.string.YumiResetProfileChange, getString(styleTitle(style)))).append('\n');
         }
     }
 
@@ -764,7 +765,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 } catch (Exception ignored) {}
                 final boolean success = saved;
                 org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
-                    if (!isResumed()) return;
+                    if (isPaused()) return;
                     if (success) showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
                             .setMessage(getString(R.string.YumiBackupExported)).setPositiveButton(getString(R.string.OK), null).create());
                     else showBackupError();
@@ -792,7 +793,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             } catch (Exception ignored) {}
             YumiSettingsRegistry.BackupData imported = values;
             org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
-                if (!isResumed()) return;
+                if (isPaused()) return;
                 if (imported == null) showBackupError(); else showBackupPreview(imported);
             });
         });

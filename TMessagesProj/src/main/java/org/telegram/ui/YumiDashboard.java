@@ -249,7 +249,8 @@ final class YumiDashboard extends LinearLayout {
                             slots[from] = slots[to];
                             slots[to] = value;
                             SharedPreferences.Editor editor = prefs.edit();
-                            for (int i = 0; i < slots.length; i++) editor.putInt("shortcut" + i, slots[i]);
+                            for (int slotIndex = 0; slotIndex < slots.length; slotIndex++)
+                                editor.putInt("shortcut" + slotIndex, slots[slotIndex]);
                             editor.apply();
                             org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
                                     R.string.YumiQuickAccess,
