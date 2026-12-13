@@ -34,6 +34,7 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
@@ -1005,9 +1006,60 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     private android.graphics.drawable.Drawable lastSpeedButtonBackground;
     private PorterDuffColorFilter playButtonFilter, closeButtonFilter;
     private int playButtonFilterColor, closeButtonFilterColor, lastSpeedButtonColor;
+    private GradientDrawable variantPlayerSurface;
+    private InsetDrawable variantPlayerSurfaceInset;
+    private org.telegram.messenger.yumigram.style.InterfaceStyle variantPlayerSurfaceStyle;
+
+    /** Give the chat-list player a real variant surface while preserving Telegram's Standard row. */
+    private void updateVariantPlayerSurface() {
+        org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        if (currentStyle != STYLE_AUDIO_PLAYER
+                || style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            if (variantPlayerSurfaceStyle != null) {
+                setBackground(null);
+                setPadding(0, 0, 0, 0);
+                setElevation(0);
+                variantPlayerSurface = null;
+                variantPlayerSurfaceInset = null;
+                variantPlayerSurfaceStyle = null;
+            }
+            return;
+        }
+
+        if (variantPlayerSurface == null || variantPlayerSurfaceStyle != style) {
+            int horizontalInset = style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 8 : 6;
+            int verticalInset = 2;
+            variantPlayerSurface = new GradientDrawable();
+            variantPlayerSurfaceInset = new InsetDrawable(variantPlayerSurface,
+                    dp(horizontalInset), dp(verticalInset), dp(horizontalInset), dp(verticalInset));
+            variantPlayerSurfaceStyle = style;
+            setBackground(variantPlayerSurfaceInset);
+            setPadding(dp(horizontalInset), 0, dp(horizontalInset), 0);
+            setElevation(dp(style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 3 : 2));
+        }
+
+        org.telegram.messenger.yumigram.style.ShapeTokens shapes =
+                org.telegram.messenger.yumigram.style.StyleSpec.of(style).shapes;
+        int color = getThemedColor(Theme.key_windowBackgroundWhiteInputField);
+        int outline = getThemedColor(Theme.key_windowBackgroundWhiteGrayText4);
+        int accent = getThemedColor(Theme.key_windowBackgroundWhiteBlueText);
+        variantPlayerSurface.setCornerRadius(dp(shapes.sectionRadius));
+        if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS) {
+            color = Theme.multAlpha(color, .68f);
+            variantPlayerSurface.setStroke(dp(1), Theme.multAlpha(outline, .48f));
+        } else if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
+            color = Theme.blendOver(color, Theme.multAlpha(accent, .065f));
+            variantPlayerSurface.setStroke(dp(1), Theme.blendOver(outline, Theme.multAlpha(accent, .12f)));
+        } else {
+            variantPlayerSurface.setStroke(dp(1), Theme.multAlpha(outline, .30f));
+        }
+        variantPlayerSurface.setColor(color);
+    }
 
     public void updateColors() {
         capsuleBlobDrawable.updateColors();  // final field, initialized before the constructor body
+        updateVariantPlayerSurface();
         float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(isMusic);
         final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_featuredStickers_addButtonPressed : Theme.key_inappPlayerClose);
         if (speedIcon != null) {
@@ -1195,6 +1247,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
         }
         currentStyle = style;
+        updateVariantPlayerSurface();
         frameLayout.setWillNotDraw(currentStyle != STYLE_INACTIVE_GROUP_CALL);
         if (style != STYLE_INACTIVE_GROUP_CALL) {
             notifyButtonEnabled = false;
