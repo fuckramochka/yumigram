@@ -714,10 +714,19 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         views[VIEW_CODE_PHRASE] = new LoginActivityPhraseView(context, AUTH_TYPE_PHRASE);
         views[VIEW_PAY] = new LoginPayView(context);
 
+        org.telegram.messenger.yumigram.style.InterfaceStyle loginStyle =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        org.telegram.messenger.yumigram.style.SpacingTokens loginSpacing =
+                org.telegram.messenger.yumigram.style.StyleSpec.of(loginStyle).spacing;
+        int loginSideInset = AndroidUtilities.isTablet() ? 26 : loginSpacing.contentInset + 2;
+        int loginTopInset = loginStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                ? 30 : 24 + loginSpacing.sectionGap / 2;
         for (int a = 0; a < views.length; a++) {
             views[a].setVisibility(a == 0 ? View.VISIBLE : View.GONE);
             final boolean needsTopMargin = a != VIEW_PAY;
-            slideViewsContainer.addView(views[a], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, AndroidUtilities.isTablet() ? 26 : 18, needsTopMargin ? 30 : 0, AndroidUtilities.isTablet() ? 26 : 18, 0));
+            slideViewsContainer.addView(views[a], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
+                    LayoutHelper.MATCH_PARENT, Gravity.CENTER, loginSideInset,
+                    needsTopMargin ? loginTopInset : 0, loginSideInset, 0));
         }
 
         Bundle savedInstanceState = activityMode == MODE_LOGIN ? loadCurrentState(newAccount, currentAccount) : null;
