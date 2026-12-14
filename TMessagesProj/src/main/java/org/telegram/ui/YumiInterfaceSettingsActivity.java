@@ -360,19 +360,39 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             name.setTextColor(text);
             card.addView(name, LayoutHelper.createLinear(-1, -2));
+            LinearLayout previewMeta = new LinearLayout(context);
+            previewMeta.setOrientation(LinearLayout.HORIZONTAL);
+            previewMeta.setGravity(Gravity.CENTER_VERTICAL);
             TextView caption = new TextView(context);
             String state = current == style
                     ? "●  " + YumiLocale.getString(R.string.YumiStyleActive)
                     : selected == style ? YumiLocale.getString(R.string.YumiStylePreviewSelected)
                     : YumiLocale.getString(R.string.YumiStylePreview);
-            if (style != InterfaceStyle.STANDARD_TELEGRAM) {
-                state += " · " + YumiLocale.getString(R.string.YumiStyleInDevelopment);
-            }
             caption.setText(state);
             caption.setTextSize(10.5f * previewTextScale);
             caption.setTextColor(secondary);
-            card.addView(caption, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 5));
-            card.setContentDescription(styleTitle(style) + ", " + caption.getText());
+            previewMeta.addView(caption, new LinearLayout.LayoutParams(0, -2, 1f));
+            String developmentStatus = "";
+            if (style != InterfaceStyle.STANDARD_TELEGRAM) {
+                developmentStatus = YumiLocale.getString(R.string.YumiStyleInDevelopment);
+                TextView statusChip = new TextView(context);
+                statusChip.setText(developmentStatus);
+                statusChip.setTextSize(9.5f * previewTextScale);
+                statusChip.setTextColor(accent);
+                statusChip.setSingleLine(true);
+                statusChip.setPadding(org.telegram.messenger.AndroidUtilities.dp(7),
+                        org.telegram.messenger.AndroidUtilities.dp(3),
+                        org.telegram.messenger.AndroidUtilities.dp(7),
+                        org.telegram.messenger.AndroidUtilities.dp(3));
+                GradientDrawable chipBackground = new GradientDrawable();
+                chipBackground.setColor(Theme.multAlpha(accent, .12f));
+                chipBackground.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(999));
+                statusChip.setBackground(chipBackground);
+                previewMeta.addView(statusChip, LayoutHelper.createLinear(-2, -2, Gravity.CENTER_VERTICAL));
+            }
+            card.addView(previewMeta, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 5));
+            card.setContentDescription(styleTitle(style) + ", " + caption.getText()
+                    + (developmentStatus.isEmpty() ? "" : ", " + developmentStatus));
             card.setFocusable(true);
             card.setClickable(true);
             LinearLayout sample = new LinearLayout(context);
