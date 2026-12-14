@@ -620,11 +620,21 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
     @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
+        if (currentMessageObject == null) {
+            info.setText("");
+            info.setSelected(false);
+            return;
+        }
         if (currentMessageObject.isMusic()) {
             info.setText(LocaleController.formatString("AccDescrMusicInfo", R.string.AccDescrMusicInfo, currentMessageObject.getMusicAuthor(), currentMessageObject.getMusicTitle()));
-        } else { // voice message
+        } else if (titleLayout != null && descriptionLayout != null) { // voice message
             info.setText(titleLayout.getText() + ", " + descriptionLayout.getText());
+        } else {
+            String title = currentMessageObject.getMusicTitle();
+            String author = currentMessageObject.getMusicAuthor();
+            info.setText(TextUtils.isEmpty(author) ? title : author + ", " + title);
         }
+        info.setSelected(MediaController.getInstance().isPlayingMessage(currentMessageObject));
     }
 
     private int getThemedColor(int key) {
