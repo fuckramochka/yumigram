@@ -257,6 +257,14 @@ final class HomeComposition {
                 }
                 invalidate();
             }
+            @Override protected void onDetachedFromWindow() {
+                if (pressAnimator != null) {
+                    pressAnimator.cancel();
+                    pressAnimator = null;
+                }
+                pressProgress = 0f;
+                super.onDetachedFromWindow();
+            }
         };
         hub.setContentDescription(org.telegram.messenger.yumigram.util.YumiLocale.getString(
                 org.telegram.messenger.R.string.YumiHubAccessibility));
