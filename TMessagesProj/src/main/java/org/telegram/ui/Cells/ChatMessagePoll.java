@@ -99,6 +99,15 @@ import java.util.Collections;
 import me.vkryl.core.BitwiseUtils;
 class ChatMessagePoll {
 
+    private static int optionSelectorRadius() {
+        return switch (UiStyleManager.getCurrent()) {
+            case MD3_PIXEL -> 8;
+            case LIQUID_GLASS_IOS -> 16;
+            case YUMI -> 12;
+            case STANDARD_TELEGRAM -> 0;
+        };
+    }
+
     private final ChatMessageCell cell;
 
     boolean instantViewTouchesBottom;
@@ -470,7 +479,9 @@ class ChatMessagePoll {
                     button.selectorDrawableColor = prevButton.selectorDrawableColor;
                     button.selectorDrawable = prevButton.selectorDrawable;
                 } else {
-                    button.selectorDrawable = Theme.createRadSelectorDrawable(button.selectorDrawableColor = cell.getThemedColor(Theme.key_listSelector), 0, 0);
+                    int radius = optionSelectorRadius();
+                    button.selectorDrawable = Theme.createRadSelectorDrawable(
+                            button.selectorDrawableColor = cell.getThemedColor(Theme.key_listSelector), radius, radius);
                 }
                 if (prevButton != null) {
                     button.pollButtonDrawable = prevButton.pollButtonDrawable;
@@ -655,7 +666,9 @@ class ChatMessagePoll {
                     button.selectorDrawableColor = prevButton.selectorDrawableColor;
                     button.selectorDrawable = prevButton.selectorDrawable;
                 } else {
-                    button.selectorDrawable = Theme.createRadSelectorDrawable(button.selectorDrawableColor = cell.getThemedColor(Theme.key_listSelector), 0, 0);
+                    int radius = optionSelectorRadius();
+                    button.selectorDrawable = Theme.createRadSelectorDrawable(
+                            button.selectorDrawableColor = cell.getThemedColor(Theme.key_listSelector), radius, radius);
                 }
                 button.selectorDrawable.setCallback(cell);
                 if (prevButton != null) {
