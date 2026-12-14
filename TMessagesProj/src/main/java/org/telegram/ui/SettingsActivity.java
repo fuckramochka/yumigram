@@ -693,9 +693,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         com.exteragram.messenger.plugins.PluginsController controller =
                 com.exteragram.messenger.plugins.PluginsController.getInstance();
         for (com.exteragram.messenger.plugins.Plugin plugin : controller.getPlugins().values()) {
-            if (plugin != null && plugin.isEnabled()
-                    && controller.getPluginSettingsList(plugin.getId()) == null) {
-                controller.loadPluginSettings(plugin.getId());
+            try {
+                if (plugin != null && plugin.isEnabled()
+                        && controller.getPluginSettingsList(plugin.getId()) == null) {
+                    controller.loadPluginSettings(plugin.getId());
+                }
+            } catch (RuntimeException | LinkageError error) {
+                // One optional plugin with invalid metadata must not prevent
+                // settings for later plugins from loading or affect Telegram's
+                // main Settings screen.
+                FileLog.e("Yumigram plugin settings could not be loaded", error);
             }
         }
     }
