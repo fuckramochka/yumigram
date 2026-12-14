@@ -7,6 +7,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -469,47 +470,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             sample.addView(player, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
             card.addView(sample, LayoutHelper.createLinear(-1, 0, 1f));
 
-            LinearLayout navigation = new LinearLayout(context);
-            navigation.setOrientation(LinearLayout.HORIZONTAL);
-            navigation.setGravity(Gravity.CENTER);
-            navigation.setPadding(org.telegram.messenger.AndroidUtilities.dp(4), 0,
-                    org.telegram.messenger.AndroidUtilities.dp(4), 0);
-            navigation.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
-                    getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD));
-            String[] destinations = style == InterfaceStyle.YUMI
-                    ? new String[] {YumiLocale.getString(R.string.YumiStylePreviewHome),
-                    YumiLocale.getString(R.string.YumiStylePreviewSpaces),
-                    YumiLocale.getString(R.string.MainTabsProfile)}
-                    : style == InterfaceStyle.MD3_PIXEL
-                    ? new String[] {YumiLocale.getString(R.string.MainTabsChats),
-                    YumiLocale.getString(R.string.MainTabsCalls), YumiLocale.getString(R.string.Settings)}
-                    : style == InterfaceStyle.LIQUID_GLASS_IOS
-                    ? new String[] {YumiLocale.getString(R.string.MainTabsChats),
-                    YumiLocale.getString(R.string.Search), YumiLocale.getString(R.string.MainTabsProfile)}
-                    : new String[] {YumiLocale.getString(R.string.MainTabsChats),
-                    YumiLocale.getString(R.string.MainTabsContacts), YumiLocale.getString(R.string.Settings)};
-            for (int i = 0; i < destinations.length; i++) {
-                LinearLayout destinationSlot = new LinearLayout(context);
-                destinationSlot.setOrientation(LinearLayout.VERTICAL);
-                destinationSlot.setGravity(Gravity.CENTER);
-                TextView destination = new TextView(context);
-                destination.setText(destinations[i]);
-                destination.setTextSize(9 * previewTextScale);
-                destination.setGravity(Gravity.CENTER);
-                destination.setTextColor(i == 0 ? accent : secondary);
-                destinationSlot.addView(destination, new LinearLayout.LayoutParams(-1, 0, 1f));
-                if (style == InterfaceStyle.MD3_PIXEL) {
-                    View activeRail = new View(context);
-                    GradientDrawable rail = new GradientDrawable();
-                    rail.setColor(i == 0 ? accent : android.graphics.Color.TRANSPARENT);
-                    rail.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(1));
-                    activeRail.setBackground(rail);
-                    destinationSlot.addView(activeRail, LayoutHelper.createLinear(22, 2));
-                }
-                navigation.addView(destinationSlot, new LinearLayout.LayoutParams(0,
-                        org.telegram.messenger.AndroidUtilities.dp(25), 1f));
-            }
-            card.addView(navigation, LayoutHelper.createLinear(-1, 27, 0, 6, 0, 0));
+            card.addView(createPreviewNavigation(context, style, previewTextScale, colors),
+                    LayoutHelper.createLinear(-1, style == InterfaceStyle.YUMI ? 38 : 34, 0, 6, 0, 0));
             card.setOnClickListener(v -> {
                 showVariantPreviewStudio(context, style);
             });
@@ -977,6 +939,92 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return icon;
+    }
+
+    /** Each card gets the navigation silhouette of its own variant. */
+    private View createPreviewNavigation(Context context, InterfaceStyle style, float textScale,
+                                         org.telegram.messenger.yumigram.style.ThemeRoles colors) {
+        LinearLayout navigation = new LinearLayout(context);
+        navigation.setOrientation(LinearLayout.HORIZONTAL);
+        navigation.setGravity(Gravity.CENTER);
+        navigation.setPadding(org.telegram.messenger.AndroidUtilities.dp(4), 0,
+                org.telegram.messenger.AndroidUtilities.dp(4), 0);
+        navigation.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.NAVIGATION));
+
+        final int[] icons;
+        final String[] labels;
+        final boolean labelsVisible;
+        final boolean pillSelection;
+        if (style == InterfaceStyle.YUMI) {
+            icons = new int[]{R.drawable.outline_search_1_24, R.drawable.msg_music, R.drawable.msg_home,
+                    R.drawable.msg_add, R.drawable.msg_settings};
+            labels = new String[]{YumiLocale.getString(R.string.Search), YumiLocale.getString(R.string.Music),
+                    YumiLocale.getString(R.string.YumiSettings), YumiLocale.getString(R.string.YumiStylePreviewHome),
+                    YumiLocale.getString(R.string.Settings)};
+            labelsVisible = false;
+            pillSelection = true;
+        } else if (style == InterfaceStyle.LIQUID_GLASS_IOS) {
+            icons = new int[]{R.drawable.msg_home, R.drawable.outline_search_1_24,
+                    R.drawable.msg_music, R.drawable.msg_contacts};
+            labels = new String[]{YumiLocale.getString(R.string.MainTabsChats), YumiLocale.getString(R.string.Search),
+                    YumiLocale.getString(R.string.Music), YumiLocale.getString(R.string.MainTabsProfile)};
+            labelsVisible = false;
+            pillSelection = true;
+        } else if (style == InterfaceStyle.MD3_PIXEL) {
+            icons = new int[]{R.drawable.msg_home, R.drawable.msg_calls, R.drawable.msg_contacts};
+            labels = new String[]{YumiLocale.getString(R.string.MainTabsChats), YumiLocale.getString(R.string.MainTabsCalls),
+                    YumiLocale.getString(R.string.MainTabsProfile)};
+            labelsVisible = true;
+            pillSelection = true;
+        } else {
+            icons = new int[]{R.drawable.msg_home, R.drawable.msg_contacts, R.drawable.msg_calls, R.drawable.msg_settings};
+            labels = new String[]{YumiLocale.getString(R.string.MainTabsChats), YumiLocale.getString(R.string.MainTabsContacts),
+                    YumiLocale.getString(R.string.MainTabsCalls), YumiLocale.getString(R.string.Settings)};
+            labelsVisible = true;
+            pillSelection = false;
+        }
+
+        for (int i = 0; i < icons.length; i++) {
+            boolean selected = style == InterfaceStyle.YUMI ? i == 2 : i == 0;
+            LinearLayout slot = new LinearLayout(context);
+            slot.setOrientation(LinearLayout.VERTICAL);
+            slot.setGravity(Gravity.CENTER);
+            ImageView icon = previewIcon(context, icons[i], selected ? colors.accent : colors.secondaryText);
+            if (style == InterfaceStyle.YUMI && i == 2) {
+                TextView brand = new TextView(context);
+                brand.setText("Y");
+                brand.setTextColor(colors.primaryText);
+                brand.setTextSize(15 * textScale);
+                brand.setTypeface(android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL));
+                brand.setGravity(Gravity.CENTER);
+                brand.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                        getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE));
+                slot.addView(brand, LayoutHelper.createLinear(30, 30));
+            } else if (pillSelection && selected) {
+                FrameLayout iconPill = new FrameLayout(context);
+                iconPill.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
+                        getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE));
+                iconPill.addView(icon, LayoutHelper.createFrame(20, 20, Gravity.CENTER));
+                slot.addView(iconPill, LayoutHelper.createLinear(style == InterfaceStyle.LIQUID_GLASS_IOS ? 34 : 38,
+                        style == InterfaceStyle.LIQUID_GLASS_IOS ? 28 : 23));
+            } else {
+                slot.addView(icon, LayoutHelper.createLinear(20, 22));
+            }
+            if (labelsVisible) {
+                TextView label = new TextView(context);
+                label.setText(labels[i]);
+                label.setTextSize((style == InterfaceStyle.MD3_PIXEL ? 8 : 7) * textScale);
+                label.setGravity(Gravity.CENTER);
+                label.setTextColor(selected ? colors.accent : colors.secondaryText);
+                label.setSingleLine(true);
+                slot.addView(label, LayoutHelper.createLinear(-1, 10));
+            }
+            slot.setContentDescription(labels[i]);
+            navigation.addView(slot, new LinearLayout.LayoutParams(0,
+                    org.telegram.messenger.AndroidUtilities.dp(style == InterfaceStyle.YUMI ? 34 : 30), 1f));
+        }
+        return navigation;
     }
 
     private void addStudioBubble(LinearLayout parent, Context context, InterfaceStyle style,
