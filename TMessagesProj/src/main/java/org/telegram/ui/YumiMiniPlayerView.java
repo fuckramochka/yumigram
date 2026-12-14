@@ -4,6 +4,8 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -35,6 +37,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
     private final TextView artist;
     private final ImageView toggle;
     private final ImageView musicIcon;
+    private final PlaybackProgressView progressView;
     private final GradientDrawable iconBackground;
     private final android.graphics.drawable.ShapeDrawable toggleBackground;
     private final PlayPauseDrawable glyph;
@@ -107,6 +110,15 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
         toggle.setFocusable(true);
         toggle.setOnClickListener(v -> togglePlayback());
         row.addView(toggle, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        progressView = new PlaybackProgressView(context);
+        FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(2), Gravity.BOTTOM);
+        progressParams.leftMargin = dp(12);
+        progressParams.rightMargin = dp(12);
+        progressParams.bottomMargin = dp(3);
+        progressView.setColors(Theme.multAlpha(colors.accent, .18f), colors.accent);
+        addView(progressView, progressParams);
         update();
     }
 
@@ -135,6 +147,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
         artist.setTextColor(colors.secondaryText);
         if (!showingCover) musicIcon.setColorFilter(colors.accent, PorterDuff.Mode.SRC_IN);
         iconBackground.setColor(Theme.multAlpha(colors.accent, .12f));
+        progressView.setColors(Theme.multAlpha(colors.accent, .18f), colors.accent);
         glyph.setColorFilter(new android.graphics.PorterDuffColorFilter(colors.accent, PorterDuff.Mode.SRC_IN));
         toggleBackground.getPaint().setColor(Theme.multAlpha(colors.accent, .12f));
         invalidate();
@@ -167,6 +180,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
             CharSequence author = track.getMusicAuthor();
             title.setText(android.text.TextUtils.isEmpty(name) ? YumiLocale.getString(R.string.YumiNowPlaying) : name);
             artist.setText(android.text.TextUtils.isEmpty(author) ? YumiLocale.getString(R.string.Music) : author);
+            progressView.setProgress(track.audioProgress);
             Bitmap cover = null;
             org.telegram.messenger.audioinfo.AudioInfo audioInfo = MediaController.getInstance().getAudioInfo();
             if (audioInfo != null) {
@@ -181,6 +195,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
                     YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
         } else {
             setCover(null);
+            progressView.setProgress(0f);
         }
         syncVisibility();
     }
@@ -216,6 +231,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
             NotificationCenter center = NotificationCenter.getInstance(account);
             center.addObserver(this, NotificationCenter.messagePlayingDidStart);
             center.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+            center.addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
             registered = true;
         }
         update();
@@ -226,12 +242,53 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
             NotificationCenter center = NotificationCenter.getInstance(account);
             center.removeObserver(this, NotificationCenter.messagePlayingDidStart);
             center.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+            center.removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
             registered = false;
         }
         super.onDetachedFromWindow();
     }
 
     @Override public void didReceivedNotification(int id, int notificationAccount, Object... args) {
-        if (notificationAccount == account) update();
+        if (notificationAccount != account) return;
+        if (id == NotificationCenter.messagePlayingProgressDidChanged) {
+            MessageObject track = currentTrack();
+            if (track != null) progressView.setProgress(track.audioProgress);
+            else if (hasTrack) update();
+            return;
+        }
+        update();
+    }
+
+    private static final class PlaybackProgressView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float progress;
+        private int trackColor, progressColor;
+
+        PlaybackProgressView(Context context) {
+            super(context);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void setColors(int trackColor, int progressColor) {
+            this.trackColor = trackColor;
+            this.progressColor = progressColor;
+            invalidate();
+        }
+
+        void setProgress(float value) {
+            float next = Math.max(0f, Math.min(1f, value));
+            if (progress == next) return;
+            progress = next;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float radius = getHeight() / 2f;
+            paint.setColor(trackColor);
+            canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius, paint);
+            paint.setColor(progressColor);
+            canvas.drawRoundRect(0, 0, getWidth() * progress, getHeight(), radius, radius, paint);
+        }
     }
 }
