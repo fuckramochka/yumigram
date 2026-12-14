@@ -1177,7 +1177,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
                     R.string.YumiSpacesTitle, YumiLocale.getString(wasVisible ? R.string.YumiOn : R.string.YumiOff),
                     YumiLocale.getString(wasVisible ? R.string.YumiOff : R.string.YumiOn));
-            UiStyleManager.applyProfileChanges();
+            refreshYumiSpaces();
             updateList();
             return;
         }
@@ -1452,7 +1452,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                                     YumiLocale.getString(action < 0
                                             ? R.string.YumiSpaceMoveEarlier : R.string.YumiSpaceMoveLater));
                             updateList();
-                            UiStyleManager.applyProfileChanges();
+                            refreshYumiSpaces();
                         }
                     }).show();
             return true;
@@ -1464,6 +1464,13 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         return spaceOwner != 0 && currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
                 && UserConfig.selectedAccount == currentAccount
                 && UserConfig.getInstance(currentAccount).getClientUserId() == spaceOwner;
+    }
+
+    /** Refreshes the Yumi folder projection without rebuilding every open screen. */
+    private void refreshYumiSpaces() {
+        if (currentAccount < 0 || currentAccount >= UserConfig.MAX_ACCOUNT_COUNT) return;
+        org.telegram.messenger.NotificationCenter.getInstance(currentAccount)
+                .postNotificationName(org.telegram.messenger.NotificationCenter.dialogFiltersUpdated);
     }
 
     private boolean canEditSpace(int filterId) {
@@ -1681,7 +1688,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                                         ? R.string.YumiHistoryDefaultValue : R.string.YumiHistoryUpdatedValue));
                     }
                     updateList();
-                    UiStyleManager.applyProfileChanges();
+                    refreshYumiSpaces();
                 }).show();
     }
 
@@ -1708,7 +1715,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                                     icons[which].isEmpty() ? YumiLocale.getString(R.string.YumiHistoryDefaultValue) : icons[which]);
                         }
                         updateList();
-                        UiStyleManager.applyProfileChanges();
+                        refreshYumiSpaces();
                     }
                 }).show();
     }
