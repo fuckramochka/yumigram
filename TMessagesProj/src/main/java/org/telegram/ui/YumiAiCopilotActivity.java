@@ -2474,7 +2474,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                 completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled));
                                 return;
                             }
-                            showEditMessagePicker(resultAccount, requestOwner, resultChat, results, newText, thinkingEntry, thinkingPos);
+                            showEditMessagePicker(resultAccount, requestOwner, requestGeneration,
+                                    resultChat, results, newText, thinkingEntry, thinkingPos);
                         });
                     }
                 });
@@ -3209,9 +3210,13 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 }).setNegativeButton(YumiLocale.getString(R.string.Close), null).show();
     }
 
-    private void showEditMessagePicker(int account, long owner, String chat, ArrayList<TLRPC.Message> results, String newText, ChatEntry entry, int position) {
+    private void showEditMessagePicker(int account, long owner, int requestGeneration, String chat,
+                                       ArrayList<TLRPC.Message> results, String newText,
+                                       ChatEntry entry, int position) {
+        if (requestGeneration != agentRequestGeneration) return;
         isAgentWorking = false;
-        if (!conversationIdentityCurrent(account, owner)) {
+        if (!conversationIdentityCurrent(account, owner)
+                || !org.telegram.messenger.yumigram.ai.AgentPermissionManager.canSendActions(account, owner)) {
             completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiSearchResultsClosed));
             return;
         }
@@ -3241,7 +3246,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
         new AlertDialog.Builder(getParentActivity()).setTitle(YumiLocale.getString(R.string.YumiAiChooseMessage))
                 .setItems(labels, (dialog, which) -> {
                     if (which < 0 || which >= labels.length) return;
-                    if (!conversationIdentityCurrent(account, owner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, owner)
+                            || !org.telegram.messenger.yumigram.ai.AgentPermissionManager.canSendActions(account, owner)) {
                         completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiMessageNotChanged));
                         return;
                     }
@@ -3264,10 +3270,21 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), account, owner, YumiLocale.getString(R.string.YumiAiEditTitle),
                             YumiLocale.formatString("YumiAiEditPreview", R.string.YumiAiEditPreview, oldText, newTextPreview), YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.Save), false,
                             () -> completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
+                                if (requestGeneration != agentRequestGeneration
+                                        || !org.telegram.messenger.yumigram.ai.AgentPermissionManager.canSendActions(account, owner)) {
+                                    completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiMessageNotChanged));
+                                    return;
+                                }
                                 completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiEditingMessage));
                                 YumiAgentEngine.confirmEditMessage(account, targetDialogId, message.id, message.message, newText, new YumiAgentEngine.AgentCallback() {
-                                    @Override public void onResponse(String result) { AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(entry, position, result)); }
-                                    @Override public void onError(String error) { AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(entry, position, error)); }
+                                    @Override public void onResponse(String result) { AndroidUtilities.runOnUIThread(() -> {
+                                        if (requestGeneration == agentRequestGeneration && conversationIdentityCurrent(account, owner))
+                                            completeThinkingEntry(entry, position, result);
+                                    }); }
+                                    @Override public void onError(String error) { AndroidUtilities.runOnUIThread(() -> {
+                                        if (requestGeneration == agentRequestGeneration && conversationIdentityCurrent(account, owner))
+                                            completeThinkingEntry(entry, position, error);
+                                    }); }
                                 });
                             });
                 }).setNegativeButton(YumiLocale.getString(R.string.Close), null).show();
