@@ -12519,6 +12519,9 @@
     <string name="YumiEventEqConnected">Equalizer connected</string>
     <string name="YumiEventEqFailed">Equalizer unavailable</string>
     <string name="YumiEventPluginError">Plugin error</string>
+    <string name="YumiEventMediaExported">View-once media saved</string>
+    <string name="YumiEventMediaExportFailed">View-once media export failed</string>
+    <string name="YumiEventMediaExportDenied">View-once media export denied by policy</string>
     <string name="YumiArchivePhotos">Photos</string>
     <string name="YumiArchiveVideo">Videos</string>
     <string name="YumiArchiveVoice">Voice messages</string>

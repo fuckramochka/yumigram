@@ -286,6 +286,8 @@ public final class YumiGallery {
 
     public void export(MessageObject item, File source, boolean video, boolean automatic, Result callback) {
         if (!exportAllowed(item, video, automatic)) {
+            org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                    org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_DENIED);
             if (callback != null) callback.done(null, denialReason(item, video, automatic));
             return;
         }
@@ -325,10 +327,17 @@ public final class YumiGallery {
                 if (saved != null) {
                     prefs.edit().putString(key, saved.toString())
                             .putString(savedNameKey(key), safeDisplayName(item.getFileName())).apply();
+                    org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                            org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_SUCCEEDED);
                 }
                 if (automatic && saved != null) return;
             } catch (IOException | RuntimeException ignored) {
                 if (!exportAllowed(item, video, automatic)) error = denialReason(item, video, automatic);
+            }
+            if (saved == null) {
+                org.telegram.messenger.yumigram.YumiDiagnostics.record(exportAllowed(item, video, automatic)
+                        ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_FAILED
+                        : org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_DENIED);
             }
             Uri result = saved;
             int status = saved != null ? 0 : error;

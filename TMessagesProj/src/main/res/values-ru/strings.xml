@@ -735,6 +735,9 @@
     <string name="YumiEventEqConnected">Эквалайзер подключён</string>
     <string name="YumiEventEqFailed">Эквалайзер недоступен</string>
     <string name="YumiEventPluginError">Ошибка плагина</string>
+    <string name="YumiEventMediaExported">Одноразовое медиа сохранено</string>
+    <string name="YumiEventMediaExportFailed">Не удалось сохранить одноразовое медиа</string>
+    <string name="YumiEventMediaExportDenied">Сохранение одноразового медиа запрещено правилами</string>
     <string name="YumiArchivePhotos">Фото</string>
     <string name="YumiArchiveVideo">Видео</string>
     <string name="YumiArchiveVoice">Голосовые сообщения</string>

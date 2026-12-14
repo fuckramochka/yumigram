@@ -62,7 +62,8 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
     private String[] components() {
         return new String[]{getString(R.string.YumiLogAll), getString(R.string.YumiLogApp),
                 getString(R.string.YumiMenuUpdate), getString(R.string.YumiMenuAI),
-                getString(R.string.YumiMusicShort), getString(R.string.YumiSectionPlugins)};
+                getString(R.string.YumiMusicShort), getString(R.string.YumiSectionPlugins),
+                getString(R.string.YumiSectionSecretMedia)};
     }
 
     private String eventName(YumiDiagnostics.Event event) {
@@ -85,6 +86,9 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             case EQ_CONNECTED: resource = R.string.YumiEventEqConnected; break;
             case EQ_FAILED: resource = R.string.YumiEventEqFailed; break;
             case PLUGIN_ERROR: resource = R.string.YumiEventPluginError; break;
+            case MEDIA_EXPORT_SUCCEEDED: resource = R.string.YumiEventMediaExported; break;
+            case MEDIA_EXPORT_FAILED: resource = R.string.YumiEventMediaExportFailed; break;
+            case MEDIA_EXPORT_DENIED: resource = R.string.YumiEventMediaExportDenied; break;
             default: resource = R.string.YumiLogInfo;
         }
         return getString(resource);

@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit;
 
 /** No free-form payload API. Only the timestamp and a known event can be recorded. */
 public final class YumiDiagnostics {
-    public enum Component { APP, UPDATES, AI, PLAYER, PLUGINS }
+    public enum Component { APP, UPDATES, AI, PLAYER, PLUGINS, MEDIA }
     public enum Event {
         APP_ERROR(Component.APP, true), FATAL_CRASH(Component.APP, true),
         DOWNLOAD_STARTED(Component.UPDATES, false), DOWNLOAD_RESUME_ATTEMPTED(Component.UPDATES, false),
@@ -19,7 +19,9 @@ public final class YumiDiagnostics {
         RESEARCH_STOPPED(Component.AI, false), ANALYSIS_FAILED(Component.AI, true),
         AI_REQUEST_FAILED(Component.AI, true),
         EQ_CONNECTED(Component.PLAYER, false), EQ_FAILED(Component.PLAYER, true),
-        PLUGIN_ERROR(Component.PLUGINS, true);
+        PLUGIN_ERROR(Component.PLUGINS, true),
+        MEDIA_EXPORT_SUCCEEDED(Component.MEDIA, false), MEDIA_EXPORT_FAILED(Component.MEDIA, true),
+        MEDIA_EXPORT_DENIED(Component.MEDIA, false);
         public final Component component;
         public final boolean error;
         Event(Component component, boolean error) { this.component = component; this.error = error; }

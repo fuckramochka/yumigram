@@ -1815,6 +1815,8 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         var gallery = new org.telegram.messenger.yumigram.YumiGallery(currentAccount);
         int exportDenial = gallery.denialReason(item, video, false);
         if (exportDenial != 0) {
+            org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                    org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_DENIED);
             BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
                     LocaleController.getString(exportDenial)).show();
             return;
@@ -1917,6 +1919,9 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             MediaController.saveTrustedAppMediaFile(file.toString(), parentActivity, video ? 1 : 0,
                     uri -> gallery.rememberLegacyExport(item, video, uri), saved -> {
                 gallery.finishLegacyExport(item);
+                org.telegram.messenger.yumigram.YumiDiagnostics.record(Boolean.TRUE.equals(saved)
+                        ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_SUCCEEDED
+                        : org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_FAILED);
                 if (containerView == null || !isVisible) return;
                 if (item != currentMessageObject) {
                     if (!automatic && Boolean.TRUE.equals(saved))
