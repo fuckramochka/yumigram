@@ -92,6 +92,15 @@ public final class YumiMusicPlayer extends Dialog implements NotificationCenter.
             return insets;
         });
         boolean compact = AndroidUtilities.displaySize.y < dp(500);
+        View grabber = new View(c);
+        grabber.setBackground(rounded(dark ? 0x88ffffff : 0x66000000, 4));
+        LinearLayout.LayoutParams grabberParams = new LinearLayout.LayoutParams(dp(38), dp(5));
+        grabberParams.gravity = Gravity.CENTER_HORIZONTAL;
+        grabberParams.topMargin = dp(7);
+        grabberParams.bottomMargin = dp(4);
+        body.addView(grabber, grabberParams);
+        grabber.setOnClickListener(v -> dismiss());
+        grabber.setContentDescription(tr("Згорнути плеєр", "Minimize player"));
         LinearLayout header = row(c);
         body.addView(header, -1, dp(compact ? 36 : 48));
         TextView close = button("⌄", 27, this::dismiss);
@@ -169,6 +178,12 @@ public final class YumiMusicPlayer extends Dialog implements NotificationCenter.
         weight(tabs, lyricsTab = button(tr("Текст","Lyrics"), 14, () -> mode(1)));
         weight(tabs, button(tr("Музыка","Library"), 14, this::library));
         weight(tabs, queueTab = button(tr("Очередь","Queue"), 14, () -> mode(2)));
+        View homeIndicator = new View(c);
+        homeIndicator.setBackground(rounded(dark ? 0xfff6f3f5 : 0xff24212a, 4));
+        LinearLayout.LayoutParams homeIndicatorParams = new LinearLayout.LayoutParams(dp(108), dp(4));
+        homeIndicatorParams.gravity = Gravity.CENTER_HORIZONTAL;
+        homeIndicatorParams.topMargin = dp(12);
+        body.addView(homeIndicator, homeIndicatorParams);
         if (animate) {
             body.setTranslationY(AndroidUtilities.displaySize.y * .45f);
             body.setAlpha(0);
