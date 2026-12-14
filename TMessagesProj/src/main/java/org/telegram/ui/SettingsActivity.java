@@ -562,7 +562,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     public void setInfo(TLRPC.User user) {
-        if (avatarView == null) return;
+        if (avatarView == null || avatarDrawable == null || titleView == null
+                || subtitleView == null || versionView == null) return;
         if (avatarUploadingRequest != -1) return;
 
         avatarDrawable.setInfo(user);
@@ -585,17 +586,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private int lastNavigationBarColor;
 
     public void updateColors() {
-        titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-        subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
-        searchItem.updateColor();
+        if (titleView != null) titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        if (subtitleView != null) subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        if (searchItem != null) searchItem.updateColor();
 
         final int navigationBarColor = getThemedColor(Theme.key_windowBackgroundWhite);
-        if (navigationBar.getBackground() == null || navigationBarColor != lastNavigationBarColor) {
+        if (navigationBar != null && (navigationBar.getBackground() == null || navigationBarColor != lastNavigationBarColor)) {
             lastNavigationBarColor = navigationBarColor;
             navigationBar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { Theme.multAlpha(navigationBarColor, 0.0f), navigationBarColor }));
         }
 
-        listView.invalidate();
+        if (listView != null) listView.invalidate();
     }
 
     private boolean actionBarVisible;
