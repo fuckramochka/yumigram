@@ -71,6 +71,9 @@ These are structural directions, not a claim that all corresponding screens are 
 - Call-history rows now use the same distinct MD3, floating Glass and Yumi module surfaces, with
   density- and text-aware heights; Standard retains its original row height, typography and selection
   placement. Call avatars, callback controls and Telegram's call actions remain unchanged.
+- Group voice-chat rows use the same variant surfaces and height rhythm, scale the join control to
+  the active style, and preserve Telegram's join action and channel metadata. Standard keeps its
+  original button size, offset and row treatment.
 - Unread counters and forum bubbles use per-variant corner radii from `ChatListMetrics`; Standard
   retains Telegram's original 11.5 dp and 10.33 dp radii.
 - The existing folder selector now takes per-variant item spacing, label size and selected-space

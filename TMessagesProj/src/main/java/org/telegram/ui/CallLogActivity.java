@@ -662,29 +662,90 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 		private final ProfileSearchCell profileSearchCell;
 		private final ProgressButton button;
+		private final int rowHeight;
 		private TLRPC.Chat currentChat;
 
-		public GroupCallCell(Context context) {
+		public GroupCallCell(Context context, Theme.ResourcesProvider resourcesProvider) {
 			super(context);
+			org.telegram.messenger.yumigram.style.InterfaceStyle style =
+					org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+			boolean standard = style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+			int height = switch (style) {
+				case MD3_PIXEL -> 60;
+				case LIQUID_GLASS_IOS -> 64;
+				case YUMI -> 62;
+				case STANDARD_TELEGRAM -> 56;
+			};
+			if (!standard) {
+				org.telegram.messenger.yumigram.style.UiVariantProfile.Density density =
+						org.telegram.messenger.yumigram.style.UiStyleManager.profile().density;
+				float densityScale = density == org.telegram.messenger.yumigram.style.UiVariantProfile.Density.COMPACT
+						? .92f : density == org.telegram.messenger.yumigram.style.UiVariantProfile.Density.SPACIOUS ? 1.08f : 1f;
+				height = Math.round(height * densityScale);
+				float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 16)
+						/ (16f * context.getResources().getDisplayMetrics().density);
+				height = Math.round(height * Math.max(1f, textScale));
+			}
+			rowHeight = height;
+			int horizontalInset = 0;
+			int verticalInset = 0;
+			if (!standard) {
+				org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList layout =
+						org.telegram.messenger.yumigram.style.UiStyleManager.layout().chatList;
+				horizontalInset = layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.FLOATING_SURFACE ? 12
+						: layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 8 : 6;
+				verticalInset = layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.FLOATING_SURFACE ? 4
+						: layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 3 : 1;
+				org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface surfaceKind =
+						layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES
+								? org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE
+								: org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD;
+				org.telegram.messenger.yumigram.style.ShapeTokens shapes =
+						org.telegram.messenger.yumigram.style.UiStyleManager.shapes();
+				int radius = surfaceKind == org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE
+						? shapes.sectionRadius : shapes.cardRadius;
+				android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+				mask.setColor(android.graphics.Color.WHITE);
+				mask.setCornerRadius(dp(radius));
+				android.graphics.drawable.Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory
+						.createSurface(resourcesProvider, surfaceKind);
+				setBackground(new android.graphics.drawable.RippleDrawable(
+						android.content.res.ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, resourcesProvider)),
+						new android.graphics.drawable.InsetDrawable(surface, dp(horizontalInset), dp(verticalInset), dp(horizontalInset), dp(verticalInset)),
+						new android.graphics.drawable.InsetDrawable(mask, dp(horizontalInset), dp(verticalInset), dp(horizontalInset), dp(verticalInset))));
+				setClipToOutline(true);
+			}
 
 			String text = getString(R.string.VoipChatJoin);
 			button = new ProgressButton(context);
 			int width = (int) Math.ceil(button.getPaint().measureText(text));
 
 			profileSearchCell = new ProfileSearchCell(context);
-			profileSearchCell.setCallCellStyle();
+			profileSearchCell.setCallCellStyle(rowHeight);
 			profileSearchCell.setPadding(LocaleController.isRTL ? (AndroidUtilities.dp(28 + 16) + width) : 0, 0, LocaleController.isRTL ? 0 : (AndroidUtilities.dp(28 + 16) + width), 0);
 			profileSearchCell.setSublabelOffset(0, -AndroidUtilities.dp(4));
-			addView(profileSearchCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+			FrameLayout.LayoutParams profileParams = (FrameLayout.LayoutParams)
+					LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT);
+			profileParams.leftMargin = dp(horizontalInset);
+			profileParams.rightMargin = dp(horizontalInset);
+			profileParams.topMargin = dp(verticalInset);
+			profileParams.bottomMargin = dp(verticalInset);
+			addView(profileSearchCell, profileParams);
 
 			button.setText(text);
-			button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+			if (standard) {
+				button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+			} else {
+				button.setTextSize(TypedValue.COMPLEX_UNIT_PX,
+						org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 14));
+			}
 			ThemeBind.textColor(button, Theme.key_featuredStickers_buttonText);
 			button.setProgressColor(Theme.getColor(Theme.key_featuredStickers_buttonProgress));
-			button.setBackgroundRoundRect(Theme.getColor(Theme.key_telegram_color), Theme.getColor(Theme.key_featuredStickers_addButtonPressed), 16);
+			float buttonRadius = standard ? 16 : org.telegram.messenger.yumigram.style.UiStyleManager.shapes().buttonRadius;
+			button.setBackgroundRoundRect(Theme.getColor(Theme.key_telegram_color), Theme.getColor(Theme.key_featuredStickers_addButtonPressed), buttonRadius);
 			ThemeBind.fillBackground(button, button.getBackground(), ThemeBind.of(Theme.key_telegram_color));
 			button.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14), 0);
-			addView(button, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, Gravity.TOP | Gravity.END, 0, 16, 14, 0));
+			addView(button, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, Gravity.TOP | Gravity.END, 0, standard ? 16 : (rowHeight - 28) / 2, 14, 0));
 		}
 
 		public void setChat(TLRPC.Chat chat, View.OnClickListener onJoinClick) {
@@ -715,7 +776,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 			@Override
 			public GroupCallCell createView(Context context, RecyclerListView listView, int currentAccount, int classGuid, Theme.ResourcesProvider resourcesProvider) {
-				return new GroupCallCell(context);
+				return new GroupCallCell(context, resourcesProvider);
 			}
 
 			@Override
