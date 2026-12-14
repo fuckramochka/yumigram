@@ -778,6 +778,7 @@
     <string name="YumiEventTrackPlayFailed">Не удалось запустить музыку</string>
     <string name="YumiEventSleepTimerStarted">Таймер сна запущен</string>
     <string name="YumiEventSleepTimerCancelled">Таймер сна отменён</string>
+    <string name="YumiEventSleepTimerFinished">Таймер сна завершён</string>
     <string name="YumiEventSleepTimerFailed">Не удалось сохранить таймер сна</string>
     <string name="YumiEventPluginError">Ошибка плагина</string>
     <string name="YumiEventMediaExported">Одноразовое медиа сохранено</string>

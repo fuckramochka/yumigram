@@ -803,6 +803,7 @@
     <string name="YumiEventTrackPlayFailed">Не вдалося запустити музику</string>
     <string name="YumiEventSleepTimerStarted">Таймер сну запущено</string>
     <string name="YumiEventSleepTimerCancelled">Таймер сну скасовано</string>
+    <string name="YumiEventSleepTimerFinished">Таймер сну завершено</string>
     <string name="YumiEventSleepTimerFailed">Не вдалося зберегти таймер сну</string>
     <string name="YumiEventPluginError">Помилка плагіна</string>
     <string name="YumiEventMediaExported">Одноразове медіа збережено</string>

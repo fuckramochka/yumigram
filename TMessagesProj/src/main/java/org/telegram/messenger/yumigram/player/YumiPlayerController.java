@@ -385,6 +385,8 @@ public class YumiPlayerController {
             var track = controller.getPlayingMessageObject();
             if (track != null && track.currentAccount == account && track.isMusic()) controller.pauseMessage(track);
         }
+        org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                org.telegram.messenger.yumigram.YumiDiagnostics.Event.SLEEP_TIMER_FINISHED);
         FileLog.d(TAG + ": Sleep timer triggered, paused playback.");
         notifyControls();
     }

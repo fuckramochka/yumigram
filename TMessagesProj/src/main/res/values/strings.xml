@@ -12561,6 +12561,7 @@
     <string name="YumiEventTrackPlayFailed">Music playback could not start</string>
     <string name="YumiEventSleepTimerStarted">Sleep timer started</string>
     <string name="YumiEventSleepTimerCancelled">Sleep timer cancelled</string>
+    <string name="YumiEventSleepTimerFinished">Sleep timer finished</string>
     <string name="YumiEventSleepTimerFailed">Sleep timer could not be saved</string>
     <string name="YumiEventPluginError">Plugin error</string>
     <string name="YumiEventMediaExported">View-once media saved</string>

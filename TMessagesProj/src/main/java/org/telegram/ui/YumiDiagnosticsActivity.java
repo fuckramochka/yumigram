@@ -92,6 +92,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             case TRACK_PLAY_FAILED: resource = R.string.YumiEventTrackPlayFailed; break;
             case SLEEP_TIMER_STARTED: resource = R.string.YumiEventSleepTimerStarted; break;
             case SLEEP_TIMER_CANCELLED: resource = R.string.YumiEventSleepTimerCancelled; break;
+            case SLEEP_TIMER_FINISHED: resource = R.string.YumiEventSleepTimerFinished; break;
             case SLEEP_TIMER_FAILED: resource = R.string.YumiEventSleepTimerFailed; break;
             case PLUGIN_ERROR: resource = R.string.YumiEventPluginError; break;
             case MEDIA_EXPORT_SUCCEEDED: resource = R.string.YumiEventMediaExported; break;
