@@ -50,6 +50,8 @@ These are structural directions, not a claim that all corresponding screens are 
 - Shared alert dialogs follow each variant's row height, inset, text scale and button silhouette,
   including positive, negative and neutral actions; Standard retains Telegram's existing 48 dp rows,
   23 dp inset, 20 dp button radius and dp-based typography.
+- The country picker uses structured MD3 rows, floating Glass cards and Yumi modules; its country
+  selection, search and phone-code behavior remain Telegram-owned. Standard keeps Telegram's rows.
 - Client-owned action-menu row geometry is held in `MenuMetrics`, so row hit-height, radius and
   horizontal inset stay part of each variant contract instead of being selected inline in the view.
 - The shared screen app bar reads title scale, subtitle scale and title vertical inset from

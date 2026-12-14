@@ -580,19 +580,45 @@ public class CountrySelectActivity extends BaseFragment {
     private void styleCountryRow(View view) {
         if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) return;
-        int horizontalInset = AndroidUtilities.dp(8);
-        int verticalInset = AndroidUtilities.dp(2);
-        float radius = AndroidUtilities.dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius);
+        int horizontalInset;
+        int verticalInset;
+        org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface surfaceKind;
+        switch (org.telegram.messenger.yumigram.style.UiStyleManager.layout().chatList) {
+            case STRUCTURED_ROWS:
+                horizontalInset = 0;
+                verticalInset = 1;
+                surfaceKind = org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD;
+                break;
+            case FLOATING_SURFACE:
+                horizontalInset = 12;
+                verticalInset = 4;
+                surfaceKind = org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD;
+                break;
+            case SPACES:
+                horizontalInset = 8;
+                verticalInset = 3;
+                surfaceKind = org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE;
+                break;
+            case TELEGRAM_ROWS:
+            default:
+                return;
+        }
+        org.telegram.messenger.yumigram.style.ShapeTokens shapes =
+                org.telegram.messenger.yumigram.style.UiStyleManager.shapes();
+        int radius = surfaceKind == org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE
+                ? shapes.sectionRadius : shapes.cardRadius;
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(android.graphics.Color.WHITE);
-        mask.setCornerRadius(radius);
+        mask.setCornerRadius(AndroidUtilities.dp(radius));
         Theme.ResourcesProvider provider = getResourceProvider();
         Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
-                provider, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+                provider, surfaceKind);
         view.setBackground(new RippleDrawable(
                 ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, provider)),
-                new InsetDrawable(surface, horizontalInset, verticalInset, horizontalInset, verticalInset),
-                new InsetDrawable(mask, horizontalInset, verticalInset, horizontalInset, verticalInset)));
+                new InsetDrawable(surface, AndroidUtilities.dp(horizontalInset), AndroidUtilities.dp(verticalInset),
+                        AndroidUtilities.dp(horizontalInset), AndroidUtilities.dp(verticalInset)),
+                new InsetDrawable(mask, AndroidUtilities.dp(horizontalInset), AndroidUtilities.dp(verticalInset),
+                        AndroidUtilities.dp(horizontalInset), AndroidUtilities.dp(verticalInset))));
     }
 
     private static CharSequence getCountryNameWithFlag(Country c) {
