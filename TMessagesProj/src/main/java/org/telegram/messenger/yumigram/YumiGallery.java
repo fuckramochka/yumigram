@@ -288,7 +288,10 @@ public final class YumiGallery {
         if (!exportAllowed(item, video, automatic)) {
             org.telegram.messenger.yumigram.YumiDiagnostics.record(
                     org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_DENIED);
-            if (callback != null) callback.done(null, denialReason(item, video, automatic));
+            if (callback != null) {
+                int reason = denialReason(item, video, automatic);
+                AndroidUtilities.runOnUIThread(() -> callback.done(null, reason));
+            }
             return;
         }
         final long dialog = item.getDialogId();
