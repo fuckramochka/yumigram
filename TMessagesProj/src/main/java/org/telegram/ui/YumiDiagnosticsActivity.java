@@ -129,6 +129,14 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             if (!line.toLowerCase(Locale.ROOT).contains(query)) continue;
             items.add(UItem.asShadow(line));
             report.append("\n\n").append(line);
+            if (row.event == YumiDiagnostics.Event.FATAL_CRASH) {
+                String details = YumiDiagnostics.crashDetails(row.time);
+                if (!details.isEmpty()) {
+                    String trace = getString(R.string.YumiLogCrashTrace) + "\n" + details;
+                    items.add(UItem.asShadow(trace));
+                    report.append("\n").append(trace);
+                }
+            }
             found++;
         }
         if (found == 0) items.add(UItem.asShadow(getString(R.string.NoResult)));

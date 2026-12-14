@@ -36,6 +36,8 @@ public final class YumiDiagnostics {
 
     private static final int LIMIT = 250;
     private static final long TTL = TimeUnit.DAYS.toMillis(7);
+    private static final String CRASH_DETAILS = "crash_details";
+    private static final String CRASH_DETAILS_TIME = "crash_details_time";
     private static final ArrayList<Row> rows = new ArrayList<>();
     private static volatile boolean enabled;
     private static SharedPreferences storage;
@@ -79,11 +81,45 @@ public final class YumiDiagnostics {
         if (previous == null) return;
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             try {
-                record(Event.FATAL_CRASH);
+                recordFatal(error);
             } catch (Throwable ignored) {}
             previous.uncaughtException(thread, error);
         });
         fatalHandlerInstalled = true;
+    }
+
+    /** Persist only exception/class/method/line data; never save exception messages or locals. */
+    public static synchronized void recordFatal(Throwable error) {
+        SharedPreferences preferences = prefs();
+        if (preferences == null || !enabled) return;
+        preferences.edit().putString(CRASH_DETAILS, safeCrashDetails(error))
+                .putLong(CRASH_DETAILS_TIME, System.currentTimeMillis()).commit();
+        record(Event.FATAL_CRASH);
+    }
+
+    private static String safeCrashDetails(Throwable error) {
+        StringBuilder result = new StringBuilder();
+        Throwable current = error;
+        for (int cause = 0; current != null && cause < 3 && result.length() < 3500; cause++) {
+            if (cause > 0) result.append("\nCaused by: ");
+            result.append(current.getClass().getName());
+            StackTraceElement[] frames = current.getStackTrace();
+            for (int i = 0; frames != null && i < frames.length && i < 10 && result.length() < 3500; i++) {
+                StackTraceElement frame = frames[i];
+                result.append("\n  at ").append(frame.getClassName()).append('.').append(frame.getMethodName());
+                if (frame.getLineNumber() >= 0) result.append(':').append(frame.getLineNumber());
+            }
+            Throwable next = current.getCause();
+            if (next == current) break;
+            current = next;
+        }
+        return result.toString();
+    }
+
+    public static synchronized String crashDetails(long eventTime) {
+        SharedPreferences preferences = prefs();
+        if (preferences == null || Math.abs(eventTime - preferences.getLong(CRASH_DETAILS_TIME, 0)) > 5000L) return "";
+        return preferences.getString(CRASH_DETAILS, "");
     }
 
     public static synchronized void record(Event event) {
@@ -133,7 +169,7 @@ public final class YumiDiagnostics {
     public static synchronized void clear() {
         if (prefs() == null) return;
         rows.clear();
-        save();
+        prefsEditor().remove(CRASH_DETAILS).apply();
     }
 
     public static synchronized ArrayList<Row> snapshot() {

@@ -720,6 +720,7 @@
     <string name="YumiLogInfo">ИНФОРМАЦИЯ</string>
     <string name="YumiEventAppError">Ошибка приложения</string>
     <string name="YumiEventAppCrash">Сбой приложения</string>
+    <string name="YumiLogCrashTrace">Место сбоя (текст исключения и личные данные не сохраняются)</string>
     <string name="YumiEventSettingsSearchFailed">Не удалось запустить поиск настроек</string>
     <string name="YumiEventDownloadStarted">Начата загрузка обновления</string>
     <string name="YumiEventDownloadResumeAttempted">Попытка продолжить предыдущую загрузку обновления</string>
