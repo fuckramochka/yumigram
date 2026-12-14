@@ -154,6 +154,13 @@ These are structural directions, not a claim that all corresponding screens are 
   A profile can be reset independently, exported as JSON, and imported only when its
   schema and variant match; import never carries theme, account or chat data. Local named presets
   can be saved, applied, renamed, duplicated by saving under another name, deleted and shared as a profile.
+- The main Settings tab now opens the Yumigram settings hub in MD3 Pixel, Liquid Glass and Yumi;
+  Standard continues to open Telegram's original Settings page. The hub owns its search/action bar,
+  reserves space for the home navigation, refreshes its dashboard when reselected, and scrolls to
+  the top on a repeated tab press. Its music card now uses the active track's album art when available.
+- Yumi's home mini-player now shows album art and playback progress, supports touch seeking and
+  exposes the current time range to screen readers. It still uses Telegram's shared MediaController
+  and full player rather than a separate audio engine.
 
 The interface settings now include an interactive five-screen sample studio for chats, conversation,
 profile, settings and the player. It uses isolated demonstration data and theme-bound style surfaces;
