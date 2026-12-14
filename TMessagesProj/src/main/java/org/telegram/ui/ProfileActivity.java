@@ -16121,6 +16121,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
                         f.presentFragment(new YumiGalleryStorageActivity());
                     }).withSearchTerms(galleryTitle + " gallery saved media photo photos video videos view once secret media storage album галерея сохранённые фото видео хранилище одноразовые медиа галерея збережені фото відео сховище одноразові медіа"));
+            while (!usedYumiIds.add(pageGuid)) pageGuid--;
+            String pluginsTitle = getString(R.string.YumiSectionPlugins);
+            String pluginsPath = yumiSettingsTitle + " › " + pluginsTitle;
+            results.add(new SearchResult(pageGuid, pluginsTitle, pluginsPath,
+                    R.drawable.msg_plugins, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                        f.presentFragment(new com.exteragram.messenger.plugins.ui.PluginsActivity());
+                    }).withSearchTerms(pluginsTitle + " plugin plugins extension extensions manager плагин плагины расширения менеджер плагін плагіни розширення менеджер"));
             com.exteragram.messenger.plugins.PluginsController pluginController =
                     com.exteragram.messenger.plugins.PluginsController.getInstance();
             int pluginGuid = 0x30000000;
