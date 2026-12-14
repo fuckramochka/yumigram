@@ -231,6 +231,16 @@ public final class UiStyleManager {
                 context.getResources().getDisplayMetrics());
     }
 
+    /** Keeps media overlay chips visually consistent across timestamps and duration labels. */
+    public static float mediaOverlayRadiusPx(float radiusPx) {
+        return switch (getCurrent()) {
+            case MD3_PIXEL -> Math.min(radiusPx, AndroidUtilities.dp(5));
+            case LIQUID_GLASS_IOS -> Math.min(AndroidUtilities.dp(12), Math.max(radiusPx, AndroidUtilities.dp(7)));
+            case YUMI -> Math.min(AndroidUtilities.dp(9), Math.max(radiusPx, AndroidUtilities.dp(5)));
+            case STANDARD_TELEGRAM -> radiusPx;
+        };
+    }
+
     public static long duration(long base) {
         return motion().duration(base);
     }
