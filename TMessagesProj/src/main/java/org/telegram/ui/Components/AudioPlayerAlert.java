@@ -618,8 +618,18 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(), org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
-                textView.setPadding(dp(6), 0, dp(6), dp(1));
-                ThemeBind.selectorBackground(textView, Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), dp(4), dp(4)), null, ThemeBind.of(Theme.key_listSelector), AudioPlayerAlert.this.resourcesProvider);
+                boolean standardPlayer = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                        == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+                int artistChipInset = standardPlayer ? 6 : 9;
+                int artistChipVerticalInset = standardPlayer ? 0 : 4;
+                int artistChipRadius = standardPlayer ? 4
+                        : org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius;
+                textView.setPadding(dp(artistChipInset), dp(artistChipVerticalInset), dp(artistChipInset),
+                        dp(standardPlayer ? 1 : artistChipVerticalInset));
+                if (!standardPlayer) textView.setMinHeight(dp(32));
+                ThemeBind.selectorBackground(textView, Theme.createRadSelectorDrawable(
+                                getThemedColor(Theme.key_listSelector), dp(artistChipRadius), dp(artistChipRadius)),
+                        null, ThemeBind.of(Theme.key_listSelector), AudioPlayerAlert.this.resourcesProvider);
 
                 textView.setOnClickListener(view -> {
                     int dialogsCount = MessagesController.getInstance(currentAccount).getTotalDialogsCount();
