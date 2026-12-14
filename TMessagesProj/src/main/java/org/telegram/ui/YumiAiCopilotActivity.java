@@ -175,6 +175,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
     private ChatEntry pendingFileThinkingEntry;
     private int pendingFileThinkingPosition = -1;
     private int conversationSearchGeneration;
+    private Runnable pendingConversationSearch;
     private ChatEntry composerFileEntry;
     private String composerDraftForViewRebuild = "";
 
@@ -557,7 +558,9 @@ public class YumiAiCopilotActivity extends BaseFragment {
         content.addView(historyContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1));
         historySearch.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { searchConversationList(s == null ? "" : s.toString()); }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                queueConversationSearch(s == null ? "" : s.toString());
+            }
             @Override public void afterTextChanged(Editable s) {}
         });
         return panel;
@@ -614,6 +617,21 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 if (conversationIdentityCurrent(account, owner) && generation == conversationSearchGeneration) showHistoryError(error);
             }
         });
+    }
+
+    private void queueConversationSearch(String query) {
+        if (conversationAdapter == null || conversationAccount < 0) return;
+        org.telegram.messenger.AndroidUtilities.cancelRunOnUIThread(pendingConversationSearch);
+        // Invalidate an in-flight result as soon as the user changes the query.
+        conversationSearchGeneration++;
+        int account = conversationAccount;
+        long owner = conversationOwner;
+        pendingConversationSearch = () -> {
+            if (!conversationIdentityCurrent(account, owner)
+                    || conversationAdapter == null || conversationAccount != account) return;
+            searchConversationList(query);
+        };
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(pendingConversationSearch, 250L);
     }
 
     private void loadChatHistory() {
@@ -3312,6 +3330,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
+        org.telegram.messenger.AndroidUtilities.cancelRunOnUIThread(pendingConversationSearch);
+        pendingConversationSearch = null;
         // Invalidate queued callbacks before cancelling their transports. Some
         // providers can still deliver a terminal callback after cancellation.
         agentRequestGeneration++;
