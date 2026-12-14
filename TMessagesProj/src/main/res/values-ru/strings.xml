@@ -212,7 +212,7 @@
     <string name="YumiStyleLiquidGlass">Liquid Glass</string>
     <string name="YumiStyleYumi">Юми</string>
     <string name="YumiStyleStandard">Стандартный Telegram</string>
-    <string name="YumiStyleInfo">Выберите полноценный вариант интерфейса. Тема и цвета Telegram останутся прежними.</string>
+    <string name="YumiStyleInfo">MD3 Pixel, Liquid Glass и Юми ещё в разработке. В некоторых разделах пока остаётся стандартный интерфейс Telegram; тема и цвета Telegram сохраняются.</string>
     <string name="YumiSpacesTitle">Пространства Юми</string>
     <string name="YumiSpacesInfo">Переименовывайте пространства, выбирайте значок, скрывайте ненужные и меняйте порядок. Удерживайте пространство, чтобы переименовать или переместить его. Оставьте имя пустым для имени папки Telegram. Настройки хранятся отдельно для каждого аккаунта; состав чатов задают папки.</string>
     <string name="YumiSpaceUseFolderName">Используется имя папки</string>
@@ -232,6 +232,7 @@
     <string name="YumiStyleActive">Сейчас используется</string>
     <string name="YumiStylePreview">Нажмите для предпросмотра</string>
     <string name="YumiStylePreviewSelected">Выбрано для предпросмотра</string>
+    <string name="YumiStyleInDevelopment">В разработке</string>
     <string name="YumiApplyInterfaceStyle">Применить интерфейс</string>
     <string name="YumiStyleApplyBeforeCustomizing">Примените интерфейс, чтобы настроить его профиль.</string>
     <string name="YumiStylePreviewChat">Мира · в сети</string>

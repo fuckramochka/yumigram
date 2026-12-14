@@ -21,6 +21,11 @@ These are structural directions, not a claim that all corresponding screens are 
 
 ## Current code
 
+- The style picker now labels MD3 Pixel, Liquid Glass and Yumi as "In development" on each visual
+  preview card, and explains that some screens still use Telegram's standard layout. Standard
+  Telegram is not marked as a work in progress. This makes the current release scope clear while
+  the remaining screen coverage is completed.
+
 - `InterfaceStyle` retains the four persisted keys.
 - `StyleSpec` combines shape, material, type, motion, layout, spacing, chat-list, composer, player,
   profile and settings metrics plus a navigation iconography contract for icon and label placement

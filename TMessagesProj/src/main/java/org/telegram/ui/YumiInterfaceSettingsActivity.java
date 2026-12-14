@@ -361,11 +361,15 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             name.setTextColor(text);
             card.addView(name, LayoutHelper.createLinear(-1, -2));
             TextView caption = new TextView(context);
-            caption.setText(current == style
+            String state = current == style
                     ? "●  " + YumiLocale.getString(R.string.YumiStyleActive)
                     : selected == style ? YumiLocale.getString(R.string.YumiStylePreviewSelected)
-                    : YumiLocale.getString(R.string.YumiStylePreview));
-            caption.setTextSize(11 * previewTextScale);
+                    : YumiLocale.getString(R.string.YumiStylePreview);
+            if (style != InterfaceStyle.STANDARD_TELEGRAM) {
+                state += " · " + YumiLocale.getString(R.string.YumiStyleInDevelopment);
+            }
+            caption.setText(state);
+            caption.setTextSize(10.5f * previewTextScale);
             caption.setTextColor(secondary);
             card.addView(caption, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 5));
             card.setContentDescription(styleTitle(style) + ", " + caption.getText());
