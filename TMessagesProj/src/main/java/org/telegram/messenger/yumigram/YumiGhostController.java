@@ -193,12 +193,21 @@ public final class YumiGhostController {
             return org.telegram.messenger.yumigram.util.YumiLocale.getString(
                     org.telegram.messenger.R.string.YumiGhostScheduleOff);
         }
+        java.util.Locale locale = org.telegram.messenger.LocaleController.getInstance() == null
+                ? java.util.Locale.getDefault()
+                : org.telegram.messenger.LocaleController.getInstance().getCurrentLocale();
+        if (locale == null) locale = java.util.Locale.getDefault();
+        String[] names = new java.text.DateFormatSymbols(locale).getShortWeekdays();
+        java.util.ArrayList<String> selectedDays = new java.util.ArrayList<>(7);
+        for (int i = 0; i < 7; i++) {
+            if ((days & (1 << i)) != 0) selectedDays.add(names[(i + 1) % 7 + 1]);
+        }
         int fromMinute = clampMinute(start), untilMinute = clampMinute(end);
         String from = String.format(java.util.Locale.ROOT, "%02d:%02d", fromMinute / 60, fromMinute % 60);
         String until = String.format(java.util.Locale.ROOT, "%02d:%02d", untilMinute / 60, untilMinute % 60);
         return org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiGhostScheduleValue",
                 org.telegram.messenger.R.string.YumiGhostScheduleValue,
-                Integer.bitCount(days & 127), from, until);
+                android.text.TextUtils.join(" · ", selectedDays), from, until);
     }
 
     private static void recordScheduleChange(int beforeDays, int beforeStart, int beforeEnd,
