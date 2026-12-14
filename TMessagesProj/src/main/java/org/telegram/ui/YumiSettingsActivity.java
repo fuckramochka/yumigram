@@ -46,6 +46,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     private YumiDashboard dashboard;
     private static final int ID_DIAGNOSTICS = 11;
     private static final int ID_HISTORY = 12, ID_RESET = 13, ID_BACKUPS = 14;
+    private static final int ID_MENU_FAVORITES = 15;
     private static final int ID_ARCHIVE = 9, ID_MEDIA = 10;
     private static final int REQUEST_EXPORT_BACKUP = 5510, REQUEST_IMPORT_BACKUP = 5511;
     private String settingsQuery = "";
@@ -202,6 +203,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             items.add(UItem.asButton(ID_MENU_INTERFACE, R.drawable.yumi_category_interface, getString(R.string.YumiMenuInterface), YumiDashboard.style()));
         if (matches("player music spotify audio sleep timer equalizer presets preset dynamic color enhanced плеер музыка таймер сна таймер сну эквалайзер пресеты пресет динамический цвет расширенный", R.string.YumiMusicShort))
             items.add(UItem.asButton(ID_MENU_PLAYER, R.drawable.yumi_category_player, getString(R.string.YumiMusicShort)));
+        if (matches("favorites favorite saved music избранное избранные обране улюблене улюблені", R.string.YumiMusicFavorites))
+            items.add(UItem.asButton(ID_MENU_FAVORITES, R.drawable.outline_saved_24, getString(R.string.YumiMusicFavorites)));
         if (matches("badge badges frame layers pixel animation бейджі бейджики значки анімація анимация", R.string.YumigramBadgeTitle))
             items.add(UItem.asButton(ID_BADGES, R.drawable.yumi_category_badge, getString(R.string.YumigramBadgeTitle)));
         if (!searching) addResettableHeader(items, getString(R.string.YumiToolsGroup), "ai");
@@ -606,6 +609,9 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 presentFragment(playerSettings);
                 break;
             }
+            case ID_MENU_FAVORITES:
+                presentFragment(new YumiMusicFavoritesActivity());
+                break;
             case ID_MENU_UPDATE:
             {
                 YumiUpdateActivity updateSettings = new YumiUpdateActivity();

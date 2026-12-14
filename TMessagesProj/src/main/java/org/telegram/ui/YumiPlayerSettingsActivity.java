@@ -25,9 +25,12 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
     private static final int ID_ENHANCED_PLAYER = 3;
     private static final int ID_EQUALIZER = 4;
     private static final int ID_PRESETS = 6;
+    private static final int ID_FAVORITES = 7;
 
     static int searchItemIdForQuery(String query) {
         String normalized = query == null ? "" : query.toLowerCase(java.util.Locale.ROOT);
+        if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
+                "favorites favorite saved music избранное избранные обране улюблене улюблені")) return ID_FAVORITES;
         if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
                 "sleep timer bedtime таймер сна таймер відкладений таймер відтворення")) return ID_SLEEP_TIMER;
         if (normalized.contains("preset") || normalized.contains("пресет")) return ID_PRESETS;
@@ -140,6 +143,8 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                 YumiPlayerController.getSleepTimerRemainingMinutes())
                 : YumiLocale.getString(R.string.YumiSleepTimerOff);
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiPlayerTools)));
+        items.add(UItem.asButton(ID_FAVORITES, R.drawable.outline_saved_24,
+                YumiLocale.getString(R.string.YumiMusicFavorites)));
         items.add(UItem.asButton(ID_SLEEP_TIMER, R.drawable.msg_mini_autodelete_timer, YumiLocale.getString(R.string.YumiSleepTimer), timerValue));
     }
 
@@ -195,6 +200,9 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                 break;
             case ID_SLEEP_TIMER:
                 showSleepTimerOptions();
+                break;
+            case ID_FAVORITES:
+                presentFragment(new YumiMusicFavoritesActivity());
                 break;
         }
     }

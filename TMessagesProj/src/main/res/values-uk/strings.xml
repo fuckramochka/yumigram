@@ -742,6 +742,16 @@
     <string name="YumiLogReportSearch">Пошуковий запит приховано для захисту даних</string>
     <string name="YumiLogReportCount">Подій включено: %1$d</string>
     <string name="YumiPlayerAppearance">Оформлення плеєра</string>
+    <string name="YumiMusicFavorites">Обране</string>
+    <string name="YumiMusicFavoritesCount">Збережено треків: %1$d</string>
+    <string name="YumiMusicFavoritesEmpty">Тут з’являться обрані треки Yumigram.</string>
+    <string name="YumiMusicFavoritesManageHint">Торкніться, щоб відтворити. Утримуйте, щоб видалити.</string>
+    <string name="YumiMusicFavoritesRemove">Вилучити з обраного?</string>
+    <string name="YumiMusicFavoritesAdd">Додати до обраного Yumigram</string>
+    <string name="YumiMusicFavoritesAdded">Додано до обраного Yumigram.</string>
+    <string name="YumiMusicFavoritesRemoved">Вилучено з обраного Yumigram.</string>
+    <string name="YumiMusicFavoritesSaveFailed">Не вдалося змінити локальне обране.</string>
+    <string name="YumiMusicFavoritesPlayFailed">Не вдалося відтворити цей трек.</string>
     <string name="YumiPlayerSound">Звук</string>
     <string name="YumiLogError">ПОМИЛКА</string>
     <string name="YumiLogInfo">ІНФОРМАЦІЯ</string>

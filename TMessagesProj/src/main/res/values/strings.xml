@@ -12501,6 +12501,16 @@
     <string name="YumiLogReportSearch">Search query omitted for privacy</string>
     <string name="YumiLogReportCount">Events included: %1$d</string>
     <string name="YumiPlayerAppearance">Player appearance</string>
+    <string name="YumiMusicFavorites">Favorites</string>
+    <string name="YumiMusicFavoritesCount">%1$d saved tracks</string>
+    <string name="YumiMusicFavoritesEmpty">Your local music favorites will appear here.</string>
+    <string name="YumiMusicFavoritesManageHint">Tap a track to play. Long press to remove it.</string>
+    <string name="YumiMusicFavoritesRemove">Remove from favorites?</string>
+    <string name="YumiMusicFavoritesAdd">Add to Yumigram favorites</string>
+    <string name="YumiMusicFavoritesAdded">Added to Yumigram favorites.</string>
+    <string name="YumiMusicFavoritesRemoved">Removed from Yumigram favorites.</string>
+    <string name="YumiMusicFavoritesSaveFailed">Could not update local favorites.</string>
+    <string name="YumiMusicFavoritesPlayFailed">This track could not be played.</string>
     <string name="YumiPlayerSound">Sound</string>
     <string name="YumiLogError">ERROR</string>
     <string name="YumiLogInfo">INFO</string>

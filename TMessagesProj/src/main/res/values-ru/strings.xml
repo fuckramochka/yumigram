@@ -717,6 +717,16 @@
     <string name="YumiLogReportSearch">Поисковый запрос скрыт для защиты данных</string>
     <string name="YumiLogReportCount">Событий включено: %1$d</string>
     <string name="YumiPlayerAppearance">Оформление плеера</string>
+    <string name="YumiMusicFavorites">Избранное</string>
+    <string name="YumiMusicFavoritesCount">Сохранено треков: %1$d</string>
+    <string name="YumiMusicFavoritesEmpty">Здесь появятся избранные треки Yumigram.</string>
+    <string name="YumiMusicFavoritesManageHint">Нажмите, чтобы воспроизвести. Удерживайте, чтобы удалить.</string>
+    <string name="YumiMusicFavoritesRemove">Убрать из избранного?</string>
+    <string name="YumiMusicFavoritesAdd">Добавить в избранное Yumigram</string>
+    <string name="YumiMusicFavoritesAdded">Добавлено в избранное Yumigram.</string>
+    <string name="YumiMusicFavoritesRemoved">Удалено из избранного Yumigram.</string>
+    <string name="YumiMusicFavoritesSaveFailed">Не удалось изменить локальное избранное.</string>
+    <string name="YumiMusicFavoritesPlayFailed">Не удалось воспроизвести этот трек.</string>
     <string name="YumiPlayerSound">Звук</string>
     <string name="YumiLogError">ОШИБКА</string>
     <string name="YumiLogInfo">ИНФОРМАЦИЯ</string>
