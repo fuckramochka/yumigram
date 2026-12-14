@@ -660,6 +660,9 @@ class PluginsController private constructor() : PluginsHooks {
             } catch (e: Exception) {
                 PluginTestSession.record(pluginId, "setting_callback_error", "change", e)
                 FileLog.e("Error executing on_change callback for $pluginId/$key", e)
+            } catch (e: LinkageError) {
+                PluginTestSession.record(pluginId, "setting_callback_error", "change", e)
+                FileLog.e("Error executing on_change callback for $pluginId/$key", e)
             }
             loadPluginSettings(pluginId)
         }
