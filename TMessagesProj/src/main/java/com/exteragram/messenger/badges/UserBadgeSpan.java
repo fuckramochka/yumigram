@@ -78,6 +78,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
         LinearLayout content = new LinearLayout(host.getContext());
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(4), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
+        YumiBadgeAnimator[] previews = new YumiBadgeAnimator[3];
         for (int badge = 1; badge <= 3; badge++) {
             final int badgeId = badge;
             LinearLayout row = new LinearLayout(host.getContext());
@@ -86,6 +87,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
             row.setFocusable(true);
             row.setClickable(true);
             YumiBadgeAnimator preview = new YumiBadgeAnimator(host.getContext(), badgeId);
+            previews[badge - 1] = preview;
             preview.setContentDescription(LocaleController.getString(TITLES[badgeId]));
             row.addView(preview, new LinearLayout.LayoutParams(AndroidUtilities.dp(64), AndroidUtilities.dp(64)));
             LinearLayout labels = new LinearLayout(host.getContext());
@@ -142,6 +144,9 @@ public final class UserBadgeSpan extends ReplacementSpan {
                     LocaleController.getString(MOTION[currentMotion[0]]),
                     LocaleController.getString(MOTION[next]));
             currentMotion[0] = next;
+            for (YumiBadgeAnimator preview : previews) {
+                if (preview != null) preview.replay();
+            }
         });
         content.addView(motionChoices, new LinearLayout.LayoutParams(-1, -2));
         ScrollView scroll = new ScrollView(host.getContext());
