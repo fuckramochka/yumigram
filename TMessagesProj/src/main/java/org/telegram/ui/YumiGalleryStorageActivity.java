@@ -83,6 +83,11 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
         reload();
     }
 
+    @Override public void onFragmentDestroy() {
+        generation++;
+        super.onFragmentDestroy();
+    }
+
     private boolean ownerCurrent(long expected) {
         return expected != 0 && currentAccount == org.telegram.messenger.UserConfig.selectedAccount
                 && currentAccount >= 0 && currentAccount < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT
@@ -242,12 +247,14 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
                     if (!ownerCurrent(expectedOwner) || currentAccount != expectedAccount) { reload(); return; }
                     loading = true;
                     updateList();
-                    deleteSelectedAt(selected, 0, expectedAccount, expectedOwner, 0);
+                    int requestedGeneration = ++generation;
+                    deleteSelectedAt(selected, 0, expectedAccount, expectedOwner, requestedGeneration, 0);
                 }).create());
     }
 
     private void deleteSelectedAt(ArrayList<YumiGallery.SavedMedia> selected, int index,
-                                  int expectedAccount, long expectedOwner, int failures) {
+                                  int expectedAccount, long expectedOwner, int expectedGeneration, int failures) {
+        if (expectedGeneration != generation) return;
         if (!ownerCurrent(expectedOwner) || currentAccount != expectedAccount) { reload(); return; }
         if (index >= selected.size()) {
             loading = false;
@@ -262,10 +269,11 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
         }
         YumiGallery.SavedMedia item = selected.get(index);
         new YumiGallery(expectedAccount).deleteSavedMedia(item, deleted -> {
+            if (expectedGeneration != generation) return;
             if (!ownerCurrent(expectedOwner) || currentAccount != expectedAccount) { reload(); return; }
             if (deleted) selectedKeys.remove(item.key);
             deleteSelectedAt(selected, index + 1, expectedAccount, expectedOwner,
-                    failures + (deleted ? 0 : 1));
+                    expectedGeneration, failures + (deleted ? 0 : 1));
         });
     }
 
