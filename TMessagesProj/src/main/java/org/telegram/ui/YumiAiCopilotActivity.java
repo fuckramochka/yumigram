@@ -161,6 +161,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
     private boolean destroyed;
     private int pendingAvatarAccount = -1;
     private long pendingAvatarOwner;
+    private int pendingAvatarRequestGeneration = -1;
     private int pendingVoiceAccount = -1;
     private long pendingVoiceOwner;
     private String pendingVoiceConversationId;
@@ -168,6 +169,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
     private long pendingFileDialogId;
     private int pendingFileAccount = -1;
     private long pendingFileOwner;
+    private int pendingFileRequestGeneration = -1;
     private String pendingFileCaption;
     private String pendingFileRecipient;
     private ChatEntry pendingFileThinkingEntry;
@@ -910,9 +912,11 @@ public class YumiAiCopilotActivity extends BaseFragment {
         if (requestCode == REQUEST_AVATAR_IMAGE) {
             if (resultCode == android.app.Activity.RESULT_OK && data != null && data.getData() != null) {
                 if (pendingAvatarAccount != org.telegram.messenger.UserConfig.selectedAccount
-                        || pendingAvatarOwner == 0 || pendingAvatarOwner != org.telegram.messenger.UserConfig.getInstance(pendingAvatarAccount).getClientUserId()) {
+                        || pendingAvatarOwner == 0 || pendingAvatarRequestGeneration != agentRequestGeneration
+                        || pendingAvatarOwner != org.telegram.messenger.UserConfig.getInstance(pendingAvatarAccount).getClientUserId()) {
                     pendingAvatarAccount = -1;
                     pendingAvatarOwner = 0;
+                    pendingAvatarRequestGeneration = -1;
                     appendAgentNotice(YumiLocale.getString(R.string.YumiAiAvatarAccountChanged));
                 } else {
                     uploadAvatarFromUri(data.getData());
@@ -920,6 +924,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
             } else {
                 pendingAvatarAccount = -1;
                 pendingAvatarOwner = 0;
+                pendingAvatarRequestGeneration = -1;
             }
             return;
         }
@@ -1059,13 +1064,13 @@ public class YumiAiCopilotActivity extends BaseFragment {
     }
 
     private void finishPendingFileAction(String result) {
-        isAgentWorking = false;
+        if (pendingFileRequestGeneration == agentRequestGeneration) isAgentWorking = false;
         completeThinkingEntry(pendingFileThinkingEntry, pendingFileThinkingPosition, result);
         clearPendingFileAction();
     }
 
     private void discardPendingFileAction() {
-        isAgentWorking = false;
+        if (pendingFileRequestGeneration == agentRequestGeneration) isAgentWorking = false;
         clearPendingFileAction();
     }
 
@@ -1073,6 +1078,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
         pendingFileDialogId = 0;
         pendingFileAccount = -1;
         pendingFileOwner = 0;
+        pendingFileRequestGeneration = -1;
         pendingFileCaption = null;
         pendingFileRecipient = null;
         pendingFileThinkingEntry = null;
@@ -1103,6 +1109,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
         pendingFileDialogId = dialogId;
         pendingFileAccount = conversationAccount;
         pendingFileOwner = conversationOwner;
+        pendingFileRequestGeneration = agentRequestGeneration;
         pendingFileCaption = caption == null ? "" : caption;
         pendingFileRecipient = getDialogDisplayName(pendingFileAccount, dialogId, recipient);
         pendingFileThinkingEntry = entry;
@@ -1139,6 +1146,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
         int entryPosition = messages.size() - 1;
         pendingFileAccount = account;
         pendingFileOwner = conversationOwner;
+        pendingFileRequestGeneration = agentRequestGeneration;
         pendingFileThinkingEntry = composerFileEntry;
         pendingFileThinkingPosition = entryPosition;
         pendingFileCaption = inputEditText == null ? "" : inputEditText.getText().toString().trim();
@@ -1200,7 +1208,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
     private boolean pendingFileIdentityCurrent() {
         return pendingFileAccount >= 0 && pendingFileAccount < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT
                 && pendingFileAccount == conversationAccount && pendingFileOwner == conversationOwner
-                && pendingFileOwner != 0 && pendingFileAccount == org.telegram.messenger.UserConfig.selectedAccount
+                && pendingFileOwner != 0 && pendingFileRequestGeneration == agentRequestGeneration
+                && pendingFileAccount == org.telegram.messenger.UserConfig.selectedAccount
                 && pendingFileOwner == org.telegram.messenger.UserConfig.getInstance(pendingFileAccount).getClientUserId();
     }
 
@@ -1239,6 +1248,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
             FileLog.e(e);
             pendingAvatarAccount = -1;
             pendingAvatarOwner = 0;
+            pendingAvatarRequestGeneration = -1;
             if (getParentActivity() != null) appendAgentNotice(YumiLocale.getString(R.string.YumiAiProfilePhotoPickerFailed));
         }
     }
@@ -1248,10 +1258,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
         if (activity == null || uri == null) {
             pendingAvatarAccount = -1;
             pendingAvatarOwner = 0;
+            pendingAvatarRequestGeneration = -1;
             return;
         }
         final int avatarAccount = pendingAvatarAccount;
         final long avatarOwner = pendingAvatarOwner;
+        final int avatarGeneration = pendingAvatarRequestGeneration;
         ContentResolver contentResolver = activity.getContentResolver();
         org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
             File avatarFile = new File(ApplicationLoader.applicationContext.getCacheDir(), "yumi_avatar_" + System.currentTimeMillis() + ".jpg");
@@ -1270,10 +1282,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 org.telegram.messenger.MediaController.PhotoEntry entry = new org.telegram.messenger.MediaController.PhotoEntry(0, 0, 0, avatarFile.getAbsolutePath(), 0, false, 0, 0, avatarFile.length());
                 AndroidUtilities.runOnUIThread(() -> {
                     if (getParentActivity() == null || avatarAccount != org.telegram.messenger.UserConfig.selectedAccount
-                            || avatarOwner == 0 || avatarOwner != org.telegram.messenger.UserConfig.getInstance(avatarAccount).getClientUserId()) {
+                            || avatarOwner == 0 || avatarGeneration != agentRequestGeneration
+                            || avatarOwner != org.telegram.messenger.UserConfig.getInstance(avatarAccount).getClientUserId()) {
                         avatarFile.delete();
                         pendingAvatarAccount = -1;
                         pendingAvatarOwner = 0;
+                        pendingAvatarRequestGeneration = -1;
                         return;
                     }
                     org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), avatarAccount, avatarOwner,
@@ -1283,18 +1297,21 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                 avatarFile.delete();
                                 pendingAvatarAccount = -1;
                                 pendingAvatarOwner = 0;
+                                pendingAvatarRequestGeneration = -1;
                             }, () -> {
                                 if (avatarAccount != org.telegram.messenger.UserConfig.selectedAccount || avatarOwner == 0
-                                        || avatarOwner != org.telegram.messenger.UserConfig.getInstance(avatarAccount).getClientUserId()) {
+                                        || avatarGeneration != agentRequestGeneration || avatarOwner != org.telegram.messenger.UserConfig.getInstance(avatarAccount).getClientUserId()) {
                                     avatarFile.delete();
                                     pendingAvatarAccount = -1;
                                     pendingAvatarOwner = 0;
+                                    pendingAvatarRequestGeneration = -1;
                                     return;
                                 }
                                 if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                     avatarFile.delete();
                                     pendingAvatarAccount = -1;
                                     pendingAvatarOwner = 0;
+                                    pendingAvatarRequestGeneration = -1;
                                     appendAgentNotice(YumiLocale.getString(R.string.YumiAiProfilePhotoNotChanged));
                                     return;
                                 }
@@ -1302,6 +1319,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     avatarFile.delete();
                                     pendingAvatarAccount = -1;
                                     pendingAvatarOwner = 0;
+                                    pendingAvatarRequestGeneration = -1;
                                     appendAgentNotice(YumiLocale.getString(R.string.YumiAiProfilePhotoUpdated));
                                 });
                             });
@@ -1312,6 +1330,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 AndroidUtilities.runOnUIThread(() -> {
                     pendingAvatarAccount = -1;
                     pendingAvatarOwner = 0;
+                    pendingAvatarRequestGeneration = -1;
                     if (getParentActivity() != null) appendAgentNotice(YumiLocale.getString(R.string.YumiAiProfilePhotoReadFailed));
                 });
             }
@@ -1392,11 +1411,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             public void onSendMessageDraft(String recipient, String draftText) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (requestGeneration != agentRequestGeneration) return;
-                    isAgentWorking = false;
                     if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        isAgentWorking = false;
                         updateComposerState();
                         return;
                     }
+                    isAgentWorking = false;
                     if (completeThinkingEntry(thinkingEntry, thinkingPos,
                             YumiLocale.getString(R.string.YumiAiDraftTile) + " · " + recipient + "\n\n" + draftText)) {
                         editDraft(draftText, requestAccount);
@@ -1444,8 +1464,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                         R.string.YumiAiUserNotFound, username));
                                 return;
                             }
-                            if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
-                                isAgentWorking = false;
+                            if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                                 completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                                 return;
                             }
@@ -1462,11 +1482,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onSetUserBlocked(String user, boolean blocked) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     String normalizedUser = user == null ? "" : user.trim();
                     if (normalizedUser.isEmpty()) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSpecifyUser));
@@ -1513,11 +1534,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled));
                         return;
                     }
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiChatNotOpened));
                         return;
                     }
+                    isAgentWorking = false;
                     TLRPC.Dialog dialog = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (dialog == null) {
                         String normalizedName = chatName == null ? "" : chatName.trim();
@@ -1533,7 +1555,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled));
                                     return;
                                 }
-                                if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                    if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiChatNotOpened));
                                     return;
                                 }
@@ -1574,11 +1597,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled));
                         return;
                     }
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiProfileNotOpened));
                         return;
                     }
+                    isAgentWorking = false;
                     String normalizedName = userName == null ? "" : userName.trim();
                     if (normalizedName.isEmpty()) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSpecifyProfile));
@@ -1597,7 +1621,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                 completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled));
                                 return;
                             }
-                            if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                            if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                                 completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiProfileNotOpened));
                                 return;
                             }
@@ -1621,11 +1646,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onOpenSettings(String section) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiOpenSettings",
                             R.string.YumiAiOpenSettings, section));
                     String normalized = section == null ? "" : section.toLowerCase(Locale.ROOT);
@@ -1658,11 +1684,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onOpenContacts() {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiOpenContacts));
                     presentFragment(new ContactsActivity(new Bundle()));
                 });
@@ -1671,11 +1698,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onCreateContact() {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     if (getParentActivity() == null) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCreateContactUnavailable));
                         return;
@@ -1688,11 +1716,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onOpenCallLog() {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiOpenCallLog));
                     presentFragment(new CallLogActivity());
                 });
@@ -1701,11 +1730,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onOpenSavedMessages() {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiOpenSavedMessages));
                     Bundle args = new Bundle();
                     args.putLong("user_id", org.telegram.messenger.UserConfig.getInstance(requestAccount).getClientUserId());
@@ -1716,11 +1746,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onOpenArchive() {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiOpenArchive));
                     Bundle args = new Bundle();
                     args.putInt("folderId", 1);
@@ -1731,11 +1762,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onCreateGroup() {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     int account = requestAccount;
                     if (org.telegram.messenger.MessagesController.getInstance(account).isFrozen()) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCreateGroupFrozen));
@@ -1749,11 +1781,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onCreateChannel() {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     int account = requestAccount;
                     if (org.telegram.messenger.MessagesController.getInstance(account).isFrozen()) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCreateChannelFrozen));
@@ -1854,7 +1887,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     }
                     isAgentWorking = false;
                     String targetName = userQuery == null ? "" : userQuery.trim();
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCallNotStarted));
                         return;
                     }
@@ -1866,7 +1900,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     TLRPC.Dialog dialog = YumiAgentEngine.findDialog(requestAccount, targetName);
                     Runnable confirmCall = () -> {
                         if (requestGeneration != agentRequestGeneration
-                                || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                 || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                             completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCallNotStarted));
                             return;
@@ -1875,7 +1909,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         if (user == null && targetName.startsWith("@")) {
                             org.telegram.messenger.MessagesController.getInstance(account).getUserNameResolver().resolve(targetName.substring(1), resolvedDialogId -> {
                                 if (requestGeneration != agentRequestGeneration
-                                        || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                        || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCallNotStarted));
                                     return;
@@ -1904,7 +1938,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
 
             private void startConfirmedCall(int account, long userId, String targetName, boolean video, ChatEntry thinkingEntry, int thinkingPos) {
                 if (requestGeneration != agentRequestGeneration
-                        || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                        || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCallNotStarted));
                     return;
@@ -1923,11 +1957,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onRenameChat(String chatName, String newTitle) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled));
                         return;
                     }
+                    isAgentWorking = false;
                     TLRPC.Dialog dialog = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (dialog == null || dialog.id == 0 || org.telegram.messenger.DialogObject.isEncryptedDialog(dialog.id) || TextUtils.isEmpty(newTitle)) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiRenameChatInvalid));
@@ -1958,11 +1993,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onUpdateProfile(String firstName, String lastName, String bio) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled));
                         return;
                     }
+                    isAgentWorking = false;
                     StringBuilder changes = new StringBuilder();
                     if (!TextUtils.isEmpty(firstName)) changes.append(YumiLocale.formatString("YumiAiProfileFirstName",
                             R.string.YumiAiProfileFirstName, flattenConfirmationText(firstName))).append('\n');
@@ -1990,9 +2026,9 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (destroyed || !messages.contains(thinkingEntry) || research != null) return;
                     agentRequest = null;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)
                             || !YumiConfig.isAiAgentReadChatEnabled()) {
-                        isAgentWorking = false;
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiResearchStopped));
                         return;
                     }
@@ -2001,7 +2037,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         @Override public void review(java.util.List<AgentTaskRunner.Source> sources, String model) {
                             AgentTaskRunner currentTask = taskRef[0];
                             if (currentTask == null || research != currentTask) return;
-                            if (destroyed || !conversationIdentityCurrent(requestAccount, requestOwner)
+                            if (destroyed || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)
                                     || getParentActivity() == null || !messages.contains(thinkingEntry)) {
                                 currentTask.cancel();
                                 return;
@@ -2027,7 +2063,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     .setNegativeButton(YumiLocale.getString(R.string.Cancel), (d, i) -> currentTask.cancel())
                                     .setOnCancelListener(d -> currentTask.cancel())
                                     .setPositiveButton(YumiLocale.getString(R.string.Continue), (d, i) -> {
-                                        if (research != currentTask || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                        if (research != currentTask || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
                                             currentTask.cancel();
                                             return;
                                         }
@@ -2052,7 +2088,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         }
 
                         @Override public void progress(String accumulatedAnswer) {
-                            if (destroyed || !conversationIdentityCurrent(requestAccount, requestOwner)
+                            if (destroyed || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)
                                     || !messages.contains(thinkingEntry)) return;
                             thinkingEntry.text = accumulatedAnswer;
                             int currentPosition = messages.indexOf(thinkingEntry);
@@ -2065,9 +2101,9 @@ public class YumiAiCopilotActivity extends BaseFragment {
                             research = null;
                             if (sourceReview != null) sourceReview.dismiss();
                             sourceReview = null;
-                            isAgentWorking = false;
+                            if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                             if (destroyed) return;
-                            if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                            if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
                                 // The selected account may have changed while research was running.
                                 // Clear the transient spinner in this view, but do not attach any
                                 // sources or persist a result under a different account identity.
@@ -2150,7 +2186,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
             public void onSearchResults(int account, String chat, ArrayList<TLRPC.Message> results) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (requestGeneration != agentRequestGeneration || account != requestAccount
-                            || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                            || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSearchResultsClosed));
                         return;
                     }
@@ -2171,7 +2207,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     new AlertDialog.Builder(getParentActivity()).setTitle(YumiLocale.getString(R.string.YumiAiSearchResults))
                             .setItems(labels, (d, which) -> {
                                 if (requestGeneration != agentRequestGeneration || account != requestAccount
-                                        || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                        || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSearchResultsClosed));
                                     return;
                                 }
@@ -2196,7 +2232,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
             public void onReactionMessageResults(int account, String chat, String reaction, ArrayList<TLRPC.Message> results) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (requestGeneration != agentRequestGeneration || account != requestAccount
-                            || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                            || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
@@ -2219,7 +2255,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     }
                     new AlertDialog.Builder(getParentActivity()).setTitle(YumiLocale.getString(R.string.YumiAiChooseMessage))
                             .setItems(labels, (dialog, which) -> {
-                                if (account != requestAccount || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                if (account != requestAccount || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                    if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSearchResultsClosed));
                                     return;
                                 }
@@ -2247,7 +2284,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                                 recipientForReaction, preview, reaction),
                                         YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.Add), false,
                                         () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                            if (!conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                            if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                                     || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                                 completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                                                 return;
@@ -2270,7 +2307,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
             public void onForwardMessageResults(int account, String sourceChat, String recipient, ArrayList<TLRPC.Message> results) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (requestGeneration != agentRequestGeneration || account != requestAccount
-                            || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                            || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiForwardNotDone));
                         return;
                     }
@@ -2300,7 +2337,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                         R.string.YumiAiChatNotFound, "@" + username));
                                 return;
                             }
-                            if (account != requestAccount || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                            if (account != requestAccount || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                                 completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiForwardNotDone));
                                 return;
                             }
@@ -2316,7 +2354,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
             public void onReplyMessageResults(int account, String chat, String text, ArrayList<TLRPC.Message> results) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (requestGeneration != agentRequestGeneration || account != requestAccount
-                            || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                            || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled));
                         return;
                     }
@@ -2328,7 +2366,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
             public void onPinMessageResults(int account, String chat, ArrayList<TLRPC.Message> results) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (requestGeneration != agentRequestGeneration || account != requestAccount
-                            || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                            || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled));
                         return;
                     }
@@ -2351,7 +2389,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
             public void onDeleteMessageResults(int account, String chat, ArrayList<TLRPC.Message> results) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (requestGeneration != agentRequestGeneration || account != requestAccount
-                            || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                            || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSearchResultsClosed));
                         return;
                     }
@@ -2375,7 +2413,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     }
                     new AlertDialog.Builder(getParentActivity()).setTitle(YumiLocale.getString(R.string.YumiAiChooseMessage))
                             .setItems(labels, (dialog, which) -> {
-                                if (account != requestAccount || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                if (account != requestAccount || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                    if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSearchResultsClosed));
                                     return;
                                 }
@@ -2398,7 +2437,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                 org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), requestAccount, requestOwner, YumiLocale.getString(R.string.YumiAiConfirmDeleteMessageTitle),
                                         YumiLocale.formatString("YumiAiDeleteMessageBody", R.string.YumiAiDeleteMessageBody, deletePreview, scope), YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.Delete), true,
                                         () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                            if (account != requestAccount || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                            if (account != requestAccount || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                                if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                                                 completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                                                 return;
                                             }
@@ -2425,8 +2465,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     return;
                 }
                 YumiAgentEngine.searchMessages(query, chat, new YumiAgentEngine.AgentCallback() {
-                    @Override public void onResponse(String text) { AndroidUtilities.runOnUIThread(() -> { isAgentWorking = false; if (requestGeneration != agentRequestGeneration) completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)); else completeThinkingEntry(thinkingEntry, thinkingPos, text); }); }
-                    @Override public void onError(String error) { AndroidUtilities.runOnUIThread(() -> { isAgentWorking = false; if (requestGeneration != agentRequestGeneration) completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)); else completeThinkingEntry(thinkingEntry, thinkingPos, error); }); }
+                    @Override public void onResponse(String text) { AndroidUtilities.runOnUIThread(() -> { if (requestGeneration != agentRequestGeneration) { completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)); return; } isAgentWorking = false; completeThinkingEntry(thinkingEntry, thinkingPos, text); }); }
+                    @Override public void onError(String error) { AndroidUtilities.runOnUIThread(() -> { if (requestGeneration != agentRequestGeneration) { completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)); return; } isAgentWorking = false; completeThinkingEntry(thinkingEntry, thinkingPos, error); }); }
                     @Override public void onSearchResults(int resultAccount, String resultChat, ArrayList<TLRPC.Message> results) {
                         AndroidUtilities.runOnUIThread(() -> {
                             if (requestGeneration != agentRequestGeneration || resultAccount != requestAccount
@@ -2443,11 +2483,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onToggleMute(String chatName) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) { completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName)); return; }
                     int account = requestAccount;
@@ -2458,7 +2499,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), requestAccount, requestOwner, action + "?",
                             flattenConfirmationText(chatName), YumiLocale.getString(R.string.Cancel), action, false,
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                if (!conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                                     return;
@@ -2482,13 +2523,15 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onSetAvatar() {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiAvatarAccountChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     pendingAvatarAccount = requestAccount;
                     pendingAvatarOwner = requestOwner;
+                    pendingAvatarRequestGeneration = requestGeneration;
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiAvatarPickerOpening));
                     chooseAvatarImage();
                 });
@@ -2497,11 +2540,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onTogglePin(String chatName) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) { completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName)); return; }
                     boolean desiredPinned = !target.pinned;
@@ -2512,7 +2556,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                             YumiLocale.formatString("YumiAiConfirmChatPinTitle", R.string.YumiAiConfirmChatPinTitle, action),
                             flattenConfirmationText(chatName), YumiLocale.getString(R.string.Cancel), action, false,
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiPinNotChanged)), () -> {
-                                if (!conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                                     return;
@@ -2539,11 +2583,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onArchiveChat(String chatName) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName));
@@ -2557,7 +2602,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                             YumiLocale.formatString("YumiAiConfirmChatArchiveTitle", R.string.YumiAiConfirmChatArchiveTitle, action),
                             flattenConfirmationText(chatName), YumiLocale.getString(R.string.Cancel), action, false,
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                if (!conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                                     return;
@@ -2586,11 +2631,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onMarkChatRead(String chatName) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiChatReadStateNotChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName));
@@ -2615,7 +2661,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     flattenConfirmationText(chatName)), YumiLocale.getString(R.string.Cancel),
                             YumiLocale.getString(R.string.YumiAiMarkReadAction), false,
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                if (!conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiChatReadStateNotChanged));
                                     return;
@@ -2640,11 +2686,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onMarkChatUnread(String chatName) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName));
@@ -2655,7 +2702,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), requestAccount, requestOwner, YumiLocale.getString(R.string.YumiAiConfirmMarkUnreadTitle),
                             flattenConfirmationText(chatName), YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.YumiAiMarkUnreadAction), false,
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                if (!conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                                     return;
@@ -2679,11 +2726,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onSetUsername(String username) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiUsernameNotChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     int account = requestAccount;
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiUsernameChangePending));
                     org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), requestAccount, requestOwner,
@@ -2691,7 +2739,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                             "@" + flattenConfirmationText(username.replace("@", "")), YumiLocale.getString(R.string.Cancel),
                             YumiLocale.getString(R.string.YumiAiUsernameChangeAction), false,
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                if (!conversationIdentityCurrent(account, requestOwner)) {
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner)) {
+                                    if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiUsernameNotChanged));
                                     return;
                                 }
@@ -2712,12 +2761,13 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onSetAppSettings(List<YumiAgentEngine.SettingChange> changes) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos,
                                 YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     if (changes == null || changes.isEmpty() || changes.size() > 8) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiUnknownSetting));
                         return;
@@ -2760,7 +2810,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSettingsBatchCancelled)), () -> {
                                 if (!org.telegram.messenger.yumigram.ai.AgentPermissionManager
                                         .canChangeSettings(requestAccount, requestOwner)
-                                        || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                        || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSettingPermissionDenied));
                                     return;
                                 }
@@ -2789,11 +2839,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onFindChats(String query) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     if (TextUtils.isEmpty(query) || TextUtils.isEmpty(query.trim())) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiFindChatsHint));
                         return;
@@ -2808,11 +2859,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onDeleteChat(String chatName) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiChatNotDeleted));
                         return;
                     }
+                    isAgentWorking = false;
                     TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) { completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName)); return; }
                     int account = requestAccount;
@@ -2823,7 +2875,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), requestAccount, requestOwner, YumiLocale.getString(R.string.YumiAiDeleteChatTitle),
                             "«" + flattenConfirmationText(chatName) + "»\n\n" + effect, YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.Delete), true,
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                if (!conversationIdentityCurrent(account, requestOwner)) {
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner)) {
+                                    if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiChatNotDeleted));
                                     return;
                                 }
@@ -2843,11 +2896,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onClearChatHistory(String chatName) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    isAgentWorking = false;
-                    if (!conversationIdentityCurrent(requestAccount, requestOwner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                         return;
                     }
+                    isAgentWorking = false;
                     String normalizedChat = chatName == null ? "" : chatName.trim();
                     if (normalizedChat.isEmpty()) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSpecifyHistoryChat));
@@ -2872,7 +2926,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), requestAccount, requestOwner, YumiLocale.getString(R.string.YumiAiClearHistoryTitle),
                             YumiLocale.getString(R.string.YumiAiClearHistoryPreview), YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.YumiAiClearHistoryAction), true,
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                if (!conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                                     return;
