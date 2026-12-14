@@ -333,6 +333,7 @@ public class YumiDevUpdateManager {
                 }
                 zipFile = new File(dir, "artifact-" + run.id + ".zip");
                 apkFile = new File(dir, "Yumigram-" + run.sha + ".apk");
+                clearStaleArtifactArchives(dir, zipFile);
 
                 conn = open(new URL(downloadUrl), token);
                 conn = follow(conn, token, 5);
@@ -470,6 +471,16 @@ public class YumiDevUpdateManager {
 
     private static long packageVersionCode(PackageInfo info) {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? info.getLongVersionCode() : info.versionCode;
+    }
+
+    /** Remove ZIPs left behind when a previous process died during an Actions download. */
+    private static void clearStaleArtifactArchives(File directory, File currentArchive) {
+        File[] archives = directory.listFiles((parent, name) ->
+                name.startsWith("artifact-") && name.endsWith(".zip"));
+        if (archives == null) return;
+        for (File archive : archives) {
+            if (!archive.equals(currentArchive) && archive.isFile()) archive.delete();
+        }
     }
 
     private static final class ChecksumFile {
