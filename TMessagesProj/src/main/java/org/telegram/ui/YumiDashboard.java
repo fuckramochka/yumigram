@@ -30,6 +30,7 @@ import org.telegram.messenger.yumigram.settings.YumiSettingsRegistry;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AudioPlayerAlert;
+import org.telegram.ui.Components.PlayPauseDrawable;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
@@ -52,6 +53,8 @@ final class YumiDashboard extends LinearLayout {
     private LinearLayout nowPlayingPanel;
     private TextView nowPlayingTitle, nowPlayingArtist;
     private ProgressBar nowPlayingProgress;
+    private ImageView nowPlayingToggle;
+    private PlayPauseDrawable nowPlayingGlyph;
     private final Handler releaseStatusHandler = new Handler(Looper.getMainLooper());
     private final Runnable releaseStatusPoll = new Runnable() {
         @Override public void run() {
@@ -222,12 +225,15 @@ final class YumiDashboard extends LinearLayout {
         nowPlayingCopy.addView(nowPlayingTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         nowPlayingCopy.addView(nowPlayingArtist, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         nowPlayingRow.addView(nowPlayingCopy, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-        ImageView openPlayer = new ImageView(getContext());
-        openPlayer.setImageResource(R.drawable.ic_ab_other);
-        openPlayer.setColorFilter(accent);
-        openPlayer.setContentDescription(getString(R.string.YumiMusicShort));
-        openPlayer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        nowPlayingRow.addView(openPlayer, dp(28), dp(28));
+        nowPlayingToggle = new ImageView(getContext());
+        nowPlayingGlyph = new PlayPauseDrawable(22);
+        nowPlayingGlyph.setColorFilter(new android.graphics.PorterDuffColorFilter(accent,
+                android.graphics.PorterDuff.Mode.SRC_IN));
+        nowPlayingToggle.setImageDrawable(nowPlayingGlyph);
+        nowPlayingGlyph.setParent(nowPlayingToggle);
+        nowPlayingToggle.setBackground(Theme.createRoundRectDrawable(dp(18), Theme.multAlpha(accent, .12f)));
+        nowPlayingToggle.setOnClickListener(v -> toggleNowPlaying());
+        nowPlayingRow.addView(nowPlayingToggle, dp(38), dp(38));
         nowPlayingPanel.addView(nowPlayingRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         nowPlayingProgress = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
         nowPlayingProgress.setMax(1000);
@@ -436,7 +442,7 @@ final class YumiDashboard extends LinearLayout {
 
     private void bindNowPlaying() {
         if (nowPlayingPanel == null || nowPlayingTitle == null || nowPlayingArtist == null
-                || nowPlayingProgress == null) return;
+                || nowPlayingProgress == null || nowPlayingToggle == null || nowPlayingGlyph == null) return;
         MessageObject track = MediaController.getInstance().getPlayingMessageObject();
         if (track == null || track.currentAccount != owner.getCurrentAccount() || !track.isMusic()) {
             nowPlayingPanel.setVisibility(View.GONE);
@@ -449,9 +455,25 @@ final class YumiDashboard extends LinearLayout {
         nowPlayingTitle.setText(getString(R.string.YumiNowPlaying));
         nowPlayingArtist.setText(trackLabel);
         nowPlayingProgress.setProgress(Math.max(0, Math.min(1000, Math.round(track.audioProgress * 1000f))));
+        boolean paused = MediaController.getInstance().isMessagePaused();
+        nowPlayingGlyph.setPause(!paused);
+        nowPlayingToggle.setContentDescription(getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
         nowPlayingPanel.setContentDescription(getString(R.string.YumiNowPlaying) + ", " + trackLabel
                 + ". " + getString(R.string.YumiMusicShort));
         nowPlayingPanel.setVisibility(View.VISIBLE);
+    }
+
+    private void toggleNowPlaying() {
+        if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
+        MessageObject track = MediaController.getInstance().getPlayingMessageObject();
+        if (track == null || track.currentAccount != owner.getCurrentAccount() || !track.isMusic()) {
+            bindNowPlaying();
+            return;
+        }
+        MediaController controller = MediaController.getInstance();
+        if (controller.isMessagePaused()) controller.playMessage(track);
+        else controller.pauseMessage(track);
+        bindNowPlaying();
     }
 
     boolean toggleFavorite(String key) {
