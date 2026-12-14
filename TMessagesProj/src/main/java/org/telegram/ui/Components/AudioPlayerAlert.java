@@ -1441,7 +1441,12 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         itemTouchHelper = new ItemTouchHelper(new ItemTouchHelper.Callback() {
             @Override
             public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
-                if (viewHolder.getItemViewType() != 0 || !listAdapter.canReorderQueue()) return 0;
+                if (viewHolder.getItemViewType() != 0) return 0;
+                if (isMyList()) {
+                    if (searchWas) return 0;
+                } else if (!listAdapter.canReorderQueue()) {
+                    return 0;
+                }
                 return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
             }
 
@@ -1449,7 +1454,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, @NonNull RecyclerView.ViewHolder target) {
                 int fromPosition = viewHolder.getAdapterPosition();
                 int toPosition = target.getAdapterPosition();
-                return listAdapter.movePlaylistItem(fromPosition, toPosition);
+                return isMyList()
+                        ? listAdapter.moveSavedMusicItem(fromPosition, toPosition)
+                        : listAdapter.movePlaylistItem(fromPosition, toPosition);
             }
 
             @Override public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {}
