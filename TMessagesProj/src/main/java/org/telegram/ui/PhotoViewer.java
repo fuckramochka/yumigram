@@ -725,6 +725,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         public PhotoCountView(Context context) {
             super(context);
 
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
             backgroundPaint.setColor(Theme.ACTION_BAR_PHOTO_VIEWER_COLOR);
             org.telegram.messenger.yumigram.style.InterfaceStyle style =
                     org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
@@ -800,6 +803,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
             this.left.setText(String.format("%d", (LocaleController.isRTL ? right : left)), animated && !nextNotAnimate && !LocaleController.isRTL);
             this.right.setText(String.format("%d", (LocaleController.isRTL ? left : right)), animated && !nextNotAnimate && !LocaleController.isRTL);
+            int current = LocaleController.isRTL ? right : left;
+            int total = LocaleController.isRTL ? left : right;
+            setContentDescription(LocaleController.formatString(R.string.Of, current, total));
             nextNotAnimate = !animated;
         }
 
@@ -817,6 +823,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         public void updateShow(boolean show, boolean animated) {
             if (shown != show) {
                 shown = show;
+                setImportantForAccessibility(show
+                        ? View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                        : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 if (!show) {
                     nextNotAnimate = true;
                 }

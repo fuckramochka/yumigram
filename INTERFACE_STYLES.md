@@ -70,6 +70,8 @@ These are structural directions, not a claim that all corresponding screens are 
   requests reduced motion; image zoom/recenter and the selected-media tray use the same motion policy.
 - The photo counter chip now uses a crisp compact MD3 shape, a wide Glass capsule and a Yumi module
   shape with style-specific padding; Standard preserves Telegram's original count-chip geometry.
+- The photo position counter exposes its localized current/total count to screen readers only while
+  visible, and announces position changes through a polite live region.
 - Client-owned bottom sheets use each variant's sheet radius and theme-derived background;
   Standard retains Telegram's original shadow drawable and geometry.
 - `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`; larger
