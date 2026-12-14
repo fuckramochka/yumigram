@@ -43,9 +43,12 @@ public final class YumiMusicLibrary {
         synchronized (YumiMusicLibrary.class) { snapshot = listeners.toArray(new Runnable[0]); }
         AndroidUtilities.runOnUIThread(() -> {
             for (Runnable listener : snapshot) {
+                synchronized (YumiMusicLibrary.class) {
+                    if (!listeners.contains(listener)) continue;
+                }
                 try {
                     listener.run();
-                } catch (RuntimeException error) {
+                } catch (RuntimeException | LinkageError error) {
                     org.telegram.messenger.FileLog.e("Yumi music listener failed", error);
                 }
             }
