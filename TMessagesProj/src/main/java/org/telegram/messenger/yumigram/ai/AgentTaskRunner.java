@@ -91,6 +91,7 @@ public final class AgentTaskRunner {
     private volatile Stage stage = Stage.NEW;
     private boolean analysisFailed;
     private boolean searchFailed;
+    private boolean progressCallbackFailed;
     private final List<Source> candidates = new ArrayList<>();
 
     public AgentTaskRunner(int account, String question, Listener listener) {
@@ -227,9 +228,20 @@ public final class AgentTaskRunner {
                     }
                     stage = Stage.REVIEW;
                     if (candidates.isEmpty()) finish(null, new ArrayList<>(), false);
-                    else listener.review(java.util.Collections.unmodifiableList(candidates),
-                            (local ? YumiLocale.getString(org.telegram.messenger.R.string.YumiLocalShort)
-                                    : YumiLocale.getString(org.telegram.messenger.R.string.YumiAiModeCloud)) + " · " + model);
+                    else {
+                        Listener target = listener;
+                        if (target == null) return;
+                        try {
+                            target.review(java.util.Collections.unmodifiableList(candidates),
+                                    (local ? YumiLocale.getString(org.telegram.messenger.R.string.YumiLocalShort)
+                                            : YumiLocale.getString(org.telegram.messenger.R.string.YumiAiModeCloud)) + " · " + model);
+                        } catch (RuntimeException | LinkageError callbackError) {
+                            analysisFailed = true;
+                            org.telegram.messenger.FileLog.e("Yumi research review UI could not be shown", callbackError);
+                            finish(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiResearchFailed),
+                                    new ArrayList<>(candidates), false);
+                        }
+                    }
                 }));
         } catch (Exception | LinkageError error) {
             org.telegram.messenger.FileLog.e("Yumi research message search could not start", error);
@@ -266,7 +278,13 @@ public final class AgentTaskRunner {
                 () -> stage == Stage.ANALYSIS && allowed(), new YumiAiManager.AiCallback() {
             @Override public void onPartial(String answer) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (stage == Stage.ANALYSIS && listener != null && allowed()) listener.progress(answer);
+                    if (stage != Stage.ANALYSIS || listener == null || !allowed() || progressCallbackFailed) return;
+                    try {
+                        listener.progress(answer);
+                    } catch (RuntimeException | LinkageError callbackError) {
+                        progressCallbackFailed = true;
+                        org.telegram.messenger.FileLog.e("Yumi research progress UI update failed", callbackError);
+                    }
                 });
             }
             @Override public void onSuccess(String answer) {
@@ -321,6 +339,10 @@ public final class AgentTaskRunner {
                 : analysisFailed ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.ANALYSIS_FAILED
                 : org.telegram.messenger.yumigram.YumiDiagnostics.Event.RESEARCH_DONE);
         candidates.clear();
-        target.finish(answer, sources, cancelled);
+        try {
+            target.finish(answer, sources, cancelled);
+        } catch (RuntimeException | LinkageError callbackError) {
+            org.telegram.messenger.FileLog.e("Yumi research completion UI update failed", callbackError);
+        }
     }
 }
