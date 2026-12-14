@@ -16097,6 +16097,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         f.presentFragment(YumiSettingsActivity.pageForSearch("interface", R.string.YumiMenuInterface, "interface style"));
                     }).withSearchTerms(interfaceTitle + " interface style glass pixel material theme appearance design density navigation message shape інтерфейс стиль оформлення дизайн оформление тема плотность"));
             while (!usedYumiIds.add(pageGuid)) pageGuid--;
+            String playerTitle = getString(R.string.YumiMusicShort);
+            String playerPath = yumiSettingsTitle + " › " + playerTitle;
+            results.add(new SearchResult(pageGuid--, playerTitle, playerPath,
+                    R.drawable.yumi_category_player, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                        YumiPlayerSettingsActivity page = new YumiPlayerSettingsActivity();
+                        page.searchItemId = YumiPlayerSettingsActivity.searchItemIdForQuery(lastSearchString);
+                        f.presentFragment(page);
+                    }).withSearchTerms(playerTitle + " music player audio equalizer presets favorites saved songs sleep timer spotify album cover звук музыка музика плеер плеєр обране избранное таймер сна таймер сну еквалайзер"));
+            while (!usedYumiIds.add(pageGuid)) pageGuid--;
             String updatesTitle = getString(R.string.YumiMenuUpdate);
             String updatesPath = yumiSettingsTitle + " › " + updatesTitle;
             results.add(new SearchResult(pageGuid--, updatesTitle, updatesPath,
