@@ -248,7 +248,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (!searching) addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates");
         if (matches("update release notes version versions history changelog download install stable apk developer builds token github actions automatic auto check automatically background scheduled проверка обновлений автоматическая проверка обновлений автоматически фоновая автоматична перевірка оновлень оновлення", R.string.YumiMenuUpdate))
             items.add(UItem.asButton(ID_MENU_UPDATE, R.drawable.yumi_category_update, getString(R.string.YumiMenuUpdate), YumiUpdateManager.CURRENT_VERSION));
-        if (matches("logs debug sdk testing test логи журнали тестування тестирование ошибки помилки", R.string.YumiDiagnosticsTitle))
+        if (matches("diagnostic diagnostics debug sdk testing test logs log crash crashes crash log crash report fatal exception logcat логи журнал журналы падения падение упало краш крашлог сбой авария помилка помилки збій падіння аварійний звіт", R.string.YumiDiagnosticsTitle))
             items.add(UItem.asButton(ID_DIAGNOSTICS, R.drawable.msg_customize, getString(R.string.YumiDiagnosticsTitle)));
         if (matches("about version app yumigram exteragram о приложении версия", R.string.YumiAboutApp))
             items.add(UItem.asButton(ID_EXTERAGRAM_ATTRIBUTION, R.drawable.msg_info, getString(R.string.YumiAboutApp)));
