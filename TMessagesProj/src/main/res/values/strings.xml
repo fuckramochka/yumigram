@@ -109,8 +109,9 @@
     <string name="YumiAiEnabledInfo">Full autonomous AI agent with Telegram chat access</string>
     <string name="YumiAiOpenCopilot">✨ Open AI Agent (Yumi Copilot)</string>
     <string name="YumiAiAgentPermissions">Agent Capabilities &amp; Telegram Access</string>
-    <string name="YumiAiAgentReadChat">Allow Reading Chat History</string>
-    <string name="YumiAiAgentReadChatInfo">Enables agent to read chat context to summarize discussions and answer questions</string>
+    <string name="YumiAiAgentReadChat">Allow Reading Chats and Profile</string>
+    <string name="YumiAiAgentReadChatInfo">Allows the agent to read chat context and your basic profile details for requested summaries and answers</string>
+    <string name="YumiAiAgentReadDenied">Enable the AI permission to read chats and profile details to use this action.</string>
     <string name="YumiAiAgentReadSettings">Allow reading Yumigram settings</string>
     <string name="YumiAiAgentReadSettingsInfo">Controls whether the agent may look up current Yumigram setting values. Changing a setting has a separate permission and still requires confirmation.</string>
     <string name="YumiAiAgentSendMessages">Allow Sending Messages on Command</string>

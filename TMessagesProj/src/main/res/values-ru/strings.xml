@@ -109,8 +109,9 @@
     <string name="YumiAiEnabledInfo">Полноценный автономный агент с доступом к чатам Telegram</string>
     <string name="YumiAiOpenCopilot">✨ Открыть чат с ИИ Агентом (Yumi Copilot)</string>
     <string name="YumiAiAgentPermissions">Возможности Агента и доступ к Telegram</string>
-    <string name="YumiAiAgentReadChat">Разрешить чтение истории чатов</string>
-    <string name="YumiAiAgentReadChatInfo">Позволяет агенту читать контекст сообщений для суммаризации бесед и поиска данных</string>
+    <string name="YumiAiAgentReadChat">Разрешить чтение чатов и профиля</string>
+    <string name="YumiAiAgentReadChatInfo">Позволяет агенту читать контекст чатов и основные данные вашего профиля для запрошенных сводок и ответов</string>
+    <string name="YumiAiAgentReadDenied">Включите разрешение ИИ на чтение чатов и данных профиля, чтобы использовать это действие.</string>
     <string name="YumiAiAgentReadSettings">Разрешить чтение настроек Yumigram</string>
     <string name="YumiAiAgentReadSettingsInfo">Управляет доступом агента к текущим значениям настроек Yumigram. Изменение настроек требует отдельного разрешения и подтверждения.</string>
     <string name="YumiAiAgentSendMessages">Разрешить отправку сообщений по команде</string>

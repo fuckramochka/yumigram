@@ -50,7 +50,7 @@ public final class AgentToolRegistry {
         if ("read_app_setting".equals(tool) && !AgentPermissionManager.canReadSettings(account, owner))
             return YumiLocale.getString(R.string.YumiAiSettingsReadDenied);
         if (CHAT_READ_TOOLS.contains(tool) && !AgentPermissionManager.canReadChats(account, owner))
-            return YumiLocale.getString(R.string.YumiAiResearchPermissionChanged);
+            return YumiLocale.getString(R.string.YumiAiAgentReadDenied);
         if (SEND_TOOLS.contains(tool) && !AgentPermissionManager.canSendActions(account, owner))
             return YumiLocale.getString(R.string.YumiAiActionPermissionChanged);
         return "";
