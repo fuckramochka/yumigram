@@ -18,6 +18,7 @@
     <string name="YumiResearchReview">2/3 · Выберите отрывки для передачи этой модели</string>
     <string name="YumiResearchAnalyzing">3/3 · Анализирую выбранные источники</string>
     <string name="YumiResearchStopped">Исследование остановлено. Проверьте доступ к чатам и доступность модели.</string>
+    <string name="YumiResearchSearchFailed">Не удалось найти сообщения Telegram. Проверьте подключение и попробуйте ещё раз.</string>
     <string name="YumiResearchSources">Источники</string>
     <string name="YumiResearchSourcesCount">Источники · %1$d</string>
     <string name="YumiResearchSelectAll">Выбрать все</string>
@@ -747,6 +748,7 @@
     <string name="YumiEventResearchStarted">Начат поиск ИИ</string>
     <string name="YumiEventResearchDone">Поиск ИИ завершён</string>
     <string name="YumiEventResearchStopped">Поиск ИИ остановлен</string>
+    <string name="YumiEventResearchFailed">Ошибка поиска сообщений</string>
     <string name="YumiEventAnalysisFailed">Не удалось выполнить анализ ИИ</string>
     <string name="YumiEventAiRequestFailed">Ошибка запроса к ИИ</string>
     <string name="YumiEventEqConnected">Эквалайзер подключён</string>

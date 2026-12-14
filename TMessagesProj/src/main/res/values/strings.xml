@@ -18,6 +18,7 @@
     <string name="YumiResearchReview">2/3 · Select excerpts to share with this model</string>
     <string name="YumiResearchAnalyzing">3/3 · Analyzing selected sources</string>
     <string name="YumiResearchStopped">Research stopped. Check chat access and model availability.</string>
+    <string name="YumiResearchSearchFailed">Could not search Telegram messages. Check your connection and try again.</string>
     <string name="YumiResearchSources">Sources</string>
     <string name="YumiResearchSourcesCount">Sources · %1$d</string>
     <string name="YumiResearchSelectAll">Select all</string>
@@ -12531,6 +12532,7 @@
     <string name="YumiEventResearchStarted">AI research started</string>
     <string name="YumiEventResearchDone">AI research completed</string>
     <string name="YumiEventResearchStopped">AI research stopped</string>
+    <string name="YumiEventResearchFailed">Message search failed</string>
     <string name="YumiEventAnalysisFailed">AI analysis failed</string>
     <string name="YumiEventAiRequestFailed">AI request failed</string>
     <string name="YumiEventEqConnected">Equalizer connected</string>

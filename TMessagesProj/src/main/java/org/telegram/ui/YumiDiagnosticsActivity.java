@@ -82,6 +82,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             case RESEARCH_STARTED: resource = R.string.YumiEventResearchStarted; break;
             case RESEARCH_DONE: resource = R.string.YumiEventResearchDone; break;
             case RESEARCH_STOPPED: resource = R.string.YumiEventResearchStopped; break;
+            case RESEARCH_FAILED: resource = R.string.YumiEventResearchFailed; break;
             case ANALYSIS_FAILED: resource = R.string.YumiEventAnalysisFailed; break;
             case AI_REQUEST_FAILED: resource = R.string.YumiEventAiRequestFailed; break;
             case EQ_CONNECTED: resource = R.string.YumiEventEqConnected; break;

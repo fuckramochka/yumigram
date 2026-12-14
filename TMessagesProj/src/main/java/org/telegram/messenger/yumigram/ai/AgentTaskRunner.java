@@ -90,6 +90,7 @@ public final class AgentTaskRunner {
     private YumiAiManager.AiRequestHandle analysisHandle;
     private volatile Stage stage = Stage.NEW;
     private boolean analysisFailed;
+    private boolean searchFailed;
     private final List<Source> candidates = new ArrayList<>();
 
     public AgentTaskRunner(int account, String question, Listener listener) {
@@ -144,7 +145,7 @@ public final class AgentTaskRunner {
                         }));
                 } catch (Exception | LinkageError error) {
                     org.telegram.messenger.FileLog.e("Yumi research chat lookup could not start", error);
-                    if (stage == Stage.SEARCH) cancel();
+                    failSearch();
                 }
                 return;
             }
@@ -187,7 +188,12 @@ public final class AgentTaskRunner {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (stage != Stage.SEARCH) return;
                     requestId = 0;
-                    if (!allowed() || error != null || !(response instanceof TLRPC.messages_Messages)) { cancel(); return; }
+                    if (!allowed()) { cancel(); return; }
+                    if (error != null || !(response instanceof TLRPC.messages_Messages)) {
+                        org.telegram.messenger.FileLog.e("Yumi research message search failed");
+                        failSearch();
+                        return;
+                    }
                     TLRPC.messages_Messages result = (TLRPC.messages_Messages) response;
                     MessagesController controller = MessagesController.getInstance(account);
                     controller.putUsers(result.users, false);
@@ -211,8 +217,15 @@ public final class AgentTaskRunner {
                 }));
         } catch (Exception | LinkageError error) {
             org.telegram.messenger.FileLog.e("Yumi research message search could not start", error);
-            if (stage == Stage.SEARCH) cancel();
+            failSearch();
         }
+    }
+
+    private void failSearch() {
+        if (stage != Stage.SEARCH) return;
+        searchFailed = true;
+        finish(YumiLocale.getString(org.telegram.messenger.R.string.YumiResearchSearchFailed),
+                new ArrayList<>(), false);
     }
 
     public void analyze(boolean[] checked) {
@@ -287,6 +300,7 @@ public final class AgentTaskRunner {
         stage = cancelled ? Stage.CANCELLED : Stage.FINISHED;
         org.telegram.messenger.yumigram.YumiDiagnostics.record(cancelled
                 ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.RESEARCH_STOPPED
+                : searchFailed ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.RESEARCH_FAILED
                 : analysisFailed ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.ANALYSIS_FAILED
                 : org.telegram.messenger.yumigram.YumiDiagnostics.Event.RESEARCH_DONE);
         candidates.clear();
