@@ -158,6 +158,8 @@ These are structural directions, not a claim that all corresponding screens are 
 - Reply and quote previews now use each style's own accent-rail width and leading corner geometry:
   MD3 is crisp, Glass is broad and soft, Yumi is modular, and Standard keeps Telegram's original
   3dp rail and radius calculation. Theme-derived peer colors and reply hit targets are unchanged.
+- Media timestamp surfaces follow the same visual language: MD3 uses tighter corners, Glass uses
+  a soft capsule, and Yumi uses a medium rounded card; Standard retains Telegram's radius exactly.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
   each miniature shows a conversation list, profile identity, message bubble, compact player and navigation sample,
   with the selected variant's typography and geometry; each variant's saved density, text-scale,

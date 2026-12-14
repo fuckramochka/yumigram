@@ -21853,6 +21853,23 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             } else {
                 r = dp(4) + (currentMessageObject != null && currentMessageObject.isAnyKindOfSticker() ? dp(8) : 0);
             }
+            // The media timestamp is a visible control surface layered over photos and
+            // stickers. Give it the active interface's silhouette while keeping the
+            // original Telegram radius untouched in Standard.
+            switch (UiStyleManager.getCurrent()) {
+                case MD3_PIXEL:
+                    r = Math.min(r, dp(5));
+                    break;
+                case LIQUID_GLASS_IOS:
+                    r = Math.min(dp(12), Math.max(r, dp(7)));
+                    break;
+                case YUMI:
+                    r = Math.min(dp(9), Math.max(r, dp(5)));
+                    break;
+                case STANDARD_TELEGRAM:
+                default:
+                    break;
+            }
             timeX += (currentMessageObject != null && currentMessageObject.isAnyKindOfSticker() ? dp(-STICKER_STATUS_OFFSET) : 0);
             if (effectId != 0) {
                 timeX -= dp(14 + 4);
