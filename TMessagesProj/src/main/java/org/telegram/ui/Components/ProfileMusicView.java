@@ -21,7 +21,6 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.os.SystemClock;
-import android.os.Build;
 import android.view.MotionEvent;
 import android.view.View;
 import android.animation.ValueAnimator;
@@ -70,8 +69,7 @@ public class ProfileMusicView extends View {
     private ProfileMusicView leadingView;
 
     private boolean isReducedMotionEnabled() {
-        return org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled()
-                || Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled();
+        return org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
     }
 
     // The two pills share a centered row and the same profile/blur animation state.

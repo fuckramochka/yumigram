@@ -5,7 +5,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.os.Build;
 import android.view.View;
 
 import org.telegram.messenger.yumigram.style.UiStyleManager;
@@ -22,8 +21,7 @@ final class GhostPreview extends View {
     private float phase = 1f;
     private final Runnable startPulse = () -> {
         if (mask < 0 || !isAttachedToWindow() || getWindowVisibility() != VISIBLE || !isShown()
-                || UiStyleManager.isReducedMotionEnabled()
-                || Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return;
+                || UiStyleManager.isReducedMotionEnabled()) return;
         if (pulse.isRunning()) return;
         phase = 0;
         pulse.start();
@@ -74,8 +72,7 @@ final class GhostPreview extends View {
         removeCallbacks(startPulse);
         phase = 1;
         if (mask < 0 || !isAttachedToWindow() || getWindowVisibility() != VISIBLE || !isShown()
-                || UiStyleManager.isReducedMotionEnabled()
-                || Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return;
+                || UiStyleManager.isReducedMotionEnabled()) return;
         post(startPulse);
     }
 

@@ -5,7 +5,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
@@ -84,8 +83,7 @@ final class UpdateHero extends LinearLayout {
         void play() {
             animation.cancel();
             phase = 1;
-            if (isShown() && !UiStyleManager.isReducedMotionEnabled()
-                    && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())) {
+            if (isShown() && !UiStyleManager.isReducedMotionEnabled()) {
                 boolean loop = state == State.CHECKING || state == State.VERIFYING;
                 animation.setDuration(loop ? 1450 : 540);
                 animation.setRepeatCount(loop ? ValueAnimator.INFINITE : 0);

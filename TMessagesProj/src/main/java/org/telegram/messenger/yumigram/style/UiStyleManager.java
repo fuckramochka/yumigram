@@ -73,15 +73,17 @@ public final class UiStyleManager {
     }
 
     public static boolean isReducedMotionEnabled() {
-        return getCurrent() != InterfaceStyle.STANDARD_TELEGRAM
-                && (profile().reducedMotion || isSystemMotionReductionEnabled());
+        return isSystemMotionReductionEnabled()
+                || getCurrent() != InterfaceStyle.STANDARD_TELEGRAM && profile().reducedMotion;
     }
 
-    /** Honor Android's system animation scale in addition to the per-variant preference. */
+    /** Honor Android's system animation scale in every variant and in the style preview. */
     private static boolean isSystemMotionReductionEnabled() {
-        if (Build.VERSION.SDK_INT < 26) return false;
         try {
-            return !ValueAnimator.areAnimatorsEnabled();
+            if (Build.VERSION.SDK_INT >= 26) {
+                return !ValueAnimator.areAnimatorsEnabled();
+            }
+            return AndroidUtilities.getAnimatorDurationScale() <= 0f;
         } catch (RuntimeException ignored) {
             return false;
         }
@@ -236,8 +238,8 @@ public final class UiStyleManager {
     /** Resolves motion for an inactive style without changing the live interface. */
     public static long duration(InterfaceStyle style, long base) {
         InterfaceStyle target = style == null ? getCurrent() : style;
-        if (target != InterfaceStyle.STANDARD_TELEGRAM
-                && (profile(target).reducedMotion || isSystemMotionReductionEnabled())) {
+        if (isSystemMotionReductionEnabled()
+                || target != InterfaceStyle.STANDARD_TELEGRAM && profile(target).reducedMotion) {
             return 1;
         }
         return StyleSpec.of(target).motion.duration(base);

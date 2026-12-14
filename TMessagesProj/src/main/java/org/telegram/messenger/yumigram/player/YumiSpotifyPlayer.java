@@ -148,8 +148,7 @@ public class YumiSpotifyPlayer {
 
     private static void applyAnimatedBackground(View view, int color) {
         if (view == null) return;
-        boolean reducedMotion = org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled()
-                || android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled();
+        boolean reducedMotion = org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
         Integer previousTarget = BACKGROUND_TARGETS.get(view);
         if (previousTarget != null && previousTarget == color) {
             if (reducedMotion && BACKGROUND_ANIMATORS.containsKey(view)) applyBackground(view, color);

@@ -2,7 +2,6 @@ package com.exteragram.messenger.badges;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.os.Build;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
 import android.widget.ImageView;
@@ -24,8 +23,7 @@ final class YumiBadgeAnimator extends ImageView {
         timeline.setDuration(1000);
         timeline.setInterpolator(new LinearInterpolator());
         timeline.addUpdateListener(a -> {
-            if (motion == 0 || UiStyleManager.isReducedMotionEnabled()
-                    || Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+            if (motion == 0 || UiStyleManager.isReducedMotionEnabled()) {
                 timeline.cancel();
                 mark.frame(1000, 0);
                 return;
@@ -41,8 +39,7 @@ final class YumiBadgeAnimator extends ImageView {
         motion = Math.max(0, Math.min(2,
                 getContext().getSharedPreferences("yumigram_config", 0).getInt("badgeMotion", 2)));
         strength = motion / 2f;
-        if (strength > 0 && isShown() && !UiStyleManager.isReducedMotionEnabled()
-                && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())) timeline.start();
+        if (strength > 0 && isShown() && !UiStyleManager.isReducedMotionEnabled()) timeline.start();
         else mark.frame(1000, 0);
     }
 

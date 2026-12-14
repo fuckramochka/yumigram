@@ -53,8 +53,7 @@ public final class YumiWaveformView extends View {
     private void updateAnimation() {
         boolean animate = playing && isShown() && isAttachedToWindow()
                 && !UiStyleManager.isReducedMotionEnabled()
-                && UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM
-                && (android.os.Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
+                && UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM;
         if (animate && !animator.isStarted()) animator.start();
         else if (!animate && animator.isStarted()) animator.cancel();
     }

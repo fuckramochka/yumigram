@@ -1,7 +1,6 @@
 package com.exteragram.messenger.badges;
 
 import android.animation.ValueAnimator;
-import android.os.Build;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
@@ -199,8 +198,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
         if (animationStarted || target == null || !target.isAttachedToWindow() || !target.isShown()) return;
         int motion = Math.max(0, Math.min(2, target.getContext()
                 .getSharedPreferences("yumigram_config", 0).getInt("badgeMotion", 2)));
-        if (motion == 0 || UiStyleManager.isReducedMotionEnabled()
-                || (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled())) {
+        if (motion == 0 || UiStyleManager.isReducedMotionEnabled()) {
             animationStarted = true;
             mark.frame(1000, 0);
             return;
@@ -230,8 +228,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
                 mark.frame(1000, 0);
                 return;
             }
-            if (motion == 0 || UiStyleManager.isReducedMotionEnabled()
-                    || (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled())) {
+            if (motion == 0 || UiStyleManager.isReducedMotionEnabled()) {
                 animator.cancel();
                 mark.frame(1000, 0);
                 current.invalidate();
