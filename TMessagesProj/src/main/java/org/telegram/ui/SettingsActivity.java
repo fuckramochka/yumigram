@@ -534,13 +534,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.starBalanceUpdated) {
             setInfo();
-            if (listView != null) {
+            if (listView != null && listView.adapter != null) {
                 listView.adapter.update(true);
             }
         } else if (id == NotificationCenter.updateInterfaces) {
             setInfo();
         } else if (id == NotificationCenter.newSuggestionsAvailable) {
-            if (listView != null) {
+            if (listView != null && listView.adapter != null) {
                 listView.adapter.update(true);
             }
         } else if (id == NotificationCenter.pluginSettingsRegistered
