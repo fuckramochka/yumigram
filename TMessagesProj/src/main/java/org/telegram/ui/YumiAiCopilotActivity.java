@@ -817,13 +817,16 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 YumiLocale.getString(R.string.Clear), true,
                 null, () -> {
                     if (!conversationIdentityCurrent(account, owner)) return;
+                    stopConversationWork(conversation.id);
                     YumiAgentConversationStore.clearConversation(account, conversation.id, new YumiAgentConversationStore.Callback<Boolean>() {
                         @Override public void onResult(Boolean result) {
                             if (!conversationIdentityCurrent(account, owner)) return;
                             if (TextUtils.equals(conversationId, conversation.id)) {
                                 messages.clear();
                                 adapter.notifyDataSetChanged();
+                                conversationReady = true;
                                 updateWelcomeVisibility();
+                                updateComposerState();
                             }
                             refreshConversationList();
                         }
@@ -845,6 +848,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.Delete), true,
                 null, () -> {
                     if (!conversationIdentityCurrent(account, owner)) return;
+                    stopConversationWork(conversation.id);
                     YumiAgentConversationStore.deleteConversation(account, conversation.id, new YumiAgentConversationStore.Callback<Boolean>() {
                         @Override public void onResult(Boolean result) {
                             if (!conversationIdentityCurrent(account, owner)) return;
@@ -864,6 +868,19 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         }
                     });
                 });
+    }
+
+    /** Invalidates pending tools and model callbacks before the active transcript is cleared or deleted. */
+    private void stopConversationWork(String targetConversationId) {
+        if (!TextUtils.equals(conversationId, targetConversationId)) return;
+        conversationReady = false;
+        updateComposerState();
+        if (agentRequest != null) {
+            cancelAgentRequest();
+            return;
+        }
+        agentRequestGeneration++;
+        if (research != null) research.cancel();
     }
 
     private void showHistoryError(String error) {
