@@ -12519,6 +12519,8 @@
     <string name="YumiPlayerAppearance">Player appearance</string>
     <string name="YumiMusicFavorites">Favorites</string>
     <string name="YumiMusicFavoritesCount">%1$d saved tracks</string>
+    <string name="YumiMusicTrackPlaying">Now playing</string>
+    <string name="YumiMusicTrackPaused">Paused</string>
     <string name="YumiMusicFavoritesEmpty">Your local music favorites will appear here.</string>
     <string name="YumiMusicFavoritesManageHint">Tap a track to play. Long press to remove it.</string>
     <string name="YumiMusicFavoritesReorder">Reorder saved tracks</string>

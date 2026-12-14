@@ -5,6 +5,7 @@ import android.view.View;
 
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.yumigram.player.YumiMusicLibrary;
@@ -19,7 +20,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 /** Private, account-local list of saved audio documents. */
-public final class YumiMusicFavoritesActivity extends UniversalFragment {
+public final class YumiMusicFavoritesActivity extends UniversalFragment implements NotificationCenter.NotificationCenterDelegate {
     private static final int TRACK = 1;
     private final ArrayList<MessageObject> tracks = new ArrayList<>();
     private String query = "";
@@ -61,7 +62,17 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
     @Override public void onResume() {
         super.onResume();
         YumiMusicLibrary.listen(libraryChanged);
+        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidStart);
+        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidReset);
         reload();
+    }
+
+    @Override public void onPause() {
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidStart);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
+        super.onPause();
     }
 
     @Override public void onFragmentDestroy() {
@@ -70,6 +81,12 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
     }
 
     private final Runnable libraryChanged = this::reload;
+
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.messagePlayingDidStart
+                || id == NotificationCenter.messagePlayingPlayStateChanged
+                || id == NotificationCenter.messagePlayingDidReset) refresh();
+    }
 
     private void reload() {
         owner = currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
@@ -94,11 +111,19 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
             return;
         }
         if (reorderMode && query.isEmpty()) reorderSectionId = adapter.reorderSectionStart();
+        MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+        String playbackState = playing == null ? null : YumiLocale.getString(
+                MediaController.getInstance().isMessagePaused()
+                        ? R.string.YumiMusicTrackPaused : R.string.YumiMusicTrackPlaying);
         int shown = 0;
         for (MessageObject track : tracks) {
             String title = track.getMusicTitle();
             String author = track.getMusicAuthor();
             if (!query.isEmpty() && !(title + " " + author).toLowerCase(Locale.ROOT).contains(query)) continue;
+            if (playbackState != null && playing.currentAccount == track.currentAccount
+                    && playing.getDialogId() == track.getDialogId() && playing.getId() == track.getId()) {
+                author = author == null || author.isEmpty() ? playbackState : author + " · " + playbackState;
+            }
             UItem row = UItem.asButton(TRACK, R.drawable.msg_music, title, author);
             row.object = track;
             items.add(row);

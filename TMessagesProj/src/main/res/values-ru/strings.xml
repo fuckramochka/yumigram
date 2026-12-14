@@ -736,6 +736,8 @@
     <string name="YumiPlayerAppearance">Оформление плеера</string>
     <string name="YumiMusicFavorites">Избранное</string>
     <string name="YumiMusicFavoritesCount">Сохранено треков: %1$d</string>
+    <string name="YumiMusicTrackPlaying">Сейчас играет</string>
+    <string name="YumiMusicTrackPaused">На паузе</string>
     <string name="YumiMusicFavoritesEmpty">Здесь появятся избранные треки Yumigram.</string>
     <string name="YumiMusicFavoritesManageHint">Нажмите, чтобы воспроизвести. Удерживайте, чтобы удалить.</string>
     <string name="YumiMusicFavoritesReorder">Изменить порядок треков</string>
