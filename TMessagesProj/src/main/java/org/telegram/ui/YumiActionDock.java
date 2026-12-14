@@ -40,6 +40,7 @@ final class YumiActionDock {
     private enum Module {
         AI(R.string.YumiMenuAI, R.drawable.yumi_category_ai),
         SAVED(R.string.SavedMessages, R.drawable.msg_saved),
+        SEARCH(R.string.Search, R.drawable.outline_search_1_24),
         MUSIC(R.string.Music, R.drawable.yumi_category_player),
         COMPOSE(R.string.NewMessageTitle, R.drawable.filled_fab_compose_32),
         PRIVACY(R.string.YumiSectionGhost, R.drawable.yumi_category_ghost),
@@ -517,6 +518,7 @@ final class YumiActionDock {
             case SETTINGS: host.presentFragment(new YumiSettingsActivity()); break;
             case UPDATES: host.presentFragment(new YumiUpdateActivity()); break;
             case COMPOSE: host.openYumiComposeAction(); break;
+            case SEARCH: host.openYumiSearchAction(); break;
             case MUSIC:
                 if (currentTrack() == null) host.presentFragment(new YumiPlayerSettingsActivity());
                 else new AudioPlayerAlert(context, host.getResourceProvider()).show();

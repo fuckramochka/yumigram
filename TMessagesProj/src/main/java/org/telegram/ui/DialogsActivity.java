@@ -8983,6 +8983,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return true;
     }
 
+    /** Opens the same in-chat search field used by the standard action bar. */
+    public boolean performSearchAction() {
+        if (searchItem == null || fragmentSearchField == null || onlySelect || searching || inPreviewMode) {
+            return false;
+        }
+        searchItem.performClick();
+        return true;
+    }
+
     private void updateFloatingButtonOffset() {
         final float top = -navigationBarHeight - additionFloatingButtonOffset - additionalFloatingTranslation;
         final float baseTranslationY = top

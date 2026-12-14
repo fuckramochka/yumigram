@@ -1072,6 +1072,20 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }, 450L);
     }
 
+    void openYumiSearchAction() {
+        DialogsActivity target = dialogsActivity;
+        if (target == null || viewPager == null || getParentActivity() == null) return;
+        if (target.performSearchAction()) return;
+        selectTab(POSITION_CHATS, true);
+        viewPager.scrollToPosition(POSITION_CHATS);
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!isPaused && dialogsActivity == target && viewPager != null && getParentActivity() != null
+                    && viewPager.getCurrentPosition() == POSITION_CHATS) {
+                target.performSearchAction();
+            }
+        }, 450L);
+    }
+
     public DialogsActivity getDialogsActivity() {
         return dialogsActivity;
     }
