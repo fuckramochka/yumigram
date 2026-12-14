@@ -60,6 +60,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
     }
 
     public static void showInfo(View host, int badge) {
+        if (host == null || host.getContext() == null) return;
         badge = Math.max(1, Math.min(3, badge));
         String name = LocaleController.getString(TITLES[badge]);
         YumiBadgeAnimator preview = new YumiBadgeAnimator(host.getContext(), badge);
