@@ -2150,12 +2150,14 @@ public class YumiAiCopilotActivity extends BaseFragment {
                             int currentPosition = messages.indexOf(thinkingEntry);
                             if (currentPosition >= 0) adapter.notifyItemChanged(currentPosition);
                             sourceReview = new android.app.AlertDialog.Builder(getParentActivity())
-                                    .setTitle(thinkingEntry.text + "\n" + model)
+                                    .setTitle(researchSelectionTitle(thinkingEntry.text, model, selected))
                                     .setMultiChoiceItems(labels, selected, (dialog, which, checked) -> {
                                         selected[which] = checked;
                                         boolean any = false;
                                         for (boolean choice : selected) any |= choice;
-                                        ((android.app.AlertDialog) dialog).getButton(-1).setEnabled(any);
+                                        android.app.AlertDialog alert = (android.app.AlertDialog) dialog;
+                                        alert.setTitle(researchSelectionTitle(thinkingEntry.text, model, selected));
+                                        alert.getButton(-1).setEnabled(any);
                                     })
                                     .setNeutralButton(YumiLocale.getString(R.string.YumiResearchSelectAll), null)
                                     .setNegativeButton(YumiLocale.getString(R.string.Cancel), (d, i) -> currentTask.cancel())
@@ -2179,6 +2181,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     selected[i] = selectAll;
                                     sourceReview.getListView().setItemChecked(i, selectAll);
                                 }
+                                sourceReview.setTitle(researchSelectionTitle(thinkingEntry.text, model, selected));
                                 sourceReview.getButton(-1).setEnabled(selectAll);
                                 sourceReview.getButton(-3).setText(YumiLocale.getString(selectAll
                                         ? R.string.YumiResearchClearSelection : R.string.YumiResearchSelectAll));
@@ -3478,6 +3481,13 @@ public class YumiAiCopilotActivity extends BaseFragment {
         return org.telegram.messenger.DialogObject.getName(source.account, source.dialog) + " · "
                 + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
                 .format(new java.util.Date(source.date * 1000L));
+    }
+
+    private String researchSelectionTitle(String title, String model, boolean[] selected) {
+        int count = 0;
+        for (boolean choice : selected) if (choice) count++;
+        return title + "\n" + model + "\n" + YumiLocale.formatString("YumiResearchSelectedCount",
+                R.string.YumiResearchSelectedCount, count, selected.length);
     }
 
     private static String researchExcerpt(String text, int maxCodePoints) {

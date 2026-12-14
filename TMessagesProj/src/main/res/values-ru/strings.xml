@@ -22,6 +22,7 @@
     <string name="YumiResearchSearchFailed">Не удалось найти сообщения Telegram. Проверьте подключение и попробуйте ещё раз.</string>
     <string name="YumiResearchSources">Источники</string>
     <string name="YumiResearchSourcesCount">Источники · %1$d</string>
+    <string name="YumiResearchSelectedCount">Выбрано %1$d из %2$d</string>
     <string name="YumiResearchSelectAll">Выбрать все</string>
     <string name="YumiResearchClearSelection">Снять выбор</string>
     <string name="YumiDockUp">Переместить выше</string>

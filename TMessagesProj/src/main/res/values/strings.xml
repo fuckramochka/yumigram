@@ -21,6 +21,7 @@
     <string name="YumiResearchSearchFailed">Could not search Telegram messages. Check your connection and try again.</string>
     <string name="YumiResearchSources">Sources</string>
     <string name="YumiResearchSourcesCount">Sources · %1$d</string>
+    <string name="YumiResearchSelectedCount">%1$d of %2$d selected</string>
     <string name="YumiResearchSelectAll">Select all</string>
     <string name="YumiResearchClearSelection">Clear selection</string>
     <string name="YumiDockUp">Move up</string>
