@@ -204,7 +204,7 @@ public final class AgentTaskRunner {
     }
 
     private static Long parseDate(String value, boolean inclusiveEnd) {
-        if (TextUtils.isEmpty(value)) return null;
+        if (TextUtils.isEmpty(value) || !value.matches("\\d{4}-\\d{2}-\\d{2}")) return null;
         java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT);
         format.setLenient(false);
         format.setTimeZone(java.util.TimeZone.getDefault());
