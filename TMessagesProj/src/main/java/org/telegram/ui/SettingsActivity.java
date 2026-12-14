@@ -616,6 +616,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private float top() {
+        if (listView == null) return 0;
         if (listView.getChildCount() > 0) {
             final View firstChild = listView.getChildAt(0);
             if (listView.getChildAdapterPosition(firstChild) > 0)
@@ -780,7 +781,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     /** The list does not stop with the avatar half hidden: it scrolls on to the shown or the hidden avatar. */
     private void snapAvatarHide() {
-        if (avatarGooey == null || searchItem != null && searchItem.isSearchFieldVisible2() || avatarHideShown <= 0 || avatarHideShown >= 1) {
+        if (avatarGooey == null || listView == null || searchItem != null && searchItem.isSearchFieldVisible2()
+                || avatarHideShown <= 0 || avatarHideShown >= 1) {
             return;
         }
         if (avatarHideShown >= 0.5f) {
@@ -1119,7 +1121,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private boolean onLongClick(UItem item, View view, int position, float x, float y) {
         if (item.object instanceof TLRPC.TL_attachMenuBot) {
             TLRPC.TL_attachMenuBot attachMenuBot = (TLRPC.TL_attachMenuBot) item.object;
-            BotWebViewSheet.deleteBot(currentAccount, attachMenuBot.bot_id, () -> listView.adapter.update(true));
+            BotWebViewSheet.deleteBot(currentAccount, attachMenuBot.bot_id, this::updateSettingsList);
             return true;
         }
 
@@ -1382,6 +1384,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (simpleActionBar == null) return super.onBackPressed(invoked);
         if (simpleActionBar.isSearchFieldVisible()) {
             if (invoked) simpleActionBar.closeSearchField();
             return false;
@@ -1897,7 +1900,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void onParentScrollToTop() {
-        listView.smoothScrollToPosition(0);
+        if (listView != null) listView.smoothScrollToPosition(0);
     }
 
     @Override
@@ -1930,7 +1933,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         builder.setTitle(title);
         builder.setItems(choices, (dialog, index) -> {
             handler.onChoice(index);
-            listView.adapter.update(true);
+            updateSettingsList();
         });
         showDialog(builder.create());
     }
