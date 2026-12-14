@@ -137,13 +137,26 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     }
 
     private void loadMissingPluginSettings() {
-        PluginsController controller = PluginsController.getInstance();
-        for (Plugin plugin : controller.getPlugins().values()) {
-            if (plugin != null && plugin.isEnabled()
-                    && controller.getPluginSettingsList(plugin.getId()) == null) {
-                controller.loadPluginSettings(plugin.getId());
+        try {
+            PluginsController controller = PluginsController.getInstance();
+            for (Plugin plugin : controller.getPlugins().values()) {
+                if (plugin == null || !plugin.isEnabled()) continue;
+                try {
+                    if (controller.getPluginSettingsList(plugin.getId()) == null)
+                        controller.loadPluginSettings(plugin.getId());
+                } catch (RuntimeException | LinkageError error) {
+                    recordPluginIndexFailure("Yumigram settings could not load optional plugin settings");
+                }
             }
+        } catch (RuntimeException | LinkageError error) {
+            recordPluginIndexFailure("Yumigram settings could not enumerate optional plugins");
         }
+    }
+
+    private static void recordPluginIndexFailure(String message) {
+        org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                org.telegram.messenger.yumigram.YumiDiagnostics.Event.PLUGIN_ERROR);
+        org.telegram.messenger.FileLog.e(message);
     }
 
     @Override
@@ -211,39 +224,56 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (matches("ai agent assistant copilot gemini model models primary fallback local api key token settings artificial intelligence искусственный интеллект ии агент перевод ответ суммаризация модель основная резервная локальная ключ api токен", R.string.YumiMenuAI))
             items.add(UItem.asButton(ID_MENU_AI, R.drawable.yumi_category_ai, getString(R.string.YumiMenuAI)));
 
-        pluginMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
-                PluginsConstants.MenuItemTypes.MAIN_MENU,
-                MenuContextBuilder.from(this).build());
+        try {
+            pluginMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
+                    PluginsConstants.MenuItemTypes.MAIN_MENU,
+                    MenuContextBuilder.from(this).build());
+        } catch (RuntimeException | LinkageError error) {
+            pluginMenuItems = java.util.Collections.emptyList();
+            recordPluginIndexFailure("Yumigram settings plugin menu search failed");
+        }
         for (int i = 0; i < pluginMenuItems.size(); i++) {
-            MenuItemRecord record = pluginMenuItems.get(i);
-            if (record.getText() != null && !record.getText().isEmpty()
-                    && !settingsQuery.trim().isEmpty()
-                    && YumiSettingsRegistry.matches(settingsQuery, record.getText().toString())) {
-                items.add(UItem.asButton(ID_PLUGIN_MENU_START + i,
-                        record.getIconResId() != 0 ? record.getIconResId() : R.drawable.msg_plugins, record.getText()));
+            try {
+                MenuItemRecord record = pluginMenuItems.get(i);
+                if (record.getText() != null && !record.getText().isEmpty()
+                        && !settingsQuery.trim().isEmpty()
+                        && YumiSettingsRegistry.matches(settingsQuery, record.getText().toString())) {
+                    items.add(UItem.asButton(ID_PLUGIN_MENU_START + i,
+                            record.getIconResId() != 0 ? record.getIconResId() : R.drawable.msg_plugins, record.getText()));
+                }
+            } catch (RuntimeException | LinkageError error) {
+                recordPluginIndexFailure("Yumigram settings skipped invalid plugin menu metadata");
             }
         }
         pluginSettingResults = new java.util.ArrayList<>();
         if (searching) {
-            PluginsController controller = PluginsController.getInstance();
-            for (java.util.Map.Entry<String, java.util.List<com.exteragram.messenger.plugins.models.SettingItem>> pluginEntry
-                    : controller.getSettings().entrySet()) {
-                Plugin plugin = controller.getPlugins().get(pluginEntry.getKey());
-                if (plugin == null || !plugin.isEnabled()) continue;
-                for (com.exteragram.messenger.plugins.models.SettingItem setting : pluginEntry.getValue()) {
-                    String settingTitle = getPluginSettingTitle(setting);
-                    if (settingTitle == null || settingTitle.trim().isEmpty()) continue;
-                    String terms = plugin.getName() + " " + settingTitle + " " + getPluginSettingDetails(setting);
-                    if (!YumiSettingsRegistry.matches(settingsQuery, terms)) continue;
-                    String target = getPluginSettingTarget(setting);
-                    pluginSettingResults.add(new PluginSettingSearchResult(plugin, settingTitle, target));
-                    int resultIndex = pluginSettingResults.size() - 1;
-                    String currentValue = getPluginSettingCurrentValue(plugin, setting);
-                    String subtitle = plugin.getName();
-                    if (currentValue != null && !currentValue.isEmpty()) subtitle += " · " + currentValue;
-                    items.add(UItem.asButton(ID_PLUGIN_SETTING_START + resultIndex,
-                            R.drawable.msg_plugins, settingTitle, subtitle));
+            try {
+                PluginsController controller = PluginsController.getInstance();
+                for (java.util.Map.Entry<String, java.util.List<com.exteragram.messenger.plugins.models.SettingItem>> pluginEntry
+                        : controller.getSettings().entrySet()) {
+                    Plugin plugin = controller.getPlugins().get(pluginEntry.getKey());
+                    if (plugin == null || !plugin.isEnabled()) continue;
+                    for (com.exteragram.messenger.plugins.models.SettingItem setting : pluginEntry.getValue()) {
+                        try {
+                            String settingTitle = getPluginSettingTitle(setting);
+                            if (settingTitle == null || settingTitle.trim().isEmpty()) continue;
+                            String terms = plugin.getName() + " " + settingTitle + " " + getPluginSettingDetails(setting);
+                            if (!YumiSettingsRegistry.matches(settingsQuery, terms)) continue;
+                            String target = getPluginSettingTarget(setting);
+                            pluginSettingResults.add(new PluginSettingSearchResult(plugin, settingTitle, target));
+                            int resultIndex = pluginSettingResults.size() - 1;
+                            String currentValue = getPluginSettingCurrentValue(plugin, setting);
+                            String subtitle = plugin.getName();
+                            if (currentValue != null && !currentValue.isEmpty()) subtitle += " · " + currentValue;
+                            items.add(UItem.asButton(ID_PLUGIN_SETTING_START + resultIndex,
+                                    R.drawable.msg_plugins, settingTitle, subtitle));
+                        } catch (RuntimeException | LinkageError error) {
+                            recordPluginIndexFailure("Yumigram settings skipped invalid plugin setting metadata");
+                        }
+                    }
                 }
+            } catch (RuntimeException | LinkageError error) {
+                recordPluginIndexFailure("Yumigram settings plugin setting index failed");
             }
         }
         if (matches("plugin plugins extension плагин плагины расширения", R.string.YumiSectionPlugins))
