@@ -28,6 +28,7 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.ShapeDrawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -100,7 +101,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         void onDispatchKeyEvent(KeyEvent keyEvent);
     }
 
-    public static class ActionBarPopupWindowLayout extends FrameLayout {
+    public static class ActionBarPopupWindowLayout extends FrameLayout implements Theme.Colorable {
         public final static int FLAG_USE_SWIPEBACK = 1;
         public final static int FLAG_SHOWN_FROM_BOTTOM = 2;
         public final static int FLAG_DONT_USE_SCROLLVIEW = 4;
@@ -162,12 +163,25 @@ public class ActionBarPopupWindow extends PopupWindow {
             this.resourcesProvider = resourcesProvider;
 
             if (resId != 0) {
-                backgroundDrawable = getResources().getDrawable(resId).mutate();
+                boolean standard = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                        == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+                if (standard) {
+                    backgroundDrawable = getResources().getDrawable(resId).mutate();
+                } else {
+                    int radius = org.telegram.messenger.yumigram.style.UiStyleManager.menuMetrics().popupRadius;
+                    backgroundDrawable = Theme.createRoundRectDrawable(dp(radius), Color.WHITE);
+                }
                 setPadding(dp(8), dp(8), dp(8), dp(8));
+                if (!standard) {
+                    setBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider));
+                }
             }
             if (backgroundDrawable != null) {
                 backgroundDrawable.getPadding(bgPaddings);
-                ThemeBind.backgroundColor(this, Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
+                if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                        == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+                    ThemeBind.backgroundColor(this, Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
+                }
             }
 
 
@@ -293,7 +307,29 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public void setBackgroundColor(int color) {
             if (backgroundColor != color && backgroundDrawable != null) {
-                backgroundDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor = color, PorterDuff.Mode.MULTIPLY));
+                backgroundColor = color;
+                if (backgroundDrawable instanceof ShapeDrawable) {
+                    ((ShapeDrawable) backgroundDrawable).getPaint().setColor(color);
+                    invalidate();
+                } else {
+                    backgroundDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+                }
+            }
+        }
+
+        @Override
+        public void updateColors() {
+            if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                    != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+                setBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider));
+            }
+        }
+
+        @Override
+        public void addColorKeys(java.util.HashSet<Integer> colors) {
+            if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                    != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+                colors.add(Theme.key_actionBarDefaultSubmenuBackground);
             }
         }
 

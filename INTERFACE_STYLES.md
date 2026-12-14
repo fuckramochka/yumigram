@@ -47,13 +47,16 @@ These are structural directions, not a claim that all corresponding screens are 
   corners continue to follow the selected message shape. Standard retains Telegram's 4 dp seam.
 - Shared action-menu rows follow the active variant's hit-height, inset, corner and type metrics;
   Standard keeps Telegram's existing menu rows.
+- Shared popup menus now use style-specific outer silhouettes with theme-live backgrounds: MD3 is
+  compact and structured, Glass is broad and soft, and Yumi uses a rounded module. Standard keeps
+  Telegram's original NinePatch popup surface and padding.
 - Shared alert dialogs follow each variant's row height, inset, text scale and button silhouette,
   including positive, negative and neutral actions; Standard retains Telegram's existing 48 dp rows,
   23 dp inset, 20 dp button radius and dp-based typography.
 - The country picker uses structured MD3 rows, floating Glass cards and Yumi modules; its country
   selection, search and phone-code behavior remain Telegram-owned. Standard keeps Telegram's rows.
-- Client-owned action-menu row geometry is held in `MenuMetrics`, so row hit-height, radius and
-  horizontal inset stay part of each variant contract instead of being selected inline in the view.
+- Client-owned action-menu geometry is held in `MenuMetrics`, so popup and row radii, row hit-height
+  and horizontal inset stay part of each variant contract instead of being selected inline in the view.
 - The shared screen app bar reads title scale, subtitle scale and title vertical inset from
   `AppBarMetrics`; this reaches conversation, profile, settings and list pages through their common
   ActionBar. Standard retains its existing typography and padding.
