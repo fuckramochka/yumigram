@@ -68,6 +68,9 @@ These are structural directions, not a claim that all corresponding screens are 
   surfaces; MD3 keeps structured flat rows. Standard retains Telegram's original unboxed rows.
 - Contact rows now use style-specific vertical rhythm and the selected variant's text scale, while
   preserving Telegram's existing call actions, selection controls, and Standard measurements.
+- Call-history rows now use the same distinct MD3, floating Glass and Yumi module surfaces, with
+  density- and text-aware heights; Standard retains its original row height, typography and selection
+  placement. Call avatars, callback controls and Telegram's call actions remain unchanged.
 - Unread counters and forum bubbles use per-variant corner radii from `ChatListMetrics`; Standard
   retains Telegram's original 11.5 dp and 10.33 dp radii.
 - The existing folder selector now takes per-variant item spacing, label size and selected-space

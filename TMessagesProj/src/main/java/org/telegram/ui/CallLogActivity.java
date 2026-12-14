@@ -435,35 +435,75 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		private final ImageView imageView;
 		private final ProfileSearchCell profileSearchCell;
 		private final CheckBox2 checkBox;
+		private final int callRowHeight;
 
 		public CallCell(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
 			super(context);
 			this.currentAccount = currentAccount;
-			boolean standard = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-					== org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+			org.telegram.messenger.yumigram.style.InterfaceStyle style =
+					org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+			boolean standard = style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+			int rowHeight = switch (style) {
+				case MD3_PIXEL -> 60;
+				case LIQUID_GLASS_IOS -> 64;
+				case YUMI -> 62;
+				case STANDARD_TELEGRAM -> 56;
+			};
 			if (!standard) {
+				org.telegram.messenger.yumigram.style.UiVariantProfile.Density density =
+						org.telegram.messenger.yumigram.style.UiStyleManager.profile().density;
+				float densityScale = density == org.telegram.messenger.yumigram.style.UiVariantProfile.Density.COMPACT
+						? .92f : density == org.telegram.messenger.yumigram.style.UiVariantProfile.Density.SPACIOUS ? 1.08f : 1f;
+				rowHeight = Math.round(rowHeight * densityScale);
+				float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 16)
+						/ (16f * context.getResources().getDisplayMetrics().density);
+				rowHeight = Math.round(rowHeight * Math.max(1f, textScale));
+			}
+			callRowHeight = rowHeight;
+			if (!standard) {
+				org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList layout =
+						org.telegram.messenger.yumigram.style.UiStyleManager.layout().chatList;
+				int horizontalInset = layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.FLOATING_SURFACE ? 12
+						: layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 8 : 6;
+				int verticalInset = layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.FLOATING_SURFACE ? 4
+						: layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 3 : 1;
+				org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface surfaceKind =
+						layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES
+								? org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE
+								: org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD;
 				android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
 				mask.setColor(android.graphics.Color.WHITE);
-				mask.setCornerRadius(dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius));
+				org.telegram.messenger.yumigram.style.ShapeTokens shapes =
+						org.telegram.messenger.yumigram.style.UiStyleManager.shapes();
+				int radius = surfaceKind == org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE
+						? shapes.sectionRadius : shapes.cardRadius;
+				mask.setCornerRadius(dp(radius));
+				android.graphics.drawable.Drawable surface = org.telegram.messenger.yumigram.style.StyleComponentFactory
+						.createSurface(resourcesProvider, surfaceKind);
 				setBackground(new android.graphics.drawable.RippleDrawable(
 						android.content.res.ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, resourcesProvider)),
-						org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(resourcesProvider,
-								org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD), mask));
+						new android.graphics.drawable.InsetDrawable(surface, dp(horizontalInset), dp(verticalInset), dp(horizontalInset), dp(verticalInset)),
+						new android.graphics.drawable.InsetDrawable(mask, dp(horizontalInset), dp(verticalInset), dp(horizontalInset), dp(verticalInset))));
 				setClipToOutline(true);
 			}
 
 			profileSearchCell = new ProfileSearchCell(context);
-			profileSearchCell.setCallCellStyle();
+			profileSearchCell.setCallCellStyle(callRowHeight);
 			profileSearchCell.setPadding(LocaleController.isRTL ? AndroidUtilities.dp(32) : 0, 0, LocaleController.isRTL ? 0 : AndroidUtilities.dp(32), 0);
 			profileSearchCell.setSublabelOffset(AndroidUtilities.dp(LocaleController.isRTL ? 2 : -2), -AndroidUtilities.dp(7));
 			FrameLayout.LayoutParams profileParams = (FrameLayout.LayoutParams)
 					LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT);
 			if (!standard) {
-				int horizontal = org.telegram.messenger.yumigram.style.UiStyleManager.spacing().navigationInset;
+				org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList layout =
+						org.telegram.messenger.yumigram.style.UiStyleManager.layout().chatList;
+				int horizontal = layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.FLOATING_SURFACE ? 12
+						: layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 8 : 6;
 				profileParams.leftMargin = dp(horizontal);
 				profileParams.rightMargin = dp(horizontal);
-				profileParams.topMargin = dp(3);
-				profileParams.bottomMargin = dp(3);
+				int vertical = layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.FLOATING_SURFACE ? 4
+						: layout == org.telegram.messenger.yumigram.style.InterfaceLayout.ChatList.SPACES ? 3 : 1;
+				profileParams.topMargin = dp(vertical);
+				profileParams.bottomMargin = dp(vertical);
 			}
 			addView(profileSearchCell, profileParams);
 
@@ -487,7 +527,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			checkBox.setColor(-1, Theme.key_windowBackgroundWhite, Theme.key_checkboxCheck);
 			checkBox.setDrawUnchecked(false);
 			checkBox.setDrawBackgroundAsArc(3);
-			addView(checkBox, LayoutHelper.createFrame(24, 24, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 42, 32, 42, 0));
+			addView(checkBox, LayoutHelper.createFrame(24, 24, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 42, callRowHeight - 24, 42, 0));
 		}
 
 		public void setChecked(boolean checked, boolean animated) {

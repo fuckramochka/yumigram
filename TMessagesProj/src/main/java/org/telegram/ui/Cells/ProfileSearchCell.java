@@ -383,9 +383,15 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
     }
 
     private boolean callCellStyle;
+    private int callCellHeight = 56;
 
     public void setCallCellStyle() {
+        setCallCellStyle(56);
+    }
+
+    public void setCallCellStyle(int height) {
         callCellStyle = true;
+        callCellHeight = Math.max(48, height);
         customPaints = true;
     }
 
@@ -395,7 +401,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         if (checkBox != null) {
             checkBox.measure(MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.EXACTLY));
         }
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), callCellStyle ? dp(56) : (dp(60) + (useSeparator ? 1 : 0)));
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), callCellStyle ? dp(callCellHeight) : (dp(60) + (useSeparator ? 1 : 0)));
     }
 
     @Override
@@ -552,7 +558,9 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
                 namePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                 namePaint.setTypeface(AndroidUtilities.bold());
             }
-            namePaint.setTextSize(dp(callCellStyle ? 15 : 16));
+            namePaint.setTextSize(callCellStyle
+                    ? org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 15)
+                    : dp(16));
             if (encryptedChat != null) {
                 namePaint.setColor(Theme.getColor(Theme.key_chats_secretName, resourcesProvider));
             } else {
@@ -727,7 +735,9 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
             if (statusPaint == null) {
                 statusPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             }
-            statusPaint.setTextSize(dp(callCellStyle ? 13f : 15));
+            statusPaint.setTextSize(callCellStyle
+                    ? org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 13)
+                    : dp(15));
             if (currentStatusPaint == Theme.dialogs_offlinePaint) {
                 statusPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText3, resourcesProvider));
             } else if (currentStatusPaint == Theme.dialogs_onlinePaint) {
