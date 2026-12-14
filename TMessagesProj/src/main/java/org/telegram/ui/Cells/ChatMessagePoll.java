@@ -61,6 +61,8 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.utils.CountdownTimer;
 import org.telegram.messenger.utils.DrawableUtils;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
@@ -1697,6 +1699,12 @@ class ChatMessagePoll {
         final boolean todoAllowed = todo && cell.currentMessageObject.canCompleteTodo();
         final boolean isVotedButHiddenResults = cell.pollVoted && !hasResults && hideResults;
         final int buttonAlpha = (int) (animateAnswerAlpha && !isVotedButHiddenResults ? 255 * Math.min((cell.pollUnvoteInProgress ? 1.0f - animationProgress : animationProgress) / 0.3f, 1.0f) : 255);
+        final InterfaceStyle interfaceStyle = UiStyleManager.getCurrent();
+        final int resultBarHeight = dp(interfaceStyle == InterfaceStyle.MD3_PIXEL ? 4
+                : interfaceStyle == InterfaceStyle.LIQUID_GLASS_IOS ? 6 : 5);
+        final float resultBarRadius = interfaceStyle == InterfaceStyle.MD3_PIXEL ? dpf2(1.5f)
+                : interfaceStyle == InterfaceStyle.LIQUID_GLASS_IOS ? dpf2(3)
+                : interfaceStyle == InterfaceStyle.YUMI ? dpf2(2.5f) : dp(2);
 
         for (int a = Math.max(cell.firstVisiblePollButton, 0); a <= Math.min(cell.lastVisiblePollButton == -1 ? Integer.MAX_VALUE : cell.lastVisiblePollButton, cell.pollButtons.size() - 1); a++) {
             PollButton button = cell.pollButtons.get(a);
@@ -1813,13 +1821,16 @@ class ChatMessagePoll {
                     final int lineColor = Theme.chat_docBackPaint.getColor();
                     final int lineAlpha = Color.alpha(lineColor);
                     final float lineWidth = width - (withMediaInAnswers ? dp(37.33f) : 0);
+                    final float resultBarTop = bh + dp(6);
                     Theme.chat_docBackPaint.setColor(ColorUtils.setAlphaComponent(color1, 16 * lineAlpha / 255));
-                    cell.rect.set(Math.max(lineWidth * currentPercentProgress - dp(2), 0), bh + dp(6), lineWidth, bh + dp(11));
-                    canvas.drawRoundRect(cell.rect, dp(2), dp(2), Theme.chat_docBackPaint);
+                    cell.rect.set(Math.max(lineWidth * currentPercentProgress - dp(2), 0), resultBarTop,
+                            lineWidth, resultBarTop + resultBarHeight);
+                    canvas.drawRoundRect(cell.rect, resultBarRadius, resultBarRadius, Theme.chat_docBackPaint);
                     Theme.chat_docBackPaint.setColor(lineColor);
 
-                    cell.rect.set(0, bh + dp(6), lineWidth * currentPercentProgress, bh + dp(11));
-                    canvas.drawRoundRect(cell.rect, dp(2), dp(2), Theme.chat_docBackPaint);
+                    cell.rect.set(0, resultBarTop, lineWidth * currentPercentProgress,
+                            resultBarTop + resultBarHeight);
+                    canvas.drawRoundRect(cell.rect, resultBarRadius, resultBarRadius, Theme.chat_docBackPaint);
                 }
 
                 if (drawChosenCheckbox) {
