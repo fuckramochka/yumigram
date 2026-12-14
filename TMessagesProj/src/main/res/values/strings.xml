@@ -12556,6 +12556,12 @@
     <string name="YumiEventAiRequestFailed">AI request failed</string>
     <string name="YumiEventEqConnected">Equalizer connected</string>
     <string name="YumiEventEqFailed">Equalizer unavailable</string>
+    <string name="YumiEventTrackPlayStarted">Music playback started</string>
+    <string name="YumiEventTrackPlayPaused">Music playback paused</string>
+    <string name="YumiEventTrackPlayFailed">Music playback could not start</string>
+    <string name="YumiEventSleepTimerStarted">Sleep timer started</string>
+    <string name="YumiEventSleepTimerCancelled">Sleep timer cancelled</string>
+    <string name="YumiEventSleepTimerFailed">Sleep timer could not be saved</string>
     <string name="YumiEventPluginError">Plugin error</string>
     <string name="YumiEventMediaExported">View-once media saved</string>
     <string name="YumiEventMediaExportFailed">View-once media export failed</string>

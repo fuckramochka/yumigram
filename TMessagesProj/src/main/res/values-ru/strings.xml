@@ -773,6 +773,12 @@
     <string name="YumiEventAiRequestFailed">Ошибка запроса к ИИ</string>
     <string name="YumiEventEqConnected">Эквалайзер подключён</string>
     <string name="YumiEventEqFailed">Эквалайзер недоступен</string>
+    <string name="YumiEventTrackPlayStarted">Воспроизведение музыки началось</string>
+    <string name="YumiEventTrackPlayPaused">Воспроизведение музыки приостановлено</string>
+    <string name="YumiEventTrackPlayFailed">Не удалось запустить музыку</string>
+    <string name="YumiEventSleepTimerStarted">Таймер сна запущен</string>
+    <string name="YumiEventSleepTimerCancelled">Таймер сна отменён</string>
+    <string name="YumiEventSleepTimerFailed">Не удалось сохранить таймер сна</string>
     <string name="YumiEventPluginError">Ошибка плагина</string>
     <string name="YumiEventMediaExported">Одноразовое медиа сохранено</string>
     <string name="YumiEventMediaExportFailed">Не удалось сохранить одноразовое медиа</string>

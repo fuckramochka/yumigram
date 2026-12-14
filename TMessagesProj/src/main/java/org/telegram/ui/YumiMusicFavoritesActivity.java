@@ -158,18 +158,29 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
         MessageObject playing = controller.getPlayingMessageObject();
         if (playing != null && playing.currentAccount == currentAccount
                 && playing.getDialogId() == selected.getDialogId() && playing.getId() == selected.getId()) {
-            if (controller.isMessagePaused()) controller.playMessage(playing);
-            else controller.pauseMessage(playing);
+            boolean resume = controller.isMessagePaused();
+            boolean changed = resume ? controller.playMessage(playing) : controller.pauseMessage(playing);
+            org.telegram.messenger.yumigram.YumiDiagnostics.record(!changed
+                    ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_FAILED
+                    : resume ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_STARTED
+                    : org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_PAUSED);
+            if (!changed && getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
+                    YumiLocale.getString(R.string.YumiMusicFavoritesPlayFailed), android.widget.Toast.LENGTH_LONG).show();
             if (getParentActivity() != null)
                 new org.telegram.ui.Components.AudioPlayerAlert(getParentActivity(), getResourceProvider()).show();
             return;
         }
         ArrayList<MessageObject> queue = new ArrayList<>(tracks);
         if (!controller.setPlaylistPreservingOrder(queue, selected, owner)) {
+            org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                    org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_FAILED);
             if (getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
                     YumiLocale.getString(R.string.YumiMusicFavoritesPlayFailed), android.widget.Toast.LENGTH_LONG).show();
-        } else if (getParentActivity() != null) {
-            new org.telegram.ui.Components.AudioPlayerAlert(getParentActivity(), getResourceProvider()).show();
+        } else {
+            org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                    org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_STARTED);
+            if (getParentActivity() != null)
+                new org.telegram.ui.Components.AudioPlayerAlert(getParentActivity(), getResourceProvider()).show();
         }
     }
 

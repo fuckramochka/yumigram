@@ -221,7 +221,12 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
         builder.setItems(labels, (dialog, which) -> {
             if (which >= 0 && which < 4) startSleepTimer((which + 1) * 15);
             else if (which == 4) { showCustomSleepTimer(); return; }
-            else YumiPlayerController.cancelSleepTimer();
+            else {
+                boolean active = YumiPlayerController.isSleepTimerActive();
+                YumiPlayerController.cancelSleepTimer();
+                if (active) org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                        org.telegram.messenger.yumigram.YumiDiagnostics.Event.SLEEP_TIMER_CANCELLED);
+            }
             updateList();
         });
         showDialog(builder.create());
@@ -251,7 +256,11 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
     }
 
     private void startSleepTimer(int minutes) {
-        if (!YumiPlayerController.startSleepTimer(minutes) && getParentActivity() != null) {
+        boolean started = YumiPlayerController.startSleepTimer(minutes);
+        org.telegram.messenger.yumigram.YumiDiagnostics.record(started
+                ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.SLEEP_TIMER_STARTED
+                : org.telegram.messenger.yumigram.YumiDiagnostics.Event.SLEEP_TIMER_FAILED);
+        if (!started && getParentActivity() != null) {
             showDialog(new AlertDialog.Builder(getParentActivity())
                     .setMessage(YumiLocale.getString(R.string.YumiSleepTimerSaveFailed))
                     .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());

@@ -798,6 +798,12 @@
     <string name="YumiEventAiRequestFailed">Помилка запиту до ШІ</string>
     <string name="YumiEventEqConnected">Еквалайзер підключено</string>
     <string name="YumiEventEqFailed">Еквалайзер недоступний</string>
+    <string name="YumiEventTrackPlayStarted">Відтворення музики розпочато</string>
+    <string name="YumiEventTrackPlayPaused">Відтворення музики призупинено</string>
+    <string name="YumiEventTrackPlayFailed">Не вдалося запустити музику</string>
+    <string name="YumiEventSleepTimerStarted">Таймер сну запущено</string>
+    <string name="YumiEventSleepTimerCancelled">Таймер сну скасовано</string>
+    <string name="YumiEventSleepTimerFailed">Не вдалося зберегти таймер сну</string>
     <string name="YumiEventPluginError">Помилка плагіна</string>
     <string name="YumiEventMediaExported">Одноразове медіа збережено</string>
     <string name="YumiEventMediaExportFailed">Не вдалося зберегти одноразове медіа</string>

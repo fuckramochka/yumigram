@@ -21,6 +21,9 @@ public final class YumiDiagnostics {
         ANALYSIS_FAILED(Component.AI, true),
         AI_REQUEST_FAILED(Component.AI, true),
         EQ_CONNECTED(Component.PLAYER, false), EQ_FAILED(Component.PLAYER, true),
+        TRACK_PLAY_STARTED(Component.PLAYER, false), TRACK_PLAY_PAUSED(Component.PLAYER, false),
+        TRACK_PLAY_FAILED(Component.PLAYER, true), SLEEP_TIMER_STARTED(Component.PLAYER, false),
+        SLEEP_TIMER_CANCELLED(Component.PLAYER, false), SLEEP_TIMER_FAILED(Component.PLAYER, true),
         PLUGIN_ERROR(Component.PLUGINS, true),
         MEDIA_EXPORT_SUCCEEDED(Component.MEDIA, false), MEDIA_EXPORT_FAILED(Component.MEDIA, true),
         MEDIA_EXPORT_DENIED(Component.MEDIA, false);
