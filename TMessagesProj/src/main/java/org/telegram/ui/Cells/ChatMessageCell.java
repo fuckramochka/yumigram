@@ -22175,6 +22175,20 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 } else {
                     rad = dp(UiStyleManager.bubbleRadius());
                 }
+                switch (UiStyleManager.getCurrent()) {
+                    case MD3_PIXEL:
+                        rad = Math.min(rad, dp(5));
+                        break;
+                    case LIQUID_GLASS_IOS:
+                        rad = Math.min(dp(12), Math.max(rad, dp(7)));
+                        break;
+                    case YUMI:
+                        rad = Math.min(dp(9), Math.max(rad, dp(5)));
+                        break;
+                    case STANDARD_TELEGRAM:
+                    default:
+                        break;
+                }
 
                 int x = (int) (photoImage.getImageX() + dp(9));
                 int y = (int) (photoImage.getImageY() + dp(6));

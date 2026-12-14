@@ -175,6 +175,8 @@ These are structural directions, not a claim that all corresponding screens are 
   3dp rail and radius calculation. Theme-derived peer colors and reply hit targets are unchanged.
 - Media timestamp surfaces follow the same visual language: MD3 uses tighter corners, Glass uses
   a soft capsule, and Yumi uses a medium rounded card; Standard retains Telegram's radius exactly.
+- Video duration and media-info overlays use the same MD3, Glass and Yumi corner ranges as their
+  timestamp chips, while Standard retains the original bubble-derived radius.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
   each miniature shows a conversation list, profile identity, message bubble, compact player and navigation sample,
   with the selected variant's typography and geometry; each variant's saved density, text-scale,
