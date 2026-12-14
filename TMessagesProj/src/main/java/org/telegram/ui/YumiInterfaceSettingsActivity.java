@@ -1755,14 +1755,19 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                         int action = actions.get(which);
                         if (action == 0) {
                             showYumiSpaceNameDialog(filter);
-                        } else if (canEditSpace(filter.id) && org.telegram.messenger.yumigram.style.YumiSpaceOrder.move(
-                                currentAccount, filter.id, action, filters)) {
-                            org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
-                                    R.string.YumiSpacesTitle, YumiLocale.getString(R.string.YumiHistoryCurrentOrder),
-                                    YumiLocale.getString(action < 0
-                                            ? R.string.YumiSpaceMoveEarlier : R.string.YumiSpaceMoveLater));
-                            updateList();
-                            refreshYumiSpaces();
+                        } else if (canEditSpace(filter.id)) {
+                            java.util.List<Integer> before = org.telegram.messenger.yumigram.style.YumiSpaceOrder
+                                    .orderedCustomIds(currentAccount, filters);
+                            if (org.telegram.messenger.yumigram.style.YumiSpaceOrder.move(
+                                    currentAccount, filter.id, action, filters)) {
+                                java.util.List<Integer> after = org.telegram.messenger.yumigram.style.YumiSpaceOrder
+                                        .orderedCustomIds(currentAccount, filters);
+                                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
+                                        R.string.YumiSpacesTitle, describeSpaceOrder(before, filters),
+                                        describeSpaceOrder(after, filters));
+                                updateList();
+                                refreshYumiSpaces();
+                            }
                         }
                     }).show();
             return true;
@@ -1791,10 +1796,26 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         if (requested.size() != previous.size() || requested.equals(previous)) return;
         org.telegram.messenger.yumigram.style.YumiSpaceOrder.setCustomOrder(currentAccount, requested, filters);
         org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
-                R.string.YumiSpacesTitle, YumiLocale.getString(R.string.YumiHistoryCurrentOrder),
-                YumiLocale.getString(R.string.YumiSpaceReorder));
+                R.string.YumiSpacesTitle, describeSpaceOrder(previous, filters),
+                describeSpaceOrder(requested, filters));
         refreshYumiSpaces();
         updateList();
+    }
+
+    private String describeSpaceOrder(java.util.List<Integer> ids,
+                                      ArrayList<MessagesController.DialogFilter> filters) {
+        StringBuilder order = new StringBuilder();
+        for (Integer id : ids) {
+            if (id == null) continue;
+            for (MessagesController.DialogFilter filter : filters) {
+                if (filter.id != id) continue;
+                if (order.length() > 0) order.append(" → ");
+                order.append(org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(
+                        currentAccount, filter.id, filter.name));
+                break;
+            }
+        }
+        return order.length() == 0 ? YumiLocale.getString(R.string.YumiSpacesTitle) : order.toString();
     }
 
     /** Refreshes the Yumi folder projection without rebuilding every open screen. */
