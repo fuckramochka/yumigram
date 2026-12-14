@@ -104,6 +104,9 @@ class MenuItemRecord(
         } catch (e: Exception) {
             PluginTestSession.record(pluginId, "menu_click_error", menuType, e)
             FileLog.e(e)
+        } catch (e: LinkageError) {
+            PluginTestSession.record(pluginId, "menu_click_error", menuType, e)
+            FileLog.e(e)
         }
     }
 
@@ -117,6 +120,9 @@ class MenuItemRecord(
         try {
             onLongClickCallback?.call(contextData)
         } catch (e: Exception) {
+            PluginTestSession.record(pluginId, "menu_long_click_error", menuType, e)
+            FileLog.e(e)
+        } catch (e: LinkageError) {
             PluginTestSession.record(pluginId, "menu_long_click_error", menuType, e)
             FileLog.e(e)
         }
