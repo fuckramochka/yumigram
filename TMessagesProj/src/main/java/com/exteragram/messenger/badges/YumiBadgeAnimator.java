@@ -31,7 +31,6 @@ final class YumiBadgeAnimator extends ImageView {
             strength = motion / 2f;
             mark.frame(Math.round(a.getAnimatedFraction() * 1000), strength);
         });
-        setOnClickListener(v -> replay());
     }
 
     void replay() {

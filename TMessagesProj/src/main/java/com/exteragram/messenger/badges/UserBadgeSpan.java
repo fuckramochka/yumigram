@@ -65,6 +65,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
         String name = LocaleController.getString(TITLES[badge]);
         YumiBadgeAnimator preview = new YumiBadgeAnimator(host.getContext(), badge);
         preview.setContentDescription(name);
+        preview.setOnClickListener(v -> preview.replay());
         new AlertDialog.Builder(host.getContext()).setTitle(name)
                 .setView(preview, 140)
                 .setMessage(LocaleController.getString(DESCRIPTIONS[badge]))
