@@ -269,8 +269,9 @@ public final class AgentTaskRunner {
                         return;
                     }
                     analysisFailed = true;
-                    if (!TextUtils.isEmpty(error))
-                        org.telegram.messenger.FileLog.e("Yumi research analysis failed: " + error);
+                    // Provider error bodies can contain sensitive request metadata. Keep only the
+                    // failure category in the app log; the user receives a localized retry hint.
+                    org.telegram.messenger.FileLog.e("Yumi research source analysis failed");
                     finish(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiResearchFailed), selected, false);
                 });
             }
