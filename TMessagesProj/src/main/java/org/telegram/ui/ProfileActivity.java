@@ -3911,7 +3911,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 bottomButtonContainer[a] = new FrameLayout(context);
 
                     bottomButton[a] = new ButtonWithCounterView(context, resourcesProvider);
-                bottomButton[a].setRoundRadius(dp(19));
+                int storyButtonRadius = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                        == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                        ? 19 : Math.min(28, org.telegram.messenger.yumigram.style.UiStyleManager.shapes().buttonRadius);
+                bottomButton[a].setRoundRadius(dp(storyButtonRadius));
                 bottomButton[a].setUseWrapContent(true);
                 bottomButton[a].setPadding(dp(16), 0, dp(16), 0);
                 if (a == 0) {
