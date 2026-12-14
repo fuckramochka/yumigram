@@ -675,19 +675,19 @@ public class MessageDrawable extends Drawable {
         int color;
         switch (style) {
             case MD3_PIXEL:
-                strength = 0.15f;
-                width = 0.9f;
+                strength = 0.24f;
+                width = 1.05f;
                 color = getColor(Theme.key_chat_messagePanelText);
                 break;
             case LIQUID_GLASS_IOS:
-                strength = 0.22f;
-                width = 0.75f;
+                strength = 0.28f;
+                width = 0.8f;
                 color = getColor(Theme.key_windowBackgroundWhiteGrayText);
                 break;
             case YUMI:
             default:
-                strength = 0.12f;
-                width = 0.85f;
+                strength = 0.20f;
+                width = 1f;
                 color = getColor(Theme.key_featuredStickers_addButton);
                 break;
         }

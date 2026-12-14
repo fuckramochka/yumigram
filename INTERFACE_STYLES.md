@@ -38,6 +38,9 @@ These are structural directions, not a claim that all corresponding screens are 
 - `ThemeRoles` resolves semantic colors through Telegram's current theme provider.
 - `StyleComponentFactory` builds card, module and message surfaces from theme roles plus the active
   shape contract; preview cards request a target variant without swapping the live UI.
+- Message bubbles now use a more visible per-variant contour: a crisp text-tone stroke for MD3,
+  a restrained glass edge, and a theme-accent edge for Yumi. Standard continues to use Telegram's
+  original drawable without the Yumigram contour.
 - Shared action-menu rows follow the active variant's hit-height, inset, corner and type metrics;
   Standard keeps Telegram's existing menu rows.
 - Shared alert dialogs follow each variant's row height, inset, text scale and button silhouette,
