@@ -124,6 +124,9 @@ These are structural directions, not a claim that all corresponding screens are 
   Schema 3 reads schema-1 and schema-2 profiles and defaults the new text-scale field; the interface
   settings screen exposes compact, default and large text scale; changing these controls reapplies
   the active UI while preserving all Telegram theme settings.
+- The Android system animation scale is honored in every variant, including Standard; pre-26 devices
+  use the system animator-duration setting. The per-variant reduced-motion preference remains
+  independent and is available only for non-Standard styles.
 - Reduced motion shortens the main navigation, chat-header width changes, profile search, media-header, profile page, avatar
   progress and tab reorder transitions, chat action mode, sheet presentation, story visibility,
   chat-space/folder selection, unread-banner and
