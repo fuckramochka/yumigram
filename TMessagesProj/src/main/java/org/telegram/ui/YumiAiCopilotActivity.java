@@ -2048,10 +2048,17 @@ public class YumiAiCopilotActivity extends BaseFragment {
                             YumiLocale.getString(dialogId > 0 ? R.string.YumiAiRenameContactTitle : R.string.YumiAiRenameGroupTitle),
                             YumiLocale.formatString("YumiAiRenamePreview", R.string.YumiAiRenamePreview,
                                     flattenConfirmationText(chatName), flattenConfirmationText(newTitle)), YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.Rename), false,
-                            () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> YumiAgentEngine.confirmRenameChat(account, dialogId, newTitle, new YumiAgentEngine.AgentCallback() {
-                                @Override public void onResponse(String result) { AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(thinkingEntry, thinkingPos, result)); }
-                                @Override public void onError(String error) { AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(thinkingEntry, thinkingPos, error)); }
-                            }));
+                            () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner)) {
+                                    completeThinkingEntry(thinkingEntry, thinkingPos,
+                                            YumiLocale.getString(R.string.YumiAiActionCancelled));
+                                    return;
+                                }
+                                YumiAgentEngine.confirmRenameChat(account, dialogId, newTitle, new YumiAgentEngine.AgentCallback() {
+                                    @Override public void onResponse(String result) { AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(thinkingEntry, thinkingPos, result)); }
+                                    @Override public void onError(String error) { AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(thinkingEntry, thinkingPos, error)); }
+                                });
+                            });
                 });
             }
 
@@ -2079,10 +2086,17 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiProfileChangePending));
                     org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), requestAccount, requestOwner, YumiLocale.getString(R.string.YumiAiConfirmProfileTitle),
                             changes.toString(), YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.Save), false,
-                            () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> YumiAgentEngine.confirmProfileUpdate(account, firstName, lastName, bio, new YumiAgentEngine.AgentCallback() {
-                                @Override public void onResponse(String result) { AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(thinkingEntry, thinkingPos, result)); }
-                                @Override public void onError(String error) { AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(thinkingEntry, thinkingPos, error)); }
-                            }));
+                            () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner)) {
+                                    completeThinkingEntry(thinkingEntry, thinkingPos,
+                                            YumiLocale.getString(R.string.YumiAiActionCancelled));
+                                    return;
+                                }
+                                YumiAgentEngine.confirmProfileUpdate(account, firstName, lastName, bio, new YumiAgentEngine.AgentCallback() {
+                                    @Override public void onResponse(String result) { AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(thinkingEntry, thinkingPos, result)); }
+                                    @Override public void onError(String error) { AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(thinkingEntry, thinkingPos, error)); }
+                                });
+                            });
                 });
             }
 
