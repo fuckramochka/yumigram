@@ -16070,6 +16070,41 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
                         f.presentFragment(new YumiDiagnosticsActivity());
                     }).withSearchTerms(diagnosticsTerms));
+            int pageGuid = 0x2ffffffd;
+            while (!usedYumiIds.add(pageGuid)) pageGuid--;
+            String yumiSettingsTitle = getString(R.string.YumiSettings);
+            String yumiSettingsPath = getString(R.string.Settings) + " › " + yumiSettingsTitle;
+            results.add(new SearchResult(pageGuid--, yumiSettingsTitle, yumiSettingsPath,
+                    R.drawable.settings_features, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                        f.presentFragment(new YumiSettingsActivity());
+                    }).withSearchTerms(yumiSettingsTitle + " Yumigram Yumi settings hub настройки юмиграм налаштування юміграма"));
+            while (!usedYumiIds.add(pageGuid)) pageGuid--;
+            String interfaceTitle = getString(R.string.YumiMenuInterface);
+            String interfacePath = yumiSettingsTitle + " › " + interfaceTitle;
+            results.add(new SearchResult(pageGuid--, interfaceTitle, interfacePath,
+                    R.drawable.yumi_category_interface, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                        f.presentFragment(YumiSettingsActivity.pageForSearch("interface", R.string.YumiMenuInterface, "interface style"));
+                    }).withSearchTerms(interfaceTitle + " interface style glass pixel material theme appearance design density navigation message shape інтерфейс стиль оформлення дизайн оформление тема плотность"));
+            while (!usedYumiIds.add(pageGuid)) pageGuid--;
+            String updatesTitle = getString(R.string.YumiMenuUpdate);
+            String updatesPath = yumiSettingsTitle + " › " + updatesTitle;
+            results.add(new SearchResult(pageGuid--, updatesTitle, updatesPath,
+                    R.drawable.yumi_category_update, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                        YumiUpdateActivity page = new YumiUpdateActivity();
+                        page.searchItemId = YumiUpdateActivity.searchItemIdForQuery("update release apk");
+                        f.presentFragment(page);
+                    }).withSearchTerms(updatesTitle + " update updates releases version download apk stable developer build actions github checksum обновление обновления релиз версия скачать сборка разработчики оновлення реліз версія завантажити"));
+            while (!usedYumiIds.add(pageGuid)) pageGuid--;
+            String badgesTitle = getString(R.string.YumigramBadgeTitle);
+            String badgesPath = yumiSettingsTitle + " › " + badgesTitle;
+            results.add(new SearchResult(pageGuid, badgesTitle, badgesPath,
+                    R.drawable.yumi_category_badge, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                        com.exteragram.messenger.badges.UserBadgeSpan.showGallery(f.getFragmentView());
+                    }).withSearchTerms(badgesTitle + " badge badges animation sign contour frame layers pixel animation бейдж бейджи значок значки анимация бейджі значки анімація"));
             com.exteragram.messenger.plugins.PluginsController pluginController =
                     com.exteragram.messenger.plugins.PluginsController.getInstance();
             int pluginGuid = 0x30000000;
