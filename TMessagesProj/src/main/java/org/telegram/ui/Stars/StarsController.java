@@ -239,11 +239,17 @@ public class StarsController {
                         updatedSubscriptions = true;
                     }
 
-                    if (this.balance.amount != r.balance.amount) {
-                        updatedBalance = true;
+                    // A status response may be incomplete while Telegram is
+                    // loading or temporarily returning a partial Stars object.
+                    // Preserve the last valid amount so settings can always
+                    // render its synchronous balance label safely.
+                    if (r.balance != null) {
+                        if (this.balance == null || this.balance.amount != r.balance.amount) {
+                            updatedBalance = true;
+                        }
+                        this.balance = r.balance;
+                        this.minus = 0;
                     }
-                    this.balance = r.balance;
-                    this.minus = 0;
                 }
                 balanceLoading = false;
                 balanceLoaded = true;
