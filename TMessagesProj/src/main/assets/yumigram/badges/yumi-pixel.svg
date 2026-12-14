@@ -1,9 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-  <path id="base" d="M9 17h6v6h-6Z" fill="#00857c" data-start="0" data-duration="340" data-x="-4" data-y="6" data-angle="45"/>
-  <path id="stem" d="M9 11h6v6h-6Z" fill="#00857c" data-start="54" data-duration="340" data-x="6" data-y="4" data-angle="-45"/>
-  <path id="left" d="M5 6h5v5h-5Z" fill="#00857c" data-start="108" data-duration="340" data-x="-8" data-y="-4" data-angle="90"/>
-  <path id="right" d="M14 6h5v5h-5Z" fill="#00857c" data-start="162" data-duration="340" data-x="8" data-y="-4" data-angle="-90"/>
-  <path id="crown-left" d="M1 1h5v5h-5Z" fill="#00857c" data-start="216" data-duration="340" data-x="-3" data-y="-5" data-angle="90"/>
-  <path id="crown-right" d="M18 1h5v5h-5Z" fill="#00857c" data-start="270" data-duration="340" data-x="3" data-y="-5" data-angle="-90"/>
-  <path id="spark" d="M10 2h3v3h-3Z" fill="#00857c" data-start="324" data-duration="340" data-x="0" data-y="-4" data-angle="180"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-linecap="square" stroke-linejoin="miter">
+  <path id="left-arm-outer" d="M3 3h5v5H3Z" fill="#00857c" data-start="0" data-duration="340" data-x="-6" data-y="-5" data-angle="-45"/>
+  <path id="left-arm-inner" d="M7 7h5v5H7Z" fill="#00857c" data-start="72" data-duration="340" data-x="-4" data-y="-3" data-angle="-30"/>
+  <path id="right-arm-outer" d="M16 3h5v5h-5Z" fill="#00857c" data-start="144" data-duration="340" data-x="6" data-y="-5" data-angle="45"/>
+  <path id="right-arm-inner" d="M12 7h5v5h-5Z" fill="#00857c" data-start="216" data-duration="340" data-x="4" data-y="-3" data-angle="30"/>
+  <path id="stem-upper" d="M10 12h4v5h-4Z" fill="#00857c" data-start="288" data-duration="340" data-x="0" data-y="4" data-angle="0"/>
+  <path id="stem-lower" d="M10 17h4v5h-4Z" fill="#00857c" data-start="360" data-duration="340" data-x="0" data-y="6" data-angle="0"/>
 </svg>
