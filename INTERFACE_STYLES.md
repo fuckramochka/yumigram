@@ -181,6 +181,8 @@ These are structural directions, not a claim that all corresponding screens are 
   metadata keeps a consistent silhouette across normal media and link cards.
 - Media fills and gradient covers inside link previews use the active compact-media radius; Standard
   keeps Telegram's original 4 dp link-image corners.
+- Media thumbnails and duration chips embedded in poll explanations follow the same compact-media
+  and overlay contracts; Standard retains its original 6 dp thumbnail and capsule label.
 - Voice-message waveforms use distinct bar spacing and thickness for MD3, Glass and Yumi; seeking,
   waveform data and theme-derived progress colors remain shared, and Standard keeps Telegram's 3/2 dp bars.
 - Audio progress sliders use style-specific track thickness and idle/pressed thumb radii while keeping

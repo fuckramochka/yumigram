@@ -28,6 +28,8 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.WebFile;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ClipRoundedDrawable;
@@ -69,7 +71,9 @@ public class PollContentDrawable extends Drawable implements DownloadController.
 
     public PollContentDrawable(int currentAccount, ViewGroup parent, Theme.ResourcesProvider resourcesProvider, boolean isExplanation) {
         this.imageReceiver = new ImageReceiver(parent);
-        this.imageReceiver.setRoundRadius(dp(6));
+        int imageRadius = UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? 6 : UiStyleManager.spec().messages.compactMediaRadius;
+        this.imageReceiver.setRoundRadius(dp(imageRadius));
         this.currentAccount = currentAccount;
         this.isExplanation = isExplanation;
         this.radialProgress = new RadialProgress2(parent, resourcesProvider);
@@ -482,8 +486,8 @@ public class PollContentDrawable extends Drawable implements DownloadController.
                     bounds.top + dp(6),
                     bounds.left + videoDurationText.getCurrentWidth() + dp(18),
                     bounds.top + dp(6 + 17),
-                    dp(17 / 2f),
-                    dp(17 / 2f),
+                    UiStyleManager.mediaOverlayRadiusPx(dp(17 / 2f)),
+                    UiStyleManager.mediaOverlayRadiusPx(dp(17 / 2f)),
                     durationBackgroundPaint);
                 videoDurationText.draw(canvas, bounds.left + dp(12), bounds.top + dp(15));
             }
