@@ -2941,7 +2941,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         boolean isYumiFavorite = org.telegram.messenger.yumigram.player.YumiMusicLibrary.isFavorite(
                 messageObject.currentAccount, favoriteOwner, favoriteDocumentId);
         boolean canFavorite = !noforwards && messageObject.isMusic()
-                && !DialogObject.isEncryptedDialog(messageObject.getDialogId());
+                && !DialogObject.isEncryptedDialog(messageObject.getDialogId())
+                && !MessagesController.getInstance(messageObject.currentAccount)
+                .isPeerNoForwards(messageObject.getDialogId());
         o.addIf(canFavorite, R.drawable.outline_saved_24,
                 org.telegram.messenger.yumigram.util.YumiLocale.getString(isYumiFavorite
                         ? R.string.YumiMusicFavoritesRemove : R.string.YumiMusicFavoritesAdd), () -> {

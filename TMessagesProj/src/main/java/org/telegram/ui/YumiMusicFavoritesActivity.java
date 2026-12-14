@@ -125,7 +125,7 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
         if (!ownerCurrent()) { reload(); return; }
         MessageObject selected = (MessageObject) item.object;
         ArrayList<MessageObject> queue = new ArrayList<>(tracks);
-        if (!MediaController.getInstance().setPlaylist(queue, selected, owner, false, null)) {
+        if (!MediaController.getInstance().setPlaylistPreservingOrder(queue, selected, owner)) {
             if (getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
                     YumiLocale.getString(R.string.YumiMusicFavoritesPlayFailed), android.widget.Toast.LENGTH_LONG).show();
         }

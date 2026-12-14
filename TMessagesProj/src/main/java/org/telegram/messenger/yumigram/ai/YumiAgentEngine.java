@@ -386,6 +386,11 @@ public class YumiAgentEngine {
                         }
                         return;
                     case "set_app_settings": {
+                        if (!AgentPermissionManager.canChangeSettings(requestAccount, requestOwner)) {
+                            if (callback != null) callback.onError(YumiLocale.getString(
+                                    org.telegram.messenger.R.string.YumiAiSettingPermissionDenied));
+                            return;
+                        }
                         JSONArray rawChanges = action.optJSONArray("changes");
                         if (rawChanges == null || rawChanges.length() < 2) {
                             if (callback != null) callback.onError(YumiLocale.getString(

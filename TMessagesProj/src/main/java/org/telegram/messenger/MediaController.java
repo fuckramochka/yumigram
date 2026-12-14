@@ -1144,6 +1144,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     private boolean currentAspectRatioFrameLayoutReady;
 
     public MessagesController.SavedMusicList currentSavedMusicList;
+    private boolean currentYumiFavoritesPlaylist;
     private ArrayList<MessageObject> playlist = new ArrayList<>();
     private HashMap<Integer, MessageObject> playlistMap = new HashMap<>();
     private ArrayList<MessageObject> shuffledPlaylist = new ArrayList<>();
@@ -1807,6 +1808,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
     private void clearPlaylist() {
         currentSavedMusicList = null;
+        currentYumiFavoritesPlaylist = false;
         playlist.clear();
         playlistMap.clear();
         shuffledPlaylist.clear();
@@ -2973,7 +2975,19 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public boolean setPlaylist(ArrayList<MessageObject> messageObjects, MessageObject current, long mergeDialogId, boolean loadMusic, PlaylistGlobalSearchParams params, long topicId) {
-        if (playingMessageObject == current) {
+        return setPlaylistInternal(messageObjects, current, mergeDialogId, loadMusic, params, topicId, false);
+    }
+
+    /** Starts an owner-managed queue whose explicit order must be preserved. */
+    public boolean setPlaylistPreservingOrder(ArrayList<MessageObject> messageObjects, MessageObject current, long mergeDialogId) {
+        return setPlaylistInternal(messageObjects, current, mergeDialogId, false, null, 0, true);
+    }
+
+    private boolean setPlaylistInternal(ArrayList<MessageObject> messageObjects, MessageObject current,
+                                        long mergeDialogId, boolean loadMusic,
+                                        PlaylistGlobalSearchParams params, long topicId,
+                                        boolean preserveOrder) {
+        if (!preserveOrder && playingMessageObject == current) {
             int newIdx = playlist.indexOf(current);
             if (newIdx >= 0) {
                 currentPlaylistNum = newIdx;
@@ -2984,12 +2998,14 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         playlistMergeDialogId = mergeDialogId;
         playMusicAgain = !playlist.isEmpty();
         clearPlaylist();
+        currentYumiFavoritesPlaylist = preserveOrder;
         playlistGlobalSearchParams = params;
         playlistTopicId = topicId;
         boolean isSecretChat = !messageObjects.isEmpty() && DialogObject.isEncryptedDialog(messageObjects.get(0).getDialogId());
         int minId = Integer.MAX_VALUE;
         int maxId = Integer.MIN_VALUE;
-        for (int a = messageObjects.size() - 1; a >= 0; a--) {
+        for (int step = 0; step < messageObjects.size(); step++) {
+            int a = preserveOrder ? step : messageObjects.size() - 1 - step;
             MessageObject messageObject = messageObjects.get(a);
             if (messageObject.isMusic()) {
                 int id = messageObject.getId();
@@ -3001,7 +3017,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 playlistMap.put(id, messageObject);
             }
         }
-        sortPlaylist();
+        if (!preserveOrder) sortPlaylist();
         currentPlaylistNum = playlist.indexOf(current);
         if (currentPlaylistNum == -1) {
             clearPlaylist();
@@ -3184,7 +3200,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     
     // saved music lists are stored top to bottom, while chat playlists are stored oldest first
     private boolean isPlaylistOrderReversed() {
-        return currentSavedMusicList != null ? !SharedConfig.playOrderReversed : SharedConfig.playOrderReversed;
+        return currentSavedMusicList != null || currentYumiFavoritesPlaylist
+                ? !SharedConfig.playOrderReversed : SharedConfig.playOrderReversed;
     }
 
     private boolean traversePlaylist(ArrayList<MessageObject> playlist, int direction) {

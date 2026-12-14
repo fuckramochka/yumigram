@@ -74,6 +74,10 @@ public final class YumiMusicLibrary {
                 || message.messageOwner.noforwards || DialogObject.isEncryptedDialog(message.getDialogId())) return false;
         int account = message.currentAccount;
         if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || account != UserConfig.selectedAccount) return false;
+        // Some protected groups and channels apply no-forward at peer level while
+        // the individual message flag is unset. Do not make those tracks
+        // available from the cross-chat favorites queue.
+        if (MessagesController.getInstance(account).isPeerNoForwards(message.getDialogId())) return false;
         long owner = UserConfig.getInstance(account).getClientUserId();
         File directory = directory(account, owner);
         TLRPC.Document document = message.getDocument();

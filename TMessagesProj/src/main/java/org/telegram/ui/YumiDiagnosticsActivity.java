@@ -127,16 +127,15 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             if (row.time < cutoff || errors && !row.event.error || category != 0 && category != group) continue;
             String line = format.format(new Date(row.time)) + " · " + names[group] + "\n"
                     + getString(row.event.error ? R.string.YumiLogError : R.string.YumiLogInfo) + " · " + eventName(row.event);
-            if (!line.toLowerCase(Locale.ROOT).contains(query)) continue;
+            String details = row.event == YumiDiagnostics.Event.FATAL_CRASH
+                    ? YumiDiagnostics.crashDetails(row.time) : "";
+            String trace = details.isEmpty() ? "" : getString(R.string.YumiLogCrashTrace) + "\n" + details;
+            if (!(line + "\n" + trace).toLowerCase(Locale.ROOT).contains(query)) continue;
             items.add(UItem.asShadow(line));
             report.append("\n\n").append(line);
-            if (row.event == YumiDiagnostics.Event.FATAL_CRASH) {
-                String details = YumiDiagnostics.crashDetails(row.time);
-                if (!details.isEmpty()) {
-                    String trace = getString(R.string.YumiLogCrashTrace) + "\n" + details;
-                    items.add(UItem.asShadow(trace));
-                    report.append("\n").append(trace);
-                }
+            if (!trace.isEmpty()) {
+                items.add(UItem.asShadow(trace));
+                report.append("\n").append(trace);
             }
             found++;
         }

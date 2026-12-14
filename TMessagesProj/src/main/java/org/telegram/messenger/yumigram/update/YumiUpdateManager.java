@@ -26,12 +26,10 @@ import org.telegram.messenger.DispatchQueue2;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -58,6 +56,7 @@ public class YumiUpdateManager {
     private static final String KEY_LAST_NOTIFIED_TAG = "last_notified_tag";
     private static final long AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private static final long AUTO_RETRY_INTERVAL_MS = 15L * 60L * 1000L;
+    private static final int MAX_RELEASE_RESPONSE_BYTES = 2 * 1024 * 1024;
     private static volatile boolean isDownloading = false;
     private static volatile boolean cancelDownloadRequested = false;
     private static volatile boolean pauseDownloadRequested = false;
@@ -398,15 +397,22 @@ public class YumiUpdateManager {
                     return;
                 }
 
-                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                StringBuilder jsonBuilder = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    jsonBuilder.append(line);
+                long declaredLength = conn.getContentLengthLong();
+                if (declaredLength > MAX_RELEASE_RESPONSE_BYTES)
+                    throw new java.io.IOException("GitHub release response is too large");
+                ByteArrayOutputStream response = new ByteArrayOutputStream(
+                        declaredLength > 0 ? (int) declaredLength : 8192);
+                try (InputStream input = conn.getInputStream()) {
+                    byte[] chunk = new byte[8192];
+                    int count;
+                    while ((count = input.read(chunk)) != -1) {
+                        if (response.size() + count > MAX_RELEASE_RESPONSE_BYTES)
+                            throw new java.io.IOException("GitHub release response is too large");
+                        response.write(chunk, 0, count);
+                    }
                 }
-                reader.close();
 
-                JSONObject root = new JSONObject(jsonBuilder.toString());
+                JSONObject root = new JSONObject(response.toString(StandardCharsets.UTF_8.name()));
                 String tagName = root.optString("tag_name");
                 String name = root.optString("name", tagName);
                 String body = root.optString("body", "");
@@ -632,7 +638,13 @@ public class YumiUpdateManager {
                     if (callback == null) return;
                     if (paused) callback.onPaused();
                     else if (cancelled) callback.onCancelled();
-                    else callback.onError(e.getLocalizedMessage());
+                    else {
+                        String message = e.getLocalizedMessage();
+                        if (TextUtils.isEmpty(message)) {
+                            message = org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiUpdateFailed);
+                        }
+                        callback.onError(message);
+                    }
                 });
             } finally {
                 activeEngine = null;

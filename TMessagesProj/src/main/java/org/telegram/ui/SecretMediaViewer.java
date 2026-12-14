@@ -1946,7 +1946,11 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                 return;
             }
             BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
-                    LocaleController.getString(R.string.YumiSecretMediaUnavailable)).show();
+                    LocaleController.getString(R.string.YumiSecretMediaUnavailable),
+                    LocaleController.getString(R.string.Retry), () -> {
+                        if (item == currentMessageObject && containerView != null && isVisible)
+                            saveCurrentMedia(false);
+                    }).show();
         }
     }
 
