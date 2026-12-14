@@ -117,7 +117,12 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
         if (ordered.size() != tracks.size()) return;
         tracks.clear();
         tracks.addAll(ordered);
-        YumiMusicLibrary.saveOrder(currentAccount, owner, tracks);
+        if (!YumiMusicLibrary.saveOrder(currentAccount, owner, tracks)) {
+            if (getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
+                    YumiLocale.getString(R.string.YumiMusicFavoritesOrderFailed),
+                    android.widget.Toast.LENGTH_LONG).show();
+            reload();
+        }
     }
 
     @Override protected void onClick(UItem item, View view, int position, float x, float y) {

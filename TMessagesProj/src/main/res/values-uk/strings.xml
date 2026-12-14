@@ -767,6 +767,7 @@
     <string name="YumiMusicFavoritesAdded">Додано до обраного Yumigram.</string>
     <string name="YumiMusicFavoritesRemoved">Вилучено з обраного Yumigram.</string>
     <string name="YumiMusicFavoritesSaveFailed">Не вдалося змінити локальне обране.</string>
+    <string name="YumiMusicFavoritesOrderFailed">Не вдалося зберегти новий порядок треків.</string>
     <string name="YumiMusicFavoritesPlayFailed">Не вдалося відтворити цей трек.</string>
     <string name="YumiPlayerSound">Звук</string>
     <string name="YumiLogError">ПОМИЛКА</string>

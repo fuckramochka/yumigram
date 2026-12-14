@@ -12525,6 +12525,7 @@
     <string name="YumiMusicFavoritesAdded">Added to Yumigram favorites.</string>
     <string name="YumiMusicFavoritesRemoved">Removed from Yumigram favorites.</string>
     <string name="YumiMusicFavoritesSaveFailed">Could not update local favorites.</string>
+    <string name="YumiMusicFavoritesOrderFailed">Could not save the new track order.</string>
     <string name="YumiMusicFavoritesPlayFailed">This track could not be played.</string>
     <string name="YumiPlayerSound">Sound</string>
     <string name="YumiLogError">ERROR</string>
