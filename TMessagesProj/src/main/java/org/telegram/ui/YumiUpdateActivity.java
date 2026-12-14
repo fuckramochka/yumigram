@@ -261,8 +261,16 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             if (speedSampleTime == 0 || now - speedSampleTime >= 1000) {
                 long elapsed = speedSampleTime == 0 ? 0 : now - speedSampleTime;
                 if (elapsed > 0) {
-                    lastSpeedBytesPerSecond = state.bytes >= speedSampleBytes
-                            ? (state.bytes - speedSampleBytes) * 1000L / elapsed : 0;
+                    if (state.bytes >= speedSampleBytes) {
+                        long sample = (state.bytes - speedSampleBytes) * 1000L / elapsed;
+                        // Smooth small range-completion bursts so the rate and ETA
+                        // remain readable, but clear immediately when progress stalls.
+                        lastSpeedBytesPerSecond = sample == 0 ? 0
+                                : lastSpeedBytesPerSecond == 0 ? sample
+                                : (lastSpeedBytesPerSecond * 2 + sample) / 3;
+                    } else {
+                        lastSpeedBytesPerSecond = 0;
+                    }
                 }
                 speedSampleTime = now;
                 speedSampleBytes = state.bytes;
