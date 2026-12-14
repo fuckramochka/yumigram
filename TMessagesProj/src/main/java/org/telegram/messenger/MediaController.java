@@ -4076,7 +4076,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
                     @Override
                     public void onError(VideoPlayer player, Exception e) {
-
+                        if (tag != playerNum) return;
+                        if (messageObject.isMusic()) recordYumiPlayerEvent(
+                                org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_FAILED);
                     }
 
                     @Override
