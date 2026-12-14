@@ -160,7 +160,25 @@ final class YumiDownloadEngine {
                     batch.add(() -> { fetch(offset, true); return null; });
                 }
                 // Wait for all writers before fallback, cleanup or verification.
-                for (Future<Void> job : workers.invokeAll(batch)) job.get();
+                NoRanges rangeUnsupported = null;
+                IOException batchFailure = null;
+                for (Future<Void> job : workers.invokeAll(batch)) {
+                    try {
+                        job.get();
+                    } catch (ExecutionException error) {
+                        Throwable cause = error.getCause();
+                        if (cause instanceof NoRanges) {
+                            rangeUnsupported = (NoRanges) cause;
+                        } else if (batchFailure == null) {
+                            batchFailure = cause instanceof IOException
+                                    ? (IOException) cause : new IOException(cause);
+                        }
+                    }
+                }
+                // A concurrent transient error must not hide a definitive
+                // server response that Range requests are unsupported.
+                if (rangeUnsupported != null) throw rangeUnsupported;
+                if (batchFailure != null) throw batchFailure;
                 double rate = (received - before) / (double)Math.max(1, System.nanoTime() - time);
                 if (count != width || received - before < BLOCK * width / 2) continue;
                 if (probing && rate > best * 1.1) {
