@@ -3,6 +3,7 @@ package org.telegram.ui;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.ClipData;
+import android.graphics.Bitmap;
 import android.text.TextUtils;
 import android.view.DragEvent;
 import android.graphics.drawable.GradientDrawable;
@@ -53,8 +54,11 @@ final class YumiDashboard extends LinearLayout {
     private LinearLayout nowPlayingPanel;
     private TextView nowPlayingTitle, nowPlayingArtist;
     private ProgressBar nowPlayingProgress;
+    private ImageView nowPlayingIcon;
     private ImageView nowPlayingToggle;
     private PlayPauseDrawable nowPlayingGlyph;
+    private Bitmap nowPlayingCover;
+    private int nowPlayingIconInset;
     private final Handler releaseStatusHandler = new Handler(Looper.getMainLooper());
     private final Runnable releaseStatusPoll = new Runnable() {
         @Override public void run() {
@@ -203,15 +207,17 @@ final class YumiDashboard extends LinearLayout {
         LinearLayout nowPlayingRow = new LinearLayout(getContext());
         nowPlayingRow.setOrientation(HORIZONTAL);
         nowPlayingRow.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView nowPlayingIcon = new ImageView(getContext());
+        nowPlayingCover = null;
+        nowPlayingIcon = new ImageView(getContext());
         nowPlayingIcon.setImageResource(R.drawable.yumi_music_note);
         nowPlayingIcon.setColorFilter(accent);
         GradientDrawable nowPlayingArt = new GradientDrawable();
         nowPlayingArt.setColor(Theme.multAlpha(accent, .13f));
         nowPlayingArt.setCornerRadius(dp(12));
         nowPlayingIcon.setBackground(nowPlayingArt);
-        int iconInset = dp(8);
-        nowPlayingIcon.setPadding(iconInset, iconInset, iconInset, iconInset);
+        nowPlayingIcon.setClipToOutline(true);
+        nowPlayingIconInset = dp(8);
+        nowPlayingIcon.setPadding(nowPlayingIconInset, nowPlayingIconInset, nowPlayingIconInset, nowPlayingIconInset);
         nowPlayingIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         nowPlayingRow.addView(nowPlayingIcon, dp(42), dp(42));
         LinearLayout nowPlayingCopy = new LinearLayout(getContext());
@@ -445,6 +451,7 @@ final class YumiDashboard extends LinearLayout {
                 || nowPlayingProgress == null || nowPlayingToggle == null || nowPlayingGlyph == null) return;
         MessageObject track = MediaController.getInstance().getPlayingMessageObject();
         if (track == null || track.currentAccount != owner.getCurrentAccount() || !track.isMusic()) {
+            setNowPlayingCover(null);
             nowPlayingPanel.setVisibility(View.GONE);
             return;
         }
@@ -452,6 +459,13 @@ final class YumiDashboard extends LinearLayout {
         String artist = track.getMusicAuthor();
         String trackLabel = TextUtils.isEmpty(title) ? artist : TextUtils.isEmpty(artist) ? title : title + " · " + artist;
         if (TextUtils.isEmpty(trackLabel)) trackLabel = getString(R.string.Music);
+        Bitmap cover = null;
+        org.telegram.messenger.audioinfo.AudioInfo audioInfo = MediaController.getInstance().getAudioInfo();
+        if (audioInfo != null) {
+            Bitmap candidate = audioInfo.getCover();
+            if (candidate != null && !candidate.isRecycled()) cover = candidate;
+        }
+        setNowPlayingCover(cover);
         nowPlayingTitle.setText(getString(R.string.YumiNowPlaying));
         nowPlayingArtist.setText(trackLabel);
         nowPlayingProgress.setProgress(Math.max(0, Math.min(1000, Math.round(track.audioProgress * 1000f))));
@@ -461,6 +475,24 @@ final class YumiDashboard extends LinearLayout {
         nowPlayingPanel.setContentDescription(getString(R.string.YumiNowPlaying) + ", " + trackLabel
                 + ". " + getString(R.string.YumiMusicShort));
         nowPlayingPanel.setVisibility(View.VISIBLE);
+    }
+
+    private void setNowPlayingCover(Bitmap cover) {
+        boolean available = cover != null && !cover.isRecycled();
+        if (available) {
+            if (nowPlayingCover != cover) {
+                nowPlayingIcon.setImageBitmap(cover);
+                nowPlayingIcon.setPadding(0, 0, 0, 0);
+                nowPlayingIcon.clearColorFilter();
+            }
+            nowPlayingCover = cover;
+        } else if (nowPlayingCover != null) {
+            nowPlayingCover = null;
+            nowPlayingIcon.setImageResource(R.drawable.yumi_music_note);
+            nowPlayingIcon.setPadding(nowPlayingIconInset, nowPlayingIconInset,
+                    nowPlayingIconInset, nowPlayingIconInset);
+            nowPlayingIcon.setColorFilter(accent);
+        }
     }
 
     private void toggleNowPlaying() {
