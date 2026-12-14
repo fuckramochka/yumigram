@@ -484,10 +484,10 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                         updateList();
                         YumiLocalAiManager.deleteModel(info.id, new YumiLocalAiManager.DeleteModelCallback() {
                             @Override public void onSuccess() {
+                                if (!isDownloadUiCurrent(generation, account, owner)) return;
                                 if (YumiConfig.isLocalAi() && YumiConfig.getAiLocalModelId().equals(info.id)) {
                                     setAiModeWithHistory("cloud");
                                 }
-                                if (!isDownloadUiCurrent(generation, account, owner)) return;
                                 downloadStatus = null;
                                 updateList();
                                 if (canShowDownloadNotice(generation, account, owner)) {
@@ -520,6 +520,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
             @Override
             public void onSuccess(File modelFile) {
+                if (!isDownloadUiCurrent(generation, account, owner)) return;
                 downloadStatus = null;
                 if (switchToLocalAfterDownloadModelId != null && info.id.equals(switchToLocalAfterDownloadModelId)) {
                     setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
@@ -527,7 +528,6 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                     setAiModeWithHistory("local");
                     switchToLocalAfterDownloadModelId = null;
                 }
-                if (!isDownloadUiCurrent(generation, account, owner)) return;
                 updateList();
                 if (canShowDownloadNotice(generation, account, owner)) {
                     BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.chats_infotip,
