@@ -3,6 +3,7 @@ package org.telegram.messenger.yumigram.player;
 import android.util.AtomicFile;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -16,13 +17,32 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Account-local favorites. Only audio document metadata is stored, never message text. */
 public final class YumiMusicLibrary {
     private static final int MAX_TRACKS = 100;
     private static final int MAX_DOCUMENT_BYTES = 128 * 1024;
+    private static final Set<Runnable> listeners = new HashSet<>();
 
     private YumiMusicLibrary() {}
+
+    public static synchronized void listen(Runnable listener) {
+        if (listener != null) listeners.add(listener);
+    }
+
+    public static synchronized void unlisten(Runnable listener) {
+        listeners.remove(listener);
+    }
+
+    private static void notifyChanged() {
+        final Runnable[] snapshot;
+        synchronized (YumiMusicLibrary.class) { snapshot = listeners.toArray(new Runnable[0]); }
+        AndroidUtilities.runOnUIThread(() -> {
+            for (Runnable listener : snapshot) listener.run();
+        });
+    }
 
     private static File directory(int account, long owner) {
         if (ApplicationLoader.applicationContext == null || account < 0
@@ -68,6 +88,7 @@ public final class YumiMusicLibrary {
                 output = atomic.startWrite();
                 output.write(bytes);
                 atomic.finishWrite(output);
+                notifyChanged();
                 return true;
             } catch (Exception error) {
                 if (output != null) atomic.failWrite(output);
@@ -89,6 +110,7 @@ public final class YumiMusicLibrary {
         if (!target.exists()) return true;
         try {
             new AtomicFile(target).delete();
+            notifyChanged();
             return true;
         } catch (RuntimeException error) {
             org.telegram.messenger.FileLog.e("Yumi music favorite could not be removed", error);

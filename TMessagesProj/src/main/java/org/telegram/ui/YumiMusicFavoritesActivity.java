@@ -49,8 +49,16 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
 
     @Override public void onResume() {
         super.onResume();
+        YumiMusicLibrary.listen(libraryChanged);
         reload();
     }
+
+    @Override public void onFragmentDestroy() {
+        YumiMusicLibrary.unlisten(libraryChanged);
+        super.onFragmentDestroy();
+    }
+
+    private final Runnable libraryChanged = this::reload;
 
     private void reload() {
         owner = currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
@@ -108,8 +116,8 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                 .setPositiveButton(YumiLocale.getString(R.string.Delete), (dialog, which) -> {
                     if (!ownerCurrent()) { reload(); return; }
-                    if (YumiMusicLibrary.remove(currentAccount, owner,
-                            track.getDocument() == null ? 0 : track.getDocument().id)) reload();
+                    YumiMusicLibrary.remove(currentAccount, owner,
+                            track.getDocument() == null ? 0 : track.getDocument().id);
                 }).create());
         return true;
     }
