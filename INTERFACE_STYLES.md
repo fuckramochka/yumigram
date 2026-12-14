@@ -181,6 +181,8 @@ These are structural directions, not a claim that all corresponding screens are 
   metadata keeps a consistent silhouette across normal media and link cards.
 - Media fills and gradient covers inside link previews use the active compact-media radius; Standard
   keeps Telegram's original 4 dp link-image corners.
+- Voice-message waveforms use distinct bar spacing and thickness for MD3, Glass and Yumi; seeking,
+  waveform data and theme-derived progress colors remain shared, and Standard keeps Telegram's 3/2 dp bars.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
   each miniature shows a conversation list, profile identity, message bubble, compact player and navigation sample,
   with the selected variant's typography and geometry; each variant's saved density, text-scale,

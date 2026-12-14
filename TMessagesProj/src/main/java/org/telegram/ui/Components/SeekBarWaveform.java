@@ -29,6 +29,8 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
@@ -62,6 +64,8 @@ public class SeekBarWaveform {
     private AnimatedFloat appearFloat = new AnimatedFloat(125, 600, CubicBezierInterpolator.EASE_OUT_QUINT);
 
     private float waveScaling = 1f;
+    private final float barStepDp;
+    private final float barWidthDp;
 
     private Path path;
     private Path alphaPath;
@@ -78,6 +82,26 @@ public class SeekBarWaveform {
     private float[] toHeights;
 
     public SeekBarWaveform(Context context) {
+        InterfaceStyle style = UiStyleManager.getCurrent();
+        switch (style) {
+            case MD3_PIXEL:
+                barStepDp = 2.6f;
+                barWidthDp = 1.7f;
+                break;
+            case LIQUID_GLASS_IOS:
+                barStepDp = 3.7f;
+                barWidthDp = 2.5f;
+                break;
+            case YUMI:
+                barStepDp = 3f;
+                barWidthDp = 2.2f;
+                break;
+            case STANDARD_TELEGRAM:
+            default:
+                barStepDp = 3f;
+                barWidthDp = 2f;
+                break;
+        }
         if (paintInner == null) {
             paintInner = new Paint(Paint.ANTI_ALIAS_FLAG);
             paintOuter = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -98,7 +122,7 @@ public class SeekBarWaveform {
 
     public void setWaveform(byte[] waveform) {
         waveformBytes = waveform;
-        heights = calculateHeights((int) (width / AndroidUtilities.dpf2(3)));
+        heights = calculateHeights((int) (width / barStepPx()));
         if (!delegate.isSeekBarDragAllowed()) {
             this.progress = 1f;
         }
@@ -222,14 +246,14 @@ public class SeekBarWaveform {
         int wasWidth = width;
         width = w;
         height = h;
-        if (heights == null || heights.length != (int) (width / AndroidUtilities.dpf2(3))) {
-            heights = calculateHeights((int) (width / AndroidUtilities.dpf2(3)));
+        if (heights == null || heights.length != (int) (width / barStepPx())) {
+            heights = calculateHeights((int) (width / barStepPx()));
         }
         if (fromW != toW && (fromWidth != fromW || toWidth != toW)) {
             fromWidth = fromW;
             toWidth = toW;
-            fromHeights = calculateHeights((int) (fromWidth / AndroidUtilities.dpf2(3)));
-            toHeights = calculateHeights((int) (toWidth / AndroidUtilities.dpf2(3)));
+            fromHeights = calculateHeights((int) (fromWidth / barStepPx()));
+            toHeights = calculateHeights((int) (toWidth / barStepPx()));
         } else if (fromW == toW) {
             fromHeights = toHeights = null;
         }
@@ -311,11 +335,20 @@ public class SeekBarWaveform {
 
     private Particles particles;
 
+    private float barStepPx() {
+        return AndroidUtilities.dpf2(barStepDp);
+    }
+
+    private float barWidthPx() {
+        return AndroidUtilities.dpf2(barWidthDp);
+    }
+
     public void draw(Canvas canvas, View parentView) {
         if (waveformBytes == null || width == 0 || alpha <= 0) {
             return;
         }
-        float totalBarsCount = width / AndroidUtilities.dpf2(3);
+        final float barStep = barStepPx();
+        float totalBarsCount = width / barStep;
         if (totalBarsCount <= 0.1f) {
             return;
         }
@@ -356,12 +389,12 @@ public class SeekBarWaveform {
             for (int barNum = 0; barNum < maxlen; ++barNum) {
                 int l = MathUtils.clamp((int) Math.floor(barNum / (float) maxlen * minlen), 0, minlen - 1);
                 if (k < l) {
-                    float x = AndroidUtilities.lerp((float) l, (float) barNum, T) * AndroidUtilities.dpf2(3);
+                    float x = AndroidUtilities.lerp((float) l, (float) barNum, T) * barStep;
                     float h = AndroidUtilities.dpf2(AndroidUtilities.lerp(minarr[reverse ? minarr.length - 1 - l : l], maxarr[reverse ? maxarr.length - 1 - barNum : barNum], T));
                     addBar(path, x, h);
                     k = l;
                 } else {
-                    float x = AndroidUtilities.lerp((float) l, (float) barNum, T) * AndroidUtilities.dpf2(3);
+                    float x = AndroidUtilities.lerp((float) l, (float) barNum, T) * barStep;
                     float h = AndroidUtilities.dpf2(AndroidUtilities.lerp(minarr[reverse ? minarr.length - 1 - l : l], maxarr[reverse ? maxarr.length - 1 - barNum : barNum], T));
                     addBar(alphaPath, x, h);
                     alpha = T;
@@ -372,7 +405,7 @@ public class SeekBarWaveform {
                 if (barNum >= heights.length) {
                     break;
                 }
-                float x = barNum * AndroidUtilities.dpf2(3);
+                float x = barNum * barStep;
                 float bart = MathUtils.clamp(appearProgress * totalBarsCount - barNum, 0, 1);
                 float h = AndroidUtilities.dpf2(heights[reverse ? heights.length - 1 - barNum : barNum]) * bart;
                 h -= AndroidUtilities.dpf2(1) * (1f - bart);
@@ -382,7 +415,7 @@ public class SeekBarWaveform {
 
         if (exploding || explosionRate > 0) {
             canvas.save();
-            final float w = totalBarsCount * AndroidUtilities.dpf2(3);
+            final float w = totalBarsCount * barStep;
             canvas.clipRect(0, 0, w * (1f - explodeProgress * explosionRate), height);
         }
 
@@ -413,7 +446,7 @@ public class SeekBarWaveform {
                     float bart = MathUtils.clamp(appearProgress * totalBarsCount - barNum, 0, 1);
                     float h = AndroidUtilities.dpf2(heights[barNum]) * bart;
                     emitArea = AndroidUtilities.rectTmp;
-                    final float x = (totalBarsCount * (1f - explodeProgress)) * AndroidUtilities.dpf2(3);
+                    final float x = (totalBarsCount * (1f - explodeProgress)) * barStep;
                     final float strokeWidth = AndroidUtilities.dpf2(2);
                     final int y = (height - dp(14)) / 2;
                     h *= waveScaling;
@@ -476,13 +509,14 @@ public class SeekBarWaveform {
     }
 
     private void addBar(Path path, float x, float h) {
-        final float strokeWidth = AndroidUtilities.dpf2(2);
+        final float strokeWidth = barWidthPx();
+        final float centerX = x + barStepPx() / 2f;
         final int y = (height - dp(14)) / 2;
         h *= waveScaling;
         AndroidUtilities.rectTmp.set(
-            x + AndroidUtilities.dpf2(1) - strokeWidth / 2f,
+            centerX - strokeWidth / 2f,
             y + dp(7) + (-h - strokeWidth / 2f),
-            x + AndroidUtilities.dpf2(1) + strokeWidth / 2f,
+            centerX + strokeWidth / 2f,
             y + dp(7) + (h + strokeWidth / 2f)
         );
         path.addRoundRect(AndroidUtilities.rectTmp, strokeWidth, strokeWidth, Path.Direction.CW);
