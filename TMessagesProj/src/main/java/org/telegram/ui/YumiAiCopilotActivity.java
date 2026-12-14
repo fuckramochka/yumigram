@@ -1918,7 +1918,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     TLRPC.Dialog dialog = YumiAgentEngine.findDialog(requestAccount, targetName);
                     Runnable confirmCall = () -> {
                         if (requestGeneration != agentRequestGeneration
-                                || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                 || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                             completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCallNotStarted));
                             return;
@@ -1927,7 +1927,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         if (user == null && targetName.startsWith("@")) {
                             org.telegram.messenger.MessagesController.getInstance(account).getUserNameResolver().resolve(targetName.substring(1), resolvedDialogId -> {
                                 if (requestGeneration != agentRequestGeneration
-                                        || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                                        || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCallNotStarted));
                                     return;
@@ -1956,7 +1956,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
 
             private void startConfirmedCall(int account, long userId, String targetName, boolean video, ChatEntry thinkingEntry, int thinkingPos) {
                 if (requestGeneration != agentRequestGeneration
-                        || requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
+                        || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCallNotStarted));
                     return;
