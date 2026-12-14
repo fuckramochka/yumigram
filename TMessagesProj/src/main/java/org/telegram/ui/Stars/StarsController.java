@@ -293,6 +293,11 @@ public class StarsController {
     }
 
     public void updateBalance(TL_stars.StarsAmount balance) {
+        // A malformed or partial status response must not erase the last known
+        // balance. Settings and player surfaces read its amount synchronously.
+        if (balance == null) {
+            return;
+        }
         if (!this.balance.equals(balance)) {
             this.balance = balance;
             this.minus = 0;
