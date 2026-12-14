@@ -15,7 +15,7 @@ import java.util.Set;
 public final class AgentToolRegistry {
     private static final Set<String> CHAT_READ_TOOLS = immutableSet(
             "analyze_chat", "research_messages", "search_messages", "find_chats", "suggest_reply",
-            "react_to_message", "forward_message", "reply_to_message", "pin_message",
+            "read_my_profile", "react_to_message", "forward_message", "reply_to_message", "pin_message",
             "delete_message", "edit_message");
     private static final Set<String> SEND_TOOLS = immutableSet(
             "send_message", "send_file", "react_to_message", "forward_message", "reply_to_message",
@@ -25,7 +25,7 @@ public final class AgentToolRegistry {
             "create_contact", "create_group", "create_channel", "start_call", "open_url", "search_web");
     private static final Set<String> NAVIGATION_TOOLS = immutableSet(
             "open_archive", "open_call_log", "open_chat", "open_contacts", "open_profile",
-            "open_saved_messages", "open_settings", "read_my_profile");
+            "open_saved_messages", "open_settings");
 
     private AgentToolRegistry() {}
 
