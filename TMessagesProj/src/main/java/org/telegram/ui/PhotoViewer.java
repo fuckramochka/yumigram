@@ -720,6 +720,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         private final int verticalInset;
         private final int contentHeight;
         private final float backgroundRadius;
+        private final float contentTopInset;
 
         public PhotoCountView(Context context) {
             super(context);
@@ -733,6 +734,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             contentHeight = standard ? 23 : style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 25 : 24;
             backgroundRadius = standard ? 12 : style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 8
                     : style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 999 : 14;
+            contentTopInset = standard ? dp(9.5f) : dpf2(verticalInset - 0.5f);
             float countTextSize = standard ? dp(14)
                     : org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 14);
 
@@ -861,7 +863,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             backgroundPaint.setAlpha(wasAlpha);
 
             canvas.save();
-            canvas.translate((getWidth() - width) / 2f + dp(horizontalInset), marginTop + dpf2(verticalInset - 0.5f));
+            canvas.translate((getWidth() - width) / 2f + dp(horizontalInset), marginTop + contentTopInset);
             left.setBounds(0, 0, (int) left.getCurrentWidth(), dp(contentHeight));
             left.setAlpha((int) (0xFF * show));
             left.draw(canvas);
