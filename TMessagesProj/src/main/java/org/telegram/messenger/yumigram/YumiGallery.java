@@ -314,7 +314,7 @@ public final class YumiGallery {
                             owner + "|" + dialog + "|" + item.getId(), -1)) {
                         saved = candidate;
                     } else {
-                        prefs.edit().remove(key).apply();
+                        prefs.edit().remove(key).remove(savedNameKey(key)).apply();
                     }
                 }
                 if (saved == null) {
@@ -359,13 +359,13 @@ public final class YumiGallery {
         Uri uri;
         try { uri = Uri.parse(stored); }
         catch (RuntimeException invalid) {
-            prefs.edit().remove(key).apply();
+            prefs.edit().remove(key).remove(savedNameKey(key)).apply();
             return null;
         }
         if (!"file".equals(uri.getScheme())) return null;
         File file = uri.getPath() == null ? null : new File(uri.getPath());
         if (file == null || !file.isFile() || file.length() <= 0 || !isLegacyAlbumFile(file, video)) {
-            prefs.edit().remove(key).apply();
+            prefs.edit().remove(key).remove(savedNameKey(key)).apply();
             return null;
         }
         return uri;
