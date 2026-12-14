@@ -124,8 +124,18 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
         if (item.id != TRACK || !(item.object instanceof MessageObject)) return;
         if (!ownerCurrent()) { reload(); return; }
         MessageObject selected = (MessageObject) item.object;
+        MediaController controller = MediaController.getInstance();
+        MessageObject playing = controller.getPlayingMessageObject();
+        if (playing != null && playing.currentAccount == currentAccount
+                && playing.getDialogId() == selected.getDialogId() && playing.getId() == selected.getId()) {
+            if (controller.isMessagePaused()) controller.playMessage(playing);
+            else controller.pauseMessage(playing);
+            if (getParentActivity() != null)
+                new org.telegram.ui.Components.AudioPlayerAlert(getParentActivity(), getResourceProvider()).show();
+            return;
+        }
         ArrayList<MessageObject> queue = new ArrayList<>(tracks);
-        if (!MediaController.getInstance().setPlaylistPreservingOrder(queue, selected, owner)) {
+        if (!controller.setPlaylistPreservingOrder(queue, selected, owner)) {
             if (getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
                     YumiLocale.getString(R.string.YumiMusicFavoritesPlayFailed), android.widget.Toast.LENGTH_LONG).show();
         } else if (getParentActivity() != null) {
