@@ -1,6 +1,8 @@
 package org.telegram.ui;
 
 import android.content.Context;
+import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 
 import com.exteragram.messenger.plugins.PluginsConstants;
@@ -21,8 +23,11 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
 import java.util.ArrayList;
 
@@ -54,6 +59,16 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     private int backupAccount = -1;
     private long backupOwner;
     private long settingsOwner;
+    private boolean hasMainTabs;
+
+    public YumiSettingsActivity() {
+        this(null);
+    }
+
+    public YumiSettingsActivity(Bundle args) {
+        super(args);
+        hasMainTabs = args != null && args.getBoolean("hasMainTabs", false);
+    }
 
     private static final class PluginSettingSearchResult {
         final Plugin plugin;
@@ -90,6 +105,27 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             }
             listView.setSections();
             listView.setSectionsDrawBackground(true);
+        }
+        if (hasMainTabs) {
+            simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+            simpleActionBar.setActionBarMenuOnItemClick(new org.telegram.ui.ActionBar.ActionBar.ActionBarMenuOnItemClick() {
+                @Override
+                public void onItemClick(int id) {
+                    if (id == -1) {
+                        Bundle args = new Bundle();
+                        args.putLong("user_id", org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId());
+                        args.putBoolean(QrShareActivity.ARG_IMMEDIATE, true);
+                        presentFragment(new QrShareActivity(args));
+                    }
+                }
+            });
+            int navInset = org.telegram.messenger.AndroidUtilities.isTablet() ? 0
+                    : org.telegram.messenger.AndroidUtilities.dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+            BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0,
+                    ActionBar.getCurrentActionBarHeight(), navInset);
+            listView.setClipToPadding(false);
+            contentView.addView(simpleActionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
+                    LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP));
         }
         SimpleActionBarMenu menu = simpleActionBar.createMenu();
         ActionBarMenuItem search = menu.addItem(0, R.drawable.outline_header_search, resourceProvider)
