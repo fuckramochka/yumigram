@@ -71,11 +71,14 @@ public final class YumiDiagnostics {
     private static void installFatalHandler() {
         if (fatalHandlerInstalled) return;
         Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        // Keep the runtime's ThreadGroup fallback intact if it has not exposed
+        // a default handler yet; a wrapper that simply returns would swallow a crash.
+        if (previous == null) return;
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             try {
                 record(Event.FATAL_CRASH);
             } catch (Throwable ignored) {}
-            if (previous != null) previous.uncaughtException(thread, error);
+            previous.uncaughtException(thread, error);
         });
         fatalHandlerInstalled = true;
     }
