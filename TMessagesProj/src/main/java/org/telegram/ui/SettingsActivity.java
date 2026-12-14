@@ -840,7 +840,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return 0;
         });
 
-        final Set<String> suggestions = getMessagesController().pendingSuggestions;
+        Set<String> suggestions = getMessagesController().pendingSuggestions;
+        if (suggestions == null) suggestions = Collections.emptySet();
         if (suggestions.contains("PREMIUM_GRACE")) {
             items.add(SuggestionCell.Factory.of(
                 getString(R.string.GraceSuggestionTitle),
