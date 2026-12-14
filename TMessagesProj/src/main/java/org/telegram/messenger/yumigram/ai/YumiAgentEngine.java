@@ -77,6 +77,9 @@ public class YumiAgentEngine {
         default void onOpenProfile(String user) { onResponse(YumiLocale.formatString("YumiAiOpenProfile", R.string.YumiAiOpenProfile, user)); }
         default void onOpenSettings(String section) { onResponse(YumiLocale.formatString("YumiAiOpenSettings", R.string.YumiAiOpenSettings, section)); }
         default void onResearch(String query, String chat, boolean yesterday) { onSearchMessages(query, chat); }
+        default void onResearch(String query, String chat, boolean yesterday, int daysBack) {
+            onResearch(query, chat, yesterday);
+        }
         default void onSearchMessages(String query, String chat) { onResponse(YumiLocale.formatString("YumiAiSearchingMessages", org.telegram.messenger.R.string.YumiAiSearchingMessages, query)); }
         default void onReactToMessage(String query, String chat, String reaction) { onResponse(YumiLocale.formatString("YumiAiSearchingReactionMessage", org.telegram.messenger.R.string.YumiAiSearchingReactionMessage, reaction)); }
         default void onForwardMessage(String query, String chat, String recipient) { onResponse(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiSearchingForwardMessage)); }
@@ -328,7 +331,8 @@ public class YumiAgentEngine {
                         executePrompt(requestAccount, requestOwner, action.optString("question", "Сделай сводку переписки."), action.optString("chat"), callback);
                         return;
                     case "research_messages":
-                        if (callback != null) callback.onResearch(action.optString("query"), action.optString("chat"), action.optBoolean("yesterday"));
+                        if (callback != null) callback.onResearch(action.optString("query"), action.optString("chat"),
+                                action.optBoolean("yesterday"), action.optInt("days_back", 0));
                         return;
                     case "search_messages":
                         if (callback != null) callback.onSearchMessages(action.optString("query"), action.optString("chat"));

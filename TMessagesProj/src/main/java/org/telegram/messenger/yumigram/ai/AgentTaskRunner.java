@@ -111,6 +111,10 @@ public final class AgentTaskRunner {
     }
 
     public void start(String query, String chat, boolean yesterday) {
+        start(query, chat, yesterday, 0);
+    }
+
+    public void start(String query, String chat, boolean yesterday, int daysBack) {
         if (stage != Stage.NEW) return;
         stage = Stage.SEARCH;
         org.telegram.messenger.yumigram.YumiDiagnostics.record(org.telegram.messenger.yumigram.YumiDiagnostics.Event.RESEARCH_STARTED);
@@ -129,6 +133,11 @@ public final class AgentTaskRunner {
             until = (int) (day.getTimeInMillis() / 1000L);
             day.add(Calendar.DAY_OF_MONTH, -1);
             from = (int) (day.getTimeInMillis() / 1000L);
+        } else if (daysBack > 0) {
+            long now = System.currentTimeMillis();
+            long boundedDays = Math.max(1, Math.min(365, daysBack));
+            from = (int) ((now - boundedDays * 86_400_000L) / 1000L);
+            until = (int) (now / 1000L);
         }
         long scope = 0;
         if (!TextUtils.isEmpty(chat)) {
