@@ -520,7 +520,7 @@ final class YumiActionDock {
             case COMPOSE: host.openYumiComposeAction(); break;
             case SEARCH: host.openYumiSearchAction(); break;
             case MUSIC:
-                if (currentTrack() == null) host.presentFragment(new YumiPlayerSettingsActivity());
+                if (currentTrack() == null) host.presentFragment(new YumiMusicFavoritesActivity());
                 else new AudioPlayerAlert(context, host.getResourceProvider()).show();
                 break;
             case SAVED:
