@@ -41,6 +41,7 @@ final class YumiActionDock {
         AI(R.string.YumiMenuAI, R.drawable.yumi_category_ai),
         SAVED(R.string.SavedMessages, R.drawable.msg_saved),
         MUSIC(R.string.Music, R.drawable.yumi_category_player),
+        COMPOSE(R.string.NewMessageTitle, R.drawable.filled_fab_compose_32),
         PRIVACY(R.string.YumiSectionGhost, R.drawable.yumi_category_ghost),
         UPDATES(R.string.YumiMenuUpdate, R.drawable.yumi_category_update),
         SETTINGS(R.string.YumiSettings, R.drawable.yumi_category_interface);
@@ -515,6 +516,7 @@ final class YumiActionDock {
             case PRIVACY: host.presentFragment(new YumiGhostSettingsActivity()); break;
             case SETTINGS: host.presentFragment(new YumiSettingsActivity()); break;
             case UPDATES: host.presentFragment(new YumiUpdateActivity()); break;
+            case COMPOSE: host.openYumiComposeAction(); break;
             case MUSIC:
                 if (currentTrack() == null) host.presentFragment(new YumiPlayerSettingsActivity());
                 else new AudioPlayerAlert(context, host.getResourceProvider()).show();

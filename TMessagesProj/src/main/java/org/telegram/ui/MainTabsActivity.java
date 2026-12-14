@@ -1058,6 +1058,20 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (getParentActivity() != null) showDialog(new YumiActionDock(this).build());
     }
 
+    void openYumiComposeAction() {
+        DialogsActivity target = dialogsActivity;
+        if (target == null || viewPager == null || getParentActivity() == null) return;
+        if (target.performNewMessageAction()) return;
+        selectTab(POSITION_CHATS, true);
+        viewPager.scrollToPosition(POSITION_CHATS);
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!isPaused && dialogsActivity == target && viewPager != null && getParentActivity() != null
+                    && viewPager.getCurrentPosition() == POSITION_CHATS) {
+                target.performNewMessageAction();
+            }
+        }, 450L);
+    }
+
     public DialogsActivity getDialogsActivity() {
         return dialogsActivity;
     }

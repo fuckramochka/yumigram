@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="NewMessageTitle">Нове повідомлення</string>
     <string name="YumiFull">Повний</string>
     <string name="YumiReading">Лише читання</string>
     <string name="YumiCustom">Власний</string>

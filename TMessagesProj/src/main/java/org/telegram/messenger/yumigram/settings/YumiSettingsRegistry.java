@@ -186,7 +186,7 @@ public final class YumiSettingsRegistry {
     }
 
     private static final List<String> DEFAULT_DOCK_MODULES = Collections.unmodifiableList(
-            java.util.Arrays.asList("AI", "SAVED", "MUSIC", "PRIVACY", "UPDATES", "SETTINGS"));
+            java.util.Arrays.asList("AI", "SAVED", "MUSIC", "COMPOSE", "PRIVACY", "UPDATES", "SETTINGS"));
 
     private static android.content.SharedPreferences currentDockPreferences() {
         if (ApplicationLoader.applicationContext == null) return null;
