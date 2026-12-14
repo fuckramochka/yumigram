@@ -160,10 +160,6 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
                 && playing.getDialogId() == selected.getDialogId() && playing.getId() == selected.getId()) {
             boolean resume = controller.isMessagePaused();
             boolean changed = resume ? controller.playMessage(playing) : controller.pauseMessage(playing);
-            org.telegram.messenger.yumigram.YumiDiagnostics.record(!changed
-                    ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_FAILED
-                    : resume ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_STARTED
-                    : org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_PAUSED);
             if (!changed && getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
                     YumiLocale.getString(R.string.YumiMusicFavoritesPlayFailed), android.widget.Toast.LENGTH_LONG).show();
             if (getParentActivity() != null)
@@ -177,8 +173,6 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
             if (getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
                     YumiLocale.getString(R.string.YumiMusicFavoritesPlayFailed), android.widget.Toast.LENGTH_LONG).show();
         } else {
-            org.telegram.messenger.yumigram.YumiDiagnostics.record(
-                    org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_STARTED);
             if (getParentActivity() != null)
                 new org.telegram.ui.Components.AudioPlayerAlert(getParentActivity(), getResourceProvider()).show();
         }

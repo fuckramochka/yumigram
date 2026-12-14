@@ -3839,7 +3839,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         checkVolumeBarUI();
         if ((audioPlayer != null || videoPlayer != null) && isSamePlayingMessage(messageObject)) {
             if (isPaused) {
-                resumeAudio(messageObject);
+                boolean resumed = resumeAudio(messageObject);
+                if (messageObject.isMusic()) {
+                    recordYumiPlayerEvent(resumed
+                            ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_STARTED
+                            : org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_FAILED);
+                }
             }
             if (!SharedConfig.enabledRaiseTo(true)) {
                 startRaiseToEarSensors(raiseChat);
@@ -3901,6 +3906,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 ApplicationLoader.applicationContext.stopService(intent);
             }
             NotificationCenter.getInstance(playingMessageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingPlayStateChanged, playingMessageObject.getId());
+            if (messageObject.isMusic()) recordYumiPlayerEvent(
+                    org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_STARTED);
             return true;
         } else {
             downloadingCurrentMessage = false;
@@ -4309,7 +4316,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             FileLog.e(e);
         }
 
+        if (messageObject.isMusic()) recordYumiPlayerEvent(
+                org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_STARTED);
         return true;
+    }
+
+    private static void recordYumiPlayerEvent(org.telegram.messenger.yumigram.YumiDiagnostics.Event event) {
+        org.telegram.messenger.yumigram.YumiDiagnostics.record(event);
     }
 
     private boolean ignorePlayerUpdate;
@@ -4526,6 +4539,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         } catch (Exception e) {
             FileLog.e(e);
             isPaused = false;
+            if (messageObject.isMusic()) recordYumiPlayerEvent(
+                    org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_FAILED);
             return false;
         }
 
@@ -4541,6 +4556,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             FileLog.e(e);
         }
 
+        if (messageObject.isMusic()) recordYumiPlayerEvent(
+                org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_PAUSED);
         return true;
     }
 
