@@ -14,6 +14,7 @@ import android.os.Looper;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import com.exteragram.messenger.badges.YumiBadgeDrawable;
@@ -53,7 +54,8 @@ final class YumiDashboard extends LinearLayout {
     private View releasePanel;
     private LinearLayout nowPlayingPanel;
     private TextView nowPlayingTitle, nowPlayingArtist;
-    private ProgressBar nowPlayingProgress;
+    private SeekBar nowPlayingProgress;
+    private boolean nowPlayingSeeking;
     private ImageView nowPlayingIcon;
     private ImageView nowPlayingToggle;
     private PlayPauseDrawable nowPlayingGlyph;
@@ -241,11 +243,34 @@ final class YumiDashboard extends LinearLayout {
         nowPlayingToggle.setOnClickListener(v -> toggleNowPlaying());
         nowPlayingRow.addView(nowPlayingToggle, dp(38), dp(38));
         nowPlayingPanel.addView(nowPlayingRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        nowPlayingProgress = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
+        nowPlayingProgress = new SeekBar(getContext());
         nowPlayingProgress.setMax(1000);
         nowPlayingProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
         nowPlayingProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.multAlpha(accent, .16f)));
-        LayoutParams nowPlayingProgressParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(2));
+        GradientDrawable seekThumb = new GradientDrawable();
+        seekThumb.setShape(GradientDrawable.OVAL);
+        seekThumb.setColor(accent);
+        seekThumb.setSize(dp(10), dp(10));
+        nowPlayingProgress.setThumb(seekThumb);
+        nowPlayingProgress.setContentDescription(getString(R.string.YumiNowPlaying));
+        nowPlayingProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) nowPlayingSeeking = true;
+            }
+
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {
+                nowPlayingSeeking = true;
+            }
+
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                nowPlayingSeeking = false;
+                MessageObject track = MediaController.getInstance().getPlayingMessageObject();
+                if (track != null && track.currentAccount == owner.getCurrentAccount() && track.isMusic()) {
+                    MediaController.getInstance().seekToProgress(track, seekBar.getProgress() / 1000f);
+                }
+            }
+        });
+        LayoutParams nowPlayingProgressParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(18));
         nowPlayingProgressParams.topMargin = dp(7);
         nowPlayingPanel.addView(nowPlayingProgress, nowPlayingProgressParams);
         nowPlayingPanel.setFocusable(true);
@@ -468,7 +493,8 @@ final class YumiDashboard extends LinearLayout {
         setNowPlayingCover(cover);
         nowPlayingTitle.setText(getString(R.string.YumiNowPlaying));
         nowPlayingArtist.setText(trackLabel);
-        nowPlayingProgress.setProgress(Math.max(0, Math.min(1000, Math.round(track.audioProgress * 1000f))));
+        nowPlayingProgress.setContentDescription(getString(R.string.YumiNowPlaying) + ", " + trackLabel);
+        if (!nowPlayingSeeking) nowPlayingProgress.setProgress(Math.max(0, Math.min(1000, Math.round(track.audioProgress * 1000f))));
         boolean paused = MediaController.getInstance().isMessagePaused();
         nowPlayingGlyph.setPause(!paused);
         nowPlayingToggle.setContentDescription(getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
