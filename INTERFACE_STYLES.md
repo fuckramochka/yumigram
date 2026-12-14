@@ -41,6 +41,8 @@ These are structural directions, not a claim that all corresponding screens are 
 - Message bubbles now use a more visible per-variant contour: a crisp text-tone stroke for MD3,
   a restrained glass edge, and a theme-accent edge for Yumi. Standard continues to use Telegram's
   original drawable without the Yumigram contour.
+- Reaction chips and saved-tag pills now use matching per-variant theme contours and retain their
+  separate size and radius metrics; Standard keeps the original unoutlined controls.
 - Shared action-menu rows follow the active variant's hit-height, inset, corner and type metrics;
   Standard keeps Telegram's existing menu rows.
 - Shared alert dialogs follow each variant's row height, inset, text scale and button silhouette,

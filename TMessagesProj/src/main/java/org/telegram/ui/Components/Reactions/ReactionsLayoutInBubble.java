@@ -75,6 +75,7 @@ public class ReactionsLayoutInBubble {
     public float drawServiceShaderBackground;
 
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint interfaceChipOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint tagPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint cutTagPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -980,6 +981,39 @@ public class ReactionsLayoutInBubble {
             }
         }
 
+        private void drawInterfaceChipOutline(Canvas canvas, RectF rect, float radius, float alpha) {
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM || isSmall) return;
+            int color;
+            float strength;
+            float width;
+            switch (style) {
+                case MD3_PIXEL:
+                    color = Theme.getColor(Theme.key_chat_messagePanelText, resourcesProvider);
+                    strength = .22f;
+                    width = .85f;
+                    break;
+                case LIQUID_GLASS_IOS:
+                    color = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+                    strength = .24f;
+                    width = .75f;
+                    break;
+                case YUMI:
+                default:
+                    color = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+                    strength = .17f;
+                    width = .8f;
+                    break;
+            }
+            int colorAlpha = Math.round(Color.alpha(color) * Math.max(0, Math.min(1, alpha)) * strength);
+            interfaceChipOutlinePaint.setStyle(Paint.Style.STROKE);
+            interfaceChipOutlinePaint.setStrokeWidth(dp(width));
+            interfaceChipOutlinePaint.setColor(ColorUtils.setAlphaComponent(color, colorAlpha));
+            drawRoundRect(canvas, rect, radius, interfaceChipOutlinePaint);
+            interfaceChipOutlinePaint.setStyle(Paint.Style.FILL);
+        }
+
         protected boolean isOutOwner() {
             return false;
         }
@@ -1165,6 +1199,7 @@ public class ReactionsLayoutInBubble {
             if (cutTagCircle) {
                 canvas.restore();
             }
+            drawInterfaceChipOutline(canvas, AndroidUtilities.rectTmp, rad, alpha);
 
             if (imageReceiver != null) {
                 int size, X;
