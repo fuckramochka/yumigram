@@ -157,6 +157,8 @@ public final class YumiGhostController {
     /** Restore the initial profile and clear its timed state, schedule and chat exceptions. */
     public void resetConfiguration() {
         int before;
+        int beforeDays = days(), beforeStart = start(), beforeEnd = end();
+        int beforeExceptions = exceptions().size();
         int defaults = FULL ^ ONLINE;
         synchronized (YumiGhostController.class) {
             before = mask();
@@ -167,41 +169,76 @@ public final class YumiGhostController {
             org.telegram.ui.YumiGhostTileService.requestRefresh(ApplicationLoader.applicationContext);
         }
         recordMaskChanges(before, defaults);
+        recordScheduleChange(beforeDays, beforeStart, beforeEnd, 0, 1320, 480);
+        recordExceptionCount(beforeExceptions, 0);
     }
 
     /** Clear account-local schedule and chat exceptions without changing the selected privacy mask. */
     public void resetScheduleAndExceptions() {
+        int beforeDays = days(), beforeStart = start(), beforeEnd = end();
+        int beforeExceptions = exceptions().size();
         synchronized (YumiGhostController.class) {
             prefs.edit().remove("days").remove("start").remove("end").remove("skip").remove(EXCEPT).apply();
             scheduleTileRefresh();
             org.telegram.ui.YumiGhostTileService.requestRefresh(ApplicationLoader.applicationContext);
         }
+        recordScheduleChange(beforeDays, beforeStart, beforeEnd, 0, 1320, 480);
+        recordExceptionCount(beforeExceptions, 0);
     }
 
     private static int clampMinute(int value) { return Math.max(0, Math.min(1439, value)); }
 
+    private static String scheduleHistoryValue(int days, int start, int end) {
+        if ((days & 127) == 0) {
+            return org.telegram.messenger.yumigram.util.YumiLocale.getString(
+                    org.telegram.messenger.R.string.YumiGhostScheduleOff);
+        }
+        int fromMinute = clampMinute(start), untilMinute = clampMinute(end);
+        String from = String.format(java.util.Locale.ROOT, "%02d:%02d", fromMinute / 60, fromMinute % 60);
+        String until = String.format(java.util.Locale.ROOT, "%02d:%02d", untilMinute / 60, untilMinute % 60);
+        return org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiGhostScheduleValue",
+                org.telegram.messenger.R.string.YumiGhostScheduleValue,
+                Integer.bitCount(days & 127), from, until);
+    }
+
+    private static void recordScheduleChange(int beforeDays, int beforeStart, int beforeEnd,
+                                             int afterDays, int afterStart, int afterEnd) {
+        org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
+                org.telegram.messenger.R.string.YumiMenuGhost,
+                scheduleHistoryValue(beforeDays, beforeStart, beforeEnd),
+                scheduleHistoryValue(afterDays, afterStart, afterEnd));
+    }
+
+    private static void recordExceptionCount(int before, int after) {
+        org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
+                org.telegram.messenger.R.string.YumiGhostExceptions,
+                Integer.toString(before), Integer.toString(after));
+    }
+
     public void schedule(int days, int start, int end) {
+        int beforeDays = days(), beforeStart = start(), beforeEnd = end();
         synchronized (YumiGhostController.class) {
             days &= 127;
             if (days == 0) {
                 prefs.edit().remove("days").remove("skip").apply();
                 scheduleTileRefresh();
                 org.telegram.ui.YumiGhostTileService.requestRefresh(ApplicationLoader.applicationContext);
-                return;
+            } else {
+                long deadline = until();
+                boolean keepManualOverride = prefs.getBoolean(ACTIVE, false)
+                        && (deadline == 0 || deadline > System.currentTimeMillis());
+                SharedPreferences.Editor editor = prefs.edit()
+                        .putInt("days", days).putInt("start", clampMinute(start)).putInt("end", clampMinute(end))
+                        .remove("skip");
+                // Saving a weekly schedule must not turn off an already active manual
+                // session. Once its deadline passes, active() hands control back to the schedule.
+                if (!keepManualOverride) editor.putBoolean(ACTIVE, false).remove(UNTIL);
+                editor.apply();
+                scheduleTileRefresh();
+                org.telegram.ui.YumiGhostTileService.requestRefresh(ApplicationLoader.applicationContext);
             }
-            long deadline = until();
-            boolean keepManualOverride = prefs.getBoolean(ACTIVE, false)
-                    && (deadline == 0 || deadline > System.currentTimeMillis());
-            SharedPreferences.Editor editor = prefs.edit()
-                    .putInt("days", days).putInt("start", clampMinute(start)).putInt("end", clampMinute(end))
-                    .remove("skip");
-            // Saving a weekly schedule must not turn off an already active manual
-            // session. Once its deadline passes, active() hands control back to the schedule.
-            if (!keepManualOverride) editor.putBoolean(ACTIVE, false).remove(UNTIL);
-            editor.apply();
-            scheduleTileRefresh();
-            org.telegram.ui.YumiGhostTileService.requestRefresh(ApplicationLoader.applicationContext);
         }
+        recordScheduleChange(beforeDays, beforeStart, beforeEnd, days(), start(), end());
     }
 
     /** Keep the Quick Settings tile in sync when a timed session or schedule changes state. */
@@ -319,12 +356,18 @@ public final class YumiGhostController {
     }
 
     public void exclude(long id, boolean exclude) {
+        int before;
+        int after;
         synchronized (YumiGhostController.class) {
             if (id == 0) return;
             Set<String> values = new HashSet<>(exceptions());
-            if (exclude) values.add(Long.toString(id)); else values.remove(Long.toString(id));
+            before = values.size();
+            boolean changed = exclude ? values.add(Long.toString(id)) : values.remove(Long.toString(id));
+            if (!changed) return;
             prefs.edit().putStringSet(EXCEPT, values).apply();
+            after = values.size();
         }
+        recordExceptionCount(before, after);
     }
 
     public boolean suppress(int bit, long dialog) {

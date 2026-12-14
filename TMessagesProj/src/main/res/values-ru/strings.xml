@@ -11,6 +11,8 @@
     <string name="YumiFrom">Время начала</string>
     <string name="YumiUntil">Время окончания</string>
     <string name="YumiGhostExceptions">Исключения для чатов</string>
+    <string name="YumiGhostScheduleOff">Расписание выключено</string>
+    <string name="YumiGhostScheduleValue">По дням · %1$d дн. · %2$s–%3$s</string>
     <string name="YumiExceptionInfo">Исключения действуют для чтения, набора текста, историй и голосовых. Статус онлайн общий для всех чатов.</string>
     <string name="YumiResearchSearching">1/3 · Ищу сообщения</string>
     <string name="YumiResearchReview">2/3 · Выберите отрывки для передачи этой модели</string>
