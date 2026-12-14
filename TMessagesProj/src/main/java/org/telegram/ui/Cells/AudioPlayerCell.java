@@ -78,11 +78,11 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
     private int buttonX;
     private int buttonY;
 
-    private final int titleY = dp(9);
+    private final int titleY;
     private AnimatedEmojiSpan.EmojiGroupedSpans titleLayoutEmojis;
     private StaticLayout titleLayout;
 
-    private final int descriptionY = dp(29);
+    private final int descriptionY;
     private AnimatedEmojiSpan.EmojiGroupedSpans descriptionLayoutEmojis;
     private StaticLayout descriptionLayout;
 
@@ -112,6 +112,9 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         this.setWillNotDraw(false);
         this.resourcesProvider = resourcesProvider;
         this.viewType = viewType;
+        int textTop = Math.max(9, (UiStyleManager.player().queueRowHeight - 38) / 2);
+        titleY = dp(textTop);
+        descriptionY = titleY + dp(20);
 
         optionsButton = new ImageView(context);
         optionsButton.setScaleType(ImageView.ScaleType.CENTER);
@@ -175,12 +178,15 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
 
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(dp(56), MeasureSpec.EXACTLY)
+            MeasureSpec.makeMeasureSpec(dp(UiStyleManager.player().queueRowHeight), MeasureSpec.EXACTLY)
         );
 
-        int maxPhotoWidth = dp(52);
+        int coverSize = dp(UiStyleManager.player().queueCoverSize);
+        int maxPhotoWidth = coverSize + dp(8);
         int x = LocaleController.isRTL ? MeasureSpec.getSize(widthMeasureSpec) - dp(8) - maxPhotoWidth : dp(8);
-        radialProgress.setProgressRect(buttonX = x + dp(4), buttonY = dp(6), x + dp(48), dp(50));
+        int y = (getMeasuredHeight() - coverSize) / 2;
+        radialProgress.setProgressRect(buttonX = x + dp(4), buttonY = y,
+                x + dp(4) + coverSize, y + coverSize);
     }
 
     public void setMessageObject(

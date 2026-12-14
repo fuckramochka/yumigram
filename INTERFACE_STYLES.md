@@ -225,6 +225,8 @@ These are structural directions, not a claim that all corresponding screens are 
   and full player rather than a separate audio engine.
 - In the expanded player, the clickable artist filter uses a padded, theme-aware chip sized for each
   style's card geometry. Standard retains its original text padding and selector radius.
+- The player's track queue now follows style-specific row rhythm and cover sizes: MD3 and Yumi use
+  structured 62 dp rows, Glass uses roomier 68 dp rows, and Standard retains Telegram's 56 dp rows.
 
 The interface settings now include an interactive five-screen sample studio for chats, conversation,
 profile, settings and the player. It uses isolated demonstration data and theme-bound style surfaces;
