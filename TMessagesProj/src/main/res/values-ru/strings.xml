@@ -762,6 +762,7 @@
     <string name="YumiGalleryManageHint">Нажмите файл, чтобы открыть. Удерживайте, чтобы выбрать копии для очистки.</string>
     <string name="YumiGalleryDeleteSelected">Удалить выбранные (%1$d)</string>
     <string name="YumiGalleryDeleteSelectedConfirm">Удалить %1$d выбранных копий из альбома Yumigram?</string>
+    <string name="YumiGalleryDeletingProgress">Удаление сохранённых копий · %1$d из %2$d</string>
     <string name="YumiGalleryOpenFailed">Не удалось открыть сохранённый файл на этом устройстве.</string>
     <string name="YumiGalleryStorageValue">%1$d файлов · %2$s</string>
     <string name="YumiSettingsHistory">Последние изменения</string>

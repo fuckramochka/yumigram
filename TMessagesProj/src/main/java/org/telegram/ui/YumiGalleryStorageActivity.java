@@ -41,6 +41,8 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
     private long owner;
     private boolean loading;
     private boolean selectionMode;
+    private boolean deletingSelection;
+    private int deleteCompleted, deleteTotal;
 
     private String[] filters() {
         return new String[]{YumiLocale.getString(R.string.YumiLogAll),
@@ -122,7 +124,11 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
             return;
         }
         if (loading) {
-            items.add(UItem.asShadow(YumiLocale.getString(R.string.Loading)));
+            String status = deletingSelection
+                    ? YumiLocale.formatString("YumiGalleryDeletingProgress", R.string.YumiGalleryDeletingProgress,
+                            deleteCompleted, deleteTotal)
+                    : YumiLocale.getString(R.string.Loading);
+            items.add(UItem.asShadow(status));
             return;
         }
         if (media.isEmpty()) {
@@ -245,6 +251,9 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                 .setPositiveButton(YumiLocale.getString(R.string.Delete), (dialog, which) -> {
                     if (!ownerCurrent(expectedOwner) || currentAccount != expectedAccount) { reload(); return; }
+                    deletingSelection = true;
+                    deleteTotal = selected.size();
+                    deleteCompleted = 0;
                     loading = true;
                     updateList();
                     int requestedGeneration = ++generation;
@@ -258,6 +267,8 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
         if (!ownerCurrent(expectedOwner) || currentAccount != expectedAccount) { reload(); return; }
         if (index >= selected.size()) {
             loading = false;
+            deletingSelection = false;
+            deleteCompleted = deleteTotal = 0;
             selectionMode = !selectedKeys.isEmpty();
             reload();
             if (failures > 0 && getParentActivity() != null) {
@@ -272,6 +283,8 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
             if (expectedGeneration != generation) return;
             if (!ownerCurrent(expectedOwner) || currentAccount != expectedAccount) { reload(); return; }
             if (deleted) selectedKeys.remove(item.key);
+            deleteCompleted = index + 1;
+            updateList();
             deleteSelectedAt(selected, index + 1, expectedAccount, expectedOwner,
                     expectedGeneration, failures + (deleted ? 0 : 1));
         });

@@ -12546,6 +12546,7 @@
     <string name="YumiGalleryManageHint">Tap a file to open it. Hold a file to select copies for cleanup.</string>
     <string name="YumiGalleryDeleteSelected">Delete selected (%1$d)</string>
     <string name="YumiGalleryDeleteSelectedConfirm">Delete %1$d selected copies from the Yumigram album?</string>
+    <string name="YumiGalleryDeletingProgress">Removing saved copies · %1$d of %2$d</string>
     <string name="YumiGalleryOpenFailed">Could not open this saved file on this device.</string>
     <string name="YumiGalleryStorageValue">%1$d files · %2$s</string>
     <string name="YumiSettingsHistory">Recent changes</string>
