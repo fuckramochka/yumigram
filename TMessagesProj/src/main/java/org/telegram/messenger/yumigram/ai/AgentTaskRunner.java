@@ -115,6 +115,11 @@ public final class AgentTaskRunner {
     }
 
     public void start(String query, String chat, boolean yesterday, int daysBack) {
+        start(query, chat, yesterday, daysBack, null, null);
+    }
+
+    public void start(String query, String chat, boolean yesterday, int daysBack,
+                      String fromDate, String toDate) {
         if (stage != Stage.NEW) return;
         stage = Stage.SEARCH;
         org.telegram.messenger.yumigram.YumiDiagnostics.record(org.telegram.messenger.yumigram.YumiDiagnostics.Event.RESEARCH_STARTED);
@@ -133,6 +138,23 @@ public final class AgentTaskRunner {
             until = (int) (day.getTimeInMillis() / 1000L);
             day.add(Calendar.DAY_OF_MONTH, -1);
             from = (int) (day.getTimeInMillis() / 1000L);
+        } else if (!TextUtils.isEmpty(fromDate) || !TextUtils.isEmpty(toDate)) {
+            Long start = parseDate(fromDate, false);
+            Long end = parseDate(toDate, true);
+            if ((!TextUtils.isEmpty(fromDate) && start == null)
+                    || (!TextUtils.isEmpty(toDate) && end == null)
+                    || (start != null && end != null && start >= end)) {
+                finish(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiSearchDateInvalid),
+                        new ArrayList<>(), false);
+                return;
+            }
+            long now = System.currentTimeMillis();
+            if (start != null) from = (int) (start / 1000L);
+            if (end != null) until = (int) (Math.min(end, now) / 1000L);
+            if (from > 0 && until > 0 && from >= until) {
+                finish(YumiLocale.getString(org.telegram.messenger.R.string.NoResult), new ArrayList<>(), false);
+                return;
+            }
         } else if (daysBack > 0) {
             long now = System.currentTimeMillis();
             long boundedDays = Math.max(1, Math.min(365, daysBack));
@@ -179,6 +201,26 @@ public final class AgentTaskRunner {
             scope = target.id;
         }
         sendSearchRequest(query.trim(), scope, from, until);
+    }
+
+    private static Long parseDate(String value, boolean inclusiveEnd) {
+        if (TextUtils.isEmpty(value)) return null;
+        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT);
+        format.setLenient(false);
+        format.setTimeZone(java.util.TimeZone.getDefault());
+        java.text.ParsePosition position = new java.text.ParsePosition(0);
+        java.util.Date parsed = format.parse(value, position);
+        if (parsed == null || position.getIndex() != value.length()) return null;
+        java.util.Calendar day = java.util.Calendar.getInstance();
+        day.setTime(parsed);
+        day.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        day.set(java.util.Calendar.MINUTE, 0);
+        day.set(java.util.Calendar.SECOND, 0);
+        day.set(java.util.Calendar.MILLISECOND, 0);
+        if (inclusiveEnd) day.add(java.util.Calendar.DAY_OF_MONTH, 1);
+        long timestamp = day.getTimeInMillis();
+        return timestamp / 1000L < Integer.MIN_VALUE || timestamp / 1000L > Integer.MAX_VALUE
+                ? null : timestamp;
     }
 
     private void sendSearchRequest(String query, long scope, int from, int until) {

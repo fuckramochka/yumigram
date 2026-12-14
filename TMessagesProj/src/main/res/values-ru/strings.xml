@@ -20,6 +20,7 @@
     <string name="YumiResearchAnalyzing">3/3 · Анализирую выбранные источники</string>
     <string name="YumiResearchStopped">Исследование остановлено. Проверьте доступ к чатам и доступность модели.</string>
     <string name="YumiResearchSearchFailed">Не удалось найти сообщения Telegram. Проверьте подключение и попробуйте ещё раз.</string>
+    <string name="YumiAiSearchDateInvalid">Некорректный период поиска. Используйте даты в формате ГГГГ-ММ-ДД и проверьте, что начало раньше конца.</string>
     <string name="YumiResearchSources">Источники</string>
     <string name="YumiResearchSourcesCount">Источники · %1$d</string>
     <string name="YumiResearchSelectedCount">Выбрано %1$d из %2$d</string>

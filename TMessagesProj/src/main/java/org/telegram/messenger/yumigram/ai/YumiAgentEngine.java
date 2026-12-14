@@ -80,6 +80,10 @@ public class YumiAgentEngine {
         default void onResearch(String query, String chat, boolean yesterday, int daysBack) {
             onResearch(query, chat, yesterday);
         }
+        default void onResearch(String query, String chat, boolean yesterday, int daysBack,
+                                String fromDate, String toDate) {
+            onResearch(query, chat, yesterday, daysBack);
+        }
         default void onSearchMessages(String query, String chat) { onResponse(YumiLocale.formatString("YumiAiSearchingMessages", org.telegram.messenger.R.string.YumiAiSearchingMessages, query)); }
         default void onReactToMessage(String query, String chat, String reaction) { onResponse(YumiLocale.formatString("YumiAiSearchingReactionMessage", org.telegram.messenger.R.string.YumiAiSearchingReactionMessage, reaction)); }
         default void onForwardMessage(String query, String chat, String recipient) { onResponse(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiSearchingForwardMessage)); }
@@ -332,7 +336,8 @@ public class YumiAgentEngine {
                         return;
                     case "research_messages":
                         if (callback != null) callback.onResearch(action.optString("query"), action.optString("chat"),
-                                action.optBoolean("yesterday"), action.optInt("days_back", 0));
+                                action.optBoolean("yesterday"), action.optInt("days_back", 0),
+                                action.optString("from_date"), action.optString("to_date"));
                         return;
                     case "search_messages":
                         if (callback != null) callback.onSearchMessages(action.optString("query"), action.optString("chat"));

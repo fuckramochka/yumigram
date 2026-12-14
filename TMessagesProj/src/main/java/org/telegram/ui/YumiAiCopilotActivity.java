@@ -2120,7 +2120,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
             }
 
             @Override
-            public void onResearch(String query, String chat, boolean yesterday, int daysBack) {
+            public void onResearch(String query, String chat, boolean yesterday, int daysBack,
+                                   String fromDate, String toDate) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (destroyed || !messages.contains(thinkingEntry) || research != null) return;
                     agentRequest = null;
@@ -2224,7 +2225,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     int currentPosition = messages.indexOf(thinkingEntry);
                     if (currentPosition >= 0) adapter.notifyItemChanged(currentPosition);
                     updateComposerState();
-                    task.start(query, chat, yesterday, daysBack);
+                    task.start(query, chat, yesterday, daysBack, fromDate, toDate);
                 });
             }
 

@@ -19,6 +19,7 @@
     <string name="YumiResearchAnalyzing">3/3 · Analyzing selected sources</string>
     <string name="YumiResearchStopped">Research stopped. Check chat access and model availability.</string>
     <string name="YumiResearchSearchFailed">Could not search Telegram messages. Check your connection and try again.</string>
+    <string name="YumiAiSearchDateInvalid">That date range is invalid. Use dates in YYYY-MM-DD format and check that the start comes before the end.</string>
     <string name="YumiResearchSources">Sources</string>
     <string name="YumiResearchSourcesCount">Sources · %1$d</string>
     <string name="YumiResearchSelectedCount">%1$d of %2$d selected</string>
