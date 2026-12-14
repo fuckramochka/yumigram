@@ -214,6 +214,9 @@
     <string name="YumiRenameSpaceAction">Перейменувати</string>
     <string name="YumiSpaceMoveEarlier">Перемістити вище</string>
     <string name="YumiSpaceMoveLater">Перемістити нижче</string>
+    <string name="YumiSpaceReorder">Змінити порядок просторів</string>
+    <string name="YumiSpaceReorderDone">Завершити перестановку</string>
+    <string name="YumiSpaceReorderHint">Перетягуйте простори, щоб змінити їхній порядок. Назви, значки й видимість не змінюються.</string>
     <string name="YumiSpaceNameHint">Введіть назву або залиште поле порожнім для назви папки</string>
     <string name="YumiRenameSpace">Назва для «%1$s»</string>
     <string name="YumiStyleActive">Зараз використовується</string>

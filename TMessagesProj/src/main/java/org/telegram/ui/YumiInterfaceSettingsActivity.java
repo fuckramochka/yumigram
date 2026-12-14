@@ -73,6 +73,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private static final int ID_TEXT_SCALE_COMPACT = 51;
     private static final int ID_TEXT_SCALE_DEFAULT = 52;
     private static final int ID_TEXT_SCALE_LARGE = 53;
+    private static final int ID_TOGGLE_SPACE_REORDER = 54;
     private static final int ID_PRESET_BASE = 1000;
     private static final int ID_YUMI_SPACE_BASE = 10000;
     private static final int ID_YUMI_SPACE_VISIBLE_BASE = 20000;
@@ -82,6 +83,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private final String searchQuery;
     private int searchTargetPosition = -1;
     private long spaceOwner;
+    private boolean spaceReorderMode;
+    private int spaceReorderSectionId = -1;
 
     public YumiInterfaceSettingsActivity() {
         this(null);
@@ -119,6 +122,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         fragmentView = super.createView(context);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
+        listView.listenReorder(this::whenSpacesReordered);
+        listView.allowReorder(spaceReorderMode && searchQuery.isEmpty());
         if (!searchQuery.isEmpty()) {
             listView.post(() -> {
                 if (searchTargetPosition >= 0 && listView.layoutManager != null) {
@@ -144,8 +149,13 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        spaceReorderSectionId = -1;
         // --- 0. Interface style ---
         InterfaceStyle currentStyle = UiStyleManager.getCurrent();
+        if (currentStyle != InterfaceStyle.YUMI && spaceReorderMode) {
+            spaceReorderMode = false;
+            if (listView != null) listView.allowReorder(false);
+        }
         InterfaceStyle selectedStyle = stagedStyle == null ? currentStyle : stagedStyle;
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiStyleTitle)));
         markSearchTarget(items, "interface style design theme appearance оформление дизайн оформлення стиль зовнішній вигляд");
@@ -239,6 +249,20 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 int account = currentAccount;
                 ArrayList<MessagesController.DialogFilter> filters =
                         MessagesController.getInstance(account).getDialogFilters();
+                ArrayList<Integer> customIds = org.telegram.messenger.yumigram.style.YumiSpaceOrder
+                        .orderedCustomIds(account, filters);
+                boolean showReorder = searchQuery.isEmpty() && customIds.size() > 1 && canEditCurrentSpaces();
+                if (showReorder) {
+                    items.add(UItem.asButton(ID_TOGGLE_SPACE_REORDER, R.drawable.list_reorder,
+                            YumiLocale.getString(spaceReorderMode ? R.string.YumiSpaceReorderDone : R.string.YumiSpaceReorder)));
+                    if (spaceReorderMode) {
+                        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSpaceReorderHint)));
+                        spaceReorderSectionId = adapter.reorderSectionStart();
+                    }
+                } else {
+                    spaceReorderMode = false;
+                    if (listView != null) listView.allowReorder(false);
+                }
                 int[] orderedFilters = org.telegram.messenger.yumigram.style.YumiSpaceOrder
                         .orderedIndices(account, filters);
                 for (int index : orderedFilters) {
@@ -254,6 +278,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                             hasAlias ? displayedName : YumiLocale.getString(R.string.YumiSpaceUseFolderName));
                     item.object = filter;
                     items.add(item);
+                    if (spaceReorderMode) continue;
                     String icon = org.telegram.messenger.yumigram.style.YumiSpaceIcons.get(account, filter.id);
                     UItem iconItem = UItem.asButton(ID_YUMI_SPACE_ICON_BASE + filter.id,
                             R.drawable.msg_gallery, YumiLocale.formatString("YumiSpaceIconLabel", R.string.YumiSpaceIconLabel, displayedName),
@@ -266,6 +291,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                     visibilityItem.object = filter;
                     items.add(visibilityItem);
                 }
+                if (spaceReorderSectionId >= 0) adapter.reorderSectionEnd();
             }
         }
 
@@ -1436,6 +1462,13 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (item.id == ID_TOGGLE_SPACE_REORDER) {
+            if (!canEditCurrentSpaces()) return;
+            spaceReorderMode = !spaceReorderMode;
+            listView.allowReorder(spaceReorderMode && searchQuery.isEmpty());
+            updateList();
+            return;
+        }
         if (item.id >= ID_YUMI_SPACE_VISIBLE_BASE && item.id < ID_YUMI_SPACE_ICON_BASE
                 && item.object instanceof MessagesController.DialogFilter) {
             MessagesController.DialogFilter filter = (MessagesController.DialogFilter) item.object;
@@ -1664,6 +1697,12 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     }
 
     @Override
+    public void onFragmentDestroy() {
+        if (listView != null) listView.allowReorder(false);
+        super.onFragmentDestroy();
+    }
+
+    @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         if (item.id >= ID_PRESET_BASE && item.object instanceof UiStylePreset) {
             UiStylePreset preset = (UiStylePreset) item.object;
@@ -1733,6 +1772,27 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         return spaceOwner != 0 && currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
                 && UserConfig.selectedAccount == currentAccount
                 && UserConfig.getInstance(currentAccount).getClientUserId() == spaceOwner;
+    }
+
+    private void whenSpacesReordered(int sectionId, ArrayList<UItem> items) {
+        if (sectionId != spaceReorderSectionId || !spaceReorderMode || !canEditCurrentSpaces()) return;
+        ArrayList<Integer> requested = new ArrayList<>();
+        for (UItem item : items) {
+            if (item.object instanceof MessagesController.DialogFilter) {
+                MessagesController.DialogFilter filter = (MessagesController.DialogFilter) item.object;
+                if (filter.id > 0 && canEditSpace(filter.id)) requested.add(filter.id);
+            }
+        }
+        ArrayList<MessagesController.DialogFilter> filters = MessagesController.getInstance(currentAccount).getDialogFilters();
+        java.util.List<Integer> previous = org.telegram.messenger.yumigram.style.YumiSpaceOrder
+                .orderedCustomIds(currentAccount, filters);
+        if (requested.size() != previous.size() || requested.equals(previous)) return;
+        org.telegram.messenger.yumigram.style.YumiSpaceOrder.setCustomOrder(currentAccount, requested, filters);
+        org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
+                R.string.YumiSpacesTitle, YumiLocale.getString(R.string.YumiHistoryCurrentOrder),
+                YumiLocale.getString(R.string.YumiSpaceReorder));
+        refreshYumiSpaces();
+        updateList();
     }
 
     /** Refreshes the Yumi folder projection without rebuilding every open screen. */
