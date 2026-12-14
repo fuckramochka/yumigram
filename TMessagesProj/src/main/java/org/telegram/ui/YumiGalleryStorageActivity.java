@@ -242,12 +242,21 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
         ArrayList<YumiGallery.SavedMedia> selected = new ArrayList<>();
         for (YumiGallery.SavedMedia item : media) if (selectedKeys.contains(item.key)) selected.add(item);
         if (selected.isEmpty()) return;
+        StringBuilder preview = new StringBuilder(YumiLocale.formatString("YumiGalleryDeleteSelectedConfirm",
+                R.string.YumiGalleryDeleteSelectedConfirm, selected.size()));
+        int visibleNames = Math.min(5, selected.size());
+        for (int i = 0; i < visibleNames; i++) {
+            preview.append("\n• ").append(cleanPreviewName(selected.get(i).name));
+        }
+        if (selected.size() > visibleNames) {
+            preview.append("\n").append(YumiLocale.formatString("YumiGalleryAndMore",
+                    R.string.YumiGalleryAndMore, selected.size() - visibleNames));
+        }
         long expectedOwner = owner;
         int expectedAccount = currentAccount;
         showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
                 .setTitle(YumiLocale.getString(R.string.Delete))
-                .setMessage(YumiLocale.formatString("YumiGalleryDeleteSelectedConfirm",
-                        R.string.YumiGalleryDeleteSelectedConfirm, selected.size()))
+                .setMessage(preview.toString())
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                 .setPositiveButton(YumiLocale.getString(R.string.Delete), (dialog, which) -> {
                     if (!ownerCurrent(expectedOwner) || currentAccount != expectedAccount) { reload(); return; }
@@ -288,6 +297,21 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
             deleteSelectedAt(selected, index + 1, expectedAccount, expectedOwner,
                     expectedGeneration, failures + (deleted ? 0 : 1));
         });
+    }
+
+    private static String cleanPreviewName(String name) {
+        if (name == null) return "";
+        StringBuilder clean = new StringBuilder();
+        int points = 0;
+        for (int offset = 0; offset < name.length() && points < 64;) {
+            int point = name.codePointAt(offset);
+            offset += Character.charCount(point);
+            if (Character.isISOControl(point)) continue;
+            clean.appendCodePoint(point);
+            points++;
+        }
+        if (name.codePointCount(0, name.length()) > points && points > 0) clean.append('…');
+        return clean.toString();
     }
 
     private void updateList() {
