@@ -143,7 +143,8 @@ These are structural directions, not a claim that all corresponding screens are 
   chat-space/folder selection, unread-banner and
   edit-state animations, tab counters, composer transitions and style-switch feedback. Other
   chat-list unread/reaction counters and search-filter insertion/removal also use the reduced
-  duration. Other Telegram screen transitions still need accessibility integration.
+  duration. Glass navigation indicators also stop their extra stretch effect when reduced motion
+  is enabled. Other Telegram screen transitions still need accessibility integration.
 - Android `dp()` helpers perform density conversion only. Variant dimensions belong to their
   components; there is no application-wide style scale.
 - Variant message radii are resolved by their renderers. Switching styles no longer writes the

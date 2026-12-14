@@ -134,7 +134,8 @@ final class HomeComposition {
             if (nearest == null) return;
             float radius = Math.min(nearest.getWidth() / 2f - dp(2), cy - bar.getPaddingTop());
             if (radius <= 0) return;
-            float stretch = (float) Math.abs(Math.sin(index * Math.PI)) * dp(6);
+            float stretch = UiStyleManager.isReducedMotionEnabled() ? 0
+                    : (float) Math.abs(Math.sin(index * Math.PI)) * dp(6);
             float left = cx - radius - stretch;
             float right = cx + radius + stretch;
             float top = cy - radius;
@@ -183,7 +184,8 @@ final class HomeComposition {
             if (nearest == null) return;
             float radius = Math.min(nearest.getHeight() / 2f - dp(2), bar.getWidth() / 2f - bar.getPaddingLeft());
             if (radius <= 0) return;
-            float stretch = (float) Math.abs(Math.sin(index * Math.PI)) * dp(6);
+            float stretch = UiStyleManager.isReducedMotionEnabled() ? 0
+                    : (float) Math.abs(Math.sin(index * Math.PI)) * dp(6);
             float left = x - radius - stretch;
             float right = x + radius + stretch;
             float top = cy - radius;
