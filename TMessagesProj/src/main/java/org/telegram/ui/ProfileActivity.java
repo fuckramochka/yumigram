@@ -16105,6 +16105,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
                         com.exteragram.messenger.badges.UserBadgeSpan.showGallery(f.getFragmentView());
                     }).withSearchTerms(badgesTitle + " badge badges animation sign contour frame layers pixel animation бейдж бейджи значок значки анимация бейджі значки анімація"));
+            while (!usedYumiIds.add(pageGuid)) pageGuid--;
+            String archiveTitle = getString(R.string.YumiDeletedArchive);
+            String archivePath = yumiSettingsTitle + " › " + archiveTitle;
+            results.add(new SearchResult(pageGuid--, archiveTitle, archivePath,
+                    R.drawable.msg_delete, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                        f.presentFragment(new YumiDeletedArchiveActivity());
+                    }).withSearchTerms(archiveTitle + " deleted archive messages history recovery удалённые удаленные сообщения архив історія відновлення видалені повідомлення"));
+            while (!usedYumiIds.add(pageGuid)) pageGuid--;
+            String galleryTitle = getString(R.string.YumiGalleryStorage);
+            String galleryPath = yumiSettingsTitle + " › " + galleryTitle;
+            results.add(new SearchResult(pageGuid, galleryTitle, galleryPath,
+                    R.drawable.msg_gallery, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                        f.presentFragment(new YumiGalleryStorageActivity());
+                    }).withSearchTerms(galleryTitle + " gallery saved media photo photos video videos view once secret media storage album галерея сохранённые фото видео хранилище одноразовые медиа галерея збережені фото відео сховище одноразові медіа"));
             com.exteragram.messenger.plugins.PluginsController pluginController =
                     com.exteragram.messenger.plugins.PluginsController.getInstance();
             int pluginGuid = 0x30000000;
