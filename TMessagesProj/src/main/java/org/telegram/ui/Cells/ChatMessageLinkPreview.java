@@ -608,7 +608,8 @@ class ChatMessageLinkPreview {
             int oldAlpha = timeBackgroundPaint.getAlpha();
             timeBackgroundPaint.setAlpha((int) (oldAlpha * cell.controlsAlpha));
             Theme.chat_durationPaint.setAlpha((int) (255 * cell.controlsAlpha));
-            canvas.drawRoundRect(cell.rect, dp(4), dp(4), timeBackgroundPaint);
+            float metadataRadius = UiStyleManager.mediaOverlayRadiusPx(dp(4));
+            canvas.drawRoundRect(cell.rect, metadataRadius, metadataRadius, timeBackgroundPaint);
             timeBackgroundPaint.setAlpha(oldAlpha);
             canvas.save();
             canvas.translate(x, y);
@@ -625,7 +626,8 @@ class ChatMessageLinkPreview {
                     y = (int) (cell.photoImage.getImageY() + dp(6));
                     int height = dp(cell.documentAttachType == cell.DOCUMENT_ATTACH_TYPE_WALLPAPER ? 14.5f : 16.5f);
                     cell.rect.set(x - dp(4), y - dp(1.5f), x + cell.durationWidth + dp(4), y + height);
-                    canvas.drawRoundRect(cell.rect, dp(4), dp(4), timeBackgroundPaint);
+                    float metadataRadius = UiStyleManager.mediaOverlayRadiusPx(dp(4));
+                    canvas.drawRoundRect(cell.rect, metadataRadius, metadataRadius, timeBackgroundPaint);
                 } else {
                     x = linkX;
                     y = linkPreviewY;
@@ -634,7 +636,9 @@ class ChatMessageLinkPreview {
                 x = (int) (cell.photoImage.getImageX() + cell.photoImage.getImageWidth() - dp(8) - cell.durationWidth);
                 y = (int) (cell.photoImage.getImageY() + cell.photoImage.getImageHeight() - dp(19));
                 cell.rect.set(x - dp(4), y - dp(1.5f), x + cell.durationWidth + dp(4), y + dp(14.5f));
-                canvas.drawRoundRect(cell.rect, dp(4), dp(4), cell.getThemedPaint(Theme.key_paint_chatTimeBackground));
+                float metadataRadius = UiStyleManager.mediaOverlayRadiusPx(dp(4));
+                canvas.drawRoundRect(cell.rect, metadataRadius, metadataRadius,
+                        cell.getThemedPaint(Theme.key_paint_chatTimeBackground));
             }
 
             canvas.save();
