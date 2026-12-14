@@ -101,6 +101,9 @@ class ChatMessageLinkPreview {
 
         final int backgroundWidth = (int) (cell.backgroundWidth + (cell.transitionParams != null ? - cell.transitionParams.deltaLeft + cell.transitionParams.deltaRight : 0));
         final float right = cell.getBackgroundDrawableRight() + (cell.transitionParams != null ? cell.transitionParams.deltaRight : 0) - dp(10 + (cell.currentMessageObject.isOutOwner() && !cell.mediaBackground && !cell.drawPinnedBottom ? 6 : 0)) - cell.getExtraTextX();
+        final int previewMediaRadius = UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                ? dp(4) : dp(UiStyleManager.spec().messages.compactMediaRadius);
 
         int startY;
         int linkPreviewYDiff = 0;
@@ -346,7 +349,7 @@ class ChatMessageLinkPreview {
                         } else {
                             cell.drillHolePath = new Path();
                         }
-                        cell.drillHolePath.addRoundRect(AndroidUtilities.rectTmp, dp(4), dp(4), Path.Direction.CW);
+                        cell.drillHolePath.addRoundRect(AndroidUtilities.rectTmp, previewMediaRadius, previewMediaRadius, Path.Direction.CW);
                         canvas.clipPath(cell.drillHolePath);
                         gradientDrawable.setBounds(AndroidUtilities.rectTmp2);
                         gradientDrawable.draw(canvas);
@@ -360,7 +363,7 @@ class ChatMessageLinkPreview {
                     cell.photoImage.setImageY(linkPreviewY);
                     cell.rect.set(x, cell.photoImage.getImageY(), x + imageBackgroundSideWidth, cell.photoImage.getImageY2());
                     Theme.chat_instantViewPaint.setColor(ColorUtils.setAlphaComponent(cell.imageBackgroundSideColor, (int) (255 * alpha)));
-                    canvas.drawRoundRect(cell.rect, dp(4), dp(4), Theme.chat_instantViewPaint);
+                    canvas.drawRoundRect(cell.rect, previewMediaRadius, previewMediaRadius, Theme.chat_instantViewPaint);
                 } else {
                     cell.photoImage.setImageX(tx + linkX + dp(10));
                     cell.photoImage.setImageY(linkPreviewY);
@@ -386,7 +389,7 @@ class ChatMessageLinkPreview {
                                     cell.photoImage.setGradientBitmap(motionBackgroundDrawable.getBitmap());
                                 }
                                 if (!cell.photoImage.hasImageSet()) {
-                                    motionBackgroundDrawable.setRoundRadius(dp(4));
+                                    motionBackgroundDrawable.setRoundRadius(previewMediaRadius);
                                 }
                             }
                         } else {
@@ -412,7 +415,7 @@ class ChatMessageLinkPreview {
                     } else if (cell.imageBackgroundSideColor != 0) {
                         canvas.drawRect(cell.photoImage.getImageX(), cell.photoImage.getImageY(), cell.photoImage.getImageX2(), cell.photoImage.getImageY2(), Theme.chat_instantViewPaint);
                     } else {
-                        canvas.drawRoundRect(cell.rect, dp(4), dp(4), Theme.chat_instantViewPaint);
+                        canvas.drawRoundRect(cell.rect, previewMediaRadius, previewMediaRadius, Theme.chat_instantViewPaint);
                     }
                     Theme.chat_instantViewPaint.setShader(null);
                     Theme.chat_instantViewPaint.setAlpha(255);

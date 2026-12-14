@@ -179,6 +179,8 @@ These are structural directions, not a claim that all corresponding screens are 
   timestamp chips, while Standard retains the original bubble-derived radius.
 - Link-preview photo counts and video duration chips share the same overlay-radius contract, so
   metadata keeps a consistent silhouette across normal media and link cards.
+- Media fills and gradient covers inside link previews use the active compact-media radius; Standard
+  keeps Telegram's original 4 dp link-image corners.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
   each miniature shows a conversation list, profile identity, message bubble, compact player and navigation sample,
   with the selected variant's typography and geometry; each variant's saved density, text-scale,
