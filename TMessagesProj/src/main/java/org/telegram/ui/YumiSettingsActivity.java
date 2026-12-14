@@ -33,7 +33,7 @@ import java.util.ArrayList;
 
 import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
 
-public class YumiSettingsActivity extends UniversalFragment implements org.telegram.messenger.NotificationCenter.NotificationCenterDelegate {
+public class YumiSettingsActivity extends UniversalFragment implements org.telegram.messenger.NotificationCenter.NotificationCenterDelegate, MainTabsActivity.TabFragmentDelegate {
 
     private static final int ID_MENU_GHOST = 1;
     private static final int ID_MENU_AI = 2;
@@ -202,6 +202,18 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     @Override
     protected RecyclerListView getListViewForSimpleGlass() {
         return listView;
+    }
+
+    @Override
+    public void onParentScrollToTop() {
+        if (listView != null) listView.scrollToPosition(0);
+    }
+
+    @Override
+    public void onParentTabAppear() {
+        if (!hasMainTabs) return;
+        if (dashboard != null) dashboard.refresh();
+        updateSettingsList();
     }
 
     @Override
