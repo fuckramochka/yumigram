@@ -189,6 +189,8 @@ These are structural directions, not a claim that all corresponding screens are 
   Standard continues to open Telegram's original Settings page. The hub owns its search/action bar,
   reserves space for the home navigation, refreshes its dashboard when reselected, and scrolls to
   the top on a repeated tab press. Its music card now uses the active track's album art when available.
+- The settings dashboard arranges its live modules by style: MD3 places quick access before playback,
+  Glass leads with playback, and Yumi leads with release status. The same state and actions are retained.
 - Yumi's home mini-player now shows album art and playback progress, supports touch seeking and
   exposes the current time range to screen readers. It still uses Telegram's shared MediaController
   and full player rather than a separate audio engine.

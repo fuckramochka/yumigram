@@ -428,6 +428,18 @@ final class YumiDashboard extends LinearLayout {
                 addView(item, itemParams);
             }
         }
+
+        // Keep the same controls and persistence while giving each home style
+        // a different information hierarchy: MD3 puts shortcuts before playback,
+        // Glass leads with playback, and Yumi leads with release status.
+        if (composition != null && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL) {
+            removeView(nowPlayingPanel);
+            addView(nowPlayingPanel, Math.min(3, getChildCount()));
+        } else if (composition != null
+                && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS) {
+            removeView(nowPlayingPanel);
+            addView(nowPlayingPanel, 0);
+        }
     }
 
     private void bindReleaseStatus() {
