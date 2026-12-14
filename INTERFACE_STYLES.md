@@ -74,6 +74,8 @@ These are structural directions, not a claim that all corresponding screens are 
   visible, and announces position changes through a polite live region.
 - The selected-photo filmstrip counter exposes a button role and localized selection count, with a
   48 dp touch target in MD3/Yumi and 52 dp in Glass; Standard keeps Telegram's 40 dp control.
+- The Live Captions settings gear in the video menu uses matching 48/52 dp targets and ripple while
+  its divider and caption labels preserve clear spacing; Standard retains the 40 dp gear.
 - Client-owned bottom sheets use each variant's sheet radius and theme-derived background;
   Standard retains Telegram's original shadow drawable and geometry.
 - `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`; larger

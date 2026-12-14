@@ -6059,22 +6059,35 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         liveCaptionsItem.setSelectorColor(0x0fffffff);
         liveCaptionsItem.setRightIcon(R.drawable.msg_settings);
         liveCaptionsItem.setSubtext(getString(R.string.VideoPlayerLiveCaptionsOff));
-        liveCaptionsItem.getRightIcon().setBackground(Theme.createSelectorDrawable(0x1fffffff, Theme.RIPPLE_MASK_CIRCLE_20DP));
         {
-            // the gear: a 40dp round touch target inside the item, set off from it by a divider
+            // The gear keeps a full touch target inside the row, separated from the caption toggle.
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            boolean standard = style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+            int gearSize = standard ? 40
+                    : style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 52 : 48;
+            int gearRadius = dp(gearSize / 2f);
+            Drawable gearSelector = standard
+                    ? Theme.createSelectorDrawable(0x1fffffff, Theme.RIPPLE_MASK_CIRCLE_20DP)
+                    : Theme.createRadSelectorDrawable(0x1fffffff, gearRadius, gearRadius);
+            liveCaptionsItem.getRightIcon().setBackground(gearSelector);
             final int end = (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL;
-            liveCaptionsItem.getRightIcon().setLayoutParams(LayoutHelper.createFrame(40, 40, end, LocaleController.isRTL ? 4 : 0, 0, LocaleController.isRTL ? 0 : 4, 0));
+            liveCaptionsItem.getRightIcon().setLayoutParams(LayoutHelper.createFrame(gearSize, gearSize, end,
+                    LocaleController.isRTL ? 4 : 0, 0, LocaleController.isRTL ? 0 : 4, 0));
             final View divider = new View(activityContext);
             divider.setBackgroundColor(0x1fffffff);
-            final FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 28, end, LocaleController.isRTL ? 52 : 0, 0, LocaleController.isRTL ? 0 : 52, 0);
+            int dividerInset = gearSize + 12;
+            final FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 28, end,
+                    LocaleController.isRTL ? dividerInset : 0, 0, LocaleController.isRTL ? 0 : dividerInset, 0);
             lp.width = 1;
             divider.setLayoutParams(lp);
             liveCaptionsItem.addView(divider);
             for (View v : new View[] {liveCaptionsItem.getTextView(), liveCaptionsItem.getSubtextView()}) {
                 if (v == null) continue;
                 final FrameLayout.LayoutParams tp = (FrameLayout.LayoutParams) v.getLayoutParams();
-                tp.leftMargin = LocaleController.isRTL ? dp(60) : 0;
-                tp.rightMargin = LocaleController.isRTL ? 0 : dp(60);
+                int textInset = gearSize + 20;
+                tp.leftMargin = LocaleController.isRTL ? dp(textInset) : 0;
+                tp.rightMargin = LocaleController.isRTL ? 0 : dp(textInset);
                 v.setLayoutParams(tp);
             }
         }
