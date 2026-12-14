@@ -712,7 +712,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
      * scrolls it up, as the profile does with its collapsing header.
      */
     private void updateAvatarHide() {
-        if (avatarGooey == null || avatarContainer == null) {
+        if (avatarGooey == null || avatarContainer == null || avatarTouchView == null || cameraButton == null) {
             return;
         }
         float y = avatarTouchView.getHeight() / 2f;
