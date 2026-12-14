@@ -130,6 +130,7 @@ public final class AgentTaskRunner {
             if (target == null && chat.trim().startsWith("@") && chat.trim().length() > 1) {
                 String username = chat.trim().substring(1);
                 final int fromDate = from, untilDate = until;
+                try {
                 MessagesController.getInstance(account).getUserNameResolver().resolve(username, resolvedId ->
                         AndroidUtilities.runOnUIThread(() -> {
                             if (stage != Stage.SEARCH) return;
@@ -141,6 +142,10 @@ public final class AgentTaskRunner {
                             }
                             sendSearchRequest(query.trim(), resolvedId, fromDate, untilDate);
                         }));
+                } catch (Exception | LinkageError error) {
+                    org.telegram.messenger.FileLog.e("Yumi research chat lookup could not start", error);
+                    if (stage == Stage.SEARCH) cancel();
+                }
                 return;
             }
             if (target == null || DialogObject.isEncryptedDialog(target.id)) { cancel(); return; }
