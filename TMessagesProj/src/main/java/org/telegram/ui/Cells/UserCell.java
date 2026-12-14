@@ -494,10 +494,8 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             nameTextView.setTextSize(15);
             statusTextView.setTextSize(13);
         } else {
-            nameTextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
-                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(15));
-            statusTextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
-                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
+            nameTextView.setTextSize((int) org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 15));
+            statusTextView.setTextSize((int) org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), 13));
         }
         nameTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 30 : (66 + padding), 10, LocaleController.isRTL ? (66 + padding) : 30, 0));
         statusTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 30 : (66 + padding), 32, LocaleController.isRTL ? (66 + padding) : 30, 0));

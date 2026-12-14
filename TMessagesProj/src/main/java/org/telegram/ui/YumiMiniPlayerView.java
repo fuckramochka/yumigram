@@ -369,7 +369,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
         }
 
         @Override public boolean performAccessibilityAction(int action, Bundle arguments) {
-            if (Build.VERSION.SDK_INT >= 24 && action == AccessibilityNodeInfo.ACTION_SET_PROGRESS
+            if (Build.VERSION.SDK_INT >= 24 && action == 16908349 /* ACTION_SET_PROGRESS */
                     && arguments != null) {
                 setProgress(arguments.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, progress));
                 MessageObject track = currentTrack();

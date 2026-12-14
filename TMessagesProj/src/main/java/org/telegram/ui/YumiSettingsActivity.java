@@ -23,6 +23,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.QrShare.QrShareActivity;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -66,7 +67,6 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     }
 
     public YumiSettingsActivity(Bundle args) {
-        super(args);
         hasMainTabs = args != null && args.getBoolean("hasMainTabs", false);
     }
 

@@ -166,7 +166,7 @@ public final class AgentTaskRunner {
             TLRPC.Dialog target = YumiAgentEngine.findDialog(account, chat);
             if (target == null && chat.trim().startsWith("@") && chat.trim().length() > 1) {
                 String username = chat.trim().substring(1);
-                final int fromDate = from, untilDate = until;
+                final int fromTimestamp = from, untilTimestamp = until;
                 try {
                 MessagesController.getInstance(account).getUserNameResolver().resolve(username, resolvedId ->
                         AndroidUtilities.runOnUIThread(() -> {
@@ -181,7 +181,7 @@ public final class AgentTaskRunner {
                                 finish(YumiLocale.getString(org.telegram.messenger.R.string.YumiResearchSecretChatUnsupported), new ArrayList<>(), false);
                                 return;
                             }
-                            sendSearchRequest(query.trim(), resolvedId, fromDate, untilDate);
+                            sendSearchRequest(query.trim(), resolvedId, fromTimestamp, untilTimestamp);
                         }));
                 } catch (Exception | LinkageError error) {
                     org.telegram.messenger.FileLog.e("Yumi research chat lookup could not start", error);

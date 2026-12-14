@@ -249,7 +249,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 int account = currentAccount;
                 ArrayList<MessagesController.DialogFilter> filters =
                         MessagesController.getInstance(account).getDialogFilters();
-                ArrayList<Integer> customIds = org.telegram.messenger.yumigram.style.YumiSpaceOrder
+                java.util.List<Integer> customIds = org.telegram.messenger.yumigram.style.YumiSpaceOrder
                         .orderedCustomIds(account, filters);
                 boolean showReorder = searchQuery.isEmpty() && customIds.size() > 1 && canEditCurrentSpaces();
                 if (showReorder) {
@@ -1236,7 +1236,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         final boolean labelsVisible;
         final boolean pillSelection;
         if (style == InterfaceStyle.YUMI) {
-            icons = new int[]{R.drawable.outline_search_1_24, R.drawable.msg_music, R.drawable.msg_home,
+            icons = new int[]{R.drawable.outline_search_1_24, R.drawable.yumi_category_player, R.drawable.msg_home,
                     R.drawable.msg_add, R.drawable.msg_settings};
             labels = new String[]{YumiLocale.getString(R.string.Search), YumiLocale.getString(R.string.Music),
                     YumiLocale.getString(R.string.YumiSettings), YumiLocale.getString(R.string.YumiStylePreviewHome),
@@ -1245,7 +1245,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             pillSelection = true;
         } else if (style == InterfaceStyle.LIQUID_GLASS_IOS) {
             icons = new int[]{R.drawable.msg_home, R.drawable.outline_search_1_24,
-                    R.drawable.msg_music, R.drawable.msg_contacts};
+                    R.drawable.yumi_category_player, R.drawable.msg_contacts};
             labels = new String[]{YumiLocale.getString(R.string.MainTabsChats), YumiLocale.getString(R.string.Search),
                     YumiLocale.getString(R.string.Music), YumiLocale.getString(R.string.MainTabsProfile)};
             labelsVisible = false;

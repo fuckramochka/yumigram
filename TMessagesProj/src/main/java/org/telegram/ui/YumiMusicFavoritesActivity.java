@@ -38,9 +38,10 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
         fragmentView = super.createView(context);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
-        simpleActionBar.createMenu().addItem(1, R.drawable.list_reorder, resourceProvider)
-                .setContentDescription(YumiLocale.getString(R.string.YumiMusicFavoritesReorder))
-                .setOnClickListener(v -> {
+        org.telegram.ui.ActionBar.ActionBarMenuItem reorder = simpleActionBar.createMenu()
+                .addItem(1, R.drawable.list_reorder, resourceProvider);
+        reorder.setContentDescription(YumiLocale.getString(R.string.YumiMusicFavoritesReorder));
+        reorder.setOnClickListener(v -> {
                     reorderMode = !reorderMode;
                     listView.allowReorder(reorderMode && query.isEmpty());
                     refresh();
@@ -124,7 +125,7 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
                     && playing.getDialogId() == track.getDialogId() && playing.getId() == track.getId()) {
                 author = author == null || author.isEmpty() ? playbackState : author + " · " + playbackState;
             }
-            UItem row = UItem.asButton(TRACK, R.drawable.msg_music, title, author);
+            UItem row = UItem.asButton(TRACK, R.drawable.yumi_category_player, title, author);
             row.object = track;
             items.add(row);
             shown++;

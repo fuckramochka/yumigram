@@ -2565,6 +2565,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             super.onInitializeAccessibilityNodeInfo(info);
             info.setClassName("android.widget.Button");
             info.setClickable(isClickable());
+            if (currentCount > 0) info.setContentDescription(LocaleController.formatPluralString("PhotosSelected", currentCount));
         }
 
         @Override
@@ -2588,14 +2589,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
         }
 
-        @Override
-        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.Button");
-            if (currentCount > 0) {
-                info.setContentDescription(LocaleController.formatPluralString("PhotosSelected", currentCount));
-            }
-        }
     }
 
     private class PhotoProgressView {
