@@ -1820,6 +1820,13 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onSuggestReply(String chatName) {
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (requestGeneration != agentRequestGeneration
+                            || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
+                        completeThinkingEntry(thinkingEntry, thinkingPos,
+                                YumiLocale.getString(R.string.YumiAiActionCancelled));
+                        return;
+                    }
                     if (TextUtils.isEmpty(chatName) || TextUtils.isEmpty(chatName.trim())) {
                         isAgentWorking = false;
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSpecifyReplyChat));
@@ -1829,12 +1836,26 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     YumiAgentEngine.generateSmartReplySuggestions(conversationAccount, chatName, new YumiAgentEngine.AgentCallback() {
                         @Override public void onResponse(String result) {
                             AndroidUtilities.runOnUIThread(() -> {
+                                if (requestGeneration != agentRequestGeneration
+                                        || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                    if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
+                                    completeThinkingEntry(thinkingEntry, thinkingPos,
+                                            YumiLocale.getString(R.string.YumiAiActionCancelled));
+                                    return;
+                                }
                                 isAgentWorking = false;
                                 completeThinkingEntry(thinkingEntry, thinkingPos, result);
                             });
                         }
                         @Override public void onError(String error) {
                             AndroidUtilities.runOnUIThread(() -> {
+                                if (requestGeneration != agentRequestGeneration
+                                        || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                    if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
+                                    completeThinkingEntry(thinkingEntry, thinkingPos,
+                                            YumiLocale.getString(R.string.YumiAiActionCancelled));
+                                    return;
+                                }
                                 isAgentWorking = false;
                                 completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiReplySuggestionsFailed", R.string.YumiAiReplySuggestionsFailed, error));
                             });
