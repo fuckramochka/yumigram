@@ -113,7 +113,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
 
         progressView = new PlaybackProgressView(context);
         FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, dp(2), Gravity.BOTTOM);
+                LayoutParams.MATCH_PARENT, dp(18), Gravity.BOTTOM);
         progressParams.leftMargin = dp(12);
         progressParams.rightMargin = dp(12);
         progressParams.bottomMargin = dp(3);
@@ -252,21 +252,27 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
         if (notificationAccount != account) return;
         if (id == NotificationCenter.messagePlayingProgressDidChanged) {
             MessageObject track = currentTrack();
-            if (track != null) progressView.setProgress(track.audioProgress);
-            else if (hasTrack) update();
+            if (track != null) {
+                if (!progressView.dragging) progressView.setProgress(track.audioProgress);
+            } else if (hasTrack) {
+                update();
+            }
             return;
         }
         update();
     }
 
-    private static final class PlaybackProgressView extends View {
+    private final class PlaybackProgressView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float progress;
         private int trackColor, progressColor;
+        private boolean dragging;
 
         PlaybackProgressView(Context context) {
             super(context);
-            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            setClickable(true);
+            setFocusable(true);
         }
 
         void setColors(int trackColor, int progressColor) {
@@ -279,16 +285,69 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
             float next = Math.max(0f, Math.min(1f, value));
             if (progress == next) return;
             progress = next;
+            MessageObject track = currentTrack();
+            if (track != null) {
+                int duration = Math.max(0, (int) track.getDuration());
+                int current = Math.max(0, Math.min(duration, Math.round(duration * progress)));
+                String currentTime = org.telegram.messenger.LocaleController.formatPluralString("Minutes", current / 60)
+                        + ' ' + org.telegram.messenger.LocaleController.formatPluralString("Seconds", current % 60);
+                String totalTime = org.telegram.messenger.LocaleController.formatPluralString("Minutes", duration / 60)
+                        + ' ' + org.telegram.messenger.LocaleController.formatPluralString("Seconds", duration % 60);
+                setContentDescription(org.telegram.messenger.LocaleController.formatString(
+                        "AccDescrPlayerDuration", R.string.AccDescrPlayerDuration, currentTime, totalTime));
+            }
             invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            float radius = getHeight() / 2f;
+            float lineHeight = dp(2);
+            float top = (getHeight() - lineHeight) / 2f;
+            float radius = lineHeight / 2f;
             paint.setColor(trackColor);
-            canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius, paint);
+            canvas.drawRoundRect(0, top, getWidth(), top + lineHeight, radius, radius, paint);
             paint.setColor(progressColor);
-            canvas.drawRoundRect(0, 0, getWidth() * progress, getHeight(), radius, radius, paint);
+            canvas.drawRoundRect(0, top, getWidth() * progress, top + lineHeight, radius, radius, paint);
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                dragging = true;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                updateFromTouch(event.getX());
+                return true;
+            } else if (action == android.view.MotionEvent.ACTION_MOVE) {
+                updateFromTouch(event.getX());
+                return true;
+            } else if (action == android.view.MotionEvent.ACTION_UP) {
+                updateFromTouch(event.getX());
+                dragging = false;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                MessageObject track = currentTrack();
+                if (track != null) {
+                    MediaController.getInstance().seekToProgress(track, progress);
+                }
+                performClick();
+                return true;
+            } else if (action == android.view.MotionEvent.ACTION_CANCEL) {
+                dragging = false;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                MessageObject track = currentTrack();
+                if (track != null) setProgress(track.audioProgress);
+                return true;
+            }
+            return super.onTouchEvent(event);
+        }
+
+        private void updateFromTouch(float x) {
+            if (getWidth() <= 0) return;
+            setProgress(x / getWidth());
+        }
+
+        @Override public boolean performClick() {
+            super.performClick();
+            return true;
         }
     }
 }
