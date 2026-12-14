@@ -194,6 +194,15 @@ final class HomeComposition {
             glassPaint.setStrokeWidth(dp(.8f));
             glassPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite, colors), .52f));
             canvas.drawRoundRect(left + dp(.5f), top + dp(.5f), right - dp(.5f), bottom - dp(.5f), radius, radius, glassPaint);
+            glassPaint.setStyle(Paint.Style.FILL);
+            glassPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite, colors), .22f));
+            float reflectionInset = Math.max(dp(7), radius * .22f);
+            float reflectionTop = top + dp(3);
+            float reflectionBottom = Math.min(bottom - dp(4), reflectionTop + dp(2));
+            if (reflectionBottom > reflectionTop) {
+                canvas.drawRoundRect(left + reflectionInset, reflectionTop,
+                        right - reflectionInset, reflectionBottom, dp(2), dp(2), glassPaint);
+            }
         }
     }
 
