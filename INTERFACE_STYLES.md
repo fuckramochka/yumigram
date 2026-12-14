@@ -228,7 +228,7 @@ These are structural directions, not a claim that all corresponding screens are 
 - The player's track queue now follows style-specific row rhythm and cover sizes: MD3 and Yumi use
   structured 62 dp rows, Glass uses roomier 68 dp rows, and Standard retains Telegram's 56 dp rows.
   Queue action buttons also meet the larger MD3 and Glass touch targets while text avoids the wider
-  controls in both left-to-right and right-to-left layouts.
+  controls in both left-to-right and right-to-left layouts; their ripple follows the new target size.
 - The currently playing queue item has a theme-accented active surface in MD3, Glass and Yumi; MD3
   uses an outline, Yumi adds a leading marker, and Standard keeps the original unselected row.
   Queue accessibility also reports the active track as selected and remains readable before text

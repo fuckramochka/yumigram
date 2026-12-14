@@ -17,6 +17,7 @@ import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.StaticLayout;
@@ -131,7 +132,13 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         optionsButton.setScaleType(ImageView.ScaleType.CENTER);
         optionsButton.setImageResource(R.drawable.ic_ab_other);
         ThemeBind.colorFilter(optionsButton, Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
-        ThemeBind.selectorBackground(optionsButton, Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_CIRCLE_20DP), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+        int actionSelectorColor = Theme.getColor(Theme.key_listSelector, resourcesProvider);
+        int actionRadius = dp(UiStyleManager.player().queueActionSize / 2f);
+        Drawable actionSelector = UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                ? Theme.createSelectorDrawable(actionSelectorColor, Theme.RIPPLE_MASK_CIRCLE_20DP)
+                : Theme.createRadSelectorDrawable(actionSelectorColor, actionRadius, actionRadius);
+        ThemeBind.selectorBackground(optionsButton, actionSelector, null,
+                ThemeBind.of(Theme.key_listSelector), resourcesProvider);
         addView(optionsButton, LayoutHelper.createFrame(UiStyleManager.player().queueActionSize,
                 UiStyleManager.player().queueActionSize,
                 (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, 5, 0, 5, 0));
