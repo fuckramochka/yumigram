@@ -664,13 +664,19 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         selectedPage[0] = page;
         updateStudioTabs(tabs, page, style, colors);
         tabs[page].sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
-        tabsScroll.post(() -> tabsScroll.smoothScrollTo(Math.max(0, tabs[page].getLeft()
-                - (tabsScroll.getWidth() - tabs[page].getWidth()) / 2), 0));
+        tabsScroll.post(() -> {
+            int targetX = Math.max(0, tabs[page].getLeft()
+                    - (tabsScroll.getWidth() - tabs[page].getWidth()) / 2);
+            if (UiStyleManager.isReducedMotionEnabled()) tabsScroll.scrollTo(targetX, 0);
+            else tabsScroll.smoothScrollTo(targetX, 0);
+        });
         pageHost.animate().cancel();
-        pageHost.setAlpha(0f);
+        boolean reducedMotion = UiStyleManager.isReducedMotionEnabled();
+        pageHost.setAlpha(reducedMotion ? 1f : 0f);
         pageHost.removeAllViews();
         pageHost.addView(createStudioPage(context, style, page, colors),
                 new LinearLayout.LayoutParams(-1, -2));
+        if (reducedMotion) return;
         pageHost.animate().alpha(1f).setDuration(UiStyleManager.duration(style, 180)).setInterpolator(
                 org.telegram.messenger.yumigram.style.StyleSpec.of(style).motion.spring
                         ? new CubicBezierInterpolator(0.2f, 1.25f, 0.3f, 1f)
@@ -1452,6 +1458,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             return;
         }
         listView.animate().cancel();
+        if (UiStyleManager.isReducedMotionEnabled()) {
+            listView.setAlpha(1f);
+            return;
+        }
         listView.setAlpha(0.8f);
         listView.animate()
                 .alpha(1f)

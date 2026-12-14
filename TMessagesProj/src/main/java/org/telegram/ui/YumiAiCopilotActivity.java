@@ -574,11 +574,21 @@ public class YumiAiCopilotActivity extends BaseFragment {
         drawerOverlay.setVisibility(View.VISIBLE);
         drawerPanel.setVisibility(View.VISIBLE);
         drawerPanel.setTranslationX(drawerHiddenTranslation());
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled()) {
+            drawerPanel.setTranslationX(0);
+            return;
+        }
         drawerPanel.animate().translationX(0).setDuration(190).start();
     }
 
     private void hideConversationDrawer() {
         if (drawerOverlay == null || drawerPanel == null) return;
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled()) {
+            drawerPanel.setTranslationX(drawerHiddenTranslation());
+            drawerPanel.setVisibility(View.GONE);
+            drawerOverlay.setVisibility(View.GONE);
+            return;
+        }
         drawerPanel.animate().translationX(drawerHiddenTranslation()).setDuration(160).withEndAction(() -> {
             if (drawerPanel != null) drawerPanel.setVisibility(View.GONE);
             if (drawerOverlay != null) drawerOverlay.setVisibility(View.GONE);

@@ -145,7 +145,8 @@ These are structural directions, not a claim that all corresponding screens are 
   chat-list unread/reaction counters and search-filter insertion/removal also use the reduced
   duration. Glass navigation indicators also stop their extra stretch effect when reduced motion
   is enabled; Yumi AI replaces its pulsing avatar and spinner with a static working state. Other
-  Telegram screen transitions still need accessibility integration.
+  Yumi AI drawer and interface-preview tab transitions also become immediate. Other Telegram
+  screen transitions still need accessibility integration.
 - Android `dp()` helpers perform density conversion only. Variant dimensions belong to their
   components; there is no application-wide style scale.
 - Variant message radii are resolved by their renderers. Switching styles no longer writes the
