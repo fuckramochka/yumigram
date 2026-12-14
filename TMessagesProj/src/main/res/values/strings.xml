@@ -92,6 +92,7 @@
     <string name="YumiArchivePeriodDay">Last 24 hours</string>
     <string name="YumiArchivePeriodWeek">Last 7 days</string>
     <string name="YumiArchivePeriodMonth">Last 30 days</string>
+    <string name="YumiArchivePeriodCustom">Choose dates…</string>
     <string name="YumiDeletedRetention">Keep deleted messages</string>
     <string name="YumiDeletedRetentionInfo">Messages and their saved media are removed automatically after this period.</string>
     <string name="YumiRetentionDaysValue">%1$d days</string>

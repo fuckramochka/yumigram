@@ -93,6 +93,7 @@
     <string name="YumiArchivePeriodDay">За останні 24 години</string>
     <string name="YumiArchivePeriodWeek">За останні 7 днів</string>
     <string name="YumiArchivePeriodMonth">За останні 30 днів</string>
+    <string name="YumiArchivePeriodCustom">Вибрати дати…</string>
     <string name="YumiDeletedRetention">Зберігати видалені повідомлення</string>
     <string name="YumiDeletedRetentionInfo">Повідомлення та збережені медіа автоматично видаляться після завершення строку.</string>
     <string name="YumiRetentionDaysValue">%1$d дн.</string>

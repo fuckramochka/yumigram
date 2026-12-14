@@ -1,5 +1,6 @@
 package org.telegram.ui;
 
+import android.app.DatePickerDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -29,6 +30,7 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
     private static final int ID_CLEAR = -1, ID_FILTER = -2, ID_PERIOD = -3;
     private int filter;
     private int period;
+    private long customStartSeconds, customEndSeconds;
     private String query = "";
     private String[] filters() {
         return new String[]{YumiLocale.getString(R.string.YumiLogAll), YumiLocale.getString(R.string.YumiArchivePhotos),
@@ -40,7 +42,17 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         return new String[]{YumiLocale.getString(R.string.YumiArchivePeriodAll),
                 YumiLocale.getString(R.string.YumiArchivePeriodDay),
                 YumiLocale.getString(R.string.YumiArchivePeriodWeek),
-                YumiLocale.getString(R.string.YumiArchivePeriodMonth)};
+                YumiLocale.getString(R.string.YumiArchivePeriodMonth),
+                YumiLocale.getString(R.string.YumiArchivePeriodCustom)};
+    }
+
+    private String periodLabel() {
+        if (period != 4 || customStartSeconds <= 0 || customEndSeconds <= customStartSeconds)
+            return periods()[Math.max(0, Math.min(period, periods().length - 1))];
+        java.text.DateFormat format = android.text.format.DateFormat.getDateFormat(getContext());
+        String start = format.format(new java.util.Date(customStartSeconds * 1000L));
+        String end = format.format(new java.util.Date((customEndSeconds - 1) * 1000L));
+        return start.equals(end) ? start : start + " – " + end;
     }
 
     private long periodCutoffSeconds() {
@@ -50,7 +62,41 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
             case 3 -> 30;
             default -> 0;
         };
+        if (period == 4) return customStartSeconds;
         return days == 0 ? 0 : System.currentTimeMillis() / 1000L - days * 24L * 60L * 60L;
+    }
+
+    private long periodEndSeconds() {
+        if (period == 4) return customEndSeconds;
+        return period == 0 ? 0 : System.currentTimeMillis() / 1000L;
+    }
+
+    private void chooseDateRange() {
+        if (getParentActivity() == null) return;
+        java.util.Calendar start = java.util.Calendar.getInstance();
+        if (customStartSeconds > 0) start.setTimeInMillis(customStartSeconds * 1000L);
+        DatePickerDialog startDialog = new DatePickerDialog(getParentActivity(), (picker, year, month, day) -> {
+            if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) { loadArchive(); return; }
+            java.util.Calendar from = java.util.Calendar.getInstance();
+            from.set(year, month, day, 0, 0, 0);
+            from.set(java.util.Calendar.MILLISECOND, 0);
+            DatePickerDialog endDialog = new DatePickerDialog(getParentActivity(), (endPicker, endYear, endMonth, endDay) -> {
+                if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) { loadArchive(); return; }
+                java.util.Calendar until = java.util.Calendar.getInstance();
+                until.set(endYear, endMonth, endDay, 0, 0, 0);
+                until.set(java.util.Calendar.MILLISECOND, 0);
+                until.add(java.util.Calendar.DAY_OF_MONTH, 1);
+                customStartSeconds = from.getTimeInMillis() / 1000L;
+                customEndSeconds = until.getTimeInMillis() / 1000L;
+                period = 4;
+                listView.adapter.update(true);
+            }, start.get(java.util.Calendar.YEAR), start.get(java.util.Calendar.MONTH), start.get(java.util.Calendar.DAY_OF_MONTH));
+            endDialog.getDatePicker().setMinDate(from.getTimeInMillis());
+            endDialog.getDatePicker().setMaxDate(System.currentTimeMillis());
+            endDialog.show();
+        }, start.get(java.util.Calendar.YEAR), start.get(java.util.Calendar.MONTH), start.get(java.util.Calendar.DAY_OF_MONTH));
+        startDialog.getDatePicker().setMaxDate(System.currentTimeMillis());
+        startDialog.show();
     }
 
     private final ArrayList<YumiStorage.DeletedMessage> messages = new ArrayList<>();
@@ -190,15 +236,17 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         }
         String[] types = filters();
         items.add(UItem.asButton(ID_FILTER,YumiLocale.getString(R.string.SharedMedia),types[filter]));
-        items.add(UItem.asButton(ID_PERIOD,YumiLocale.getString(R.string.YumiArchivePeriod),periods()[period]));
+        items.add(UItem.asButton(ID_PERIOD,YumiLocale.getString(R.string.YumiArchivePeriod),periodLabel()));
         java.util.LinkedHashMap<Long,ArrayList<UItem>> grouped = new java.util.LinkedHashMap<>();
         long bytes = 0;
         long cutoff = periodCutoffSeconds();
+        long periodEnd = periodEndSeconds();
         for (var message : messages) bytes += message.bytes;
         for (int i = 0; i < messages.size(); i++) {
             var message = messages.get(i);
             if (filter != 0 && filter != message.kind) continue;
             if (cutoff > 0 && message.deletedDate < cutoff) continue;
+            if (periodEnd > 0 && message.deletedDate >= periodEnd) continue;
             String peer = DialogObject.getName(currentAccount, message.dialogId);
             String sender = message.sender == 0 ? "" : DialogObject.getName(currentAccount, message.sender);
             String deletedAt = LocaleController.getInstance().getFormatterStats().format(message.deletedDate * 1000L);
@@ -243,7 +291,9 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
             showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext())
                     .setItems(periods(), (d, index) -> {
                         if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) { loadArchive(); return; }
+                        if (index == 4) { chooseDateRange(); return; }
                         period = index;
+                        customStartSeconds = customEndSeconds = 0;
                         listView.adapter.update(true);
                     }).create());
             return;
