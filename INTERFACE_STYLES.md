@@ -64,6 +64,8 @@ These are structural directions, not a claim that all corresponding screens are 
   interface or system text scales expand row height while retaining avatar size. Yumi
   rows render on theme-backed modular surfaces; Liquid Glass rows use individually inset floating
   surfaces; MD3 keeps structured flat rows. Standard retains Telegram's original unboxed rows.
+- Contact rows now use style-specific vertical rhythm and the selected variant's text scale, while
+  preserving Telegram's existing call actions, selection controls, and Standard measurements.
 - Unread counters and forum bubbles use per-variant corner radii from `ChatListMetrics`; Standard
   retains Telegram's original 11.5 dp and 10.33 dp radii.
 - The existing folder selector now takes per-variant item spacing, label size and selected-space

@@ -480,12 +480,26 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
 
 
     private boolean callCellStyle;
+    private int callCellHeight = 56;
 
     public void setCallCellStyle(int padding) {
+        setCallCellStyle(padding, 56);
+    }
+
+    public void setCallCellStyle(int padding, int height) {
         callCellStyle = true;
-        nameTextView.setTextSize(15);
+        callCellHeight = Math.max(48, height);
+        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+            nameTextView.setTextSize(15);
+            statusTextView.setTextSize(13);
+        } else {
+            nameTextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
+                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(15));
+            statusTextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
+                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
+        }
         nameTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 30 : (66 + padding), 10, LocaleController.isRTL ? (66 + padding) : 30, 0));
-        statusTextView.setTextSize(13);
         statusTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 30 : (66 + padding), 32, LocaleController.isRTL ? (66 + padding) : 30, 0));
         avatarImageView.setRoundRadius(dp(org.telegram.messenger.yumigram.style.UiStyleManager.avatarRadius(22)));
         avatarImageView.setLayoutParams(LayoutHelper.createFrame(44, 44, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 0 : 8 + padding, 6, LocaleController.isRTL ? 8 + padding : 0, 0));
@@ -499,7 +513,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(dp(callCellStyle ? 56 : 58) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
+            MeasureSpec.makeMeasureSpec(dp(callCellStyle ? callCellHeight : 58) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
     }
 
     private boolean customStatusColors;

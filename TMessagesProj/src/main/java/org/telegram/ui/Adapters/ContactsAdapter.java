@@ -478,8 +478,27 @@ public class ContactsAdapter extends RecyclerListView.SectionsAdapter {
                 break;
             }
             case USER_CELL: {
+                org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                        org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+                int rowHeight = switch (style) {
+                    case MD3_PIXEL -> 60;
+                    case LIQUID_GLASS_IOS -> 64;
+                    case YUMI -> 62;
+                    case STANDARD_TELEGRAM -> 56;
+                };
+                if (style != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
+                    org.telegram.messenger.yumigram.style.UiVariantProfile.Density density =
+                            org.telegram.messenger.yumigram.style.UiStyleManager.profile().density;
+                    float densityScale = density == org.telegram.messenger.yumigram.style.UiVariantProfile.Density.COMPACT
+                            ? .92f : density == org.telegram.messenger.yumigram.style.UiVariantProfile.Density.SPACIOUS
+                            ? 1.08f : 1f;
+                    rowHeight = Math.round(rowHeight * densityScale);
+                    float textScale = org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(mContext, 16)
+                            / (16f * mContext.getResources().getDisplayMetrics().density);
+                    rowHeight = Math.round(rowHeight * Math.max(1f, textScale));
+                }
                 UserCell cell = new UserCell(mContext, 58, 1, false);
-                cell.setCallCellStyle(58);
+                cell.setCallCellStyle(58, rowHeight);
                 styleVariantContactRow(cell);
                 view = cell;
                 break;
