@@ -17,7 +17,9 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** Account-local favorites. Only audio document metadata is stored, never message text. */
@@ -55,6 +57,10 @@ public final class YumiMusicLibrary {
 
     private static File file(File directory, long documentId) {
         return new File(directory, documentId + ".tl");
+    }
+
+    private static File orderFile(File directory) {
+        return new File(directory, "order.txt");
     }
 
     public static boolean isFavorite(int account, long owner, long documentId) {
@@ -110,12 +116,56 @@ public final class YumiMusicLibrary {
         if (!target.exists()) return true;
         try {
             new AtomicFile(target).delete();
+            ArrayList<TLRPC.Document> remaining = load(account, owner);
+            saveDocumentOrder(account, owner, remaining);
             notifyChanged();
             return true;
         } catch (RuntimeException error) {
             org.telegram.messenger.FileLog.e("Yumi music favorite could not be removed", error);
             return false;
         }
+    }
+
+    /** Stores the visible drag order, scoped to the signed-in account owner. */
+    public static boolean saveOrder(int account, long owner, List<MessageObject> messages) {
+        ArrayList<Long> ids = new ArrayList<>();
+        HashSet<Long> seen = new HashSet<>();
+        if (messages != null) for (MessageObject message : messages) {
+            TLRPC.Document document = message == null ? null : message.getDocument();
+            if (document != null && document.id > 0 && seen.add(document.id)) ids.add(document.id);
+        }
+        return saveIds(account, owner, ids);
+    }
+
+    private static boolean saveIds(int account, long owner, ArrayList<Long> ids) {
+        File directory = directory(account, owner);
+        if (directory == null) return false;
+        ids.removeIf(id -> id == null || id <= 0 || !file(directory, id).isFile());
+        File target = orderFile(directory);
+        AtomicFile atomic = new AtomicFile(target);
+        FileOutputStream output = null;
+        try {
+            if (!directory.mkdirs() && !directory.isDirectory()) return false;
+            output = atomic.startWrite();
+            for (Long id : ids) {
+                output.write(Long.toString(id).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                output.write('\n');
+            }
+            atomic.finishWrite(output);
+            return true;
+        } catch (Exception error) {
+            if (output != null) atomic.failWrite(output);
+            org.telegram.messenger.FileLog.e("Yumi music favorite order could not be saved", error);
+            return false;
+        }
+    }
+
+    public static boolean saveDocumentOrder(int account, long owner, List<TLRPC.Document> documents) {
+        ArrayList<Long> ids = new ArrayList<>();
+        HashSet<Long> seen = new HashSet<>();
+        if (documents != null) for (TLRPC.Document document : documents)
+            if (document != null && document.id > 0 && seen.add(document.id)) ids.add(document.id);
+        return saveIds(account, owner, ids);
     }
 
     /** Loads valid documents newest-first and prunes malformed metadata files. */
@@ -125,7 +175,31 @@ public final class YumiMusicLibrary {
         if (directory == null || !directory.isDirectory()) return result;
         File[] files = directory.listFiles((dir, name) -> name.endsWith(".tl"));
         if (files == null) return result;
-        Arrays.sort(files, (left, right) -> Long.compare(right.lastModified(), left.lastModified()));
+        HashMap<Long, Integer> savedOrder = new HashMap<>();
+        File savedOrderFile = orderFile(directory);
+        if (savedOrderFile.isFile() && savedOrderFile.length() <= MAX_TRACKS * 24L) {
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                    new AtomicFile(savedOrderFile).openRead(), java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                int index = 0;
+                while ((line = reader.readLine()) != null && index < MAX_TRACKS) {
+                    try {
+                        long id = Long.parseLong(line.trim());
+                        if (id > 0 && !savedOrder.containsKey(id)) savedOrder.put(id, index++);
+                    } catch (NumberFormatException ignore) {}
+                }
+            } catch (Exception error) {
+                org.telegram.messenger.FileLog.e("Yumi music favorite order could not be read", error);
+            }
+        }
+        Arrays.sort(files, (left, right) -> {
+            long leftId = parseDocumentId(left.getName()), rightId = parseDocumentId(right.getName());
+            Integer leftOrder = savedOrder.get(leftId), rightOrder = savedOrder.get(rightId);
+            if (leftOrder == null && rightOrder != null) return -1;
+            if (leftOrder != null && rightOrder == null) return 1;
+            if (leftOrder != null) return Integer.compare(leftOrder, rightOrder);
+            return Long.compare(right.lastModified(), left.lastModified());
+        });
         for (File file : files) {
             if (result.size() >= MAX_TRACKS) { file.delete(); continue; }
             if (!file.isFile() || file.length() <= 4 || file.length() > MAX_DOCUMENT_BYTES) {
@@ -159,6 +233,11 @@ public final class YumiMusicLibrary {
             }
         }
         return result;
+    }
+
+    private static long parseDocumentId(String name) {
+        try { return Long.parseLong(name.substring(0, name.length() - 3)); }
+        catch (Exception ignore) { return 0; }
     }
 
     public static ArrayList<MessageObject> messages(int account, long owner) {

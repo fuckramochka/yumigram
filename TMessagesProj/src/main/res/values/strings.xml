@@ -12505,6 +12505,8 @@
     <string name="YumiMusicFavoritesCount">%1$d saved tracks</string>
     <string name="YumiMusicFavoritesEmpty">Your local music favorites will appear here.</string>
     <string name="YumiMusicFavoritesManageHint">Tap a track to play. Long press to remove it.</string>
+    <string name="YumiMusicFavoritesReorder">Reorder saved tracks</string>
+    <string name="YumiMusicFavoritesReorderHint">Drag tracks to change their playback order.</string>
     <string name="YumiMusicFavoritesRemove">Remove from favorites?</string>
     <string name="YumiMusicFavoritesAdd">Add to Yumigram favorites</string>
     <string name="YumiMusicFavoritesAdded">Added to Yumigram favorites.</string>

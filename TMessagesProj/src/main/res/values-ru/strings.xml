@@ -721,6 +721,8 @@
     <string name="YumiMusicFavoritesCount">Сохранено треков: %1$d</string>
     <string name="YumiMusicFavoritesEmpty">Здесь появятся избранные треки Yumigram.</string>
     <string name="YumiMusicFavoritesManageHint">Нажмите, чтобы воспроизвести. Удерживайте, чтобы удалить.</string>
+    <string name="YumiMusicFavoritesReorder">Изменить порядок треков</string>
+    <string name="YumiMusicFavoritesReorderHint">Перетащите треки, чтобы изменить порядок воспроизведения.</string>
     <string name="YumiMusicFavoritesRemove">Убрать из избранного?</string>
     <string name="YumiMusicFavoritesAdd">Добавить в избранное Yumigram</string>
     <string name="YumiMusicFavoritesAdded">Добавлено в избранное Yumigram.</string>

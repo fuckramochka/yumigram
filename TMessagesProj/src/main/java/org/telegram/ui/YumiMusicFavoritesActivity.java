@@ -24,6 +24,8 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
     private final ArrayList<MessageObject> tracks = new ArrayList<>();
     private String query = "";
     private long owner;
+    private int reorderSectionId = -1;
+    private boolean reorderMode;
 
     @Override protected CharSequence getTitle() { return YumiLocale.getString(R.string.YumiMusicFavorites); }
     @Override protected boolean useSimpleActionBar() { return true; }
@@ -35,15 +37,24 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
         fragmentView = super.createView(context);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
+        simpleActionBar.createMenu().addItem(1, R.drawable.list_reorder, resourceProvider)
+                .setContentDescription(YumiLocale.getString(R.string.YumiMusicFavoritesReorder))
+                .setOnClickListener(v -> {
+                    reorderMode = !reorderMode;
+                    listView.allowReorder(reorderMode && query.isEmpty());
+                    refresh();
+                });
         simpleActionBar.createMenu().addItem(0, R.drawable.outline_header_search, resourceProvider)
                 .setIsSearchField(true).setActionBarMenuItemSearchListener(
                         new org.telegram.ui.ActionBar.ActionBarMenuItem.ActionBarMenuItemSearchListener() {
-                            @Override public void onSearchCollapse() { query = ""; refresh(); }
+                            @Override public void onSearchCollapse() { query = ""; listView.allowReorder(reorderMode); refresh(); }
                             @Override public void onTextChanged(android.widget.EditText input) {
                                 query = input.getText().toString().trim().toLowerCase(Locale.ROOT);
+                                listView.allowReorder(reorderMode && query.isEmpty());
                                 refresh();
                             }
                         }).setSearchFieldHint(YumiLocale.getString(R.string.Search));
+        listView.listenReorder(this::whenReordered);
         return fragmentView;
     }
 
@@ -70,6 +81,7 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
     }
 
     @Override protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        reorderSectionId = -1;
         if (owner == 0 || currentAccount != UserConfig.selectedAccount
                 || owner != UserConfig.getInstance(currentAccount).getClientUserId()) {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSettingsAccountChanged)));
@@ -81,6 +93,7 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiMusicFavoritesEmpty)));
             return;
         }
+        if (reorderMode && query.isEmpty()) reorderSectionId = adapter.reorderSectionStart();
         int shown = 0;
         for (MessageObject track : tracks) {
             String title = track.getMusicTitle();
@@ -91,8 +104,20 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
             items.add(row);
             shown++;
         }
+        if (reorderSectionId >= 0) adapter.reorderSectionEnd();
         if (shown == 0) items.add(UItem.asShadow(YumiLocale.getString(R.string.NoResult)));
+        else if (reorderMode && query.isEmpty()) items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiMusicFavoritesReorderHint)));
         else items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiMusicFavoritesManageHint)));
+    }
+
+    private void whenReordered(int sectionId, ArrayList<UItem> items) {
+        if (sectionId != reorderSectionId || !ownerCurrent()) return;
+        ArrayList<MessageObject> ordered = new ArrayList<>();
+        for (UItem item : items) if (item.object instanceof MessageObject) ordered.add((MessageObject) item.object);
+        if (ordered.size() != tracks.size()) return;
+        tracks.clear();
+        tracks.addAll(ordered);
+        YumiMusicLibrary.saveOrder(currentAccount, owner, tracks);
     }
 
     @Override protected void onClick(UItem item, View view, int position, float x, float y) {
