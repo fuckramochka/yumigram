@@ -718,6 +718,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private DialogsAdapter.DialogsPreloader preloader;
     private Path counterPath;
     private RectF counterPathRect;
+    private float counterPathRadius = -1;
 
     private int animateToStatusDrawableParams;
     private int animateFromStatusDrawableParams;
@@ -5487,6 +5488,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     private void drawCounter(Canvas canvas, boolean drawCounterMuted, int countTop, int countLeftLocal, int countLeftOld, float globalScale, boolean outline) {
         final boolean drawBubble = isForumCell() || isFolderCell();
+        org.telegram.messenger.yumigram.style.ChatListMetrics chatMetrics =
+                org.telegram.messenger.yumigram.style.UiStyleManager.chatList();
+        final float counterRadius = dp(drawBubble ? chatMetrics.forumCounterRadius
+                : chatMetrics.unreadCounterRadius);
         if (drawCount && drawCount2 || countChangeProgress != 1f) {
             final float progressFinal = (unreadCount == 0 && !markUnread) ? 1f - countChangeProgress : countChangeProgress;
             Paint paint;
@@ -5538,7 +5543,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
 
                 if (drawBubble) {
-                    if (counterPath == null || counterPathRect == null || !counterPathRect.equals(rect)) {
+                    if (counterPath == null || counterPathRect == null || !counterPathRect.equals(rect)
+                            || counterPathRadius != counterRadius) {
                         if (counterPathRect == null) {
                             counterPathRect = new RectF(rect);
                         } else {
@@ -5547,16 +5553,17 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         if (counterPath == null) {
                             counterPath = new Path();
                         }
-                        BubbleCounterPath.addBubbleRect(counterPath, counterPathRect, dp(10.33f));
+                        BubbleCounterPath.addBubbleRect(counterPath, counterPathRect, counterRadius);
+                        counterPathRadius = counterRadius;
                     }
                     canvas.drawPath(counterPath, paint);
                     if (outline) {
                         canvas.drawPath(counterPath, counterPaintOutline);
                     }
                 } else {
-                    canvas.drawRoundRect(rect, dp(11.5f), dp(11.5f), paint);
+                    canvas.drawRoundRect(rect, counterRadius, counterRadius, paint);
                     if (outline) {
-                        canvas.drawRoundRect(rect, dp(11.5f), dp(11.5f), counterPaintOutline);
+                        canvas.drawRoundRect(rect, counterRadius, counterRadius, counterPaintOutline);
                     }
                 }
                 if (drawLayout != null) {
@@ -5590,7 +5597,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 canvas.save();
                 canvas.scale(scale * globalScale, scale * globalScale, rect.centerX(), rect.centerY());
                 if (drawBubble) {
-                    if (counterPath == null || counterPathRect == null || !counterPathRect.equals(rect)) {
+                    if (counterPath == null || counterPathRect == null || !counterPathRect.equals(rect)
+                            || counterPathRadius != counterRadius) {
                         if (counterPathRect == null) {
                             counterPathRect = new RectF(rect);
                         } else {
@@ -5599,16 +5607,17 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         if (counterPath == null) {
                             counterPath = new Path();
                         }
-                        BubbleCounterPath.addBubbleRect(counterPath, counterPathRect, dp(10.33f));
+                        BubbleCounterPath.addBubbleRect(counterPath, counterPathRect, counterRadius);
+                        counterPathRadius = counterRadius;
                     }
                     canvas.drawPath(counterPath, paint);
                     if (outline) {
                         canvas.drawPath(counterPath, counterPaintOutline);
                     }
                 } else {
-                    canvas.drawRoundRect(rect, dp(11.5f), dp(11.5f), paint);
+                    canvas.drawRoundRect(rect, counterRadius, counterRadius, paint);
                     if (outline) {
-                        canvas.drawRoundRect(rect, dp(11.5f), dp(11.5f), counterPaintOutline);
+                        canvas.drawRoundRect(rect, counterRadius, counterRadius, counterPaintOutline);
                     }
                 }
                 if (countAnimationStableLayout != null) {
