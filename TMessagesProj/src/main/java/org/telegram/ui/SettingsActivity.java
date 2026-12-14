@@ -808,7 +808,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
 
-        items.add(UItem.asCustomShadow(topView, 200 - 12));
+        // The adapter's first fill can run from its constructor, before createView
+        // has built the profile header. The final fill below includes it once ready.
+        if (topView != null) items.add(UItem.asCustomShadow(topView, 200 - 12));
 
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
@@ -947,7 +949,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(SettingCell.Factory.of(22, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.DebugClearLogs)));
         }
 
-        items.add(UItem.asCustomShadow(versionView));
+        if (versionView != null) items.add(UItem.asCustomShadow(versionView));
     }
 
     private void presentSettingFragment(BaseFragment fragment) {
