@@ -3851,6 +3851,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
             holder.textView.setMovementMethod(entry.isAi ? LinkMovementMethod.getInstance() : null);
             holder.textView.setLinksClickable(entry.isAi);
             YumiAgentTheme.Colors colors = YumiAgentTheme.colors();
+            boolean reducedMotion = org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
             LinearLayout.LayoutParams textLp = (LinearLayout.LayoutParams) holder.textView.getLayoutParams();
             FrameLayout.LayoutParams columnLp = (FrameLayout.LayoutParams) holder.column.getLayoutParams();
             if (holder.pulse != null) {
@@ -3863,7 +3864,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 columnLp.gravity = Gravity.LEFT;
                 holder.avatar.setVisibility(View.VISIBLE);
                 holder.label.setVisibility(View.VISIBLE);
-                holder.progress.setVisibility(entry.isThinking ? View.VISIBLE : View.GONE);
+                holder.progress.setVisibility(entry.isThinking && !reducedMotion ? View.VISIBLE : View.GONE);
                 holder.label.setText("✦  " + YumiLocale.getString(entry.isThinking ? R.string.YumiAiAssistantWorking : R.string.YumiAiAssistantLabel));
                 holder.textView.setTextColor(colors.primaryText);
                 holder.textView.setBackground(agentBubble(colors.surface, entry.isThinking ? colors.accentSoft : colors.outline, true));
@@ -3872,7 +3873,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 int screenWidth = context != null ? context.getResources().getDisplayMetrics().widthPixels : dp(420);
                 textLp.width = Math.min((int) (screenWidth * .88f), dp(480));
                 holder.column.setPadding(dp(2), dp(2), dp(20), dp(2));
-                if (entry.isThinking) {
+                if (entry.isThinking && !reducedMotion) {
                     holder.pulse = ObjectAnimator.ofPropertyValuesHolder(holder.avatar,
                             PropertyValuesHolder.ofFloat("scaleX", 1f, 0.86f),
                             PropertyValuesHolder.ofFloat("scaleY", 1f, 0.86f));
