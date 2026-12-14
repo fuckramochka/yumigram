@@ -238,7 +238,6 @@ import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AnimatedClickableSmallTextView;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.AnimationProperties;
-import org.telegram.ui.Components.AudioPlayerAlert;
 import org.telegram.ui.Components.AutoDeletePopupWrapper;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackButtonMenu;
@@ -4280,7 +4279,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     mediaController.getPlaylist().clear();
                     mediaController.getPlaylist().addAll(savedMusicList.list);
                     if (!sameList) mediaController.playMessage(savedMusicList.list.get(0));
-                    showDialog(new AudioPlayerAlert(getContext(), getResourceProvider()));
+                    showDialog(org.telegram.ui.music.YumiMusicPlayer.open(getContext(), getResourceProvider()));
                 }
             });
             musicView.setOnLongClickListener(v -> {
@@ -4302,7 +4301,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (mediaController.getPlayingMessageObject() == null || !mediaController.isPlayingMessage(mediaController.getPlayingMessageObject())) {
                     mediaController.playMessage(savedMusicList.list.get(0));
                 }
-                showDialog(new AudioPlayerAlert(getContext(), getResourceProvider()));
+                showDialog(org.telegram.ui.music.YumiMusicPlayer.open(getContext(), getResourceProvider()));
                 return true;
             });
 

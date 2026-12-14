@@ -1804,7 +1804,10 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         cancelVideoConvert(null);
     }
 
+    private boolean customMusicQueue;
+
     private void clearPlaylist() {
+        customMusicQueue = false;
         currentSavedMusicList = null;
         playlist.clear();
         playlistMap.clear();
@@ -1955,8 +1958,11 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         playMessage(playingMessageObject);
                     } else if (audioInfo == null) {
                         try {
-                            File cacheFile = FileLoader.getInstance(UserConfig.selectedAccount).getPathToMessage(playingMessageObject.messageOwner);
+                            File cacheFile = FileLoader.getInstance(playingMessageObject.currentAccount).getPathToMessage(playingMessageObject.messageOwner);
                             audioInfo = AudioInfo.getAudioInfo(cacheFile);
+                            if (audioInfo != null && playingMessageObject.isMusic()) {
+                                org.telegram.ui.music.MusicLibraryController.played(playingMessageObject, audioInfo.getAlbum());
+                            }
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
@@ -1998,7 +2004,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         } else if (id == NotificationCenter.musicDidLoad) {
             long did = (Long) args[0];
             long topicId = (Long) args[3];
-            if (playingMessageObject != null && playingMessageObject.isMusic() && playingMessageObject.getDialogId() == did && playlistTopicId == topicId && !playingMessageObject.scheduled) {
+            if (!customMusicQueue && playingMessageObject != null && playingMessageObject.isMusic() && playingMessageObject.getDialogId() == did && playlistTopicId == topicId && !playingMessageObject.scheduled) {
                 ArrayList<MessageObject> arrayListBegin = (ArrayList<MessageObject>) args[1];
                 ArrayList<MessageObject> arrayListEnd = (ArrayList<MessageObject>) args[2];
                 playlist.addAll(0, arrayListBegin);
@@ -2727,7 +2733,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     private boolean isSamePlayingMessage(MessageObject messageObject) {
-        return playingMessageObject != null && playingMessageObject.getDialogId() == messageObject.getDialogId() && playingMessageObject.getId() == messageObject.getId() && ((playingMessageObject.eventId == 0) == (messageObject.eventId == 0));
+        return playingMessageObject != null && playingMessageObject.currentAccount == messageObject.currentAccount && playingMessageObject.getDialogId() == messageObject.getDialogId() && playingMessageObject.getId() == messageObject.getId() && ((playingMessageObject.eventId == 0) == (messageObject.eventId == 0));
     }
 
     public boolean seekToProgress(MessageObject messageObject, float progress) {
@@ -2855,6 +2861,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public void loadMoreMusic() {
+        if (customMusicQueue) return;
         if (currentSavedMusicList != null) {
             currentSavedMusicList.load();
             return;
@@ -4100,6 +4107,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         clearPlaylist();
                     }
                 } else {
+                    audioInfo = null;
                     try {
                         audioInfo = AudioInfo.getAudioInfo(cacheFile);
                     } catch (Exception e) {
@@ -4191,6 +4199,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 //            proximityWakeLock.acquire();
         }
         startProgressTimer(playingMessageObject);
+        if (messageObject.isMusic()) {
+            org.telegram.ui.music.MusicLibraryController.played(messageObject, audioInfo == null ? null : audioInfo.getAlbum());
+        }
         NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingDidStart, messageObject, oldMessageObject);
 
         if (videoPlayer != null) {
@@ -4542,6 +4553,47 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
     public boolean isVideoDrawingReady() {
         return currentAspectRatioFrameLayout != null && currentAspectRatioFrameLayout.isDrawingReady();
+    }
+
+    /** Snapshot in audible order, including any tracks before the current one. */
+    public ArrayList<MessageObject> musicQueue() {
+        // Profile playback may populate the base list directly.
+        if (SharedConfig.shuffleMusic && !playlist.isEmpty() && shuffledPlaylist.size() != playlist.size()) {
+            currentPlaylistNum = playlist.indexOf(playingMessageObject);
+            buildShuffledPlayList();
+        }
+        return MusicQueueOrder.copy(SharedConfig.shuffleMusic ? shuffledPlaylist : playlist, isPlaylistOrderReversed());
+    }
+
+    public void playMusicQueue(ArrayList<MessageObject> songs, MessageObject current, boolean editing) {
+        if (!songs.contains(current) || editing && current != playingMessageObject) return;
+        for (MessageObject song : songs) {
+            if (!song.isMusic() || song.currentAccount != current.currentAccount) return;
+        }
+        // A library query builds fresh wrappers. Keep the object owned by the running player.
+        if (!editing && isSamePlayingMessage(current)) {
+            songs = new ArrayList<>(songs);
+            songs.set(songs.indexOf(current), playingMessageObject);
+            current = playingMessageObject;
+        }
+        clearPlaylist();
+        customMusicQueue = true;
+        forceLoopCurrentPlaylist = false;
+        playlist.addAll(MusicQueueOrder.copy(songs, isPlaylistOrderReversed()));
+        for (MessageObject song : playlist) playlistMap.put(song.getId(), song);
+        currentPlaylistNum = playlist.indexOf(current);
+        if (SharedConfig.shuffleMusic) {
+            if (editing) shuffledPlaylist.addAll(playlist);
+            else buildShuffledPlayList();
+        }
+        if (!editing) playMessage(current);
+    }
+
+    public void selectMusicTrack(MessageObject song) {
+        int index = (SharedConfig.shuffleMusic ? shuffledPlaylist : playlist).indexOf(song);
+        if (index < 0) return;
+        currentPlaylistNum = index;
+        playMessage(song);
     }
 
     public ArrayList<MessageObject> getPlaylist() {

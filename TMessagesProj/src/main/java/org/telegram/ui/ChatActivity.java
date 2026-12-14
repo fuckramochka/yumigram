@@ -1268,6 +1268,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_SAVE_TO_GALLERY2 = 7;
     public final static int OPTION_REPLY = 8;
     public final static int OPTION_ADD_TO_STICKERS_OR_MASKS = 9;
+    private static final int OPTION_YUMI_MUSIC = 72001;
     public final static int OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC = 10;
     public final static int OPTION_ADD_TO_GIFS = 11;
     public final static int OPTION_EDIT = 12;
@@ -35509,6 +35510,9 @@ public class ChatActivity extends BaseFragment implements
                 showDialog(alert);
                 break;
             }
+            case OPTION_YUMI_MUSIC:
+                org.telegram.ui.music.MusicLibraryDialog.add(getParentActivity(), selectedObject);
+                break;
             case OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC: {
                 if (Build.VERSION.SDK_INT >= 23 && (Build.VERSION.SDK_INT <= 28 || BuildVars.NO_SCOPED_STORAGE) && getParentActivity().checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                     getParentActivity().requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4);
@@ -38562,7 +38566,7 @@ public class ChatActivity extends BaseFragment implements
                     cell.resetPressedLink(-1);
                 }
                 if (!messageObject.isVoice()) {
-                    showDialog(new AudioPlayerAlert(getContext(), themeDelegate));
+                    showDialog(org.telegram.ui.music.YumiMusicPlayer.open(getContext(), themeDelegate));
                 }
             } else if (str.startsWith("tonaddress:")) {
                 didPressTonAddress(cell, url, str.substring(11));
@@ -47715,6 +47719,11 @@ public class ChatActivity extends BaseFragment implements
                                 }
                             }
                         } else if (selectedObject.isMusic() && !noforwardsOrPaidMedia && !selectedObject.isVoiceOnce() && !selectedObject.isRoundOnce()) {
+                            if (org.telegram.ui.music.MusicLibraryController.allowed(selectedObject)) {
+                                items.add("Yumi Music  +");
+                                options.add(OPTION_YUMI_MUSIC);
+                                icons.add(R.drawable.search_music_filled);
+                            }
                             items.add(LocaleController.getString(R.string.SaveToMusic));
                             options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
                             icons.add(R.drawable.msg_download);
@@ -47742,6 +47751,11 @@ public class ChatActivity extends BaseFragment implements
                                 icons.add(R.drawable.msg_shareout);
                             }
                         } else if (selectedObject.isMusic() && !selectedObject.isVoiceOnce() && !selectedObject.isRoundOnce()) {
+                            if (org.telegram.ui.music.MusicLibraryController.allowed(selectedObject)) {
+                                items.add("Yumi Music  +");
+                                options.add(OPTION_YUMI_MUSIC);
+                                icons.add(R.drawable.search_music_filled);
+                            }
                             items.add(LocaleController.getString(R.string.SaveToMusic));
                             options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
                             icons.add(R.drawable.msg_download);
@@ -47987,6 +48001,11 @@ public class ChatActivity extends BaseFragment implements
                         options.add(OPTION_SHARE);
                         icons.add(R.drawable.msg_shareout);
                     } else if (selectedObject.isMusic() && !selectedObject.isVoiceOnce() && !selectedObject.isRoundOnce()) {
+                        if (org.telegram.ui.music.MusicLibraryController.allowed(selectedObject)) {
+                            items.add("Yumi Music  +");
+                            options.add(OPTION_YUMI_MUSIC);
+                            icons.add(R.drawable.search_music_filled);
+                        }
                         items.add(LocaleController.getString(R.string.SaveToMusic));
                         options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
                         icons.add(R.drawable.msg_download);

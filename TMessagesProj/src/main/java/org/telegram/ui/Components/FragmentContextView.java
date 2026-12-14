@@ -166,6 +166,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     private int currentStyle = STYLE_NOT_SET;
     private String lastString;
     private boolean isMusic;
+    private BackupImageView musicCover;
+    private ImageView musicNext;
     private boolean supportsCalls = true;
     private AvatarsImageView avatars;
 
@@ -407,6 +409,19 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
 
         selector = new View(context);
         frameLayout.addView(selector, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        musicCover = new BackupImageView(context);
+        musicCover.setRoundRadius(dp(6));
+        musicCover.setVisibility(GONE);
+        addView(musicCover, LayoutHelper.createFrame(28, 28, Gravity.TOP | Gravity.LEFT, 8, 4, 0, 0));
+        musicNext = new ImageView(context);
+        musicNext.setImageResource(R.drawable.ic_action_next);
+        musicNext.setPadding(dp(6), dp(6), dp(6), dp(6));
+        musicNext.setVisibility(GONE);
+        ThemeBind.colorFilter(musicNext, Theme.key_inappPlayerPlayPause, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+        musicNext.setContentDescription(getString(R.string.Next));
+        musicNext.setOnClickListener(v -> MediaController.getInstance().playNextMessage());
+        addView(musicNext, LayoutHelper.createFrame(36, 36, Gravity.TOP | Gravity.LEFT, 72, 0, 0, 0));
 
         playButton = new ImageView(context);
         playButton.setScaleType(ImageView.ScaleType.CENTER);
@@ -768,9 +783,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     if (messageObject.isMusic()) {
                         final Activity activity = AndroidUtilities.findActivity(getContext());
                         if (activity instanceof LaunchActivity) {
-                            new AudioPlayerAlert(activity, resourcesProvider).show();
+                            org.telegram.ui.music.YumiMusicPlayer.open(activity, resourcesProvider).show();
                         } else if (AndroidUtilities.isContextSafe(LaunchActivity.instance)) {
-                            new AudioPlayerAlert(LaunchActivity.instance, resourcesProvider).show();
+                            org.telegram.ui.music.YumiMusicPlayer.open(LaunchActivity.instance, resourcesProvider).show();
                         }
                     } else {
                         long dialogId = 0;
@@ -1195,6 +1210,10 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
         }
         currentStyle = style;
+        if (style != STYLE_AUDIO_PLAYER) {
+            musicCover.setVisibility(GONE);
+            musicNext.setVisibility(GONE);
+        }
         frameLayout.setWillNotDraw(currentStyle != STYLE_INACTIVE_GROUP_CALL);
         if (style != STYLE_INACTIVE_GROUP_CALL) {
             notifyButtonEnabled = false;
@@ -1985,6 +2004,20 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
             if (lastMessageObject != messageObject || prevStyle != STYLE_AUDIO_PLAYER) {
                 lastMessageObject = messageObject;
+                boolean music = messageObject.isMusic() && messageObject.getDocument() != null;
+                musicCover.setVisibility(music ? VISIBLE : GONE);
+                musicNext.setVisibility(music ? VISIBLE : GONE);
+                playButton.setLayoutParams(LayoutHelper.createFrame(36, 36, Gravity.TOP | Gravity.LEFT, music ? 37 : 3, 0, 0, 0));
+                titleTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.LEFT | Gravity.TOP,
+                        music ? 110 : 37, 0, (isSideMenued ? 64 : 0) + 36, 0));
+                frameLayout.setBackgroundColor(0);
+                if (music) {
+                    org.telegram.ui.music.ArtworkManager.bind(musicCover, messageObject, true, color -> {
+                        if (lastMessageObject == messageObject && currentStyle == STYLE_AUDIO_PLAYER) {
+                            frameLayout.setBackgroundColor((color & 0xffffff) | 0x25000000);
+                        }
+                    });
+                }
                 SpannableStringBuilder stringBuilder;
                 if (lastMessageObject.isVoice() || lastMessageObject.isRoundVideo()) {
                     isMusic = false;

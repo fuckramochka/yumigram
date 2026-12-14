@@ -13635,6 +13635,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void showItemOptions() {
         ItemOptions io = ItemOptions.makeOptions(this, optionsItem);
+        if (communityId == 0) {
+            io.add(R.drawable.search_music_filled, "Yumi Music", () ->
+                    showDialog(new org.telegram.ui.music.MusicLibraryDialog(getParentActivity(), currentAccount)));
+        }
         io.setColors(getThemedColor(Theme.key_actionBarDefaultTitle), getThemedColor(Theme.key_actionBarDefaultTitle));
         io.setDimAlpha(0x08);
 

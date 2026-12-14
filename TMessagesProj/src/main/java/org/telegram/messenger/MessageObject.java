@@ -11770,6 +11770,7 @@ public class MessageObject {
     }
 
     public String getArtworkUrl(boolean small) {
+        if (!org.telegram.ui.music.MusicLibraryController.online(this)) return null;
         return getArtworkUrl(getDocument(), small);
     }
 
