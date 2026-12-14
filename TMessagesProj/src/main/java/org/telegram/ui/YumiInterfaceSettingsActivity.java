@@ -273,9 +273,11 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                     boolean hasAlias = org.telegram.messenger.yumigram.style.YumiSpaceLabels.hasOverride(account, filter.id);
                     String displayedName = org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(account,
                             filter.id, filter.name);
-                    UItem item = UItem.asButton(ID_YUMI_SPACE_BASE + filter.id,
-                            R.drawable.msg_folders_groups, filter.name,
-                            hasAlias ? displayedName : YumiLocale.getString(R.string.YumiSpaceUseFolderName));
+                    UItem item = spaceReorderMode
+                            ? UItem.asButton(ID_YUMI_SPACE_BASE + filter.id, R.drawable.msg_folders_groups, displayedName)
+                            : UItem.asButton(ID_YUMI_SPACE_BASE + filter.id,
+                                    R.drawable.msg_folders_groups, filter.name,
+                                    hasAlias ? displayedName : YumiLocale.getString(R.string.YumiSpaceUseFolderName));
                     item.object = filter;
                     items.add(item);
                     if (spaceReorderMode) continue;
