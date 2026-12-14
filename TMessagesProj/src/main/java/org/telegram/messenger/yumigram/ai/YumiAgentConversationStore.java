@@ -185,6 +185,9 @@ public final class YumiAgentConversationStore {
         final String shortPreview = preview;
         final String title = titleCandidate;
         run(account, callback, database -> {
+            if (database.executeInt("SELECT 1 FROM yumi_ai_conversations WHERE id=?", conversationId) == null) {
+                throw new IllegalStateException("Conversation no longer exists");
+            }
             execute(database, "INSERT OR REPLACE INTO yumi_ai_messages(id,conversation_id,role,content,created_at,attachment_name,attachment_mime,source_refs) VALUES(?,?,?,?,?,?,?,?)",
                     id, conversationId, role, content, now, attachmentName, attachmentMime, sourceRefs);
             execute(database, "UPDATE yumi_ai_conversations SET title=CASE WHEN title=? AND ?=? THEN ? ELSE title END, updated_at=?, preview=? WHERE id=?",
