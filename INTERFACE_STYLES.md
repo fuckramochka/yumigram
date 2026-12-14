@@ -76,6 +76,8 @@ These are structural directions, not a claim that all corresponding screens are 
   48 dp touch target in MD3/Yumi and 52 dp in Glass; Standard keeps Telegram's 40 dp control.
 - The Live Captions settings gear in the video menu uses matching 48/52 dp targets and ripple while
   its divider and caption labels preserve clear spacing; Standard retains the 40 dp gear.
+- The video editor's mute control announces its current sound state to accessibility services and
+  uses a 48 dp target in MD3/Yumi, 52 dp in Glass, and Telegram's original 40 dp in Standard.
 - Client-owned bottom sheets use each variant's sheet radius and theme-derived background;
   Standard retains Telegram's original shadow drawable and geometry.
 - `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`; larger

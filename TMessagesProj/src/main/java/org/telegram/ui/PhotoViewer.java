@@ -6886,9 +6886,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         muteButton.setBackground(iBlur3FactoryFrostedLiquidGlass.create(muteButton)
             .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(null))
             .setPadding(dp(4))
-            .setRadius(dp(16)));
+            .setRadius(dp(org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                    == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 999 : 16)));
         ScaleStateListAnimator.apply(muteButton);
-        containerView.addView(muteButton, LayoutHelper.createFrame(40, 40, Gravity.LEFT | Gravity.BOTTOM, 8, 0, 0, -4));
+        org.telegram.messenger.yumigram.style.InterfaceStyle muteButtonStyle =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        int muteButtonSize = muteButtonStyle
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM ? 40
+                : muteButtonStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 52 : 48;
+        containerView.addView(muteButton, LayoutHelper.createFrame(muteButtonSize, muteButtonSize,
+                Gravity.LEFT | Gravity.BOTTOM, 8, 0, 0, -4));
         muteButton.setOnClickListener(v -> {
             if (isCaptionOpen()) {
                 return;
@@ -21436,6 +21443,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void updateMuteButton() {
+        muteButton.setContentDescription(getString(muteVideo ? "SoundMuted" : "SoundOn",
+                muteVideo ? R.string.SoundMuted : R.string.SoundOn));
         if (videoPlayer != null) {
             videoPlayer.setMute(CastSync.isActive() || muteVideo);
         }
