@@ -459,8 +459,11 @@ final class YumiActionDock {
         android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(context);
         scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout shelf = new LinearLayout(context);
+        shelf.setGravity(Gravity.CENTER_VERTICAL);
+        shelf.setPadding(dp(4), dp(3), dp(4), dp(3));
         scroll.addView(shelf);
         MessagesController controller = MessagesController.getInstance(account);
+        int pinnedCount = 0;
         for (var dialog : controller.getDialogs(0)) {
             if (!dialog.pinned || dialog instanceof org.telegram.tgnet.TLRPC.TL_dialogFolder) continue;
             long id = dialog.id;
@@ -471,18 +474,40 @@ final class YumiActionDock {
             LinearLayout contact = new LinearLayout(context);
             contact.setGravity(Gravity.CENTER_HORIZONTAL);
             contact.setOrientation(LinearLayout.VERTICAL);
-            contact.setContentDescription(title);
+            contact.setPadding(dp(4), dp(2), dp(4), dp(2));
+            contact.setFocusable(true);
+            contact.setClickable(true);
             BackupImageView image = new BackupImageView(context);
             AvatarDrawable placeholder = new AvatarDrawable();
             placeholder.setInfo(peer);
             image.setRoundRadius(dp(18));
             image.setForUserOrChat(peer, placeholder);
-            contact.addView(image, dp(54), dp(54));
+            android.widget.FrameLayout avatarFrame = new android.widget.FrameLayout(context);
+            avatarFrame.addView(image, new android.widget.FrameLayout.LayoutParams(dp(54), dp(54)));
+            int unread = Math.max(0, dialog.unread_count);
+            if (unread > 0) {
+                TextView badge = label(org.telegram.messenger.LocaleController.formatNumber(unread, ','), 11,
+                        Theme.key_chats_unreadCounterText);
+                badge.setMinHeight(dp(20));
+                badge.setMinWidth(dp(20));
+                badge.setPadding(dp(5), 0, dp(5), 0);
+                badge.setBackground(Theme.createRoundRectDrawable(dp(10),
+                        Theme.getColor(Theme.key_chats_unreadCounter, host.getResourceProvider())));
+                badge.setElevation(dp(2));
+                android.widget.FrameLayout.LayoutParams badgeParams = new android.widget.FrameLayout.LayoutParams(
+                        -2, dp(20), Gravity.TOP | (org.telegram.messenger.LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT));
+                avatarFrame.addView(badge, badgeParams);
+            }
+            contact.addView(avatarFrame, dp(58), dp(58));
             TextView name = label(title, 13, Theme.key_windowBackgroundWhiteBlackText);
             name.setSingleLine(true);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             name.setMinHeight(dp(30));
             contact.addView(name, dp(86), -2);
+            String description = unread > 0
+                    ? title + ", " + org.telegram.messenger.LocaleController.formatPluralString("NewMessages", unread)
+                    : title;
+            contact.setContentDescription(description);
             contact.setOnClickListener(v -> {
                 sheet.dismiss();
                 if (!ensureAccountCurrent()) return;
@@ -491,9 +516,17 @@ final class YumiActionDock {
                 host.presentFragment(new ChatActivity(args));
             });
             shelf.addView(contact, -2, -2);
+            pinnedCount++;
             if (shelf.getChildCount() >= 20) break;
         }
-        if (shelf.getChildCount() != 0) content.addView(scroll, -1, -2);
+        if (pinnedCount > 0) {
+            TextView heading = label(org.telegram.messenger.LocaleController.getString(R.string.ArchiveHintHeader3),
+                    14, Theme.key_windowBackgroundWhiteBlackText);
+            heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            heading.setPadding(dp(8), dp(10), dp(8), dp(2));
+            content.addView(heading, -1, -2);
+            content.addView(scroll, -1, -2);
+        }
     }
 
     private MessageObject currentTrack() {
