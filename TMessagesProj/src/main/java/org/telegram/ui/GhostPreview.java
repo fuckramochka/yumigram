@@ -150,6 +150,23 @@ final class GhostPreview extends View {
         canvas.drawRoundRect(8, -15, 49, -12, 1.5f, 1.5f, paint);
         canvas.drawRoundRect(8, -8, 39, -5, 1.5f, 1.5f, paint);
 
+        // The story ring reflects whether viewing a story is reported.
+        boolean storyHidden = (effectiveMask & org.telegram.messenger.yumigram.YumiGhostController.STORY) != 0;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2f);
+        paint.setColor(storyHidden ? muted : accent);
+        canvas.drawCircle(55, -31, 8, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Theme.multAlpha(foreground, .2f));
+        canvas.drawCircle(55, -31, 5.2f, paint);
+        if (storyHidden) {
+            paint.setColor(muted);
+            paint.setStrokeWidth(1.5f);
+            paint.setStyle(Paint.Style.STROKE);
+            canvas.drawLine(51, -27, 59, -35, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
         // A single check is what remains when read receipts are hidden.
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
@@ -176,6 +193,24 @@ final class GhostPreview extends View {
         paint.setColor((effectiveMask & org.telegram.messenger.yumigram.YumiGhostController.ONLINE) != 0
                 ? muted : accent);
         canvas.drawCircle(62, 12, 3, paint);
+
+        // This small voice bubble becomes muted when listening receipts are hidden.
+        boolean voiceHidden = (effectiveMask & org.telegram.messenger.yumigram.YumiGhostController.VOICE) != 0;
+        paint.setColor(Theme.multAlpha(voiceHidden ? muted : accent, .16f));
+        canvas.drawRoundRect(42, 21, 70, 42, 7, 7, paint);
+        paint.setColor(voiceHidden ? muted : accent);
+        float[] heights = {3f, 6f, 4f, 8f, 4f, 6f, 3f};
+        for (int i = 0; i < heights.length; i++) {
+            float x = 47 + i * 2.7f;
+            float h = heights[i];
+            canvas.drawRoundRect(x, 31 - h, x + 1.4f, 31 + h, .7f, .7f, paint);
+        }
+        if (voiceHidden) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.5f);
+            canvas.drawLine(61, 38, 66, 33, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
         canvas.restore();
     }
 
