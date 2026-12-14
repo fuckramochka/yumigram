@@ -22,6 +22,8 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
@@ -40,6 +42,7 @@ public class PollAttachedMediaLink extends PollAttachedMedia implements Drawable
     private final Drawable drawable;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final CircularProgressDrawable progressDrawable = new CircularProgressDrawable();
+    private final int cornerRadiusDp;
     private View attachedTo;
     private TLRPC.WebPage webPage;
 
@@ -48,8 +51,14 @@ public class PollAttachedMediaLink extends PollAttachedMedia implements Drawable
 
     public PollAttachedMediaLink(String url) {
         this.url = url;
-
-        imageReceiver.setRoundRadius(dp(7));
+        InterfaceStyle style = UiStyleManager.getCurrent();
+        cornerRadiusDp = switch (style) {
+            case MD3_PIXEL -> 6;
+            case LIQUID_GLASS_IOS -> 11;
+            case YUMI -> 8;
+            case STANDARD_TELEGRAM -> 7;
+        };
+        imageReceiver.setRoundRadius(dp(cornerRadiusDp));
         drawable = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.media_link_24).mutate();
         progressDrawable.setCallback(this);
         progressDrawable.setColor(Theme.getColor(Theme.key_pollCreateIcons));
@@ -99,7 +108,7 @@ public class PollAttachedMediaLink extends PollAttachedMedia implements Drawable
 
         progressDrawable.setBounds(0, 0, w, h);
         paint.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundGray), 0x40000000, animatorHasImage.getFloatValue()));
-        canvas.drawRoundRect(0, 0, w, h, dp(7), dp(7), paint);
+        canvas.drawRoundRect(0, 0, w, h, dp(cornerRadiusDp), dp(cornerRadiusDp), paint);
 
         drawable.setColorFilter(colorFilterState.get(ColorUtils.blendARGB(Theme.getColor(Theme.key_pollCreateIcons), 0xFFFFFFFF, animatorHasImage.getFloatValue()), PorterDuff.Mode.SRC_IN));
         DrawableUtils.setBounds(drawable, w / 2f, h / 2f, dp(24), dp(24), Gravity.CENTER);

@@ -183,6 +183,8 @@ These are structural directions, not a claim that all corresponding screens are 
   keeps Telegram's original 4 dp link-image corners.
 - Media thumbnails and duration chips embedded in poll explanations follow the same compact-media
   and overlay contracts; Standard retains its original 6 dp thumbnail and capsule label.
+- Link attachment tiles used while creating polls use distinct compact MD3, Glass and Yumi corners;
+  Standard keeps the existing 7 dp preview tile.
 - Voice-message waveforms use distinct bar spacing and thickness for MD3, Glass and Yumi; seeking,
   waveform data and theme-derived progress colors remain shared, and Standard keeps Telegram's 3/2 dp bars.
 - Audio progress sliders use style-specific track thickness and idle/pressed thumb radii while keeping
