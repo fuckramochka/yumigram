@@ -7,4 +7,5 @@
     <string name="YumiBadgeStill">Без анимации</string>
     <string name="YumiBadgeSoft">Лёгкая анимация</string>
     <string name="YumiBadgeFull">Полная анимация</string>
+    <string name="YumiBadgeMotionTitle">Анимация бейджей</string>
 </resources>

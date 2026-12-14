@@ -7,4 +7,5 @@
     <string name="YumiBadgeStill">Animation off</string>
     <string name="YumiBadgeSoft">Subtle animation</string>
     <string name="YumiBadgeFull">Full animation</string>
+    <string name="YumiBadgeMotionTitle">Badge animation</string>
 </resources>

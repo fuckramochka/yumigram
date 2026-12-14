@@ -13,6 +13,12 @@ import android.text.style.ReplacementSpan;
 import android.view.View;
 import android.view.MotionEvent;
 import android.view.ViewParent;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import java.lang.ref.WeakReference;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -66,27 +72,85 @@ public final class UserBadgeSpan extends ReplacementSpan {
     }
 
     public static void showGallery(View host) {
+        if (host == null || host.getContext() == null) return;
         android.content.SharedPreferences prefs = host.getContext().getSharedPreferences("yumigram_config", 0);
         int selected = Math.max(0, Math.min(2, prefs.getInt("badgeMotion", 2)));
-        String[] choices = new String[6];
-        for (int i = 0; i < 3; i++) {
-            choices[i] = LocaleController.getString(TITLES[i + 1]);
-            choices[i + 3] = (i == selected ? "✓  " : "") + LocaleController.getString(MOTION[i]);
+        LinearLayout content = new LinearLayout(host.getContext());
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(4), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
+        for (int badge = 1; badge <= 3; badge++) {
+            final int badgeId = badge;
+            LinearLayout row = new LinearLayout(host.getContext());
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(AndroidUtilities.dp(82));
+            row.setFocusable(true);
+            row.setClickable(true);
+            YumiBadgeAnimator preview = new YumiBadgeAnimator(host.getContext(), badgeId);
+            preview.setContentDescription(LocaleController.getString(TITLES[badgeId]));
+            row.addView(preview, new LinearLayout.LayoutParams(AndroidUtilities.dp(64), AndroidUtilities.dp(64)));
+            LinearLayout labels = new LinearLayout(host.getContext());
+            labels.setOrientation(LinearLayout.VERTICAL);
+            labels.setPadding(AndroidUtilities.dp(8), 0, 0, 0);
+            TextView title = new TextView(host.getContext());
+            title.setText(LocaleController.getString(TITLES[badgeId]));
+            title.setTextSize(16);
+            title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            title.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+            labels.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            TextView description = new TextView(host.getContext());
+            description.setText(LocaleController.getString(DESCRIPTIONS[badgeId]));
+            description.setTextSize(13);
+            description.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextGray2));
+            LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(-1, -2);
+            descriptionParams.topMargin = AndroidUtilities.dp(3);
+            labels.addView(description, descriptionParams);
+            row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+            row.setContentDescription(title.getText() + ". " + description.getText());
+            row.setOnClickListener(v -> showInfo(host, badgeId));
+            content.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            if (badge < 3) {
+                View divider = new View(host.getContext());
+                divider.setBackgroundColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogLineProgress));
+                LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(1));
+                content.addView(divider, dividerParams);
+            }
         }
+        TextView motionTitle = new TextView(host.getContext());
+        motionTitle.setText(LocaleController.getString(R.string.YumiBadgeMotionTitle));
+        motionTitle.setTextSize(14);
+        motionTitle.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+        motionTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        motionTitle.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(2));
+        content.addView(motionTitle, new LinearLayout.LayoutParams(-1, -2));
+        RadioGroup motionChoices = new RadioGroup(host.getContext());
+        motionChoices.setOrientation(RadioGroup.VERTICAL);
+        for (int i = 0; i < MOTION.length; i++) {
+            RadioButton choice = new RadioButton(host.getContext());
+            choice.setId(100 + i);
+            choice.setText(LocaleController.getString(MOTION[i]));
+            choice.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+            motionChoices.addView(choice, new RadioGroup.LayoutParams(-1, AndroidUtilities.dp(44)));
+        }
+        motionChoices.check(100 + selected);
+        int[] currentMotion = {selected};
+        motionChoices.setOnCheckedChangeListener((group, checkedId) -> {
+            int next = checkedId - 100;
+            if (next < 0 || next >= MOTION.length || next == currentMotion[0]) return;
+            prefs.edit().putInt("badgeMotion", next).apply();
+            org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
+                    R.string.YumigramBadgeTitle,
+                    LocaleController.getString(MOTION[currentMotion[0]]),
+                    LocaleController.getString(MOTION[next]));
+            currentMotion[0] = next;
+        });
+        content.addView(motionChoices, new LinearLayout.LayoutParams(-1, -2));
+        ScrollView scroll = new ScrollView(host.getContext());
+        scroll.setFillViewport(true);
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         new AlertDialog.Builder(host.getContext()).setTitle(LocaleController.getString(TITLES[0]))
-                .setItems(choices, (dialog, index) -> {
-                    if (index < 3) showInfo(host, index + 1);
-                    else {
-                        int next = index - 3;
-                        if (next != selected) {
-                            prefs.edit().putInt("badgeMotion", next).apply();
-                            org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
-                                    R.string.YumigramBadgeTitle,
-                                    LocaleController.getString(MOTION[selected]),
-                                    LocaleController.getString(MOTION[next]));
-                        }
-                    }
-                }).show();
+                .setView(scroll, AndroidUtilities.dp(420))
+                .setPositiveButton(LocaleController.getString(R.string.OK), null)
+                .show();
     }
 
     public int width(Paint paint) {
