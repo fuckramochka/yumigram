@@ -170,7 +170,7 @@ public final class YumiDiagnostics {
     public static synchronized void clear() {
         if (prefs() == null) return;
         rows.clear();
-        prefsEditor().remove(CRASH_DETAILS).apply();
+        prefsEditor().remove(CRASH_DETAILS).remove(CRASH_DETAILS_TIME).apply();
     }
 
     public static synchronized ArrayList<Row> snapshot() {
