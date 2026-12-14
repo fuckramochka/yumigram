@@ -1152,6 +1152,7 @@
     <string name="YumiAiReactionEmojiRequired">Вкажи один стандартний емодзі для реакції.</string>
     <string name="YumiAiReadChatPermissionRequired">Щоб шукати повідомлення, увімкни дозвіл «Читання чатів» у налаштуваннях ШІ.</string>
     <string name="YumiAiSearchQueryRequired">Вкажи текст для пошуку.</string>
+    <string name="YumiResearchSecretChatUnsupported">Yumi AI не може шукати в секретних чатах.</string>
     <string name="YumiAiSearchUsernameChatNotFound">Не знайдено чат @%1$s.</string>
     <string name="YumiAiSearchNamedChatNotFound">Не знайдено чат «%1$s».</string>
     <string name="YumiAiSearchPreparationFailed">Не вдалося підготувати пошук у вибраному чаті.</string>

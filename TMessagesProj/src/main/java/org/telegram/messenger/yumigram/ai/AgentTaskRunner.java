@@ -113,7 +113,11 @@ public final class AgentTaskRunner {
         if (stage != Stage.NEW) return;
         stage = Stage.SEARCH;
         org.telegram.messenger.yumigram.YumiDiagnostics.record(org.telegram.messenger.yumigram.YumiDiagnostics.Event.RESEARCH_STARTED);
-        if (!allowed() || TextUtils.isEmpty(query) || query.trim().isEmpty()) { cancel(); return; }
+        if (!allowed()) { cancel(); return; }
+        if (TextUtils.isEmpty(query) || query.trim().isEmpty()) {
+            finish(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiSearchQueryRequired), new ArrayList<>(), false);
+            return;
+        }
         int from = 0, until = 0;
         if (yesterday) {
             Calendar day = Calendar.getInstance();
@@ -136,9 +140,13 @@ public final class AgentTaskRunner {
                         AndroidUtilities.runOnUIThread(() -> {
                             if (stage != Stage.SEARCH) return;
                             if (!allowed()) { cancel(); return; }
-                            if (resolvedId == null || resolvedId == 0 || resolvedId == Long.MAX_VALUE
-                                    || DialogObject.isEncryptedDialog(resolvedId)) {
-                                finish(null, new ArrayList<>(), false);
+                            if (resolvedId == null || resolvedId == 0 || resolvedId == Long.MAX_VALUE) {
+                                finish(YumiLocale.formatString("YumiAiSearchUsernameChatNotFound",
+                                        org.telegram.messenger.R.string.YumiAiSearchUsernameChatNotFound, username), new ArrayList<>(), false);
+                                return;
+                            }
+                            if (DialogObject.isEncryptedDialog(resolvedId)) {
+                                finish(YumiLocale.getString(org.telegram.messenger.R.string.YumiResearchSecretChatUnsupported), new ArrayList<>(), false);
                                 return;
                             }
                             sendSearchRequest(query.trim(), resolvedId, fromDate, untilDate);
@@ -149,7 +157,15 @@ public final class AgentTaskRunner {
                 }
                 return;
             }
-            if (target == null || DialogObject.isEncryptedDialog(target.id)) { cancel(); return; }
+            if (target == null) {
+                finish(YumiLocale.formatString("YumiAiSearchNamedChatNotFound",
+                        org.telegram.messenger.R.string.YumiAiSearchNamedChatNotFound, chat.trim()), new ArrayList<>(), false);
+                return;
+            }
+            if (DialogObject.isEncryptedDialog(target.id)) {
+                finish(YumiLocale.getString(org.telegram.messenger.R.string.YumiResearchSecretChatUnsupported), new ArrayList<>(), false);
+                return;
+            }
             scope = target.id;
         }
         sendSearchRequest(query.trim(), scope, from, until);
@@ -171,7 +187,7 @@ public final class AgentTaskRunner {
             TLRPC.TL_messages_search search = new TLRPC.TL_messages_search();
             search.peer = MessagesController.getInstance(account).getInputPeer(scope);
             if (search.peer == null || search.peer instanceof TLRPC.TL_inputPeerEmpty) {
-                finish(null, new ArrayList<>(), false);
+                finish(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiChatUnavailable), new ArrayList<>(), false);
                 return;
             }
             search.q = query;

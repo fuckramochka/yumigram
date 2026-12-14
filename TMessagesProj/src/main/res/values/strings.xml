@@ -12910,6 +12910,7 @@ Caption: %4$s</string>
     <string name="YumiAiReactionEmojiRequired">Enter one standard emoji for the reaction.</string>
     <string name="YumiAiReadChatPermissionRequired">Enable chat reading in Yumi AI settings to search messages.</string>
     <string name="YumiAiSearchQueryRequired">Enter text to search for.</string>
+    <string name="YumiResearchSecretChatUnsupported">Yumi AI cannot search secret chats.</string>
     <string name="YumiAiSearchUsernameChatNotFound">Could not find chat @%1$s.</string>
     <string name="YumiAiSearchNamedChatNotFound">Could not find chat “%1$s”.</string>
     <string name="YumiAiSearchPreparationFailed">Could not prepare search in the selected chat.</string>
