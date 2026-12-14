@@ -18,6 +18,8 @@ import android.widget.TextView;
 import com.exteragram.messenger.badges.YumiBadgeDrawable;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.MediaController;
+import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.yumigram.YumiConfig;
@@ -27,6 +29,7 @@ import org.telegram.messenger.yumigram.update.YumiUpdateManager;
 import org.telegram.messenger.yumigram.settings.YumiSettingsRegistry;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AudioPlayerAlert;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
@@ -46,11 +49,15 @@ final class YumiDashboard extends LinearLayout {
     private TextView releaseStatusView;
     private ProgressBar releaseProgressView;
     private View releasePanel;
+    private LinearLayout nowPlayingPanel;
+    private TextView nowPlayingTitle, nowPlayingArtist;
+    private ProgressBar nowPlayingProgress;
     private final Handler releaseStatusHandler = new Handler(Looper.getMainLooper());
     private final Runnable releaseStatusPoll = new Runnable() {
         @Override public void run() {
             if (!isAttachedToWindow()) return;
             bindReleaseStatus();
+            bindNowPlaying();
             releaseStatusHandler.postDelayed(this, 1200);
         }
     };
@@ -187,6 +194,61 @@ final class YumiDashboard extends LinearLayout {
         release.setContentDescription(releaseTitle + ", " + releaseStatusView.getText());
         release.setOnClickListener(v -> owner.presentFragment(new YumiUpdateActivity()));
         addView(release);
+
+        nowPlayingPanel = panel(true, 20, .09f);
+        nowPlayingPanel.setPadding(dp(9), dp(8), dp(10), dp(8));
+        LinearLayout nowPlayingRow = new LinearLayout(getContext());
+        nowPlayingRow.setOrientation(HORIZONTAL);
+        nowPlayingRow.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView nowPlayingIcon = new ImageView(getContext());
+        nowPlayingIcon.setImageResource(R.drawable.yumi_music_note);
+        nowPlayingIcon.setColorFilter(accent);
+        GradientDrawable nowPlayingArt = new GradientDrawable();
+        nowPlayingArt.setColor(Theme.multAlpha(accent, .13f));
+        nowPlayingArt.setCornerRadius(dp(12));
+        nowPlayingIcon.setBackground(nowPlayingArt);
+        int iconInset = dp(8);
+        nowPlayingIcon.setPadding(iconInset, iconInset, iconInset, iconInset);
+        nowPlayingIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        nowPlayingRow.addView(nowPlayingIcon, dp(42), dp(42));
+        LinearLayout nowPlayingCopy = new LinearLayout(getContext());
+        nowPlayingCopy.setOrientation(VERTICAL);
+        nowPlayingCopy.setPadding(dp(10), 0, dp(8), 0);
+        nowPlayingTitle = text(getString(R.string.YumiNowPlaying), 11, false);
+        nowPlayingTitle.setSingleLine(true);
+        nowPlayingArtist = text("", 14, true);
+        nowPlayingArtist.setSingleLine(true);
+        nowPlayingArtist.setEllipsize(TextUtils.TruncateAt.END);
+        nowPlayingCopy.addView(nowPlayingTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        nowPlayingCopy.addView(nowPlayingArtist, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        nowPlayingRow.addView(nowPlayingCopy, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        ImageView openPlayer = new ImageView(getContext());
+        openPlayer.setImageResource(R.drawable.ic_ab_other);
+        openPlayer.setColorFilter(accent);
+        openPlayer.setContentDescription(getString(R.string.YumiMusicShort));
+        openPlayer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        nowPlayingRow.addView(openPlayer, dp(28), dp(28));
+        nowPlayingPanel.addView(nowPlayingRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        nowPlayingProgress = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
+        nowPlayingProgress.setMax(1000);
+        nowPlayingProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+        nowPlayingProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.multAlpha(accent, .16f)));
+        LayoutParams nowPlayingProgressParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(2));
+        nowPlayingProgressParams.topMargin = dp(7);
+        nowPlayingPanel.addView(nowPlayingProgress, nowPlayingProgressParams);
+        nowPlayingPanel.setFocusable(true);
+        nowPlayingPanel.setClickable(true);
+        nowPlayingPanel.setOnClickListener(v -> {
+            if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
+            Context activityContext = owner.getParentActivity();
+            if (activityContext != null) new AudioPlayerAlert(activityContext, owner.getResourceProvider()).show();
+        });
+        addView(nowPlayingPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        LayoutParams nowPlayingParams = (LayoutParams) nowPlayingPanel.getLayoutParams();
+        nowPlayingParams.topMargin = dp(7);
+        nowPlayingPanel.setLayoutParams(nowPlayingParams);
+        bindNowPlaying();
+
         LinearLayout quickHeader = new LinearLayout(getContext());
         quickHeader.setGravity(Gravity.CENTER_VERTICAL);
         quickHeader.setPadding(dp(6), dp(10), dp(2), dp(4));
@@ -370,6 +432,26 @@ final class YumiDashboard extends LinearLayout {
             releasePanel.setContentDescription("Yumigram  " + YumiUpdateManager.CURRENT_VERSION
                     + ", " + releaseStatusView.getText());
         }
+    }
+
+    private void bindNowPlaying() {
+        if (nowPlayingPanel == null || nowPlayingTitle == null || nowPlayingArtist == null
+                || nowPlayingProgress == null) return;
+        MessageObject track = MediaController.getInstance().getPlayingMessageObject();
+        if (track == null || track.currentAccount != owner.getCurrentAccount() || !track.isMusic()) {
+            nowPlayingPanel.setVisibility(View.GONE);
+            return;
+        }
+        String title = track.getMusicTitle();
+        String artist = track.getMusicAuthor();
+        String trackLabel = TextUtils.isEmpty(title) ? artist : TextUtils.isEmpty(artist) ? title : title + " · " + artist;
+        if (TextUtils.isEmpty(trackLabel)) trackLabel = getString(R.string.Music);
+        nowPlayingTitle.setText(getString(R.string.YumiNowPlaying));
+        nowPlayingArtist.setText(trackLabel);
+        nowPlayingProgress.setProgress(Math.max(0, Math.min(1000, Math.round(track.audioProgress * 1000f))));
+        nowPlayingPanel.setContentDescription(getString(R.string.YumiNowPlaying) + ", " + trackLabel
+                + ". " + getString(R.string.YumiMusicShort));
+        nowPlayingPanel.setVisibility(View.VISIBLE);
     }
 
     boolean toggleFavorite(String key) {

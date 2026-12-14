@@ -678,6 +678,7 @@
     <string name="YumiResetSection">Сбросить раздел</string>
     <string name="YumiStyleShort">Стиль</string>
     <string name="YumiMusicShort">Музыка</string>
+    <string name="YumiNowPlaying">Сейчас играет</string>
     <string name="YumiLocalShort">На устройстве</string>
     <string name="YumiPrivacyGroup">Приватность</string>
     <string name="YumiPersonalGroup">Персонализация</string>

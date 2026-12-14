@@ -703,6 +703,7 @@
     <string name="YumiResetSection">Скинути розділ</string>
     <string name="YumiStyleShort">Стиль</string>
     <string name="YumiMusicShort">Музика</string>
+    <string name="YumiNowPlaying">Зараз відтворюється</string>
     <string name="YumiLocalShort">На пристрої</string>
     <string name="YumiPrivacyGroup">Приватність</string>
     <string name="YumiPersonalGroup">Персоналізація</string>

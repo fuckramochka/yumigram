@@ -12462,6 +12462,7 @@
     <string name="YumiResetSection">Reset section</string>
     <string name="YumiStyleShort">Style</string>
     <string name="YumiMusicShort">Music</string>
+    <string name="YumiNowPlaying">Now playing</string>
     <string name="YumiLocalShort">On device</string>
     <string name="YumiPrivacyGroup">Privacy</string>
     <string name="YumiPersonalGroup">Personalization</string>
