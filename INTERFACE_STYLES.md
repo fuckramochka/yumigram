@@ -229,6 +229,8 @@ These are structural directions, not a claim that all corresponding screens are 
   structured 62 dp rows, Glass uses roomier 68 dp rows, and Standard retains Telegram's 56 dp rows.
   Queue action buttons also meet the larger MD3 and Glass touch targets while text avoids the wider
   controls in both left-to-right and right-to-left layouts.
+- The currently playing queue item has a theme-accented active surface in MD3, Glass and Yumi; MD3
+  uses an outline, Yumi adds a leading marker, and Standard keeps the original unselected row.
 
 The interface settings now include an interactive five-screen sample studio for chats, conversation,
 profile, settings and the player. It uses isolated demonstration data and theme-bound style surfaces;

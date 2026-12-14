@@ -16,6 +16,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.RectF;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.StaticLayout;
@@ -65,10 +66,17 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         try {
             if (radialProgress != null && currentMessageObject != null && hasMiniProgress != 0) {
                 radialProgress.setMiniProgressBackgroundColor(getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outLoader : Theme.key_chat_inLoader));
-                invalidate();
             }
+            invalidate();
         } catch (Exception e) {
             FileLog.e(e);
+        }
+    }
+
+    @Override
+    public void addColorKeys(java.util.HashSet<Integer> colors) {
+        if (UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM) {
+            colors.add(Theme.key_featuredStickers_addButton);
         }
     }
 
@@ -106,6 +114,9 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
 
     private SpannableStringBuilder dotSpan;
     private final Theme.ResourcesProvider resourcesProvider;
+    private final Paint activeTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint activeTrackAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF activeTrackRect = new RectF();
 
     public AudioPlayerCell(Context context, int viewType, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -394,6 +405,7 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
 
     @Override
     protected void onDraw(Canvas canvas) {
+        drawActiveTrackSurface(canvas);
         if (titleLayout != null) {
             canvas.save();
             canvas.translate(dp(LocaleController.isRTL ? 16 : AndroidUtilities.leftBaseline)
@@ -430,6 +442,36 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
                 }
             }
         }
+    }
+
+    private void drawActiveTrackSurface(Canvas canvas) {
+        if (currentMessageObject == null || UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+                || !MediaController.getInstance().isPlayingMessage(currentMessageObject)) {
+            return;
+        }
+        InterfaceStyle style = UiStyleManager.getCurrent();
+        float inset = dp(style == InterfaceStyle.LIQUID_GLASS_IOS ? 4 : 6);
+        activeTrackRect.set(inset, dp(2), getWidth() - inset, getHeight() - dp(2));
+        int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        activeTrackPaint.setStyle(Paint.Style.FILL);
+        activeTrackPaint.setColor(Theme.multAlpha(accent,
+                style == InterfaceStyle.LIQUID_GLASS_IOS ? .075f : .055f));
+        float radius = dp(UiStyleManager.shapes().cardRadius);
+        canvas.drawRoundRect(activeTrackRect, radius, radius, activeTrackPaint);
+
+        if (style == InterfaceStyle.MD3_PIXEL) {
+            activeTrackPaint.setStyle(Paint.Style.STROKE);
+            activeTrackPaint.setStrokeWidth(dp(1));
+            activeTrackPaint.setColor(Theme.multAlpha(accent, .18f));
+            canvas.drawRoundRect(activeTrackRect, radius, radius, activeTrackPaint);
+        } else if (style == InterfaceStyle.YUMI) {
+            activeTrackAccentPaint.setColor(Theme.multAlpha(accent, .68f));
+            float left = LocaleController.isRTL ? activeTrackRect.right - dp(4) : activeTrackRect.left + dp(2);
+            float right = LocaleController.isRTL ? activeTrackRect.right - dp(2) : activeTrackRect.left + dp(4);
+            canvas.drawRoundRect(left, activeTrackRect.top + dp(8), right,
+                    activeTrackRect.bottom - dp(8), dp(2), dp(2), activeTrackAccentPaint);
+        }
+        activeTrackPaint.setStyle(Paint.Style.FILL);
     }
 
     private int getMiniIconForCurrentState() {
