@@ -566,6 +566,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 || subtitleView == null || versionView == null) return;
         if (avatarUploadingRequest != -1) return;
 
+        if (user == null) {
+            titleView.setText("");
+            subtitleView.setText("");
+            versionView.setText(getVersionName());
+            avatarView.setImageDrawable(avatarDrawable);
+            return;
+        }
+
         avatarDrawable.setInfo(user);
         avatarView.setForUserOrChat(user, avatarDrawable);
         titleView.setText(UserObject.getUserName(user));
