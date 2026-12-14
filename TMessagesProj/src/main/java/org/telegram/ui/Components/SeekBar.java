@@ -27,6 +27,7 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -67,6 +68,8 @@ public class SeekBar {
     private int backgroundSelectedColor;
     private RectF rect = new RectF();
     private int lineHeight = AndroidUtilities.dp(2);
+    private int idleThumbRadiusDp = 6;
+    private int activeThumbRadiusDp = 8;
     private boolean selected;
     private float bufferedProgress;
     private float currentRadius;
@@ -80,7 +83,30 @@ public class SeekBar {
         }
         parentView = parent;
         thumbWidth = AndroidUtilities.dp(24);
-        currentRadius = AndroidUtilities.dp(6);
+        switch (UiStyleManager.getCurrent()) {
+            case MD3_PIXEL:
+                lineHeight = AndroidUtilities.dp(2);
+                idleThumbRadiusDp = 5;
+                activeThumbRadiusDp = 7;
+                break;
+            case LIQUID_GLASS_IOS:
+                lineHeight = AndroidUtilities.dp(3);
+                idleThumbRadiusDp = 7;
+                activeThumbRadiusDp = 9;
+                break;
+            case YUMI:
+                lineHeight = AndroidUtilities.dp(2);
+                idleThumbRadiusDp = 6;
+                activeThumbRadiusDp = 8;
+                break;
+            case STANDARD_TELEGRAM:
+            default:
+                lineHeight = AndroidUtilities.dp(2);
+                idleThumbRadiusDp = 6;
+                activeThumbRadiusDp = 8;
+                break;
+        }
+        currentRadius = AndroidUtilities.dp(idleThumbRadiusDp);
     }
 
     public void setParent(View parent) {
@@ -213,7 +239,7 @@ public class SeekBar {
         drawProgressBar(canvas, rect, paint);
         paint.setColor(circleColor);
 
-        int newRad = AndroidUtilities.dp(pressed ? 8 : 6);
+        int newRad = AndroidUtilities.dp(pressed ? activeThumbRadiusDp : idleThumbRadiusDp);
         if (currentRadius != newRad) {
             long newUpdateTime = SystemClock.elapsedRealtime();
             long dt = newUpdateTime - lastUpdateTime;

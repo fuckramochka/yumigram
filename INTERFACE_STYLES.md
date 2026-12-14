@@ -183,6 +183,8 @@ These are structural directions, not a claim that all corresponding screens are 
   keeps Telegram's original 4 dp link-image corners.
 - Voice-message waveforms use distinct bar spacing and thickness for MD3, Glass and Yumi; seeking,
   waveform data and theme-derived progress colors remain shared, and Standard keeps Telegram's 3/2 dp bars.
+- Audio progress sliders use style-specific track thickness and idle/pressed thumb radii while keeping
+  Telegram's original 24 dp touch target, playback state and seek behavior. Standard keeps its 2/6/8 dp geometry.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
   each miniature shows a conversation list, profile identity, message bubble, compact player and navigation sample,
   with the selected variant's typography and geometry; each variant's saved density, text-scale,
