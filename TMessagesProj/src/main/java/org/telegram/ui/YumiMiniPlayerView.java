@@ -8,8 +8,11 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -295,8 +298,9 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
                             + ' ' + org.telegram.messenger.LocaleController.formatPluralString("Seconds", current % 60);
                     String totalTime = org.telegram.messenger.LocaleController.formatPluralString("Minutes", duration / 60)
                             + ' ' + org.telegram.messenger.LocaleController.formatPluralString("Seconds", duration % 60);
-                    setContentDescription(org.telegram.messenger.LocaleController.formatString(
-                            "AccDescrPlayerDuration", R.string.AccDescrPlayerDuration, currentTime, totalTime));
+                    String durationDescription = org.telegram.messenger.LocaleController.formatString(
+                            "AccDescrPlayerDuration", R.string.AccDescrPlayerDuration, currentTime, totalTime);
+                    setContentDescription(title.getText() + ", " + durationDescription);
                     describedDuration = duration;
                 }
             } else if (describedDuration != -1) {
@@ -355,6 +359,24 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
         @Override public boolean performClick() {
             super.performClick();
             return true;
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.SeekBar");
+            info.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(
+                    AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, 0f, 1f, progress));
+        }
+
+        @Override public boolean performAccessibilityAction(int action, Bundle arguments) {
+            if (Build.VERSION.SDK_INT >= 24 && action == AccessibilityNodeInfo.ACTION_SET_PROGRESS
+                    && arguments != null) {
+                setProgress(arguments.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, progress));
+                MessageObject track = currentTrack();
+                if (track != null) MediaController.getInstance().seekToProgress(track, progress);
+                return true;
+            }
+            return super.performAccessibilityAction(action, arguments);
         }
     }
 }
