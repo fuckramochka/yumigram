@@ -421,7 +421,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 animatorSet.playTogether(
                         ObjectAnimator.ofFloat(child, View.ALPHA, 0f, child.isEnabled() ? 1f : 0.5f),
                         ObjectAnimator.ofFloat(child, View.TRANSLATION_Y, dp(shownFromBottom ? 6 : -6), 0));
-                animatorSet.setDuration(180);
+                animatorSet.setDuration((int) org.telegram.messenger.yumigram.style.UiStyleManager.duration(180));
                 animatorSet.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
@@ -931,7 +931,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 ObjectAnimator.ofInt(content, "backAlpha", 0, 255),
                 childtranslations
         );
-        windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+        windowAnimatorSet.setDuration((int) org.telegram.messenger.yumigram.style.UiStyleManager.duration(150 + 16 * visibleCount));
         windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
@@ -1000,7 +1000,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             windowAnimatorSet.playTogether(
                     ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
                     ObjectAnimator.ofInt(content, "backAlpha", 0, 255));
-            windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+            windowAnimatorSet.setDuration((int) org.telegram.messenger.yumigram.style.UiStyleManager.duration(150 + 16 * visibleCount));
             windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -1070,7 +1070,8 @@ public class ActionBarPopupWindow extends PopupWindow {
             windowAnimatorSet = null;
         }
         isClosingAnimated = false;
-        if (animationEnabled && animated) {
+        if (animationEnabled && animated
+                && !org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled()) {
             isClosingAnimated = true;
             ViewGroup viewGroup = (ViewGroup) getContentView();
             ActionBarPopupWindowLayout content = null;
@@ -1092,18 +1093,18 @@ public class ActionBarPopupWindow extends PopupWindow {
             windowAnimatorSet = new AnimatorSet();
             if (outEmptyTime > 0) {
                 windowAnimatorSet.playTogether(ValueAnimator.ofFloat(0, 1f));
-                windowAnimatorSet.setDuration(outEmptyTime);
+                windowAnimatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(outEmptyTime));
             } else if (scaleOut) {
                 windowAnimatorSet.playTogether(
                         ObjectAnimator.ofFloat(viewGroup, View.SCALE_Y, 0.8f),
                         ObjectAnimator.ofFloat(viewGroup, View.SCALE_X, 0.8f),
                         ObjectAnimator.ofFloat(viewGroup, View.ALPHA, 0.0f));
-                windowAnimatorSet.setDuration(dismissAnimationDuration);
+                windowAnimatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(dismissAnimationDuration));
             } else {
                 windowAnimatorSet.playTogether(
                         ObjectAnimator.ofFloat(viewGroup, View.TRANSLATION_Y, viewGroup.getTranslationY() + dp((content != null && content.shownFromBottom) ? 5 : -5)),
                         ObjectAnimator.ofFloat(viewGroup, View.ALPHA, 0.0f));
-                windowAnimatorSet.setDuration(dismissAnimationDuration);
+                windowAnimatorSet.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(dismissAnimationDuration));
             }
 
             windowAnimatorSet.addListener(new AnimatorListenerAdapter() {

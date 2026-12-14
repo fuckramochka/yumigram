@@ -49,7 +49,8 @@ These are structural directions, not a claim that all corresponding screens are 
   Standard keeps Telegram's existing menu rows.
 - Shared popup menus now use style-specific outer silhouettes with theme-live backgrounds: MD3 is
   compact and structured, Glass is broad and soft, and Yumi uses a rounded module. Standard keeps
-  Telegram's original NinePatch popup surface and padding.
+  Telegram's original NinePatch popup surface and padding. Popup row cascades and exit transitions
+  use the same style/system reduced-motion policy as the rest of the client.
 - Shared alert dialogs follow each variant's row height, inset, text scale and button silhouette,
   including positive, negative and neutral actions; Standard retains Telegram's existing 48 dp rows,
   23 dp inset, 20 dp button radius and dp-based typography.
