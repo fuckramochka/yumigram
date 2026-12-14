@@ -23370,11 +23370,11 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         public void move(int fromPosition, int toPosition) {
+            if (fromPosition < 0 || toPosition < 0 || fromPosition >= list.size()
+                    || toPosition >= list.size() || fromPosition == toPosition) return;
             final TLRPC.Document lastFirstDocument = getFirstDocument();
-            final MessageObject toItem = list.get(toPosition);
-            final MessageObject fromItem = list.get(fromPosition);
-            list.set(fromPosition, toItem);
-            list.set(toPosition, fromItem);
+            final MessageObject fromItem = list.remove(fromPosition);
+            list.add(toPosition, fromItem);
             if (getFirstDocument() != lastFirstDocument) {
                 updateFirstMusic();
             }
