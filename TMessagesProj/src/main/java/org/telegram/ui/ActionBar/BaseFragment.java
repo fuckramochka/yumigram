@@ -699,7 +699,9 @@ public abstract class BaseFragment {
         }
         isPaused = true;
         try {
-            if (visibleDialog != null && visibleDialog.isShowing() && dismissDialogOnPause(visibleDialog)) {
+            if (visibleDialog != null && visibleDialog.isShowing() && dismissDialogOnPause(visibleDialog)
+                    && !(visibleDialog instanceof org.telegram.ui.music.YumiMusicPlayer
+                    && ((org.telegram.ui.music.YumiMusicPlayer) visibleDialog).awaitingPicker())) {
                 visibleDialog.dismiss();
                 visibleDialog = null;
             }
