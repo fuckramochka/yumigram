@@ -716,14 +716,25 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         float centerWidth, centerTop;
         AnimatedTextView.AnimatedTextDrawable right;
         private String lng;
+        private final int horizontalInset;
+        private final int verticalInset;
+        private final int contentHeight;
+        private final float backgroundRadius;
 
         public PhotoCountView(Context context) {
             super(context);
 
             backgroundPaint.setColor(Theme.ACTION_BAR_PHOTO_VIEWER_COLOR);
-            float countTextSize = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                    == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
-                    ? dp(14) : org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 14);
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            boolean standard = style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+            horizontalInset = standard ? 9 : style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 13 : 10;
+            verticalInset = standard ? 10 : style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 11 : 9;
+            contentHeight = standard ? 23 : style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 25 : 24;
+            backgroundRadius = standard ? 12 : style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL ? 8
+                    : style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 999 : 14;
+            float countTextSize = standard ? dp(14)
+                    : org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(context, 14);
 
             left = new AnimatedTextView.AnimatedTextDrawable(false, true, true);
             left.setAnimationProperties(.3f, 0,
@@ -830,40 +841,40 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 return;
             }
 
-            float width = left.getCurrentWidth() + centerWidth + right.getCurrentWidth() + dp(9 + 9);
+            float width = left.getCurrentWidth() + centerWidth + right.getCurrentWidth() + dp(horizontalInset * 2);
             float marginTop = this.marginTop + (1f - show) * -dp(8);
 
             AndroidUtilities.rectTmp.set(
                 (getWidth() - width) / 2f,
-                marginTop + dpf2(10),
+                marginTop + dpf2(verticalInset),
                 (getWidth() + width) / 2f,
-                marginTop + dpf2(10 + 23)
+                marginTop + dpf2(verticalInset + contentHeight)
             );
             int wasAlpha = backgroundPaint.getAlpha();
             backgroundPaint.setAlpha((int) (wasAlpha * show));
             canvas.drawRoundRect(
                 AndroidUtilities.rectTmp,
-                dpf2(12),
-                dpf2(12),
+                dpf2(backgroundRadius),
+                dpf2(backgroundRadius),
                 backgroundPaint
             );
             backgroundPaint.setAlpha(wasAlpha);
 
             canvas.save();
-            canvas.translate((getWidth() - width) / 2f + dp(9), marginTop + dp(9.5f));
-            left.setBounds(0, 0, (int) left.getCurrentWidth(), dp(23));
+            canvas.translate((getWidth() - width) / 2f + dp(horizontalInset), marginTop + dpf2(verticalInset - 0.5f));
+            left.setBounds(0, 0, (int) left.getCurrentWidth(), dp(contentHeight));
             left.setAlpha((int) (0xFF * show));
             left.draw(canvas);
 
             canvas.translate(left.getCurrentWidth(), 0);
             canvas.save();
-            canvas.translate(-(center.getWidth() - centerWidth) / 2f, (dp(23) - center.getHeight() + centerTop / 2f) / 2f);
+            canvas.translate(-(center.getWidth() - centerWidth) / 2f, (dp(contentHeight) - center.getHeight() + centerTop / 2f) / 2f);
             paint.setAlpha((int) (0xFF * show));
             center.draw(canvas);
             canvas.restore();
 
             canvas.translate(centerWidth, 0);
-            right.setBounds(0, 0, (int) right.getCurrentWidth(), dp(23));
+            right.setBounds(0, 0, (int) right.getCurrentWidth(), dp(contentHeight));
             right.setAlpha((int) (0xFF * show));
             right.draw(canvas);
             canvas.restore();
@@ -877,7 +888,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             right.setOverrideFullWidth(width);
             super.onMeasure(
                 MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(marginTop + dp(10 + 23 + 10), MeasureSpec.EXACTLY)
+                MeasureSpec.makeMeasureSpec(marginTop + dp(verticalInset * 2 + contentHeight), MeasureSpec.EXACTLY)
             );
         }
     }

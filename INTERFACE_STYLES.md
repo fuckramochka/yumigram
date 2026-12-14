@@ -60,6 +60,8 @@ These are structural directions, not a claim that all corresponding screens are 
 - The photo viewer's title, subtitle and counter use the active app-bar typography and motion
   profile; Liquid Glass can also use its frosted back control when its effects are allowed, while
   Standard keeps Telegram's sizing and control treatment.
+- The photo counter chip now uses a crisp compact MD3 shape, a wide Glass capsule and a Yumi module
+  shape with style-specific padding; Standard preserves Telegram's original count-chip geometry.
 - Client-owned bottom sheets use each variant's sheet radius and theme-derived background;
   Standard retains Telegram's original shadow drawable and geometry.
 - `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`; larger
