@@ -32,6 +32,8 @@ These are structural directions, not a claim that all corresponding screens are 
 - `ProfileMetrics` now owns each style's expanded/collapsed header spacing, media cover height,
   title scale, header offset and action-row height; user-selected profile-header modes override
   these dimensions through the same contract instead of scattering fixed dp values across screens.
+- Non-user profile sections now carry a subtle Yumi accent wash or Liquid Glass translucency
+  from the active Telegram theme; MD3 remains a crisp theme-backed surface and Standard is unchanged.
 - `InterfaceLayout` describes the structural choices above.
 - `ThemeRoles` resolves semantic colors through Telegram's current theme provider.
 - `StyleComponentFactory` builds card, module and message surfaces from theme roles plus the active

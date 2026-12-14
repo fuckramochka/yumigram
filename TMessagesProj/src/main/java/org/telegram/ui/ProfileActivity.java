@@ -507,7 +507,20 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private Integer getProfileV2SectionCardColor() {
         // The list draws profile v2 cards from the page gradient in ClippedListView.
         if (!isVariantProfileEnabled() || isProfileV2User()) return null;
-        return ColorUtils.setAlphaComponent(getThemedColor(Theme.key_windowBackgroundWhite), 244);
+        org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+        if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
+            int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+            surface = Theme.blendOver(surface, Theme.multAlpha(accent, .055f));
+            return ColorUtils.setAlphaComponent(surface, 246);
+        }
+        if (style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS) {
+            // Keep the themed surface visible through profile sections so the
+            // page background participates in the glass treatment.
+            return ColorUtils.setAlphaComponent(surface, 224);
+        }
+        return ColorUtils.setAlphaComponent(surface, 244);
     }
 
     private int getProfileV2CardColor(int backgroundColor, int edgeColor) {
