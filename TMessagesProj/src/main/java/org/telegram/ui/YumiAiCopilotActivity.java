@@ -100,6 +100,8 @@ import java.util.regex.Pattern;
  */
 public class YumiAiCopilotActivity extends BaseFragment {
 
+    private static final Pattern RESEARCH_CITATION = Pattern.compile("\\[(\\d{1,2})\\]");
+
     private static final String HISTORY_FILE = "yumi_agent_chat.json";
     private static final int MENU_HISTORY = 1;
     private static final int REQUEST_VOICE_INPUT = 7412;
@@ -3551,6 +3553,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
         CharSequence formatted = renderAgentText(value == null ? "" : value.replace("<<<DRAFT>>>", YumiLocale.getString(R.string.YumiAiDraftTile)));
         if (entry.sources == null || entry.sources.isEmpty()) return formatted;
         SpannableStringBuilder result = new SpannableStringBuilder(formatted);
+        addResearchCitationLinks(result, entry.sources);
         if (YumiConfig.isAiAgentSendMessagesEnabled() && value != null && value.contains("<<<DRAFT>>>")) {
             result.append("\n\n");
             int edit = result.length();
@@ -3577,6 +3580,38 @@ public class YumiAiCopilotActivity extends BaseFragment {
             }, start, result.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return result;
+    }
+
+    /** Link model citations to the reviewed messages, without making code examples interactive. */
+    private void addResearchCitationLinks(SpannableStringBuilder text,
+                                          List<AgentTaskRunner.Source> sources) {
+        Matcher matcher = RESEARCH_CITATION.matcher(text);
+        while (matcher.find()) {
+            int citation;
+            try {
+                citation = Integer.parseInt(matcher.group(1)) - 1;
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            if (citation < 0 || citation >= sources.size()) continue;
+            int start = matcher.start();
+            int end = matcher.end();
+            boolean insideCode = false;
+            for (TypefaceSpan code : text.getSpans(start, end, TypefaceSpan.class)) {
+                int codeStart = text.getSpanStart(code);
+                int codeEnd = text.getSpanEnd(code);
+                if (codeStart < end && codeEnd > start) {
+                    insideCode = true;
+                    break;
+                }
+            }
+            if (insideCode) continue;
+            AgentTaskRunner.Source source = sources.get(citation);
+            if (!source.accessible()) continue;
+            text.setSpan(new android.text.style.ClickableSpan() {
+                @Override public void onClick(View widget) { openSource(source); }
+            }, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
     }
 
     private CharSequence renderAgentText(String value) {
