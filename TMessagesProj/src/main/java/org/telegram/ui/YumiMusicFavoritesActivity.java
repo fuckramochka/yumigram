@@ -128,6 +128,8 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment {
         if (!MediaController.getInstance().setPlaylistPreservingOrder(queue, selected, owner)) {
             if (getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
                     YumiLocale.getString(R.string.YumiMusicFavoritesPlayFailed), android.widget.Toast.LENGTH_LONG).show();
+        } else if (getParentActivity() != null) {
+            new org.telegram.ui.Components.AudioPlayerAlert(getParentActivity(), getResourceProvider()).show();
         }
     }
 
