@@ -76,11 +76,13 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         java.util.Calendar start = java.util.Calendar.getInstance();
         if (customStartSeconds > 0) start.setTimeInMillis(customStartSeconds * 1000L);
         DatePickerDialog startDialog = new DatePickerDialog(getParentActivity(), (picker, year, month, day) -> {
+            if (listView == null || listView.adapter == null || getParentActivity() == null) return;
             if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) { loadArchive(); return; }
             java.util.Calendar from = java.util.Calendar.getInstance();
             from.set(year, month, day, 0, 0, 0);
             from.set(java.util.Calendar.MILLISECOND, 0);
             DatePickerDialog endDialog = new DatePickerDialog(getParentActivity(), (endPicker, endYear, endMonth, endDay) -> {
+                if (listView == null || listView.adapter == null) return;
                 if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) { loadArchive(); return; }
                 java.util.Calendar until = java.util.Calendar.getInstance();
                 until.set(endYear, endMonth, endDay, 0, 0, 0);
