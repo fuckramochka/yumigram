@@ -23,18 +23,24 @@ import org.telegram.ui.Components.UniversalFragment;
 
 import java.text.DateFormat;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 /** Manage Yumigram's verified, account-owned copies of view-once media. */
 public final class YumiGalleryStorageActivity extends UniversalFragment {
     private static final int ID_FILTER = -1;
+    private static final int ID_DELETE_SELECTED = -2;
+    private static final int ID_CANCEL_SELECTION = -3;
     private static final int ID_MEDIA_BASE = 100;
     private final ArrayList<YumiGallery.SavedMedia> media = new ArrayList<>();
+    private final Set<String> selectedKeys = new HashSet<>();
     private String query = "";
     private int filter;
     private int generation;
     private long owner;
     private boolean loading;
+    private boolean selectionMode;
 
     private String[] filters() {
         return new String[]{YumiLocale.getString(R.string.YumiLogAll),
@@ -96,6 +102,10 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
             if (requestedGeneration != generation || account != currentAccount || !ownerCurrent(owner)) return;
             media.clear();
             media.addAll(result);
+            HashSet<String> availableKeys = new HashSet<>();
+            for (YumiGallery.SavedMedia item : media) availableKeys.add(item.key);
+            selectedKeys.retainAll(availableKeys);
+            if (selectedKeys.isEmpty()) selectionMode = false;
             loading = false;
             updateList();
         });
@@ -113,6 +123,13 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
         if (media.isEmpty()) {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiGalleryStorageEmpty)));
             return;
+        }
+        if (selectionMode) {
+            items.add(UItem.asButton(ID_DELETE_SELECTED, R.drawable.msg_delete,
+                    YumiLocale.formatString("YumiGalleryDeleteSelected", R.string.YumiGalleryDeleteSelected,
+                            selectedKeys.size())).setEnabled(!selectedKeys.isEmpty()));
+            items.add(UItem.asButton(ID_CANCEL_SELECTION, R.drawable.msg_close,
+                    YumiLocale.getString(R.string.Cancel)));
         }
         String[] options = filters();
         items.add(UItem.asButton(ID_FILTER, R.drawable.msg_filter, YumiLocale.getString(R.string.SharedMedia), options[filter]));
@@ -140,15 +157,28 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
             YumiGallery.SavedMedia saved = media.get(index);
             String detail = AndroidUtilities.formatFileSize(saved.bytes);
             if (saved.dateAdded > 0) detail += " · " + date.format(new java.util.Date(saved.dateAdded * 1000L));
-            UItem row = UItem.asButton(ID_MEDIA_BASE + index,
-                    saved.video ? R.drawable.msg_video : R.drawable.msg_gallery,
-                    saved.name, detail);
+            UItem row = selectionMode
+                    ? UItem.asCheck(ID_MEDIA_BASE + index, saved.name).setChecked(selectedKeys.contains(saved.key))
+                    : UItem.asButton(ID_MEDIA_BASE + index,
+                            saved.video ? R.drawable.msg_video : R.drawable.msg_gallery,
+                            saved.name, detail);
+            if (selectionMode) row.setValue(detail);
             row.object = saved;
             items.add(row);
         }
     }
 
     @Override protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (item.id == ID_CANCEL_SELECTION) {
+            selectedKeys.clear();
+            selectionMode = false;
+            updateList();
+            return;
+        }
+        if (item.id == ID_DELETE_SELECTED) {
+            confirmDeleteSelected();
+            return;
+        }
         if (item.id == ID_FILTER) {
             if (!ownerCurrent(owner)) { reload(); return; }
             showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
@@ -162,6 +192,11 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
         if (!(item.object instanceof YumiGallery.SavedMedia)) return;
         if (!ownerCurrent(owner)) { reload(); return; }
         YumiGallery.SavedMedia saved = (YumiGallery.SavedMedia) item.object;
+        if (selectionMode) {
+            if (!selectedKeys.add(saved.key)) selectedKeys.remove(saved.key);
+            updateList();
+            return;
+        }
         try {
             Uri openUri = saved.uri;
             if ("file".equals(openUri.getScheme())) {
@@ -185,22 +220,53 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
         if (!(item.object instanceof YumiGallery.SavedMedia)) return false;
         if (!ownerCurrent(owner)) { reload(); return true; }
         YumiGallery.SavedMedia saved = (YumiGallery.SavedMedia) item.object;
+        selectionMode = true;
+        selectedKeys.add(saved.key);
+        updateList();
+        return true;
+    }
+
+    private void confirmDeleteSelected() {
+        if (!ownerCurrent(owner)) { reload(); return; }
+        ArrayList<YumiGallery.SavedMedia> selected = new ArrayList<>();
+        for (YumiGallery.SavedMedia item : media) if (selectedKeys.contains(item.key)) selected.add(item);
+        if (selected.isEmpty()) return;
         long expectedOwner = owner;
+        int expectedAccount = currentAccount;
         showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
                 .setTitle(YumiLocale.getString(R.string.Delete))
-                .setMessage(YumiLocale.getString(R.string.YumiGalleryDeleteConfirm) + "\n\n" + saved.name)
+                .setMessage(YumiLocale.formatString("YumiGalleryDeleteSelectedConfirm",
+                        R.string.YumiGalleryDeleteSelectedConfirm, selected.size()))
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                 .setPositiveButton(YumiLocale.getString(R.string.Delete), (dialog, which) -> {
-                    if (!ownerCurrent(expectedOwner)) { reload(); return; }
-                    new YumiGallery(currentAccount).deleteSavedMedia(saved, deleted -> {
-                        if (!ownerCurrent(expectedOwner)) { reload(); return; }
-                        if (deleted) reload();
-                        else showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                                .setMessage(YumiLocale.getString(R.string.YumiExportFailed))
-                                .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
-                    });
+                    if (!ownerCurrent(expectedOwner) || currentAccount != expectedAccount) { reload(); return; }
+                    loading = true;
+                    updateList();
+                    deleteSelectedAt(selected, 0, expectedAccount, expectedOwner, 0);
                 }).create());
-        return true;
+    }
+
+    private void deleteSelectedAt(ArrayList<YumiGallery.SavedMedia> selected, int index,
+                                  int expectedAccount, long expectedOwner, int failures) {
+        if (!ownerCurrent(expectedOwner) || currentAccount != expectedAccount) { reload(); return; }
+        if (index >= selected.size()) {
+            loading = false;
+            selectionMode = !selectedKeys.isEmpty();
+            reload();
+            if (failures > 0 && getParentActivity() != null) {
+                showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                        .setMessage(YumiLocale.getString(R.string.YumiExportFailed))
+                        .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
+            }
+            return;
+        }
+        YumiGallery.SavedMedia item = selected.get(index);
+        new YumiGallery(expectedAccount).deleteSavedMedia(item, deleted -> {
+            if (!ownerCurrent(expectedOwner) || currentAccount != expectedAccount) { reload(); return; }
+            if (deleted) selectedKeys.remove(item.key);
+            deleteSelectedAt(selected, index + 1, expectedAccount, expectedOwner,
+                    failures + (deleted ? 0 : 1));
+        });
     }
 
     private void updateList() {

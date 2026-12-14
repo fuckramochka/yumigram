@@ -784,7 +784,9 @@
     <string name="YumiGalleryStorage">Місце в галереї Yumigram</string>
     <string name="YumiGalleryStorageEmpty">Збережених медіа немає</string>
     <string name="YumiGalleryDeleteConfirm">Видалити цю збережену копію з альбому Yumigram?</string>
-    <string name="YumiGalleryManageHint">Торкніться файлу, щоб відкрити його. Утримуйте, щоб видалити копію Yumigram.</string>
+    <string name="YumiGalleryManageHint">Торкніться файлу, щоб відкрити. Утримуйте, щоб вибрати копії для очищення.</string>
+    <string name="YumiGalleryDeleteSelected">Видалити вибрані (%1$d)</string>
+    <string name="YumiGalleryDeleteSelectedConfirm">Видалити %1$d вибраних копій з альбому Yumigram?</string>
     <string name="YumiGalleryOpenFailed">Не вдалося відкрити збережений файл на цьому пристрої.</string>
     <string name="YumiGalleryStorageValue">%1$d файлів · %2$s</string>
     <string name="YumiSettingsHistory">Останні зміни</string>

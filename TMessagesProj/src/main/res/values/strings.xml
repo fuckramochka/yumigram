@@ -12543,7 +12543,9 @@
     <string name="YumiGalleryStorage">Yumigram gallery storage</string>
     <string name="YumiGalleryStorageEmpty">No saved media</string>
     <string name="YumiGalleryDeleteConfirm">Delete this saved copy from the Yumigram album?</string>
-    <string name="YumiGalleryManageHint">Tap a file to open it. Hold a file to delete its Yumigram copy.</string>
+    <string name="YumiGalleryManageHint">Tap a file to open it. Hold a file to select copies for cleanup.</string>
+    <string name="YumiGalleryDeleteSelected">Delete selected (%1$d)</string>
+    <string name="YumiGalleryDeleteSelectedConfirm">Delete %1$d selected copies from the Yumigram album?</string>
     <string name="YumiGalleryOpenFailed">Could not open this saved file on this device.</string>
     <string name="YumiGalleryStorageValue">%1$d files · %2$s</string>
     <string name="YumiSettingsHistory">Recent changes</string>
