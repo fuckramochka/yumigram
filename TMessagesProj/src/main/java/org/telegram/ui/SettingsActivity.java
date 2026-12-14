@@ -164,6 +164,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private ActionBarMenuItem searchItem, otherItem;
     private String query;
     private ProfileActivity.SearchAdapter search;
+    private boolean searchInitializationFailed;
 
     private ImageUpdater imageUpdater;
     private AnimatorSet avatarAnimation;
@@ -300,14 +301,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             @Override
             public void onSearchExpand() {
                 animatorSearchPageVisible.setValue(true, true);
-                search.search(query = "");
+                if (ensureSearchAdapter(context)) search.search(query = "");
                 updateActionBarVisible();
                 listView.adapter.update(false);
             }
 
             @Override
             public void onTextChanged(EditText editText) {
-                search.search(query = editText.getText().toString());
+                if (ensureSearchAdapter(editText.getContext())) {
+                    search.search(query = editText.getText().toString());
+                }
             }
         });
         searchItem.setSearchFieldHint(getString(R.string.Search));
@@ -315,16 +318,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         otherItem = menu.addItem(1, R.drawable.ic_ab_other);
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
-
-        search = new ProfileActivity.SearchAdapter(this, context) {
-            @Override
-            public void notifyDataSetChanged() {
-                if (listView != null && listView.adapter != null) {
-                    listView.adapter.update(true);
-                }
-            }
-        };
-        search.loadFaqWebPage();
 
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
@@ -496,6 +489,32 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         ViewCompat.setOnApplyWindowInsetsListener(contentView, this::onApplyWindowInsets);
         return fragmentView = contentView;
+    }
+
+    /** Build the optional global Settings search index only when the user opens search. */
+    private boolean ensureSearchAdapter(Context context) {
+        if (search != null) return true;
+        if (searchInitializationFailed || context == null) return false;
+        try {
+            search = new ProfileActivity.SearchAdapter(this, context) {
+                @Override
+                public void notifyDataSetChanged() {
+                    if (listView != null && listView.adapter != null) {
+                        listView.adapter.update(true);
+                    }
+                }
+            };
+        } catch (Exception | LinkageError e) {
+            searchInitializationFailed = true;
+            FileLog.e("Settings search index initialization failed", e);
+            return false;
+        }
+        try {
+            search.loadFaqWebPage();
+        } catch (Exception | LinkageError e) {
+            FileLog.e("Settings FAQ search initialization failed", e);
+        }
+        return true;
     }
 
     @Override
@@ -766,7 +785,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         if (searchItem.isSearchFieldVisible2()) {
             items.add(UItem.asSpace(ActionBar.getCurrentActionBarHeight()));
-            search.fillItems(items);
+            if (search != null) search.fillItems(items);
+            else items.add(UItem.asShadow(getString(R.string.YumiSettingsSearchUnavailable)));
             return;
         }
 
@@ -963,7 +983,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.openArticle, search.faqWebPage, r.url);
             }
             if (item.object != null) {
-                search.addRecent(item.object);
+                if (search != null) search.addRecent(item.object);
             }
             return;
         }

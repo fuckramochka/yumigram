@@ -32,6 +32,7 @@
     <string name="YumiSettings">Настройки Юмиграм</string>
     <string name="YumiSettingsInfo">Приватность, Юми ИИ, интерфейс, плеер и системные инструменты</string>
     <string name="YumiSettingsNoResults">Настройки не найдены. Попробуйте другой запрос.</string>
+    <string name="YumiSettingsSearchUnavailable">Поиск настроек сейчас недоступен.</string>
     <string name="YumiUpdateCancelDownload">Отменить загрузку</string>
     <string name="YumiUpdatePauseDownload">Приостановить загрузку</string>
     <string name="YumiUpdateResumeDownload">Продолжить загрузку</string>

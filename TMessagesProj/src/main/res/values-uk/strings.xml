@@ -32,6 +32,7 @@
     <string name="YumiSettings">Налаштування Юмиграм</string>
     <string name="YumiSettingsInfo">Приватність, Юмі ШІ, інтерфейс, плеєр і системні інструменти</string>
     <string name="YumiSettingsNoResults">Налаштувань не знайдено. Спробуйте інший запит.</string>
+    <string name="YumiSettingsSearchUnavailable">Пошук налаштувань наразі недоступний.</string>
     <string name="YumiUpdateCancelDownload">Скасувати завантаження</string>
     <string name="YumiUpdatePauseDownload">Призупинити завантаження</string>
     <string name="YumiUpdateResumeDownload">Продовжити завантаження</string>

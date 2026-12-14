@@ -32,6 +32,7 @@
     <string name="YumiSettings">Yumigram Settings</string>
     <string name="YumiSettingsInfo">Privacy, Yumi AI, interface, player and system tools</string>
     <string name="YumiSettingsNoResults">No matching settings. Try another keyword.</string>
+    <string name="YumiSettingsSearchUnavailable">Settings search is unavailable right now.</string>
     <string name="YumiUpdateCancelDownload">Cancel download</string>
     <string name="YumiUpdatePauseDownload">Pause download</string>
     <string name="YumiUpdateResumeDownload">Resume download</string>
