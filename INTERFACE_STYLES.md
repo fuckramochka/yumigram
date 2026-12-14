@@ -72,6 +72,8 @@ These are structural directions, not a claim that all corresponding screens are 
   shape with style-specific padding; Standard preserves Telegram's original count-chip geometry.
 - The photo position counter exposes its localized current/total count to screen readers only while
   visible, and announces position changes through a polite live region.
+- The selected-photo filmstrip counter exposes a button role and localized selection count, with a
+  48 dp touch target in MD3/Yumi and 52 dp in Glass; Standard keeps Telegram's 40 dp control.
 - Client-owned bottom sheets use each variant's sheet radius and theme-derived background;
   Standard retains Telegram's original shadow drawable and geometry.
 - `ChatListMetrics` drives dialog/forum row heights and avatar size through `DialogCell`; larger

@@ -2465,9 +2465,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         private RectF rect;
         private int currentCount = 0;
         private float rotation;
+        private int touchTargetSize = 40;
 
         public CounterView(Context context) {
             super(context);
+            setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             textPaint.setTextSize(dp(15));
             textPaint.setTypeface(AndroidUtilities.bold());
@@ -2504,6 +2507,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         public void setCount(int value) {
+            if (value > 0) {
+                setContentDescription(LocaleController.formatPluralString("PhotosSelected", value));
+                setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            } else {
+                setContentDescription(null);
+                setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            }
             staticLayout = new StaticLayout("" + Math.max(1, value), textPaint, dp(100), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
             width = (int) Math.ceil(staticLayout.getLineWidth(0));
             height = staticLayout.getLineBottom(0);
@@ -2540,9 +2550,21 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             currentCount = value;
         }
 
+        public void setTouchTargetSize(int size) {
+            touchTargetSize = Math.max(40, size);
+            requestLayout();
+        }
+
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(Math.max(width + dp(20), dp(30)), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(40), MeasureSpec.EXACTLY));
+            super.onMeasure(MeasureSpec.makeMeasureSpec(Math.max(width + dp(20), dp(30)), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(touchTargetSize), MeasureSpec.EXACTLY));
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.Button");
+            info.setClickable(isClickable());
         }
 
         @Override
@@ -7969,7 +7991,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         });
 
         photosCounterView = new CounterView(parentActivity);
-        containerView.addView(photosCounterView, LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.TOP, 0, rotation == Surface.ROTATION_270 || rotation == Surface.ROTATION_90 ? 58 : 68, 64, 0));
+        org.telegram.messenger.yumigram.style.InterfaceStyle viewerStyle =
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+        int counterTouchSize = viewerStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM ? 40
+                : viewerStyle == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS ? 52 : 48;
+        int counterCenteringInset = (counterTouchSize - 40) / 2;
+        int counterTop = (rotation == Surface.ROTATION_270 || rotation == Surface.ROTATION_90 ? 58 : 68)
+                - counterCenteringInset;
+        photosCounterView.setTouchTargetSize(counterTouchSize);
+        containerView.addView(photosCounterView, LayoutHelper.createFrame(counterTouchSize, counterTouchSize,
+                Gravity.RIGHT | Gravity.TOP, 0, counterTop, 64, 0));
         if (isStatusBarVisible()) {
             ((FrameLayout.LayoutParams) photosCounterView.getLayoutParams()).topMargin += AndroidUtilities.statusBarHeight;
         }
