@@ -16048,10 +16048,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 int sectionTitle = org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.searchPathTitle(entry);
                 int sectionIcon = org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.searchPathIcon(entry);
-                boolean enabled = Boolean.TRUE.equals(
-                        org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.getBoolean(entry.key));
-                String state = getString(enabled ? R.string.YumiOn : R.string.YumiOff);
-                String path = getString(R.string.YumiSettings) + " › " + getString(sectionTitle) + " · " + state;
+                String path = getString(R.string.YumiSettings) + " › " + getString(sectionTitle);
+                // Settings search is created while the stock Telegram settings
+                // screen is being built. A broken optional Yumigram preference
+                // must not take that screen down with it.
+                try {
+                    Boolean enabled = org.telegram.messenger.yumigram.settings.YumiSettingsRegistry
+                            .getBoolean(entry.key);
+                    if (enabled != null) {
+                        path += " · " + getString(enabled ? R.string.YumiOn : R.string.YumiOff);
+                    }
+                } catch (Exception | LinkageError e) {
+                    FileLog.e(e);
+                }
                 results.add(new SearchResult(guid, title, path,
                         sectionIcon,
                         () -> {
