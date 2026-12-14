@@ -16361,15 +16361,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             boolean changed = false;
             for (SearchResult result : searchArray) {
                 if (result == null || TextUtils.isEmpty(result.yumiSettingKey)) continue;
-                Boolean value = org.telegram.messenger.yumigram.settings.YumiSettingsRegistry
-                        .getBoolean(result.yumiSettingKey);
-                if (value == null) continue;
-                String state = getString(value ? R.string.YumiOn : R.string.YumiOff);
-                String path = getString(R.string.YumiSettings) + " › "
-                        + getString(result.yumiSettingSectionTitle) + " · " + state;
-                if (result.path == null || result.path.length != 1 || !path.equals(result.path[0])) {
-                    result.path = new String[]{path};
-                    changed = true;
+                try {
+                    Boolean value = org.telegram.messenger.yumigram.settings.YumiSettingsRegistry
+                            .getBoolean(result.yumiSettingKey);
+                    if (value == null) continue;
+                    String state = getString(value ? R.string.YumiOn : R.string.YumiOff);
+                    String path = getString(R.string.YumiSettings) + " › "
+                            + getString(result.yumiSettingSectionTitle) + " · " + state;
+                    if (result.path == null || result.path.length != 1 || !path.equals(result.path[0])) {
+                        result.path = new String[]{path};
+                        changed = true;
+                    }
+                } catch (Exception | LinkageError e) {
+                    // One optional Yumigram preference must not stop all other
+                    // Telegram settings search results from refreshing.
+                    FileLog.e(e);
                 }
             }
             if (changed) notifyDataSetChanged();
