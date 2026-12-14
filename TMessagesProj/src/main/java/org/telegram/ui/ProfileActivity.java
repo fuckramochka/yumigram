@@ -16060,6 +16060,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         })
                         .withSearchTerms(terms).withYumiSettingState(entry.key, sectionTitle));
             }
+            int diagnosticsGuid = 0x2ffffffe;
+            while (!usedYumiIds.add(diagnosticsGuid)) diagnosticsGuid--;
+            String diagnosticsTitle = getString(R.string.YumiDiagnosticsTitle);
+            String diagnosticsPath = getString(R.string.YumiSettings) + " › " + diagnosticsTitle;
+            String diagnosticsTerms = diagnosticsTitle + " diagnostic diagnostics debug logs crash crash log crash report fatal exception logcat Yumigram логи журнал журналы падения падение упало краш крашлог сбой авария діагностика помилка помилки збій падіння аварійний звіт";
+            results.add(new SearchResult(diagnosticsGuid, diagnosticsTitle, diagnosticsPath,
+                    R.drawable.msg_customize, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                        f.presentFragment(new YumiDiagnosticsActivity());
+                    }).withSearchTerms(diagnosticsTerms));
             com.exteragram.messenger.plugins.PluginsController pluginController =
                     com.exteragram.messenger.plugins.PluginsController.getInstance();
             int pluginGuid = 0x30000000;
