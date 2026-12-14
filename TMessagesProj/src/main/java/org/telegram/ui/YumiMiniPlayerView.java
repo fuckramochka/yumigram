@@ -3,6 +3,7 @@ package org.telegram.ui;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -42,6 +43,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
     private boolean pageActive = true;
     private boolean navigationVisible = true;
     private boolean reportedVisible;
+    private boolean showingCover;
 
     YumiMiniPlayerView(Context context, MainTabsActivity host, VisibilityListener visibilityListener) {
         super(context);
@@ -62,11 +64,13 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
 
         musicIcon = new ImageView(context);
         musicIcon.setImageResource(R.drawable.yumi_category_player);
+        musicIcon.setScaleType(ImageView.ScaleType.CENTER_CROP);
         musicIcon.setColorFilter(colors.accent, PorterDuff.Mode.SRC_IN);
         iconBackground = new GradientDrawable();
         iconBackground.setColor(Theme.multAlpha(colors.accent, .12f));
         iconBackground.setCornerRadius(dp(13));
         musicIcon.setBackground(iconBackground);
+        musicIcon.setClipToOutline(true);
         int inset = dp(9);
         musicIcon.setPadding(inset, inset, inset, inset);
         musicIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -129,7 +133,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
                 org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI, StyleComponentFactory.Surface.MODULE));
         title.setTextColor(colors.primaryText);
         artist.setTextColor(colors.secondaryText);
-        musicIcon.setColorFilter(colors.accent, PorterDuff.Mode.SRC_IN);
+        if (!showingCover) musicIcon.setColorFilter(colors.accent, PorterDuff.Mode.SRC_IN);
         iconBackground.setColor(Theme.multAlpha(colors.accent, .12f));
         glyph.setColorFilter(new android.graphics.PorterDuffColorFilter(colors.accent, PorterDuff.Mode.SRC_IN));
         toggleBackground.getPaint().setColor(Theme.multAlpha(colors.accent, .12f));
@@ -163,13 +167,38 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
             CharSequence author = track.getMusicAuthor();
             title.setText(android.text.TextUtils.isEmpty(name) ? YumiLocale.getString(R.string.YumiNowPlaying) : name);
             artist.setText(android.text.TextUtils.isEmpty(author) ? YumiLocale.getString(R.string.Music) : author);
+            Bitmap cover = null;
+            org.telegram.messenger.audioinfo.AudioInfo audioInfo = MediaController.getInstance().getAudioInfo();
+            if (audioInfo != null) {
+                Bitmap candidate = audioInfo.getCover();
+                if (candidate != null && !candidate.isRecycled()) cover = candidate;
+            }
+            setCover(cover);
             boolean paused = MediaController.getInstance().isMessagePaused();
             glyph.setPause(!paused, false);
             toggle.setContentDescription(YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
             setContentDescription(title.getText() + ", " + artist.getText() + ", " +
                     YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
+        } else {
+            setCover(null);
         }
         syncVisibility();
+    }
+
+    private void setCover(Bitmap cover) {
+        boolean available = cover != null && !cover.isRecycled();
+        if (available) {
+            musicIcon.setImageBitmap(cover);
+            musicIcon.setPadding(0, 0, 0, 0);
+            musicIcon.clearColorFilter();
+        } else {
+            int inset = dp(9);
+            musicIcon.setImageResource(R.drawable.yumi_category_player);
+            musicIcon.setPadding(inset, inset, inset, inset);
+            musicIcon.setColorFilter(org.telegram.messenger.yumigram.style.UiStyleManager
+                    .theme(host.getResourceProvider()).accent, PorterDuff.Mode.SRC_IN);
+        }
+        showingCover = available;
     }
 
     private void syncVisibility() {
