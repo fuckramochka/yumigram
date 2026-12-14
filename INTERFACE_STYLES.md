@@ -155,6 +155,9 @@ These are structural directions, not a claim that all corresponding screens are 
 - `BaseFragmentSimpleGlass` selects its render-node, frosted or static theme-color source through
   the same effect policy. MD3 and Yumi use static theme-backed materials; Standard retains its
   existing factory path.
+- Reply and quote previews now use each style's own accent-rail width and leading corner geometry:
+  MD3 is crisp, Glass is broad and soft, Yumi is modular, and Standard keeps Telegram's original
+  3dp rail and radius calculation. Theme-derived peer colors and reply hit targets are unchanged.
 - The interface settings page contains live side-by-side miniatures using the active Telegram theme;
   each miniature shows a conversation list, profile identity, message bubble, compact player and navigation sample,
   with the selected variant's typography and geometry; each variant's saved density, text-scale,

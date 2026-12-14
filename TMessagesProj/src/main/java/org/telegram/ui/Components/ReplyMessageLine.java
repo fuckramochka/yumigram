@@ -576,7 +576,8 @@ public class ReplyMessageLine {
     public void drawLine(Canvas canvas, RectF rect, float alpha) {
         checkThemedDefault();
         final int rad = (int) Math.floor(UiStyleManager.bubbleRadius() / (sponsored ? 2f : 3f));
-        final float lineRight = rect.left + Math.max(dp(3), dp(2 * rad));
+        final float railWidth = dp(replyRailWidthDp());
+        final float lineRight = rect.left + Math.max(railWidth, dp(2 * rad));
 
         final int c1 = color1Animated.set(color1);
         color1Paint.setColor(Theme.multAlpha(c1, alpha));
@@ -591,7 +592,7 @@ public class ReplyMessageLine {
             color1Paint.setAlpha((int) (wasAlpha * .3f));
             rectF.set(rect.left, rect.top, lineRight, rect.bottom);
             canvas.save();
-            canvas.clipRect(rectF.left, rectF.top, rectF.left + dp(3), rectF.bottom);
+            canvas.clipRect(rectF.left, rectF.top, rectF.left + railWidth, rectF.bottom);
             canvas.drawRoundRect(rectF, dp(rad), dp(rad), color1Paint);
             color1Paint.setAlpha(wasAlpha);
 
@@ -618,7 +619,7 @@ public class ReplyMessageLine {
             // single color
             rectF.set(rect.left, rect.top, lineRight, rect.bottom);
             canvas.save();
-            canvas.clipRect(rectF.left, rectF.top, rectF.left + dp(3), rectF.bottom);
+            canvas.clipRect(rectF.left, rectF.top, rectF.left + railWidth, rectF.bottom);
             canvas.drawRoundRect(rectF, dp(rad), dp(rad), color1Paint);
             canvas.restore();
         } else {
@@ -641,10 +642,25 @@ public class ReplyMessageLine {
             patternPaint.getShader().setLocalMatrix(shaderMatrix);
             patternPaint.setAlpha(0xFF);
             rectF.set(0, 0, lineRight - rect.left, rect.bottom - rect.top);
-            canvas.clipRect(rectF.left, rectF.top, rectF.left + dp(3), rectF.bottom);
+            canvas.clipRect(rectF.left, rectF.top, rectF.left + railWidth, rectF.bottom);
             canvas.drawRoundRect(rectF, dp(rad), dp(rad), patternPaint);
 
             canvas.restore();
+        }
+    }
+
+    /** A reply's accent rail is a small but persistent identity cue inside each conversation. */
+    private float replyRailWidthDp() {
+        switch (UiStyleManager.getCurrent()) {
+            case MD3_PIXEL:
+                return 2.5f;
+            case LIQUID_GLASS_IOS:
+                return 4.5f;
+            case YUMI:
+                return 4f;
+            case STANDARD_TELEGRAM:
+            default:
+                return 3f;
         }
     }
 
@@ -653,10 +669,26 @@ public class ReplyMessageLine {
     }
 
     public void drawBackground(Canvas canvas, RectF rect, float leftRad, float rightRad, float bottomRad, float alpha, boolean hasQuote, boolean emojiOnly) {
-        radii[0] = radii[1] = Math.max(AndroidUtilities.dp((int) Math.floor(UiStyleManager.bubbleRadius() / 3f)), AndroidUtilities.dp(leftRad));
+        int styleRadius;
+        switch (UiStyleManager.getCurrent()) {
+            case MD3_PIXEL:
+                styleRadius = Math.min(5, UiStyleManager.bubbleRadius() / 4);
+                break;
+            case LIQUID_GLASS_IOS:
+                styleRadius = Math.min(10, UiStyleManager.bubbleRadius() / 2);
+                break;
+            case YUMI:
+                styleRadius = Math.min(7, UiStyleManager.bubbleRadius() / 3);
+                break;
+            case STANDARD_TELEGRAM:
+            default:
+                styleRadius = (int) Math.floor(UiStyleManager.bubbleRadius() / 3f);
+                break;
+        }
+        radii[0] = radii[1] = Math.max(AndroidUtilities.dp(styleRadius), AndroidUtilities.dp(leftRad));
         radii[2] = radii[3] = AndroidUtilities.dp(rightRad);
         radii[4] = radii[5] = AndroidUtilities.dp(bottomRad);
-        radii[6] = radii[7] = Math.max(AndroidUtilities.dp((int) Math.floor(UiStyleManager.bubbleRadius() / 3f)), AndroidUtilities.dp(bottomRad));
+        radii[6] = radii[7] = Math.max(AndroidUtilities.dp(styleRadius), AndroidUtilities.dp(bottomRad));
         drawBackground(canvas, rect, alpha, hasQuote, emojiOnly);
     }
 
