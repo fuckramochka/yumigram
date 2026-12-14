@@ -92,11 +92,13 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
                 customEndSeconds = until.getTimeInMillis() / 1000L;
                 period = 4;
                 listView.adapter.update(true);
-            }, start.get(java.util.Calendar.YEAR), start.get(java.util.Calendar.MONTH), start.get(java.util.Calendar.DAY_OF_MONTH));
+            }, from.get(java.util.Calendar.YEAR), from.get(java.util.Calendar.MONTH), from.get(java.util.Calendar.DAY_OF_MONTH));
+            endDialog.setTitle(YumiLocale.getString(R.string.YumiArchiveEndDate));
             endDialog.getDatePicker().setMinDate(from.getTimeInMillis());
             endDialog.getDatePicker().setMaxDate(System.currentTimeMillis());
             endDialog.show();
         }, start.get(java.util.Calendar.YEAR), start.get(java.util.Calendar.MONTH), start.get(java.util.Calendar.DAY_OF_MONTH));
+        startDialog.setTitle(YumiLocale.getString(R.string.YumiArchiveStartDate));
         startDialog.getDatePicker().setMaxDate(System.currentTimeMillis());
         startDialog.show();
     }
@@ -293,7 +295,7 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
             showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext())
                     .setItems(periods(), (d, index) -> {
                         if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) { loadArchive(); return; }
-                        if (index == 4) { chooseDateRange(); return; }
+                        if (index == 4) { listView.post(this::chooseDateRange); return; }
                         period = index;
                         customStartSeconds = customEndSeconds = 0;
                         listView.adapter.update(true);

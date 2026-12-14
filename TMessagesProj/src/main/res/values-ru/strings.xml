@@ -94,6 +94,8 @@
     <string name="YumiArchivePeriodWeek">За последние 7 дней</string>
     <string name="YumiArchivePeriodMonth">За последние 30 дней</string>
     <string name="YumiArchivePeriodCustom">Выбрать даты…</string>
+    <string name="YumiArchiveStartDate">Начальная дата</string>
+    <string name="YumiArchiveEndDate">Конечная дата</string>
     <string name="YumiDeletedRetention">Хранить удалённые сообщения</string>
     <string name="YumiDeletedRetentionInfo">Сообщения и сохранённые медиа будут автоматически удалены по истечении срока.</string>
     <string name="YumiRetentionDaysValue">%1$d дн.</string>
