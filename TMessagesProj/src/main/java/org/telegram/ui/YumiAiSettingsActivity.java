@@ -538,9 +538,9 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
             @Override
             public void onError(String error) {
+                if (!isDownloadUiCurrent(generation, account, owner)) return;
                 downloadStatus = null;
                 switchToLocalAfterDownloadModelId = null;
-                if (!isDownloadUiCurrent(generation, account, owner)) return;
                 updateList();
                 if (canShowDownloadNotice(generation, account, owner)) {
                     BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.error,
