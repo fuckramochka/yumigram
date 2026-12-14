@@ -1071,7 +1071,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             Bundle args = new Bundle();
             args.putBoolean("hasMainTabs", true);
             if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                    == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
+                    != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
                 return new YumiSettingsActivity(args);
             }
             return new SettingsActivity(args);
