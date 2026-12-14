@@ -1846,6 +1846,13 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onSearchWeb(String query) {
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (requestGeneration != agentRequestGeneration
+                            || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
+                        completeThinkingEntry(thinkingEntry, thinkingPos,
+                                YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
+                        return;
+                    }
                     isAgentWorking = false;
                     String trimmed = query == null ? "" : query.trim();
                     if (trimmed.isEmpty()) {
@@ -1857,6 +1864,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), requestAccount, requestOwner, YumiLocale.getString(R.string.YumiAiConfirmWebSearchTitle),
                             flattenConfirmationText(trimmed), YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.Open), false,
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
+                                if (requestGeneration != agentRequestGeneration
+                                        || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                    completeThinkingEntry(thinkingEntry, thinkingPos,
+                                            YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
+                                    return;
+                                }
                                 if (!org.telegram.messenger.yumigram.ai.AgentPermissionManager
                                         .canSendActions(requestAccount, requestOwner)) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionPermissionDeniedSearch));
@@ -1871,6 +1884,13 @@ public class YumiAiCopilotActivity extends BaseFragment {
             @Override
             public void onOpenUrl(String rawUrl) {
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (requestGeneration != agentRequestGeneration
+                            || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                        if (requestGeneration == agentRequestGeneration) isAgentWorking = false;
+                        completeThinkingEntry(thinkingEntry, thinkingPos,
+                                YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
+                        return;
+                    }
                     isAgentWorking = false;
                     String value = rawUrl == null ? "" : rawUrl.trim();
                     Uri uri = Uri.parse(value);
@@ -1885,6 +1905,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     org.telegram.ui.Components.YumiAgentConfirmationSheet.showForAccount(getParentActivity(), requestAccount, requestOwner, YumiLocale.getString(R.string.YumiAiConfirmOpenLinkTitle),
                             flattenConfirmationText(uri.getHost()) + "\n" + flattenConfirmationText(uri.toString()), YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.Open), false,
                             () -> completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
+                                if (requestGeneration != agentRequestGeneration
+                                        || !conversationIdentityCurrent(requestAccount, requestOwner)) {
+                                    completeThinkingEntry(thinkingEntry, thinkingPos,
+                                            YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
+                                    return;
+                                }
                                 if (!org.telegram.messenger.yumigram.ai.AgentPermissionManager
                                         .canSendActions(requestAccount, requestOwner)) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiOpenLinkDenied));
