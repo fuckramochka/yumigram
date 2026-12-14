@@ -613,6 +613,10 @@ public class YumiUpdateManager {
                 if (cancelDownloadRequested || pauseDownloadRequested) throw new java.io.InterruptedIOException();
                 if (!tempFile.renameTo(destination))
                     throw new java.io.IOException(ApplicationLoader.applicationContext.getString(R.string.YumiUpdateCannotStore));
+                if (cancelDownloadRequested) {
+                    destination.delete();
+                    throw new java.io.InterruptedIOException("APK installation was cancelled");
+                }
                 org.telegram.messenger.yumigram.YumiDiagnostics.record(org.telegram.messenger.yumigram.YumiDiagnostics.Event.APK_VERIFIED);
                 activeDownloadBytes = update.apkSize;
                 mainHandler.post(() -> {
