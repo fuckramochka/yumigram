@@ -3036,7 +3036,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     } else if (which == 4) {
                         showYumiCustomSleepTimer();
                     } else {
+                        boolean active = org.telegram.messenger.yumigram.player.YumiPlayerController.isSleepTimerActive();
                         org.telegram.messenger.yumigram.player.YumiPlayerController.cancelSleepTimer();
+                        if (active) org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                                org.telegram.messenger.yumigram.YumiDiagnostics.Event.SLEEP_TIMER_CANCELLED);
                     }
                 })
                 .show();
@@ -3067,7 +3070,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     }
 
     private void startYumiSleepTimer(int minutes) {
-        if (!org.telegram.messenger.yumigram.player.YumiPlayerController.startSleepTimer(minutes)) {
+        boolean started = org.telegram.messenger.yumigram.player.YumiPlayerController.startSleepTimer(minutes);
+        org.telegram.messenger.yumigram.YumiDiagnostics.record(started
+                ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.SLEEP_TIMER_STARTED
+                : org.telegram.messenger.yumigram.YumiDiagnostics.Event.SLEEP_TIMER_FAILED);
+        if (!started) {
             android.widget.Toast.makeText(parentActivity,
                     org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiSleepTimerSaveFailed),
                     android.widget.Toast.LENGTH_LONG).show();
