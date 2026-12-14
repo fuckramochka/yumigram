@@ -1426,55 +1426,45 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         if (isMyList()) {
             saveToProfileButton.setVisibility(View.GONE);
             unsaveFromProfileButton.setVisibility(View.GONE);
-
-            itemTouchHelper = new ItemTouchHelper(new ItemTouchHelper.Callback() {
-                @Override
-                public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
-                    if (viewHolder.getItemViewType() != 0 || searchWas) {
-                        return 0;
-                    }
-                    return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
-                }
-
-                @Override
-                public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, @NonNull RecyclerView.ViewHolder target) {
-                    int fromPosition = viewHolder.getAdapterPosition();
-                    int toPosition = target.getAdapterPosition();
-                    return listAdapter.moveSavedMusicItem(fromPosition, toPosition);
-                }
-
-                @Override
-                public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
-
-                }
-
-                @Override
-                public void onSelectedChanged(RecyclerView.ViewHolder viewHolder, int actionState) {
-                    if (viewHolder != null) {
-                        listView.hideSelector(false);
-                    }
-                    if (actionState != ItemTouchHelper.ACTION_STATE_IDLE) {
-                        listView.cancelClickRunnables(false);
-                        if (viewHolder != null) {
-                            viewHolder.itemView.setPressed(true);
-                        }
-                    }
-                    super.onSelectedChanged(viewHolder, actionState);
-                    if (viewHolder != null) {
-                        viewHolder.itemView.setTag(R.id.dragging, actionState == ItemTouchHelper.ACTION_STATE_DRAG ? true : null);
-                    }
-                }
-
-                @Override
-                public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
-                    super.clearView(recyclerView, viewHolder);
-                    viewHolder.itemView.setPressed(false);
-                    viewHolder.itemView.setTag(R.id.dragging, null);
-                }
-
-            });
-            itemTouchHelper.attachToRecyclerView(listView);
         }
+
+        itemTouchHelper = new ItemTouchHelper(new ItemTouchHelper.Callback() {
+            @Override
+            public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+                if (viewHolder.getItemViewType() != 0 || !listAdapter.canReorderQueue()) return 0;
+                return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
+            }
+
+            @Override
+            public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, @NonNull RecyclerView.ViewHolder target) {
+                int fromPosition = viewHolder.getAdapterPosition();
+                int toPosition = target.getAdapterPosition();
+                return listAdapter.movePlaylistItem(fromPosition, toPosition);
+            }
+
+            @Override public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {}
+
+            @Override
+            public void onSelectedChanged(RecyclerView.ViewHolder viewHolder, int actionState) {
+                if (viewHolder != null) listView.hideSelector(false);
+                if (actionState != ItemTouchHelper.ACTION_STATE_IDLE) {
+                    listView.cancelClickRunnables(false);
+                    if (viewHolder != null) viewHolder.itemView.setPressed(true);
+                }
+                super.onSelectedChanged(viewHolder, actionState);
+                if (viewHolder != null) {
+                    viewHolder.itemView.setTag(R.id.dragging, actionState == ItemTouchHelper.ACTION_STATE_DRAG ? true : null);
+                }
+            }
+
+            @Override
+            public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+                super.clearView(recyclerView, viewHolder);
+                viewHolder.itemView.setPressed(false);
+                viewHolder.itemView.setTag(R.id.dragging, null);
+            }
+        });
+        itemTouchHelper.attachToRecyclerView(listView);
 
         containerView.addView(playerLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, org.telegram.messenger.yumigram.style.UiStyleManager.player().bottomPanelHeight + (!isMyList() && !noforwards ? 52 : 0), Gravity.LEFT | Gravity.BOTTOM));
         containerView.addView(playerShadow, new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, AndroidUtilities.getShadowHeight(), Gravity.LEFT | Gravity.BOTTOM));
@@ -2584,7 +2574,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             if (messageObject != null) {
                 messageObject.setQuery(searchQuery);
             }
-            boolean reorderEnabled = isMyList() && !searchWas;
+            boolean reorderEnabled = canReorderQueue();
             if (reorderEnabled) {
                 onReorderTouch = (v, e) -> {
                     if (e.getAction() == MotionEvent.ACTION_DOWN) {
@@ -2603,7 +2593,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                         () -> {
                             int current = boundHolder.getAdapterPosition();
                             int firstTrack = padWithItem ? 1 : 0;
-                            if (current > firstTrack && moveSavedMusicItem(current, current - 1)) {
+                            if (current > firstTrack && movePlaylistItem(current, current - 1)) {
                                 int trackCount = Math.max(0, getItemCount() - firstTrack);
                                 cell.announceForAccessibility(LocaleController.formatString(
                                         "YumiTrackMovedPosition", R.string.YumiTrackMovedPosition,
@@ -2614,7 +2604,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                             int current = boundHolder.getAdapterPosition();
                             int firstTrack = padWithItem ? 1 : 0;
                             if (current >= firstTrack && current + 1 < getItemCount()
-                                    && moveSavedMusicItem(current, current + 1)) {
+                                    && movePlaylistItem(current, current + 1)) {
                                 int trackCount = Math.max(0, getItemCount() - firstTrack);
                                 cell.announceForAccessibility(LocaleController.formatString(
                                         "YumiTrackMovedPosition", R.string.YumiTrackMovedPosition,
@@ -2626,24 +2616,35 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
         }
 
-        private boolean moveSavedMusicItem(int fromPosition, int toPosition) {
-            if (!isMyList() || searchWas || savedMusicList == null) return false;
-            int listSize = savedMusicList.list.size();
+        private boolean movePlaylistItem(int fromPosition, int toPosition) {
+            if (!canReorderQueue()) return false;
+            int listSize = playlist.size();
             int fromIndex = fromPosition - (padWithItem ? 1 : 0);
             int toIndex = toPosition - (padWithItem ? 1 : 0);
             if (fromIndex < 0 || toIndex < 0 || fromIndex >= listSize || toIndex >= listSize)
                 return false;
-            // The saved-music model keeps its canonical order even when the
-            // player displays it reversed. Translate visible positions first.
-            if (SharedConfig.playOrderReversed) {
+            // Saved Music and the playback queue use opposite display rules
+            // when Telegram's queue direction is reversed.
+            boolean displaySameOrder = savedMusicList != null
+                    ? !SharedConfig.playOrderReversed : SharedConfig.playOrderReversed;
+            if (!displaySameOrder) {
                 fromIndex = listSize - 1 - fromIndex;
                 toIndex = listSize - 1 - toIndex;
             }
-            savedMusicList.move(fromIndex, toIndex);
-            playlist.clear();
-            playlist.addAll(savedMusicList.list);
+            if (savedMusicList != null && isMyList()) {
+                savedMusicList.move(fromIndex, toIndex);
+                playlist.clear();
+                playlist.addAll(savedMusicList.list);
+                MediaController.getInstance().setPlaylistCurrentIndexFromPlayingTrack();
+            } else if (!MediaController.getInstance().movePlaylistItem(fromIndex, toIndex)) {
+                return false;
+            }
             notifyItemMoved(fromPosition, toPosition);
             return true;
+        }
+
+        private boolean canReorderQueue() {
+            return !searchWas && !SharedConfig.shuffleMusic && playlist != null && playlist.size() > 1;
         }
 
         @Override

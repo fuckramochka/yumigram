@@ -3075,6 +3075,27 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         playMessage(messageObject);
     }
 
+    /** Reorders the active, non-shuffled queue without changing the playing track. */
+    public boolean movePlaylistItem(int fromIndex, int toIndex) {
+        if (SharedConfig.shuffleMusic || fromIndex < 0 || toIndex < 0
+                || fromIndex >= playlist.size() || toIndex >= playlist.size() || fromIndex == toIndex) {
+            return false;
+        }
+        MessageObject current = playingMessageObject;
+        MessageObject moved = playlist.remove(fromIndex);
+        playlist.add(toIndex, moved);
+        int currentIndex = current == null ? -1 : playlist.indexOf(current);
+        if (currentIndex >= 0) currentPlaylistNum = currentIndex;
+        return true;
+    }
+
+    /** Re-syncs the current index after an owner-managed Saved Music reorder. */
+    public void setPlaylistCurrentIndexFromPlayingTrack() {
+        if (SharedConfig.shuffleMusic || playingMessageObject == null) return;
+        int currentIndex = playlist.indexOf(playingMessageObject);
+        if (currentIndex >= 0) currentPlaylistNum = currentIndex;
+    }
+
     private void playNextMessageWithoutOrder(boolean byStop) {
         ArrayList<MessageObject> currentPlayList = SharedConfig.shuffleMusic ? shuffledPlaylist : playlist;
 
