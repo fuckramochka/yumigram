@@ -668,7 +668,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 FileLog.e(e);
             }
         }
-        if (listView.adapter != null) {
+        if (listView != null && listView.adapter != null) {
             listView.adapter.update(false);
         }
     }
