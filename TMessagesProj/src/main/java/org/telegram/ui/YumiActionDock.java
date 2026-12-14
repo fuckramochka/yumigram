@@ -352,12 +352,13 @@ final class YumiActionDock {
 
         boolean paused = MediaController.getInstance().isMessagePaused();
         ImageView toggle = new ImageView(context);
-        PlayPauseDrawable glyph = new PlayPauseDrawable(dp(24));
+        PlayPauseDrawable glyph = new PlayPauseDrawable(24);
         glyph.setPause(!paused, false);
         glyph.setColorFilter(new android.graphics.PorterDuffColorFilter(
                 Theme.getColor(Theme.key_featuredStickers_buttonText, host.getResourceProvider()),
                 android.graphics.PorterDuff.Mode.SRC_IN));
         toggle.setImageDrawable(glyph);
+        glyph.setParent(toggle);
         toggle.setBackground(Theme.createRoundRectDrawable(dp(24), Theme.getColor(
                 Theme.key_featuredStickers_addButton, host.getResourceProvider())));
         toggle.setContentDescription(YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
