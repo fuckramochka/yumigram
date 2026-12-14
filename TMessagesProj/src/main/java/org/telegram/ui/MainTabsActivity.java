@@ -364,11 +364,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkContactsTabBadge() {
-        if (tabsView == null || tabs[INDEX_CONTACTS] == null) {
+        GlassTabView[] currentTabs = tabs;
+        if (tabsView == null || currentTabs == null || currentTabs[INDEX_CONTACTS] == null) {
             return;
         }
         if (newsTabShown) {
-            tabs[INDEX_CONTACTS].setCounter(null, true, false);
+            currentTabs[INDEX_CONTACTS].setCounter(null, true, false);
             return;
         }
         final boolean hasPermission = ContactsController.hasContactsPermission();
@@ -376,9 +377,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts2", true).apply();
         }
         if (UserConfig.getInstance(currentAccount).syncContacts && !hasPermission && MessagesController.getGlobalNotificationsSettings().getBoolean("askAboutContacts2", true)) {
-            tabs[INDEX_CONTACTS].setCounter("!", true, true);
+            currentTabs[INDEX_CONTACTS].setCounter("!", true, true);
         } else {
-            tabs[INDEX_CONTACTS].setCounter(null, true, true);
+            currentTabs[INDEX_CONTACTS].setCounter(null, true, true);
         }
     }
 
@@ -1136,19 +1137,24 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     public void selectTab(int position, boolean animated) {
         if (composition != null && !animated) composition.page = position;
-        for (int a = 0; a < tabs.length; a++) {
-            GlassTabView tab = tabs[a];
-            tab.setSelected(indexToPosition(a) == position, animated);
+        GlassTabView[] currentTabs = tabs;
+        if (currentTabs == null) return;
+        for (int a = 0; a < currentTabs.length; a++) {
+            GlassTabView tab = currentTabs[a];
+            if (tab != null) tab.setSelected(indexToPosition(a) == position, animated);
         }
     }
 
     public void setGestureSelectedOverride(float animatedPosition, boolean allow) {
-        for (int index = 0; index < tabs.length; index++) {
+        GlassTabView[] currentTabs = tabs;
+        if (currentTabs == null) return;
+        for (int index = 0; index < currentTabs.length; index++) {
             final int position = indexToPosition(index);
             final float visibility = Math.max(0, 1f - Math.abs(position - animatedPosition));
-            tabs[index].setGestureSelectedOverride(visibility, allow);
+            GlassTabView tab = currentTabs[index];
+            if (tab != null) tab.setGestureSelectedOverride(visibility, allow);
         }
-        tabsView.invalidate();
+        if (tabsView != null) tabsView.invalidate();
     }
 
 
@@ -1371,12 +1377,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkUi_optionalTabsVisible(boolean animated) {
-        if (tabsView != null) {
-            tabsView.setViewVisible(tabs[INDEX_NEWS], newsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_CONTACTS], !newsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_SETTINGS], !callsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_CALLS], callsTabShown, animated);
-        }
+        GlassTabView[] currentTabs = tabs;
+        if (tabsView == null || currentTabs == null) return;
+        if (currentTabs[INDEX_NEWS] != null) tabsView.setViewVisible(currentTabs[INDEX_NEWS], newsTabShown, animated);
+        if (currentTabs[INDEX_CONTACTS] != null) tabsView.setViewVisible(currentTabs[INDEX_CONTACTS], !newsTabShown, animated);
+        if (currentTabs[INDEX_SETTINGS] != null) tabsView.setViewVisible(currentTabs[INDEX_SETTINGS], !callsTabShown, animated);
+        if (currentTabs[INDEX_CALLS] != null) tabsView.setViewVisible(currentTabs[INDEX_CALLS], callsTabShown, animated);
     }
 
     private NotificationCenter.ObserversGroup observersGroup;
