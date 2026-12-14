@@ -2993,6 +2993,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
     }
 
     private void showForwardMessagePicker(int account, long owner, String sourceChat, String recipient, String recipientDisplayName, long targetDialogId, ArrayList<TLRPC.Message> results, ChatEntry entry, int position) {
+        final int requestGeneration = agentRequestGeneration;
         if (!conversationIdentityCurrent(account, owner)) {
             completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiForwardNotDone));
             return;
@@ -3015,6 +3016,10 @@ public class YumiAiCopilotActivity extends BaseFragment {
         }
         new AlertDialog.Builder(getParentActivity()).setTitle(YumiLocale.getString(R.string.YumiAiChooseMessage))
                 .setItems(labels, (dialog, which) -> {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, owner)) {
+                        completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiForwardNotDone));
+                        return;
+                    }
                     if (which < 0 || which >= labels.length) return;
                     TLRPC.Message message = results.get(which);
                     long resolvedSourceDialogId = message.dialog_id;
@@ -3041,21 +3046,25 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     flattenConfirmationText(sourceName), targetName, body),
                             YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.Forward), false,
                             () -> completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                if (!conversationIdentityCurrent(account, owner)) {
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, owner)) {
                                     completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiForwardNotDone));
                                     return;
                                 }
-                                if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+                                if (!YumiConfig.isAiEnabled() || !org.telegram.messenger.yumigram.ai.AgentPermissionManager.canSendActions(account, owner)) {
                                     completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiForwardDisabled));
                                     return;
                                 }
                                 YumiAgentEngine.forwardMessage(account, sourceDialogId, message, targetDialogId, new YumiAgentEngine.AgentCallback() {
                                     @Override public void onResponse(String result) {
-                                        AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(entry, position, result));
+                                        AndroidUtilities.runOnUIThread(() -> {
+                                            if (requestGeneration == agentRequestGeneration && conversationIdentityCurrent(account, owner)) completeThinkingEntry(entry, position, result);
+                                        });
                                     }
                                     @Override public void onError(String error) {
-                                        AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(entry, position,
-                                                YumiLocale.formatString("YumiAiForwardFailed", R.string.YumiAiForwardFailed, error)));
+                                        AndroidUtilities.runOnUIThread(() -> {
+                                            if (requestGeneration == agentRequestGeneration && conversationIdentityCurrent(account, owner)) completeThinkingEntry(entry, position,
+                                                    YumiLocale.formatString("YumiAiForwardFailed", R.string.YumiAiForwardFailed, error));
+                                        });
                                     }
                                 });
                             });
@@ -3065,6 +3074,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
     }
 
     private void showPinMessagePicker(int account, long owner, String chat, ArrayList<TLRPC.Message> results, ChatEntry entry, int position) {
+        final int requestGeneration = agentRequestGeneration;
         isAgentWorking = false;
         if (!conversationIdentityCurrent(account, owner)) {
             completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiSearchResultsClosed));
@@ -3090,7 +3100,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
         new AlertDialog.Builder(getParentActivity()).setTitle(YumiLocale.getString(R.string.YumiAiChooseMessage))
                 .setItems(labels, (dialog, which) -> {
                     if (which < 0 || which >= labels.length) return;
-                    if (!conversationIdentityCurrent(account, owner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, owner)) {
                         completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiMessageNotChanged));
                         return;
                     }
@@ -3116,8 +3126,8 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     flattenConfirmationText(getDialogDisplayName(account, targetDialogId, chat)), action, body),
                             YumiLocale.getString(R.string.Cancel), unpin ? YumiLocale.getString(R.string.UnpinFromTop) : YumiLocale.getString(R.string.PinToTop), false,
                             () -> completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiPinNotChanged)), () -> {
-                                if (!conversationIdentityCurrent(account, owner) || !YumiConfig.isAiEnabled()
-                                        || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, owner)
+                                        || !YumiConfig.isAiEnabled() || !org.telegram.messenger.yumigram.ai.AgentPermissionManager.canSendActions(account, owner)) {
                                     completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiActionPermissionChanged));
                                     return;
                                 }
@@ -3125,10 +3135,14 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                         ? R.string.YumiAiUnpinningMessage : R.string.YumiAiPinningMessage));
                                 YumiAgentEngine.confirmPinMessage(account, targetDialogId, message, message.message, unpin, new YumiAgentEngine.AgentCallback() {
                                     @Override public void onResponse(String result) {
-                                        AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(entry, position, result));
+                                        AndroidUtilities.runOnUIThread(() -> {
+                                            if (requestGeneration == agentRequestGeneration && conversationIdentityCurrent(account, owner)) completeThinkingEntry(entry, position, result);
+                                        });
                                     }
                                     @Override public void onError(String error) {
-                                        AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(entry, position, error));
+                                        AndroidUtilities.runOnUIThread(() -> {
+                                            if (requestGeneration == agentRequestGeneration && conversationIdentityCurrent(account, owner)) completeThinkingEntry(entry, position, error);
+                                        });
                                     }
                                 });
                             });
@@ -3136,6 +3150,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
     }
 
     private void showReplyMessagePicker(int account, long owner, String chat, String replyText, ArrayList<TLRPC.Message> results, ChatEntry entry, int position) {
+        final int requestGeneration = agentRequestGeneration;
         isAgentWorking = false;
         if (!conversationIdentityCurrent(account, owner)) {
             completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiSearchResultsClosed));
@@ -3160,7 +3175,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
         new AlertDialog.Builder(getParentActivity()).setTitle(YumiLocale.getString(R.string.YumiAiChooseMessage))
                 .setItems(labels, (dialog, which) -> {
                     if (which < 0 || which >= labels.length) return;
-                    if (!conversationIdentityCurrent(account, owner)) {
+                    if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, owner)) {
                         completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiReplyNotSent));
                         return;
                     }
@@ -3188,22 +3203,26 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     flattenConfirmationText(getDialogDisplayName(account, targetDialogId, chat)), sourceText, replyPreview),
                             YumiLocale.getString(R.string.Cancel), YumiLocale.getString(R.string.YumiAiSendReplyAction), false,
                             () -> completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiActionCancelled)), () -> {
-                                if (!conversationIdentityCurrent(account, owner)) {
+                                if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, owner)) {
                                     completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiReplyNotSent));
                                     return;
                                 }
-                                if (!YumiConfig.isAiEnabled() || !YumiConfig.isAiAgentSendMessagesEnabled()) {
+                                if (!YumiConfig.isAiEnabled() || !org.telegram.messenger.yumigram.ai.AgentPermissionManager.canSendActions(account, owner)) {
                                     completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiReplyDisabled));
                                     return;
                                 }
                                 completeThinkingEntry(entry, position, YumiLocale.getString(R.string.YumiAiSendingReply));
                                 YumiAgentEngine.replyToMessage(account, targetDialogId, message, replyText, new YumiAgentEngine.AgentCallback() {
                                     @Override public void onResponse(String result) {
-                                        AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(entry, position, result));
+                                        AndroidUtilities.runOnUIThread(() -> {
+                                            if (requestGeneration == agentRequestGeneration && conversationIdentityCurrent(account, owner)) completeThinkingEntry(entry, position, result);
+                                        });
                                     }
                                     @Override public void onError(String error) {
-                                        AndroidUtilities.runOnUIThread(() -> completeThinkingEntry(entry, position,
-                                                YumiLocale.formatString("YumiAiReplyFailed", R.string.YumiAiReplyFailed, error)));
+                                        AndroidUtilities.runOnUIThread(() -> {
+                                            if (requestGeneration == agentRequestGeneration && conversationIdentityCurrent(account, owner)) completeThinkingEntry(entry, position,
+                                                    YumiLocale.formatString("YumiAiReplyFailed", R.string.YumiAiReplyFailed, error));
+                                        });
                                     }
                                 });
                             });
