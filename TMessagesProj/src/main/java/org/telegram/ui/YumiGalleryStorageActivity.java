@@ -282,7 +282,8 @@ public final class YumiGalleryStorageActivity extends UniversalFragment {
             reload();
             if (failures > 0 && getParentActivity() != null) {
                 showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                        .setMessage(YumiLocale.getString(R.string.YumiExportFailed))
+                        .setMessage(YumiLocale.formatString("YumiGalleryDeleteFailures",
+                                R.string.YumiGalleryDeleteFailures, failures))
                         .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
             }
             return;

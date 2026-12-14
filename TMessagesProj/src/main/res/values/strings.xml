@@ -12552,6 +12552,7 @@
     <string name="YumiGalleryDeletingProgress">Removing saved copies · %1$d of %2$d</string>
     <string name="YumiGalleryOpenFailed">Could not open this saved file on this device.</string>
     <string name="YumiGalleryStorageValue">%1$d files · %2$s</string>
+    <string name="YumiGalleryDeleteFailures">Could not remove %1$d selected item(s). Files that were removed are no longer in the list.</string>
     <string name="YumiSettingsHistory">Recent changes</string>
     <string name="YumiSettingsAccountChanged">The active account changed. Reopen Yumigram settings before applying this change.</string>
     <string name="YumiHistoryEmpty">No changes yet</string>
