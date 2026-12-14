@@ -132,6 +132,7 @@ public final class YumiDiagnostics {
 
     public static synchronized ArrayList<Row> snapshot() {
         if (prefs() == null) return new ArrayList<>();
+        if (enabled) installFatalHandler();
         if (prune(System.currentTimeMillis())) save();
         return new ArrayList<>(rows);
     }
