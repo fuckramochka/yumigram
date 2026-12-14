@@ -16107,6 +16107,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         f.presentFragment(page);
                     }).withSearchTerms(playerTitle + " music player audio equalizer presets favorites saved songs sleep timer spotify album cover звук музыка музика плеер плеєр обране избранное таймер сна таймер сну еквалайзер"));
             while (!usedYumiIds.add(pageGuid)) pageGuid--;
+            String favoritesTitle = getString(R.string.YumiMusicFavorites);
+            String favoritesPath = playerPath + " › " + favoritesTitle;
+            results.add(new SearchResult(pageGuid--, favoritesTitle, favoritesPath,
+                    R.drawable.outline_saved_24, () -> {
+                        if (f.getCurrentAccount() != currentAccount || currentAccount != UserConfig.selectedAccount) return;
+                        f.presentFragment(new YumiMusicFavoritesActivity());
+                    }).withSearchTerms(favoritesTitle + " music favorites saved songs playlist track library избранное избранные сохранённая музыка песни улюблене обране збережені пісні плейлист"));
+            while (!usedYumiIds.add(pageGuid)) pageGuid--;
             String agentTitle = getString(R.string.YumiMenuAI);
             String agentPath = yumiSettingsTitle + " › " + agentTitle;
             results.add(new SearchResult(pageGuid--, agentTitle, agentPath,
