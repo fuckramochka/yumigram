@@ -343,12 +343,6 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             card.setContentDescription(styleTitle(style) + ", " + caption.getText());
             card.setFocusable(true);
             card.setClickable(true);
-            card.setOnClickListener(v -> {
-                if (stagedStyle == style) return;
-                stagedStyle = style;
-                if (listView != null && listView.adapter != null) listView.adapter.update(true);
-            });
-
             LinearLayout sample = new LinearLayout(context);
             sample.setOrientation(LinearLayout.VERTICAL);
             sample.setPadding(org.telegram.messenger.AndroidUtilities.dp(7), org.telegram.messenger.AndroidUtilities.dp(5),
