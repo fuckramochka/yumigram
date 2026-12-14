@@ -812,7 +812,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private ArrayList<Integer> accountNumbers = new ArrayList<>();
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        if (searchItem.isSearchFieldVisible2()) {
+        if (searchItem != null && searchItem.isSearchFieldVisible2()) {
             items.add(UItem.asSpace(ActionBar.getCurrentActionBarHeight()));
             if (search != null) search.fillItems(items);
             else items.add(UItem.asShadow(getString(R.string.YumiSettingsSearchUnavailable)));
