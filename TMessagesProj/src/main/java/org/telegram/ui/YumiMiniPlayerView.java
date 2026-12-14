@@ -266,6 +266,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float progress;
         private int trackColor, progressColor;
+        private int describedDuration = -1;
         private boolean dragging;
 
         PlaybackProgressView(Context context) {
@@ -283,20 +284,26 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
 
         void setProgress(float value) {
             float next = Math.max(0f, Math.min(1f, value));
-            if (progress == next) return;
+            boolean progressChanged = progress != next;
             progress = next;
             MessageObject track = currentTrack();
             if (track != null) {
                 int duration = Math.max(0, (int) track.getDuration());
-                int current = Math.max(0, Math.min(duration, Math.round(duration * progress)));
-                String currentTime = org.telegram.messenger.LocaleController.formatPluralString("Minutes", current / 60)
-                        + ' ' + org.telegram.messenger.LocaleController.formatPluralString("Seconds", current % 60);
-                String totalTime = org.telegram.messenger.LocaleController.formatPluralString("Minutes", duration / 60)
-                        + ' ' + org.telegram.messenger.LocaleController.formatPluralString("Seconds", duration % 60);
-                setContentDescription(org.telegram.messenger.LocaleController.formatString(
-                        "AccDescrPlayerDuration", R.string.AccDescrPlayerDuration, currentTime, totalTime));
+                if (progressChanged || duration != describedDuration) {
+                    int current = Math.max(0, Math.min(duration, Math.round(duration * progress)));
+                    String currentTime = org.telegram.messenger.LocaleController.formatPluralString("Minutes", current / 60)
+                            + ' ' + org.telegram.messenger.LocaleController.formatPluralString("Seconds", current % 60);
+                    String totalTime = org.telegram.messenger.LocaleController.formatPluralString("Minutes", duration / 60)
+                            + ' ' + org.telegram.messenger.LocaleController.formatPluralString("Seconds", duration % 60);
+                    setContentDescription(org.telegram.messenger.LocaleController.formatString(
+                            "AccDescrPlayerDuration", R.string.AccDescrPlayerDuration, currentTime, totalTime));
+                    describedDuration = duration;
+                }
+            } else if (describedDuration != -1) {
+                setContentDescription(null);
+                describedDuration = -1;
             }
-            invalidate();
+            if (progressChanged) invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
