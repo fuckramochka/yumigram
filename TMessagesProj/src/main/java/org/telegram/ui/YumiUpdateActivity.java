@@ -396,6 +396,20 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 }
             } else {
                 items.add(UItem.asShadow(YumiLocale.formatString("YumiUpdateLatestInfo", R.string.YumiUpdateLatestInfo, YumiUpdateManager.CURRENT_VERSION)));
+                // A saved partial download can outlive an app update (for example,
+                // when the APK was installed outside this screen). It is no longer
+                // eligible for resume, but must remain cancellable so it cannot
+                // reserve the shared downloader and block another release.
+                if (downloadPaused) {
+                    if (pausedDownloadTotal > 0) {
+                        items.add(UItem.asShadow(YumiLocale.formatString("YumiUpdatePausedProgress",
+                                R.string.YumiUpdatePausedProgress,
+                                AndroidUtilities.formatFileSize(pausedDownloadBytes),
+                                AndroidUtilities.formatFileSize(pausedDownloadTotal), pausedPercent)));
+                    }
+                    items.add(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel,
+                            YumiLocale.getString(R.string.YumiUpdateCancelDownload)));
+                }
             }
         }
 
