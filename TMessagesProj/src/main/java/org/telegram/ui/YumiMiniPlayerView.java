@@ -1,0 +1,208 @@
+package org.telegram.ui;
+
+import static org.telegram.messenger.AndroidUtilities.dp;
+
+import android.content.Context;
+import android.graphics.PorterDuff;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.telegram.messenger.MediaController;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
+import org.telegram.messenger.yumigram.style.ThemeRoles;
+import org.telegram.messenger.yumigram.util.YumiLocale;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AudioPlayerAlert;
+import org.telegram.ui.Components.PlayPauseDrawable;
+
+/** Compact Yumi home player bound to Telegram's current music session. */
+final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
+    interface VisibilityListener { void onPlayerVisibilityChanged(boolean visible); }
+
+    private final MainTabsActivity host;
+    private final int account;
+    private final VisibilityListener visibilityListener;
+    private final TextView title;
+    private final TextView artist;
+    private final ImageView toggle;
+    private final ImageView musicIcon;
+    private final GradientDrawable iconBackground;
+    private final android.graphics.drawable.ShapeDrawable toggleBackground;
+    private final PlayPauseDrawable glyph;
+    private boolean registered;
+    private boolean hasTrack;
+    private boolean pageActive = true;
+    private boolean navigationVisible = true;
+    private boolean reportedVisible;
+
+    YumiMiniPlayerView(Context context, MainTabsActivity host, VisibilityListener visibilityListener) {
+        super(context);
+        this.host = host;
+        this.account = host.getCurrentAccount();
+        this.visibilityListener = visibilityListener;
+        ThemeRoles colors = org.telegram.messenger.yumigram.style.UiStyleManager.theme(host.getResourceProvider());
+        setPadding(dp(10), dp(8), dp(10), dp(8));
+        setBackground(StyleComponentFactory.createSurface(host.getResourceProvider(),
+                org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI, StyleComponentFactory.Surface.MODULE));
+        setFocusable(true);
+        setClickable(true);
+        setOnClickListener(v -> openPlayer());
+
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        addView(row, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        musicIcon = new ImageView(context);
+        musicIcon.setImageResource(R.drawable.yumi_category_player);
+        musicIcon.setColorFilter(colors.accent, PorterDuff.Mode.SRC_IN);
+        iconBackground = new GradientDrawable();
+        iconBackground.setColor(Theme.multAlpha(colors.accent, .12f));
+        iconBackground.setCornerRadius(dp(13));
+        musicIcon.setBackground(iconBackground);
+        int inset = dp(9);
+        musicIcon.setPadding(inset, inset, inset, inset);
+        musicIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(musicIcon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        LinearLayout copy = new LinearLayout(context);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setGravity(Gravity.CENTER_VERTICAL);
+        copy.setPadding(dp(10), 0, dp(8), 0);
+        title = new TextView(context);
+        title.setTextSize(14);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        title.setTextColor(colors.primaryText);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        copy.addView(title, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        artist = new TextView(context);
+        artist.setTextSize(12);
+        artist.setTextColor(colors.secondaryText);
+        artist.setSingleLine(true);
+        artist.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams artistParams = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        artistParams.topMargin = dp(2);
+        copy.addView(artist, artistParams);
+        row.addView(copy, new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
+
+        toggle = new ImageView(context);
+        glyph = new PlayPauseDrawable(22);
+        glyph.setColorFilter(new android.graphics.PorterDuffColorFilter(colors.accent, PorterDuff.Mode.SRC_IN));
+        toggle.setImageDrawable(glyph);
+        glyph.setParent(toggle);
+        toggleBackground = Theme.createRoundRectDrawable(dp(20), Theme.multAlpha(colors.accent, .12f));
+        toggle.setBackground(toggleBackground);
+        toggle.setFocusable(true);
+        toggle.setOnClickListener(v -> togglePlayback());
+        row.addView(toggle, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        update();
+    }
+
+    void setPagePosition(float position) {
+        pageActive = Math.abs(position) < .99f;
+        syncVisibility();
+    }
+
+    void setNavigationVisible(boolean visible) {
+        navigationVisible = visible;
+        syncVisibility();
+    }
+
+    void refresh() {
+        applyTheme();
+        update();
+    }
+
+    boolean isVisibleOnHome() { return hasTrack && pageActive && navigationVisible; }
+
+    private void applyTheme() {
+        ThemeRoles colors = org.telegram.messenger.yumigram.style.UiStyleManager.theme(host.getResourceProvider());
+        setBackground(StyleComponentFactory.createSurface(host.getResourceProvider(),
+                org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI, StyleComponentFactory.Surface.MODULE));
+        title.setTextColor(colors.primaryText);
+        artist.setTextColor(colors.secondaryText);
+        musicIcon.setColorFilter(colors.accent, PorterDuff.Mode.SRC_IN);
+        iconBackground.setColor(Theme.multAlpha(colors.accent, .12f));
+        glyph.setColorFilter(new android.graphics.PorterDuffColorFilter(colors.accent, PorterDuff.Mode.SRC_IN));
+        toggleBackground.getPaint().setColor(Theme.multAlpha(colors.accent, .12f));
+        invalidate();
+    }
+
+    private void openPlayer() {
+        Context context = host.getParentActivity();
+        if (context != null && hasTrack) new AudioPlayerAlert(context, host.getResourceProvider()).show();
+    }
+
+    private void togglePlayback() {
+        MessageObject track = currentTrack();
+        if (track == null) return;
+        MediaController controller = MediaController.getInstance();
+        if (controller.isMessagePaused()) controller.playMessage(track);
+        else controller.pauseMessage(track);
+        update();
+    }
+
+    private MessageObject currentTrack() {
+        MessageObject track = MediaController.getInstance().getPlayingMessageObject();
+        return track != null && track.currentAccount == account && track.isMusic() ? track : null;
+    }
+
+    private void update() {
+        MessageObject track = currentTrack();
+        hasTrack = track != null;
+        if (track != null) {
+            CharSequence name = track.getMusicTitle();
+            CharSequence author = track.getMusicAuthor();
+            title.setText(android.text.TextUtils.isEmpty(name) ? YumiLocale.getString(R.string.YumiNowPlaying) : name);
+            artist.setText(android.text.TextUtils.isEmpty(author) ? YumiLocale.getString(R.string.Music) : author);
+            boolean paused = MediaController.getInstance().isMessagePaused();
+            glyph.setPause(!paused, false);
+            toggle.setContentDescription(YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
+            setContentDescription(title.getText() + ", " + artist.getText() + ", " +
+                    YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
+        }
+        syncVisibility();
+    }
+
+    private void syncVisibility() {
+        boolean visible = hasTrack && pageActive && navigationVisible;
+        setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (reportedVisible != visible) {
+            reportedVisible = visible;
+            if (visibilityListener != null) visibilityListener.onPlayerVisibilityChanged(visible);
+        }
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (!registered) {
+            NotificationCenter center = NotificationCenter.getInstance(account);
+            center.addObserver(this, NotificationCenter.messagePlayingDidStart);
+            center.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+            registered = true;
+        }
+        update();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (registered) {
+            NotificationCenter center = NotificationCenter.getInstance(account);
+            center.removeObserver(this, NotificationCenter.messagePlayingDidStart);
+            center.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+            registered = false;
+        }
+        super.onDetachedFromWindow();
+    }
+
+    @Override public void didReceivedNotification(int id, int notificationAccount, Object... args) {
+        if (notificationAccount == account) update();
+    }
+}

@@ -141,6 +141,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private FrameLayout tabsViewWrapper;
     private MainTabsLayout tabsView;
     private ImageView pixelComposeButton;
+    private YumiMiniPlayerView yumiMiniPlayer;
     private boolean pixelComposeActionAvailable = true;
     private HomeComposition composition;
     private BlurredBackgroundDrawable tabsViewBackground;
@@ -277,6 +278,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             pixelComposeButton.setOnClickListener(null);
             pixelComposeButton = null;
         }
+        if (yumiMiniPlayer != null) {
+            if (dialogsActivity != null) dialogsActivity.setYumiMiniPlayerVisible(false);
+            yumiMiniPlayer = null;
+        }
         super.clearViews();
     }
 
@@ -331,6 +336,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         pagerParams.topMargin = tabletLayout ? dp(6) : 0;
         pagerParams.bottomMargin = navigationBarHeight + updateHeight;
         viewPager.setLayoutParams(pagerParams);
+        if (yumiMiniPlayer != null) {
+            yumiMiniPlayer.setNavigationVisible(!tabletLayout && animatorTabsVisible.getFloatValue() > 0.01f);
+            updateYumiMiniPlayerLayout();
+        }
         checkUi_fadeView();
         checkUi_tabsPosition();
     }
@@ -344,6 +353,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onResume() {
         super.onResume();
+        if (yumiMiniPlayer != null) yumiMiniPlayer.refresh();
         blur3_updateColors();
         checkContactsTabBadge();
         checkUnreadCount(true);
@@ -535,6 +545,19 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             updateLayout.updateAppUpdateViews(currentAccount, false);
         }
 
+        if (composition != null
+                && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI
+                && !tabletLayout) {
+            yumiMiniPlayer = new YumiMiniPlayerView(context, this, visible -> {
+                if (dialogsActivity != null) dialogsActivity.setYumiMiniPlayerVisible(visible);
+            });
+            contentView.addView(yumiMiniPlayer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 58,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 14, 0, 14,
+                    DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + 10));
+            yumiMiniPlayer.setPagePosition(viewPager != null ? viewPager.getPositionAnimated() : POSITION_CHATS);
+            updateYumiMiniPlayerLayout();
+        }
+
         updateLayout();
         updatePixelComposeButton(viewPager != null ? viewPager.getPositionAnimated() : POSITION_CHATS);
         checkUnreadCount(false);
@@ -584,6 +607,19 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         pixelComposeButton.setScaleY(reduceMotion ? 1f : 0.82f + 0.18f * visibleFactor);
         pixelComposeButton.setTranslationY(reduceMotion ? 0f : dp(18) * (1f - visibleFactor));
         pixelComposeButton.setClickable(visibleFactor > 0.95f);
+    }
+
+    private void updateYumiMiniPlayerLayout() {
+        if (yumiMiniPlayer == null || yumiMiniPlayer.getLayoutParams() == null) return;
+        ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) yumiMiniPlayer.getLayoutParams();
+        boolean updateVisible = updateLayoutWrapper != null && updateLayoutWrapper.isUpdateLayoutVisible();
+        int updateHeight = updateVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
+        int bottom = navigationBarHeight + updateHeight
+                + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + 10);
+        if (params.bottomMargin != bottom) {
+            params.bottomMargin = bottom;
+            yumiMiniPlayer.setLayoutParams(params);
+        }
     }
 
     private void checkUnreadCount(boolean animated) {
@@ -938,6 +974,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
             updatePixelComposeButton(currentPosition);
+            if (yumiMiniPlayer != null) yumiMiniPlayer.setPagePosition(currentPosition);
             checkReplacedFragments(true);
             if (currentPosition != POSITION_PROFILE) {
                 dropFragmentAtPosition(POSITION_PROFILE);
@@ -958,6 +995,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             final float position = viewPager.getPositionAnimated();
             if (composition != null) composition.page = position;
             updatePixelComposeButton(position);
+            if (yumiMiniPlayer != null) yumiMiniPlayer.setPagePosition(position);
             setGestureSelectedOverride(position, isDragByGesture);
             if (isDragByGesture) {
                 selectTab(Math.round(position), true);
@@ -1006,6 +1044,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         dialogsActivity = new DialogsActivity(bundle);
         dialogsActivity.setMainTabsActivityController(new MainTabsActivityControllerImpl());
         configureDialogsComposeButton(dialogsActivity);
+        if (yumiMiniPlayer != null) dialogsActivity.setYumiMiniPlayerVisible(yumiMiniPlayer.isVisibleOnHome());
         putFragmentAtPosition(POSITION_CHATS, dialogsActivity);
         return dialogsActivity;
     }
@@ -1037,6 +1076,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             dialogsActivity = new DialogsActivity(args);
             dialogsActivity.setMainTabsActivityController(new MainTabsActivityControllerImpl());
             configureDialogsComposeButton(dialogsActivity);
+            if (yumiMiniPlayer != null) dialogsActivity.setYumiMiniPlayerVisible(yumiMiniPlayer.isVisibleOnHome());
             return dialogsActivity;
         } else if (position == POSITION_PROFILE) {
             Bundle args = new Bundle();
@@ -1213,6 +1253,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else {
             tabsViewWrapper.setPadding(systemInsets.left, 0, systemInsets.right, navigationBarHeight);
         }
+        updateYumiMiniPlayerLayout();
 
         final WindowInsetsCompat consumed = isUpdateLayoutVisible ?
             insets.inset(0, 0, 0, navigationBarHeight) : insets;
@@ -1227,10 +1268,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.notificationsCountUpdated || id == NotificationCenter.updateInterfaces) {
             checkUnreadCount(fragmentView != null && fragmentView.isAttachedToWindow());
+            if (id == NotificationCenter.updateInterfaces && yumiMiniPlayer != null) yumiMiniPlayer.refresh();
         } else if (id == NotificationCenter.appUpdateLoading) {
             if (updateLayout != null) {
                 updateLayout.updateFileProgress(null);
                 updateLayout.updateAppUpdateViews(currentAccount, true);
+                updateYumiMiniPlayerLayout();
             }
         } else if (id == NotificationCenter.fileLoaded) {
             String path = (String) args[0];
@@ -1255,9 +1298,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else if (id == NotificationCenter.appUpdateAvailable) {
             if (updateLayout != null && LaunchActivity.instance != null) {
                 updateLayout.updateAppUpdateViews(currentAccount, LaunchActivity.instance.getMainFragmentsStackSize() == 1);
+                updateYumiMiniPlayerLayout();
             }
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             clearAllHiddenFragments();
+            if (yumiMiniPlayer != null) yumiMiniPlayer.refresh();
         } else if (id == NotificationCenter.mainUserInfoChanged) {
             if (tabs != null && tabs[INDEX_PROFILE] != null) {
                 tabs[INDEX_PROFILE].updateUserAvatar(currentAccount);
@@ -1415,6 +1460,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setEnabled(factor > 0);
         tabsView.setAlpha(factor);
         tabsView.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
+        if (yumiMiniPlayer != null) yumiMiniPlayer.setNavigationVisible(factor > 0.01f);
         updatePixelComposeButton(viewPager != null ? viewPager.getPositionAnimated() : POSITION_CHATS);
     }
 

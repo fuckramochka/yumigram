@@ -13856,6 +13856,30 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private int imeInsetHeight;
     private int additionNavigationBarHeight;
     private int additionFloatingButtonOffset;
+    private int yumiMiniPlayerInset;
+
+    /** Adds scroll and action-button clearance for the Yumi home mini-player overlay. */
+    public void setYumiMiniPlayerVisible(boolean visible) {
+        int nextInset = visible && hasMainTabs
+                && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI ? dp(68) : 0;
+        if (yumiMiniPlayerInset == nextInset) return;
+        yumiMiniPlayerInset = nextInset;
+        additionNavigationBarHeight = hasMainTabs
+                ? dp(MAIN_TABS_HEIGHT_WITH_MARGINS) + yumiMiniPlayerInset : 0;
+        additionFloatingButtonOffset = hasMainTabs
+                ? dp(MAIN_TABS_HEIGHT + MAIN_TABS_MARGIN) + yumiMiniPlayerInset : 0;
+        checkUi_chatListViewPaddingsBottom();
+        updateFloatingButtonOffset();
+        if (fragmentView != null) fragmentView.requestLayout();
+        for (UndoView undo : undoView) {
+            if (undo != null && undo.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) undo.getLayoutParams();
+                params.bottomMargin = navigationBarHeight + additionNavigationBarHeight;
+                undo.setLayoutParams(params);
+            }
+        }
+    }
 
     @NonNull
     private WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat insets) {
