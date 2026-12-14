@@ -144,6 +144,10 @@ final class YumiActionDock {
         add(header, title, 1);
         TextView edit = label(YumiLocale.getString(editing ? R.string.Done : R.string.Edit), 15, Theme.key_windowBackgroundWhiteBlueText);
         edit.setOnClickListener(v -> {
+            if (!ensureAccountCurrent()) {
+                if (sheet != null) sheet.dismiss();
+                return;
+            }
             if (editing) {
                 String oldOrder = preferences.getString("order", "");
                 String newOrder = android.text.TextUtils.join(",", modules);
