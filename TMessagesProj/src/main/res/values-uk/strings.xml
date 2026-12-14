@@ -746,6 +746,7 @@
     <string name="YumiLogDay">Останні 24 години</string>
     <string name="YumiLogHour">Остання година</string>
     <string name="YumiLogReportFilters">Фільтри: %1$s · %2$s · %3$s</string>
+    <string name="YumiLogReportInterval">Період: %1$s – %2$s</string>
     <string name="YumiLogReportSearch">Пошуковий запит приховано для захисту даних</string>
     <string name="YumiLogReportCount">Подій включено: %1$d</string>
     <string name="YumiPlayerAppearance">Оформлення плеєра</string>

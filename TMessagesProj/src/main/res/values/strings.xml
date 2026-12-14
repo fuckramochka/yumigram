@@ -12504,6 +12504,7 @@
     <string name="YumiLogDay">Last 24 hours</string>
     <string name="YumiLogHour">Last hour</string>
     <string name="YumiLogReportFilters">Filters: %1$s · %2$s · %3$s</string>
+    <string name="YumiLogReportInterval">Time range: %1$s – %2$s</string>
     <string name="YumiLogReportSearch">Search query omitted for privacy</string>
     <string name="YumiLogReportCount">Events included: %1$d</string>
     <string name="YumiPlayerAppearance">Player appearance</string>

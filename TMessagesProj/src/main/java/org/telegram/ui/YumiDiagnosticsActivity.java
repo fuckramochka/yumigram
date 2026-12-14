@@ -113,12 +113,16 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         items.add(UItem.asButton(EXPORT,R.drawable.msg_download,getString(R.string.YumiLogPreview)));
         items.add(UItem.asButton(CLEAR,R.drawable.msg_delete,getString(R.string.YumiLogClear)));
         var rows = YumiDiagnostics.snapshot();
-        long cutoff = System.currentTimeMillis() - ages[period];
+        long reportTime = System.currentTimeMillis();
+        long cutoff = reportTime - ages[period];
         DateFormat format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
         StringBuilder report = new StringBuilder(system);
         report.append("\n\n").append(org.telegram.messenger.yumigram.util.YumiLocale.formatString(
                 "YumiLogReportFilters", R.string.YumiLogReportFilters,
                 names[category], periods()[period], getString(errors ? R.string.YumiLogErrors : R.string.YumiLogAll)));
+        report.append("\n").append(org.telegram.messenger.yumigram.util.YumiLocale.formatString(
+                "YumiLogReportInterval", R.string.YumiLogReportInterval,
+                format.format(new Date(cutoff)), format.format(new Date(reportTime))));
         if (!query.isEmpty()) report.append("\n").append(getString(R.string.YumiLogReportSearch));
         int found = 0;
         for (int i = rows.size()-1; i >= 0; i--) {

@@ -721,6 +721,7 @@
     <string name="YumiLogDay">Последние 24 часа</string>
     <string name="YumiLogHour">Последний час</string>
     <string name="YumiLogReportFilters">Фильтры: %1$s · %2$s · %3$s</string>
+    <string name="YumiLogReportInterval">Период: %1$s – %2$s</string>
     <string name="YumiLogReportSearch">Поисковый запрос скрыт для защиты данных</string>
     <string name="YumiLogReportCount">Событий включено: %1$d</string>
     <string name="YumiPlayerAppearance">Оформление плеера</string>
