@@ -10215,7 +10215,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
             if (canChangeRadius) {
                 int tl, tr, bl, br;
-                int minRad = dp(4);
+                int minRad = currentPosition != null && currentMessagesGroup != null
+                        ? dp(UiStyleManager.spec().messages.albumInnerRadius) : dp(4);
                 int rad;
                 if (UiStyleManager.bubbleRadius() > 2) {
                     rad = dp(UiStyleManager.bubbleRadius() - 2);

@@ -43,6 +43,8 @@ These are structural directions, not a claim that all corresponding screens are 
   original drawable without the Yumigram contour.
 - Reaction chips and saved-tag pills now use matching per-variant theme contours and retain their
   separate size and radius metrics; Standard keeps the original unoutlined controls.
+- Photo and video album tiles use their own per-variant inner-corner radius, while outer album
+  corners continue to follow the selected message shape. Standard retains Telegram's 4 dp seam.
 - Shared action-menu rows follow the active variant's hit-height, inset, corner and type metrics;
   Standard keeps Telegram's existing menu rows.
 - Shared alert dialogs follow each variant's row height, inset, text scale and button silhouette,
