@@ -1493,6 +1493,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         }
         if (item.id >= ID_YUMI_SPACE_BASE && item.id < ID_YUMI_SPACE_VISIBLE_BASE
                 && item.object instanceof MessagesController.DialogFilter) {
+            if (spaceReorderMode) return;
             MessagesController.DialogFilter filter = (MessagesController.DialogFilter) item.object;
             if (!canEditSpace(filter.id)) return;
             showYumiSpaceNameDialog(filter);
@@ -1731,6 +1732,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         }
         if (item.id >= ID_YUMI_SPACE_BASE && item.id < ID_YUMI_SPACE_VISIBLE_BASE
                 && item.object instanceof MessagesController.DialogFilter) {
+            if (spaceReorderMode) return false;
             MessagesController.DialogFilter filter = (MessagesController.DialogFilter) item.object;
             if (!canEditSpace(filter.id)) return false;
             ArrayList<MessagesController.DialogFilter> filters = MessagesController.getInstance(currentAccount).getDialogFilters();
