@@ -190,10 +190,6 @@ final class YumiDownloadEngine {
                     probing = false;
                 }
             }
-        } catch (ExecutionException e) {
-            if (e.getCause() instanceof NoRanges) throw (NoRanges)e.getCause();
-            if (e.getCause() instanceof IOException) throw (IOException)e.getCause();
-            throw new IOException(e.getCause());
         } catch (InterruptedException e) {
             stop();
             Thread.currentThread().interrupt();
