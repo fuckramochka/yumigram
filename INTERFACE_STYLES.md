@@ -227,6 +227,8 @@ These are structural directions, not a claim that all corresponding screens are 
   style's card geometry. Standard retains its original text padding and selector radius.
 - The player's track queue now follows style-specific row rhythm and cover sizes: MD3 and Yumi use
   structured 62 dp rows, Glass uses roomier 68 dp rows, and Standard retains Telegram's 56 dp rows.
+  Queue action buttons also meet the larger MD3 and Glass touch targets while text avoids the wider
+  controls in both left-to-right and right-to-left layouts.
 
 The interface settings now include an interactive five-screen sample studio for chats, conversation,
 profile, settings and the player. It uses isolated demonstration data and theme-bound style surfaces;

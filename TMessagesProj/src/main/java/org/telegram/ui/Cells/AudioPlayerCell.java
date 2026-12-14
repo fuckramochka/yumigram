@@ -121,7 +121,9 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         optionsButton.setImageResource(R.drawable.ic_ab_other);
         ThemeBind.colorFilter(optionsButton, Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
         ThemeBind.selectorBackground(optionsButton, Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_CIRCLE_20DP), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
-        addView(optionsButton, LayoutHelper.createFrame(42, 42, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, 5, 0, 5, 0));
+        addView(optionsButton, LayoutHelper.createFrame(UiStyleManager.player().queueActionSize,
+                UiStyleManager.player().queueActionSize,
+                (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, 5, 0, 5, 0));
         optionsButton.setOnClickListener(v -> {
 
         });
@@ -148,7 +150,8 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         titleLayout = null;
 
         int viewWidth = MeasureSpec.getSize(widthMeasureSpec);
-        int maxWidth = viewWidth - dp(AndroidUtilities.leftBaseline) - dp(16 + 32);
+        int actionSize = UiStyleManager.player().queueActionSize;
+        int maxWidth = viewWidth - dp(AndroidUtilities.leftBaseline) - dp(6 + actionSize);
 
         try {
             String title = currentMessageObject.getMusicTitle();
@@ -393,7 +396,9 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
     protected void onDraw(Canvas canvas) {
         if (titleLayout != null) {
             canvas.save();
-            canvas.translate(dp(LocaleController.isRTL ? 16 : AndroidUtilities.leftBaseline) + (LocaleController.isRTL && optionsButton.getVisibility() == View.VISIBLE ? dp(32) : 0), titleY);
+            canvas.translate(dp(LocaleController.isRTL ? 16 : AndroidUtilities.leftBaseline)
+                    + (LocaleController.isRTL && optionsButton.getVisibility() == View.VISIBLE
+                    ? dp(UiStyleManager.player().queueActionSize - 10) : 0), titleY);
             titleLayout.draw(canvas);
             AnimatedEmojiSpan.drawAnimatedEmojis(canvas, titleLayout, titleLayoutEmojis, 0, null, 0, 0, 0, 1f);
             canvas.restore();
@@ -402,7 +407,9 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         if (descriptionLayout != null) {
             Theme.chat_contextResult_descriptionTextPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText2));
             canvas.save();
-            canvas.translate(dp(LocaleController.isRTL ? 16 : AndroidUtilities.leftBaseline) + (LocaleController.isRTL && optionsButton.getVisibility() == View.VISIBLE ? dp(32) : 0), descriptionY);
+            canvas.translate(dp(LocaleController.isRTL ? 16 : AndroidUtilities.leftBaseline)
+                    + (LocaleController.isRTL && optionsButton.getVisibility() == View.VISIBLE
+                    ? dp(UiStyleManager.player().queueActionSize - 10) : 0), descriptionY);
             descriptionLayout.draw(canvas);
             AnimatedEmojiSpan.drawAnimatedEmojis(canvas, descriptionLayout, descriptionLayoutEmojis, 0, null, 0, 0, 0, 1f);
             canvas.restore();
