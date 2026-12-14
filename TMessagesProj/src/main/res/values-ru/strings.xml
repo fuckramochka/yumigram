@@ -88,6 +88,11 @@
     <string name="YumiSaveDeletedMediaInfo">Сохранять фото, видео и файлы на диске, даже если собеседник удалил сообщение</string>
     <string name="YumiEnableAntiDeleteFirst">Сначала включите сохранение удалённых сообщений, чтобы изменить этот параметр.</string>
     <string name="YumiDeletedArchive">Архив удалённых сообщений</string>
+    <string name="YumiArchivePeriod">Период</string>
+    <string name="YumiArchivePeriodAll">За всё время</string>
+    <string name="YumiArchivePeriodDay">За последние 24 часа</string>
+    <string name="YumiArchivePeriodWeek">За последние 7 дней</string>
+    <string name="YumiArchivePeriodMonth">За последние 30 дней</string>
     <string name="YumiDeletedRetention">Хранить удалённые сообщения</string>
     <string name="YumiDeletedRetentionInfo">Сообщения и сохранённые медиа будут автоматически удалены по истечении срока.</string>
     <string name="YumiRetentionDaysValue">%1$d дн.</string>

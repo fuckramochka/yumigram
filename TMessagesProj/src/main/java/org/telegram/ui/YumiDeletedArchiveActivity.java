@@ -26,13 +26,31 @@ import org.telegram.ui.Components.UniversalFragment;
 import java.util.ArrayList;
 
 public class YumiDeletedArchiveActivity extends UniversalFragment {
-    private static final int ID_CLEAR = -1, ID_FILTER = -2;
+    private static final int ID_CLEAR = -1, ID_FILTER = -2, ID_PERIOD = -3;
     private int filter;
+    private int period;
     private String query = "";
     private String[] filters() {
         return new String[]{YumiLocale.getString(R.string.YumiLogAll), YumiLocale.getString(R.string.YumiArchivePhotos),
                 YumiLocale.getString(R.string.YumiArchiveVideo), YumiLocale.getString(R.string.YumiArchiveVoice),
                 YumiLocale.getString(R.string.Files)};
+    }
+
+    private String[] periods() {
+        return new String[]{YumiLocale.getString(R.string.YumiArchivePeriodAll),
+                YumiLocale.getString(R.string.YumiArchivePeriodDay),
+                YumiLocale.getString(R.string.YumiArchivePeriodWeek),
+                YumiLocale.getString(R.string.YumiArchivePeriodMonth)};
+    }
+
+    private long periodCutoffSeconds() {
+        long days = switch (period) {
+            case 1 -> 1;
+            case 2 -> 7;
+            case 3 -> 30;
+            default -> 0;
+        };
+        return days == 0 ? 0 : System.currentTimeMillis() / 1000L - days * 24L * 60L * 60L;
     }
 
     private final ArrayList<YumiStorage.DeletedMessage> messages = new ArrayList<>();
@@ -172,12 +190,15 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         }
         String[] types = filters();
         items.add(UItem.asButton(ID_FILTER,YumiLocale.getString(R.string.SharedMedia),types[filter]));
+        items.add(UItem.asButton(ID_PERIOD,YumiLocale.getString(R.string.YumiArchivePeriod),periods()[period]));
         java.util.LinkedHashMap<Long,ArrayList<UItem>> grouped = new java.util.LinkedHashMap<>();
         long bytes = 0;
+        long cutoff = periodCutoffSeconds();
         for (var message : messages) bytes += message.bytes;
         for (int i = 0; i < messages.size(); i++) {
             var message = messages.get(i);
             if (filter != 0 && filter != message.kind) continue;
+            if (cutoff > 0 && message.deletedDate < cutoff) continue;
             String peer = DialogObject.getName(currentAccount, message.dialogId);
             String sender = message.sender == 0 ? "" : DialogObject.getName(currentAccount, message.sender);
             String deletedAt = LocaleController.getInstance().getFormatterStats().format(message.deletedDate * 1000L);
@@ -202,7 +223,7 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiArchiveSize) + " · " + AndroidUtilities.formatFileSize(bytes)));
         if (grouped.isEmpty()) items.add(UItem.asShadow(YumiLocale.getString(R.string.NoResult)));
         for (var group : grouped.values()) items.addAll(group);
-        if (query.isEmpty() && filter == 0)
+        if (query.isEmpty() && filter == 0 && period == 0)
             items.add(UItem.asButton(ID_CLEAR, R.drawable.msg_delete, YumiLocale.getString(R.string.YumiDeletedClearArchive)));
     }
 
@@ -215,6 +236,16 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
                 filter = index;
                 listView.adapter.update(true);
             }).create());
+            return;
+        }
+        if (item.id == ID_PERIOD) {
+            if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) { loadArchive(); return; }
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext())
+                    .setItems(periods(), (d, index) -> {
+                        if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) { loadArchive(); return; }
+                        period = index;
+                        listView.adapter.update(true);
+                    }).create());
             return;
         }
         if (item.id == ID_CLEAR) {

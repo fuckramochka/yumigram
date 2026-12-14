@@ -88,6 +88,11 @@
     <string name="YumiSaveDeletedMediaInfo">Зберігати фото, відео та файли на пристрої навіть після видалення відправником</string>
     <string name="YumiEnableAntiDeleteFirst">Спочатку ввімкніть збереження видалених повідомлень, щоб змінити цей параметр.</string>
     <string name="YumiDeletedArchive">Архів видалених повідомлень</string>
+    <string name="YumiArchivePeriod">Період</string>
+    <string name="YumiArchivePeriodAll">За весь час</string>
+    <string name="YumiArchivePeriodDay">За останні 24 години</string>
+    <string name="YumiArchivePeriodWeek">За останні 7 днів</string>
+    <string name="YumiArchivePeriodMonth">За останні 30 днів</string>
     <string name="YumiDeletedRetention">Зберігати видалені повідомлення</string>
     <string name="YumiDeletedRetentionInfo">Повідомлення та збережені медіа автоматично видаляться після завершення строку.</string>
     <string name="YumiRetentionDaysValue">%1$d дн.</string>
