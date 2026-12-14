@@ -764,6 +764,9 @@ class ChatMessageLinkPreview {
                     instantButtonLoading.resetDisappear();
                 }
                 cell.instantButtonRect.set(linkX, instantY, linkX + cell.instantWidth, instantY + dp(36));
+                int instantButtonRadiusDp = UiStyleManager.getCurrent()
+                        == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                        ? 6 : Math.min(18, UiStyleManager.shapes().buttonRadius);
                 float scale = cell.instantButtonBounce.getScale(.02f);
                 boolean scaleRestore = scale != 1;
                 if (scaleRestore) {
@@ -776,11 +779,12 @@ class ChatMessageLinkPreview {
                 cell.selectorDrawable[0].draw(canvas);
                 if (instantButtonLoading != null && !instantButtonLoading.isDisappeared()) {
                     instantButtonLoading.setBounds(cell.instantButtonRect);
-                    instantButtonLoading.setRadiiDp(6);
+                    instantButtonLoading.setRadiiDp(instantButtonRadiusDp);
                     instantButtonLoading.draw(canvas);
                     cell.invalidate();
                 }
-                canvas.drawRoundRect(cell.instantButtonRect, dp(6), dp(6), Theme.chat_instantViewButtonPaint);
+                canvas.drawRoundRect(cell.instantButtonRect, dp(instantButtonRadiusDp), dp(instantButtonRadiusDp),
+                        Theme.chat_instantViewButtonPaint);
                 if (cell.drawInstantViewType == 0) {
                     cell.setDrawableBounds(instantDrawable, cell.instantTextLeftX + cell.instantTextX + linkX - dp(15), instantY + dp(11.5f), dp(9), dp(13));
                     instantDrawable.setAlpha((int) (0xFF * alpha));

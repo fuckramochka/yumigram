@@ -12027,7 +12027,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                         path.close();
                     } else {
-                        final float r = selectorDrawableMaskType[num] == 0 ? dp(6) : 0;
+                        final float r = selectorDrawableMaskType[num] == 0
+                                ? dp(UiStyleManager.getCurrent()
+                                    == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
+                                    ? 6 : Math.min(18, UiStyleManager.shapes().buttonRadius))
+                                : 0;
                         path.addRoundRect(rect, r, r, Path.Direction.CW);
                     }
                 }

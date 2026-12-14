@@ -189,6 +189,8 @@ These are structural directions, not a claim that all corresponding screens are 
   module; vote submission and result calculations stay Telegram-owned. Standard keeps its 5 dp bar.
 - Poll answer and task-completion ripple surfaces use structured MD3 corners, broad Glass corners and
   rounded Yumi corners. Standard keeps its original square ripple bounds.
+- Link-preview instant-view actions use each style's button silhouette across both the fill, ripple
+  and loading state; Standard retains its original 6 dp control radius.
 - Voice-message waveforms use distinct bar spacing and thickness for MD3, Glass and Yumi; seeking,
   waveform data and theme-derived progress colors remain shared, and Standard keeps Telegram's 3/2 dp bars.
 - Audio progress sliders use style-specific track thickness and idle/pressed thumb radii while keeping
