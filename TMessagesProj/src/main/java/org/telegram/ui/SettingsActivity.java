@@ -295,7 +295,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             public void onSearchCollapse() {
                 animatorSearchPageVisible.setValue(false, true);
                 updateActionBarVisible();
-                listView.adapter.update(false);
+                updateSettingsList();
             }
 
             @Override
@@ -303,7 +303,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 animatorSearchPageVisible.setValue(true, true);
                 if (ensureSearchAdapter(context)) search.search(query = "");
                 updateActionBarVisible();
-                listView.adapter.update(false);
+                updateSettingsList();
             }
 
             @Override
@@ -609,6 +609,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private boolean actionBarVisible;
     private ValueAnimator actionBarVisibleAnimator;
+    private void updateSettingsList() {
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(false);
+        }
+    }
+
     private float top() {
         if (listView.getChildCount() > 0) {
             final View firstChild = listView.getChildAt(0);
@@ -622,6 +628,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         updateActionBarVisible(false, true);
     }
     private void updateActionBarVisible(boolean force, boolean animated) {
+        if (searchItem == null || listView == null || simpleActionBar == null) return;
         final boolean visible;
         if (searchItem.isSearchFieldVisible2()) {
             visible = true;
@@ -694,7 +701,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void setActionBarVisibilityFactor(float factor) {
-        simpleActionBar.setTitlesAlpha(factor);
+        if (simpleActionBar != null) simpleActionBar.setTitlesAlpha(factor);
         if (actionBarFadeView != null) {
             actionBarFadeView.setAlpha(factor);
         }
