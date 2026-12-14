@@ -506,6 +506,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             };
         } catch (Exception | LinkageError e) {
             searchInitializationFailed = true;
+            org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                    org.telegram.messenger.yumigram.YumiDiagnostics.Event.SETTINGS_SEARCH_FAILED);
             FileLog.e("Settings search index initialization failed", e);
             return false;
         }

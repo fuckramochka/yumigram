@@ -71,6 +71,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         switch (event) {
             case APP_ERROR: resource = R.string.YumiEventAppError; break;
             case FATAL_CRASH: resource = R.string.YumiEventAppCrash; break;
+            case SETTINGS_SEARCH_FAILED: resource = R.string.YumiEventSettingsSearchFailed; break;
             case DOWNLOAD_STARTED: resource = R.string.YumiEventDownloadStarted; break;
             case DOWNLOAD_RESUME_ATTEMPTED: resource = R.string.YumiEventDownloadResumeAttempted; break;
             case DOWNLOAD_RANGE_FALLBACK: resource = R.string.YumiEventDownloadRangeFallback; break;

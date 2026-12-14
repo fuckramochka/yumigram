@@ -12504,6 +12504,7 @@
     <string name="YumiLogInfo">INFO</string>
     <string name="YumiEventAppError">Application error</string>
     <string name="YumiEventAppCrash">Application crashed</string>
+    <string name="YumiEventSettingsSearchFailed">Settings search initialization failed</string>
     <string name="YumiEventDownloadStarted">Update download started</string>
     <string name="YumiEventDownloadResumeAttempted">Resuming a previous update download</string>
     <string name="YumiEventDownloadRangeFallback">Server rejected ranged download; switched to one stream</string>
