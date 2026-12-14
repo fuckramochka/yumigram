@@ -3845,6 +3845,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                             ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_STARTED
                             : org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_FAILED);
                 }
+                if (!resumed) return false;
             }
             if (!SharedConfig.enabledRaiseTo(true)) {
                 startRaiseToEarSensors(raiseChat);
