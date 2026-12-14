@@ -61,7 +61,7 @@ These are structural directions, not a claim that all corresponding screens are 
   profile; Liquid Glass can also use its frosted back control when its effects are allowed, while
   Standard keeps Telegram's sizing and control treatment.
 - Media-viewer control panels now switch without custom motion when Android or the active profile
-  requests reduced motion; image zoom/recenter uses the same motion policy.
+  requests reduced motion; image zoom/recenter and the selected-media tray use the same motion policy.
 - The photo counter chip now uses a crisp compact MD3 shape, a wide Glass capsule and a Yumi module
   shape with style-specific padding; Standard preserves Telegram's original count-chip geometry.
 - Client-owned bottom sheets use each variant's sheet radius and theme-derived background;

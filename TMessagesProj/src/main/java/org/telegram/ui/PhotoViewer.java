@@ -13653,7 +13653,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         isPhotosListViewVisible = show;
         selectedPhotosListView.setEnabled(show);
 
-        if (animated) {
+        if (animated && !org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled()) {
             ArrayList<Animator> arrayList = new ArrayList<>();
             arrayList.add(ObjectAnimator.ofFloat(selectedPhotosListView, View.ALPHA, show ? 1.0f : 0.0f));
             arrayList.add(ObjectAnimator.ofFloat(selectedPhotosListView, View.TRANSLATION_Y, show ? 0 : -dp(10)));
@@ -13671,7 +13671,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                 });
             }
-            currentListViewAnimation.setDuration(200);
+            currentListViewAnimation.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(200));
             currentListViewAnimation.start();
         } else {
             selectedPhotosListView.setAlpha(show ? 1.0f : 0.0f);
