@@ -84,9 +84,13 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         dashboard = new YumiDashboard(context, this);
         dashboard.refresh();
         fragmentView = super.createView(context);
-        listView.adapter.setSettingsRowSurfacesEnabled(true);
-        listView.setSections();
-        listView.setSectionsDrawBackground(true);
+        if (listView != null) {
+            if (listView.adapter != null) {
+                listView.adapter.setSettingsRowSurfacesEnabled(true);
+            }
+            listView.setSections();
+            listView.setSectionsDrawBackground(true);
+        }
         SimpleActionBarMenu menu = simpleActionBar.createMenu();
         ActionBarMenuItem search = menu.addItem(0, R.drawable.outline_header_search, resourceProvider)
                 .setIsSearchField(true)
