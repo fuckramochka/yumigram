@@ -146,6 +146,10 @@ class PluginSettingsActivity : BasePreferencesActivity,
                             engine.parsePySettingDefinitions(pySubDefinitions.asList())
                         } catch (_: Exception) {
                             return@runOnPluginsQueue
+                        } catch (error: LinkageError) {
+                            PluginTestSession.record(plugin.getId(), "setting_subpage_error", error = error)
+                            FileLog.e("Error loading plugin subpage settings", error)
+                            return@runOnPluginsQueue
                         }
 
                         AndroidUtilities.runOnUIThread {
@@ -414,6 +418,10 @@ class PluginSettingsActivity : BasePreferencesActivity,
             } catch (e: Exception) {
                 Log.e("PluginSettings", "Error creating item", e)
                 null
+            } catch (e: LinkageError) {
+                PluginTestSession.record(plugin.getId(), "setting_factory_error", settingDef.javaClass.simpleName, e)
+                Log.e("PluginSettings", "Error creating item", e)
+                null
             }
 
             if (item != null) {
@@ -469,6 +477,8 @@ class PluginSettingsActivity : BasePreferencesActivity,
                         callback.call(view)
                     } catch (error: Exception) {
                         PluginTestSession.record(plugin.getId(), "setting_callback_error", "click", error)
+                    } catch (error: LinkageError) {
+                        PluginTestSession.record(plugin.getId(), "setting_callback_error", "click", error)
                     }
                 }
                 return
@@ -486,6 +496,8 @@ class PluginSettingsActivity : BasePreferencesActivity,
                     factory?.onClick(plugin, item, view)
                         ?: settingItem.onClickCallback?.call(view)
                 } catch (error: Exception) {
+                    PluginTestSession.record(plugin.getId(), "setting_callback_error", settingItem.javaClass.simpleName, error)
+                } catch (error: LinkageError) {
                     PluginTestSession.record(plugin.getId(), "setting_callback_error", settingItem.javaClass.simpleName, error)
                 }
                 return
@@ -527,6 +539,8 @@ class PluginSettingsActivity : BasePreferencesActivity,
                 callback.call(view)
             } catch (error: Exception) {
                 PluginTestSession.record(plugin.getId(), "setting_callback_error", "long_click", error)
+            } catch (error: LinkageError) {
+                PluginTestSession.record(plugin.getId(), "setting_callback_error", "long_click", error)
             }
             return true
         }
@@ -543,6 +557,8 @@ class PluginSettingsActivity : BasePreferencesActivity,
                 try {
                     factory.onLongClick(plugin, item, view)
                 } catch (error: Exception) {
+                    PluginTestSession.record(plugin.getId(), "setting_callback_error", settingItem.javaClass.simpleName, error)
+                } catch (error: LinkageError) {
                     PluginTestSession.record(plugin.getId(), "setting_callback_error", settingItem.javaClass.simpleName, error)
                 }
                 return true
@@ -723,6 +739,10 @@ class PluginSettingsActivity : BasePreferencesActivity,
                     ?: return@runOnPluginsQueue
                 engine.parsePySettingDefinitions(pySubDefinitions.asList())
             } catch (e: Exception) {
+                PluginTestSession.record(plugin.getId(), "setting_subpage_error", error = e)
+                FileLog.e("Error opening subfragment", e)
+                return@runOnPluginsQueue
+            } catch (e: LinkageError) {
                 PluginTestSession.record(plugin.getId(), "setting_subpage_error", error = e)
                 FileLog.e("Error opening subfragment", e)
                 return@runOnPluginsQueue
