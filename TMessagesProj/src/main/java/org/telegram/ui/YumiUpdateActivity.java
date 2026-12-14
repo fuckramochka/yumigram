@@ -52,7 +52,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     private static final int ID_CANCEL_OTHER_DOWNLOAD = 10;
     private boolean actions;
     private UpdateHero hero;
-    private boolean verifying, failed;
+    private boolean verifying, failed, downloadFailed;
     private boolean isChecking = false;
     private YumiUpdateManager.UpdateInfo updateInfo;
     private Boolean hasUpdateAvailable = null;
@@ -209,6 +209,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                     AndroidUtilities.formatFileSize(pausedState.bytes), AndroidUtilities.formatFileSize(pausedState.total));
             downloadProgress = null;
             downloadPaused = false;
+            downloadFailed = false;
             verifying = false;
             updateList();
             return;
@@ -232,6 +233,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 // attached to a different release that is using the shared service.
                 downloadProgress = null;
                 downloadPaused = false;
+                downloadFailed = false;
                 verifying = false;
                 pausedDownloadBytes = pausedDownloadTotal = 0;
                 speedSampleTime = speedSampleBytes = lastSpeedBytesPerSecond = 0;
@@ -244,6 +246,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 downloadProgress = null;
                 verifying = false;
                 downloadPaused = false;
+                downloadFailed = false;
                 if (readyApkFile == null) readyApkFile = YumiUpdateManager.getDownloadedApk(updateInfo);
                 updateList();
             }
@@ -271,6 +274,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             String eta = remaining >= 0 ? " · ≈ " + org.telegram.messenger.LocaleController.formatDuration(
                     (int) Math.min(Integer.MAX_VALUE, remaining)) : "";
             downloadPaused = false;
+            downloadFailed = false;
             pausedDownloadBytes = pausedDownloadTotal = 0;
             verifying = state.verifying;
             downloadProgress = percent + "%   ·   " + AndroidUtilities.formatFileSize(state.bytes)
@@ -288,6 +292,8 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             downloadProgress = null;
             verifying = false;
             downloadPaused = true;
+            downloadFailed = org.telegram.messenger.yumigram.update.YumiUpdateDownloadService
+                    .hasFailedDownload(getParentActivity(), updateInfo);
             pausedDownloadBytes = state.bytes;
             pausedDownloadTotal = state.total;
             updateList();
@@ -295,6 +301,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             downloadProgress = null;
             verifying = false;
             downloadPaused = false;
+            downloadFailed = false;
             pausedDownloadBytes = pausedDownloadTotal = 0;
             if (readyApkFile == null || !readyApkFile.exists())
                 readyApkFile = YumiUpdateManager.getDownloadedApk(updateInfo);
@@ -309,7 +316,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             return;
         }
         boolean available = Boolean.TRUE.equals(hasUpdateAvailable);
-        UpdateHero.State state = failed ? UpdateHero.State.ERROR : isChecking ? UpdateHero.State.CHECKING :
+        UpdateHero.State state = failed || downloadFailed ? UpdateHero.State.ERROR : isChecking ? UpdateHero.State.CHECKING :
                 readyApkFile != null ? UpdateHero.State.READY : verifying ? UpdateHero.State.VERIFYING :
                 downloadPaused ? UpdateHero.State.PAUSED : downloadProgress != null ? UpdateHero.State.DOWNLOADING :
                 available ? UpdateHero.State.AVAILABLE : UpdateHero.State.IDLE;
@@ -342,7 +349,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
 
         // 3. Action Section: Check button
         String checkTitle = isChecking ? YumiLocale.getString(R.string.YumiUpdateChecking)
-                : YumiLocale.getString(failed ? R.string.YumiUpdateRetry : R.string.YumiUpdateCheckButton);
+                : YumiLocale.getString(failed || downloadFailed ? R.string.YumiUpdateRetry : R.string.YumiUpdateCheckButton);
         if (downloadProgress == null && !downloadPaused && TextUtils.isEmpty(otherDownloadInfo))
             items.add(UItem.asButton(ID_CHECK_NOW, R.drawable.msg_download_settings, checkTitle));
 
@@ -472,6 +479,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 }
 
                 failed = verifying = false;
+                downloadFailed = false;
                 downloadProgress = "0%";
                 downloadPaused = false;
                 pausedDownloadBytes = pausedDownloadTotal = 0;

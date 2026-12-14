@@ -86,6 +86,14 @@ public final class YumiUpdateDownloadService extends Service {
         return state.getBoolean("paused", true) && isValidUpdate(saved) && sameUpdate(saved, expected);
     }
 
+    /** True when the paused asset stopped with an error, so the screen can show failure + retry. */
+    public static boolean hasFailedDownload(Context context, YumiUpdateManager.UpdateInfo expected) {
+        if (context == null || !isValidUpdate(expected)) return false;
+        android.content.SharedPreferences state = context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE);
+        return state.getBoolean("paused", true) && state.getBoolean("failed", false)
+                && sameUpdate(restoreAny(context), expected);
+    }
+
     /** Returns the persisted paused/failed asset so the update screen can show a blocker after process death. */
     public static YumiUpdateManager.UpdateInfo getPausedDownload(Context context) {
         if (context == null || !context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE).getBoolean("paused", true))
@@ -269,7 +277,7 @@ public final class YumiUpdateDownloadService extends Service {
                         stopSelf();
                         return;
                     }
-                    persist(YumiUpdateDownloadService.this, activeUpdate, true);
+                    persist(YumiUpdateDownloadService.this, activeUpdate, true, true);
                     YumiUpdateManager.DownloadSnapshot state = YumiUpdateManager.getDownloadSnapshot(activeUpdate);
                     int progress = state.total > 0 ? (int) Math.min(100, state.bytes * 100 / state.total) : 0;
                     notifyState(getString(R.string.YumiUpdateFailed), progress, false, false);
@@ -301,12 +309,18 @@ public final class YumiUpdateDownloadService extends Service {
     }
 
     private static void persist(Context context, YumiUpdateManager.UpdateInfo info, boolean paused) {
+        persist(context, info, paused, false);
+    }
+
+    private static void persist(Context context, YumiUpdateManager.UpdateInfo info,
+                                boolean paused, boolean failed) {
         if (context == null || info == null) return;
         context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
                 .putString("tag", info.tagName).putString("name", info.name)
                 .putString("changelog", info.changelog).putString("url", info.apkUrl)
                 .putLong("size", info.apkSize).putString("sha256", info.sha256)
-                .putString("published", info.publishedAt).putBoolean("paused", paused).apply();
+                .putString("published", info.publishedAt).putBoolean("paused", paused)
+                .putBoolean("failed", failed).apply();
     }
 
     private static YumiUpdateManager.UpdateInfo restoreActive(Context context) {
