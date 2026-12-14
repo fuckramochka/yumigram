@@ -211,7 +211,7 @@
     <string name="YumiStyleLiquidGlass">Liquid Glass</string>
     <string name="YumiStyleYumi">Yumi</string>
     <string name="YumiStyleStandard">Standard Telegram</string>
-    <string name="YumiStyleInfo">MD3 Pixel, Liquid Glass and Yumi are still in development. Some screens keep Telegram's standard layout; your Telegram theme and colors stay in control.</string>
+    <string name="YumiStyleInfo">MD3 Pixel, Liquid Glass and Yumi are still in development. Some screens keep the standard Telegram layout; your theme and colors stay in control.</string>
     <string name="YumiSpacesTitle">Yumi spaces</string>
     <string name="YumiSpacesInfo">Rename spaces, choose an icon, hide unused spaces and set their order. Leave a name blank to use the Telegram folder name. Long-press a space to rename or move it. These choices are saved per account; folders still control which chats appear.</string>
     <string name="YumiSpaceUseFolderName">Using folder name</string>
