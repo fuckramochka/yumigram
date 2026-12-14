@@ -147,7 +147,11 @@ final class YumiDashboard extends LinearLayout {
     private TextView text(String label, int size, boolean strong) {
         TextView t = new TextView(getContext());
         t.setText(label);
-        t.setTextSize(size);
+        if (composition == null) {
+            t.setTextSize(size);
+        } else {
+            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, UiStyleManager.scaledTextSize(size));
+        }
         t.setTextColor(strong ? Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, owner.getResourceProvider()) : accent);
         if (strong) t.setTypeface(AndroidUtilities.bold());
         return t;
@@ -157,17 +161,27 @@ final class YumiDashboard extends LinearLayout {
         LinearLayout panel = new LinearLayout(getContext());
         panel.setOrientation(vertical ? VERTICAL : HORIZONTAL);
         panel.setGravity(vertical ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
-        panel.setPadding(dp(10),dp(13),dp(10),dp(13));
+        int panelRadius = radius;
+        int horizontalPadding = 10;
+        int verticalPadding = 13;
         boolean hasVariantMaterial = composition != null;
+        if (hasVariantMaterial) {
+            org.telegram.messenger.yumigram.style.ShapeTokens shapes = UiStyleManager.shapes();
+            org.telegram.messenger.yumigram.style.SpacingTokens spacing = UiStyleManager.spacing();
+            panelRadius = shapes.cardRadius;
+            horizontalPadding = spacing.sectionInset;
+            verticalPadding = spacing.sectionInset;
+        }
+        panel.setPadding(dp(horizontalPadding),dp(verticalPadding),dp(horizontalPadding),dp(verticalPadding));
         GradientDrawable shape = hasVariantMaterial
                 ? org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
                         owner.getResourceProvider(), composition.style,
                         org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD)
                 : new GradientDrawable();
-        shape.setCornerRadius(dp(radius));
+        shape.setCornerRadius(dp(panelRadius));
         if (!hasVariantMaterial) shape.setColor(Theme.multAlpha(accent, tint));
         panel.setBackground(shape);
-        panel.setForeground(Theme.createRadSelectorDrawable(Theme.multAlpha(accent, .14f), radius, radius));
+        panel.setForeground(Theme.createRadSelectorDrawable(Theme.multAlpha(accent, .14f), panelRadius, panelRadius));
         return panel;
     }
 
