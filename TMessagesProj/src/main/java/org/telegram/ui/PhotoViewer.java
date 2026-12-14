@@ -13460,6 +13460,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (currentEditMode != EDIT_MODE_NONE || switchingToMode != EDIT_MODE_NONE && switchingToMode != -1) {
             return;
         }
+        final boolean animateControls = animated
+                && !org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
         final boolean finalShow = show;
         if (actionBarAnimator != null) {
             actionBarAnimator.cancel();
@@ -13501,7 +13503,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoPlayerControlFrameLayout.setSeekBarTransitionEnabled(params.enableTranslationAnimation && playerLooping);
         videoPlayerControlFrameLayout.setTranslationYAnimationEnabled(params.enableTranslationAnimation);
 
-        if (animated) {
+        if (animateControls) {
             ArrayList<Animator> arrayList = new ArrayList<>();
             arrayList.add(ObjectAnimator.ofFloat(actionBar, View.ALPHA, show && (getCaptionView() != topCaptionEdit || topCaptionEdit.keyboardNotifier.keyboardVisible()) ? 1.0f : 0.0f));
             if (params.enableTranslationAnimation) {
@@ -19551,7 +19553,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 ObjectAnimator.ofFloat(this, AnimationProperties.PHOTO_VIEWER_ANIMATION_VALUE, 0, 1)
         );
         imageMoveAnimation.setInterpolator(interpolator);
-        imageMoveAnimation.setDuration(duration);
+        imageMoveAnimation.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.duration(duration));
         imageMoveAnimation.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
