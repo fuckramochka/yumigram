@@ -58,11 +58,13 @@ final class MusicQueueView extends LinearLayout {
 
     private MessageObject removedTrack;
     private int removedIndex = -1;
-    private final Runnable hideUndo = () -> {
+    private final Runnable hideUndo = this::hideUndoBar;
+
+    private void hideUndoBar() {
         removedTrack = null;
         removedIndex = -1;
         undoBar.setVisibility(GONE);
-    };
+    }
 
     MusicQueueView(Context c, int ink, boolean dark, boolean animate, Actions actions) {
         super(c);
