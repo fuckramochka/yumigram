@@ -46,6 +46,7 @@ public class YumiPlayerController {
     private static long sleepTimerDeadlineMs;
     private static int sleepTimerAccount = -1;
     private static long sleepTimerOwner;
+    private static volatile boolean sleepAfterCurrentTrack;
 
     /**
      * Attaches or updates the audio equalizer for the current audio session.
@@ -293,6 +294,7 @@ public class YumiPlayerController {
         sleepTimerAccount = scheduledAccount;
         sleepTimerOwner = scheduledOwner;
         sleepTimerDeadlineMs = scheduledDeadline;
+        sleepAfterCurrentTrack = false;
         scheduleSleepAlarm(scheduledAccount, scheduledOwner, scheduledDeadline);
         sleepTimerRunnable = () -> finishSleepTimer(scheduledAccount, scheduledOwner, scheduledDeadline);
         sleepTimerHandler.postDelayed(sleepTimerRunnable, Math.max(0, sleepTimerDeadlineMs - System.currentTimeMillis()));
@@ -407,6 +409,7 @@ public class YumiPlayerController {
         sleepTimerDeadlineMs = 0;
         sleepTimerAccount = -1;
         sleepTimerOwner = 0;
+        sleepAfterCurrentTrack = false;
         if (sleepTimerRunnable != null) sleepTimerHandler.removeCallbacks(sleepTimerRunnable);
         sleepTimerRunnable = null;
     }
@@ -453,5 +456,27 @@ public class YumiPlayerController {
         long deadline = context.getSharedPreferences("yumi_audio", Context.MODE_PRIVATE).getLong(SLEEP_DEADLINE, 0);
         long remainingMs = Math.max(0, deadline - System.currentTimeMillis());
         return (int) Math.max(1, (remainingMs + 59_999L) / 60_000L);
+    }
+
+    public static synchronized void setSleepAfterCurrentTrack(boolean enabled) {
+        if (enabled) {
+            cancelSleepTimer();
+            sleepAfterCurrentTrack = true;
+            notifyControls();
+        } else if (sleepAfterCurrentTrack) {
+            sleepAfterCurrentTrack = false;
+            notifyControls();
+        }
+    }
+
+    public static boolean isSleepAfterCurrentTrack() {
+        return sleepAfterCurrentTrack;
+    }
+
+    public static synchronized boolean consumeSleepAfterCurrentTrack() {
+        if (!sleepAfterCurrentTrack) return false;
+        sleepAfterCurrentTrack = false;
+        notifyControls();
+        return true;
     }
 }

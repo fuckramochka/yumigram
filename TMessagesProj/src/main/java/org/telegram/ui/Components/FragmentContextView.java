@@ -17,6 +17,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
@@ -169,6 +170,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     private boolean isMusic;
     private BackupImageView musicCover;
     private ImageView musicNext;
+    private int musicTintColor;
+    private ValueAnimator musicTintAnimator;
     private boolean supportsCalls = true;
     private AvatarsImageView avatars;
 
@@ -412,7 +415,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         frameLayout.addView(selector, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         musicCover = new BackupImageView(context);
-        musicCover.setRoundRadius(dp(6));
+        musicCover.setRoundRadius(dp(7));
         musicCover.setVisibility(GONE);
         addView(musicCover, LayoutHelper.createFrame(28, 28, Gravity.TOP | Gravity.LEFT, 8, 4, 0, 0));
         musicNext = new ImageView(context);
@@ -2059,13 +2062,27 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 playButton.setLayoutParams(LayoutHelper.createFrame(36, 36, Gravity.TOP | Gravity.LEFT, music ? 37 : 3, 0, 0, 0));
                 titleTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.LEFT | Gravity.TOP,
                         music ? 110 : 37, 0, (isSideMenued ? 64 : 0) + 36, 0));
-                frameLayout.setBackgroundColor(0);
+                if (musicTintAnimator != null) {
+                    musicTintAnimator.cancel();
+                    musicTintAnimator = null;
+                }
                 if (music) {
                     org.telegram.ui.music.ArtworkManager.bind(musicCover, messageObject, true, color -> {
                         if (lastMessageObject == messageObject && currentStyle == STYLE_AUDIO_PLAYER) {
-                            frameLayout.setBackgroundColor((color & 0xffffff) | 0x25000000);
+                            int target = (color & 0xffffff) | 0x26000000;
+                            if (musicTintAnimator != null) musicTintAnimator.cancel();
+                            musicTintAnimator = ValueAnimator.ofObject(new android.animation.ArgbEvaluator(), musicTintColor, target);
+                            musicTintAnimator.setDuration(320);
+                            musicTintAnimator.addUpdateListener(a -> {
+                                musicTintColor = (int) a.getAnimatedValue();
+                                frameLayout.setBackgroundColor(musicTintColor);
+                            });
+                            musicTintAnimator.start();
                         }
                     });
+                } else {
+                    musicTintColor = 0;
+                    frameLayout.setBackgroundColor(0);
                 }
                 SpannableStringBuilder stringBuilder;
                 if (lastMessageObject.isVoice() || lastMessageObject.isRoundVideo()) {

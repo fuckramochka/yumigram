@@ -1,88 +1,393 @@
 package org.telegram.ui.music;
 
 import android.content.Context;
+import android.graphics.*;
+import android.text.TextUtils;
 import android.view.*;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.annotation.NonNull;
+import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.*;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.R;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
+import org.telegram.ui.Components.BackupImageView;
 import java.util.ArrayList;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.ui.music.MusicUI.*;
 
-final class MusicQueueView extends RecyclerView {
+/**
+ * Pixel-polished playback queue:
+ * - True transparent DST_IN top/bottom fade mask over ambient mesh
+ * - Frosted glass highlight card + dynamic palette warm highlight title on active track
+ * - Album art thumbnails with subtle specular rim, tabular duration, drag handles, live EQ bars
+ * - Tactile rose swipe-to-remove background + Undo toast bar
+ * - DiffUtil updates + O(1) currentIndex + deferred drag commit in clearView()
+ */
+final class MusicQueueView extends LinearLayout {
+    interface Actions {
+        void onSaveQueue(ArrayList<MessageObject> queue);
+    }
+
     private final MediaController media = MediaController.getInstance();
+    private final RecyclerView recycler;
+    private final LinearLayoutManager layout;
+    private final QueueAdapter adapter;
+    private final TextView summaryText;
+    private final LinearLayout undoBar;
+    private final TextView undoLabel;
+    private final int ink;
+    private final boolean dark;
+    private final boolean animate;
+    private final Actions actions;
+    private final Paint swipeBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF swipeRect = new RectF();
+    private final VectorIcon trashIcon;
+
     private ArrayList<MessageObject> items = new ArrayList<>();
     private MessageObject current;
+    private int currentIndex = -1;
+    private int activeTitleColor;
+    private boolean dragDirty;
+    private boolean playing;
+    private float energy;
 
-    MusicQueueView(Context c, int ink, boolean animate) {
+    private MessageObject removedTrack;
+    private int removedIndex = -1;
+    private final Runnable hideUndo = () -> {
+        removedTrack = null;
+        removedIndex = -1;
+        undoBar.setVisibility(GONE);
+    };
+
+    MusicQueueView(Context c, int ink, boolean dark, boolean animate, Actions actions) {
         super(c);
-        LinearLayoutManager layout = new LinearLayoutManager(c);
-        setLayoutManager(layout);
-        addOnScrollListener(new OnScrollListener() {
-            @Override public void onScrolled(RecyclerView view, int dx, int dy) {
-                if (dy > 0 && layout.findLastVisibleItemPosition() >= items.size() - 8)
+        this.ink = ink;
+        this.dark = dark;
+        this.animate = animate;
+        this.actions = actions;
+        this.activeTitleColor = dark ? 0xffffd2b8 : ink;
+        this.trashIcon = new VectorIcon(VectorIcon.TRASH, Color.WHITE);
+        swipeBgPaint.setColor(0x66ff4560);
+        setOrientation(VERTICAL);
+
+        // Sleek Queue Header
+        LinearLayout header = row(c);
+        header.setPadding(dp(4), dp(2), dp(4), dp(8));
+        summaryText = label(c, "", 13.5f, ColorUtils.setAlphaComponent(ink, 195));
+        summaryText.setSingleLine();
+        summaryText.setEllipsize(TextUtils.TruncateAt.END);
+        weight(header, summaryText);
+
+        LinearLayout savePill = row(c);
+        savePill.setPadding(dp(11), dp(5), dp(12), dp(5));
+        savePill.setBackground(glassPill(
+                ColorUtils.setAlphaComponent(ink, dark ? 28 : 20),
+                ColorUtils.setAlphaComponent(ink, dark ? 32 : 22), 14));
+        ImageView saveIcon = new ImageView(c);
+        saveIcon.setImageDrawable(new VectorIcon(VectorIcon.PLAYLIST_ADD, ink));
+        savePill.addView(saveIcon, dp(15), dp(15));
+        TextView saveText = label(c, tr("Зберегти", "Сохранить", "Save"), 12.5f, ink);
+        saveText.setPadding(dp(6), 0, 0, 0);
+        savePill.addView(saveText, -2, -2);
+        action(savePill, () -> {
+            if (this.actions != null && !items.isEmpty()) this.actions.onSaveQueue(new ArrayList<>(items));
+        });
+        attachSpringPress(savePill, animate);
+        header.addView(savePill, -2, -2);
+        addView(header, -1, dp(36));
+
+        // Queue list inside transparent AlphaFadeLayout
+        AlphaFadeLayout fadeHost = new AlphaFadeLayout(c, 16, 38);
+        recycler = new RecyclerView(c);
+        recycler.setLayoutManager(layout = new LinearLayoutManager(c));
+        recycler.setClipToPadding(false);
+        recycler.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        recycler.setPadding(0, dp(4), 0, dp(24));
+        if (!animate) recycler.setItemAnimator(null);
+
+        recycler.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(@NonNull RecyclerView view, int dx, int dy) {
+                if (dy > 0 && layout.findLastVisibleItemPosition() >= items.size() - 8) {
                     media.loadMoreMusic();
+                }
             }
         });
-        if (!animate) setItemAnimator(null);
-        setAdapter(new Adapter<ViewHolder>() {
-            @Override public int getItemCount() { return items.size(); }
-            @Override public ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
-                TextView v = label(c, "", 16, ink);
-                v.setMaxLines(2);
-                v.setPadding(dp(12), 0, dp(12), 0);
-                v.setLayoutParams(new LayoutParams(-1, dp(62)));
-                return new ViewHolder(v) {};
-            }
-            @Override public void onBindViewHolder(ViewHolder holder, int i) {
-                MessageObject song = items.get(i);
-                TextView v = (TextView)holder.itemView;
-                v.setBackground(song == current ? rounded(0x24ffffff, 14) : null);
-                v.setText((song == current ? "♫   " : "≡   ") + song.getMusicTitle() + "\n      " + song.getMusicAuthor());
-                action(v, () -> media.selectMusicTrack(song));
-            }
-        });
-        new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT) {
-            @Override public int getMovementFlags(RecyclerView recycler, ViewHolder holder) {
+
+        adapter = new QueueAdapter();
+        recycler.setAdapter(adapter);
+        fadeHost.addView(recycler, new FrameLayout.LayoutParams(-1, -1));
+        addView(fadeHost, new LayoutParams(-1, 0, 1f));
+
+        // Frosted Undo snackbar for swipe removal
+        undoBar = row(c);
+        undoBar.setBackground(glassPill(dark ? 0xd81b1826 : 0xea1f1c2a, 0x30ffffff, 16));
+        undoBar.setPadding(dp(14), dp(8), dp(10), dp(8));
+        undoLabel = label(c, "", 13, Color.WHITE);
+        undoLabel.setSingleLine();
+        undoLabel.setEllipsize(TextUtils.TruncateAt.END);
+        weight(undoBar, undoLabel);
+        TextView undoBtn = label(c, tr("Скасувати", "Отменить", "Undo"), 13, 0xffffc4a8);
+        undoBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        undoBtn.setPadding(dp(10), dp(4), dp(8), dp(4));
+        action(undoBtn, this::undoRemove);
+        undoBar.addView(undoBtn, -2, -2);
+        undoBar.setVisibility(GONE);
+        LayoutParams undoParams = new LayoutParams(-1, dp(42));
+        undoParams.topMargin = dp(6);
+        addView(undoBar, undoParams);
+
+        new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.UP | ItemTouchHelper.DOWN,
+                ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT) {
+            @Override public int getMovementFlags(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder holder) {
                 int i = holder.getAdapterPosition();
-                return i < 0 || items.get(i) == current ? 0 : super.getMovementFlags(recycler, holder);
+                return i < 0 || i >= items.size() || items.get(i) == current ? 0 : super.getMovementFlags(r, holder);
             }
-            @Override public boolean onMove(RecyclerView recycler, ViewHolder from, ViewHolder to) {
+
+            @Override public boolean onMove(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder from, @NonNull RecyclerView.ViewHolder to) {
                 int a = from.getAdapterPosition(), b = to.getAdapterPosition();
-                if (a < 0 || b < 0 || current != media.getPlayingMessageObject()) return false;
+                if (a < 0 || b < 0 || a >= items.size() || b >= items.size() || current != media.getPlayingMessageObject()) {
+                    return false;
+                }
                 items.add(b, items.remove(a));
-                media.playMusicQueue(items, current, true);
-                getAdapter().notifyItemMoved(a, b);
+                currentIndex = items.indexOf(current);
+                dragDirty = true;
+                adapter.notifyItemMoved(a, b);
                 return true;
             }
-            @Override public void onSwiped(ViewHolder holder, int direction) {
+
+            @Override public void onChildDraw(@NonNull Canvas canvas, @NonNull RecyclerView rv,
+                                              @NonNull RecyclerView.ViewHolder vh, float dX, float dY,
+                                              int actionState, boolean isCurrentlyActive) {
+                if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE && Math.abs(dX) > dp(6)) {
+                    View item = vh.itemView;
+                    float frac = Math.min(1f, Math.abs(dX) / (item.getWidth() * 0.45f));
+                    swipeBgPaint.setAlpha((int) (130 * frac));
+                    swipeRect.set(item.getLeft(), item.getTop() + dp(3), item.getRight(), item.getBottom() - dp(3));
+                    canvas.drawRoundRect(swipeRect, dp(14), dp(14), swipeBgPaint);
+                    int iconSize = dp(20);
+                    int cy = (item.getTop() + item.getBottom()) / 2;
+                    int cx = dX > 0 ? item.getLeft() + dp(26) : item.getRight() - dp(26);
+                    trashIcon.setAlpha((int) (255 * frac));
+                    trashIcon.setBounds(cx - iconSize / 2, cy - iconSize / 2, cx + iconSize / 2, cy + iconSize / 2);
+                    trashIcon.draw(canvas);
+                }
+                super.onChildDraw(canvas, rv, vh, dX, dY, actionState, isCurrentlyActive);
+            }
+
+            @Override public void clearView(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder holder) {
+                super.clearView(r, holder);
+                if (dragDirty && current == media.getPlayingMessageObject()) {
+                    dragDirty = false;
+                    media.playMusicQueue(new ArrayList<>(items), current, true);
+                }
+            }
+
+            @Override public void onSwiped(@NonNull RecyclerView.ViewHolder holder, int direction) {
                 int i = holder.getAdapterPosition();
-                if (i < 0 || current != media.getPlayingMessageObject() || items.get(i) == current) {
+                if (i < 0 || i >= items.size() || current != media.getPlayingMessageObject() || items.get(i) == current) {
                     refresh();
                     return;
                 }
-                items.remove(i);
-                media.playMusicQueue(items, current, true);
-                getAdapter().notifyItemRemoved(i);
+                MessageObject removed = items.remove(i);
+                currentIndex = items.indexOf(current);
+                media.playMusicQueue(new ArrayList<>(items), current, true);
+                adapter.notifyItemRemoved(i);
+                updateSummary();
+                showUndo(removed, i);
             }
-        }).attachToRecyclerView(this);
+        }).attachToRecyclerView(recycler);
+    }
+
+    void setAccentHighlight(int color) {
+        activeTitleColor = dark ? color : ColorUtils.blendARGB(color, 0xff181622, 0.55f);
+        if (currentIndex >= 0) {
+            RecyclerView.ViewHolder vh = recycler.findViewHolderForAdapterPosition(currentIndex);
+            if (vh instanceof RowHolder) {
+                ((RowHolder) vh).title.setTextColor(activeTitleColor);
+            }
+        }
+    }
+
+    private void showUndo(MessageObject track, int index) {
+        removeCallbacks(hideUndo);
+        removedTrack = track;
+        removedIndex = index;
+        undoLabel.setText(tr("Видалено: ", "Удалено: ", "Removed: ") + track.getMusicTitle());
+        undoBar.setVisibility(VISIBLE);
+        postDelayed(hideUndo, 3600);
+    }
+
+    private void undoRemove() {
+        removeCallbacks(hideUndo);
+        undoBar.setVisibility(GONE);
+        if (removedTrack == null || current != media.getPlayingMessageObject()) {
+            removedTrack = null;
+            return;
+        }
+        int target = Math.max(0, Math.min(items.size(), removedIndex));
+        items.add(target, removedTrack);
+        currentIndex = items.indexOf(current);
+        media.playMusicQueue(new ArrayList<>(items), current, true);
+        adapter.notifyItemInserted(target);
+        updateSummary();
+        removedTrack = null;
+        removedIndex = -1;
+    }
+
+    int getItemCount() {
+        return items.size();
     }
 
     void refresh() {
         MessageObject previous = current;
         current = media.getPlayingMessageObject();
-        items = media.musicQueue();
-        getAdapter().notifyDataSetChanged();
-        if (current != previous)
-            ((LinearLayoutManager)getLayoutManager()).scrollToPositionWithOffset(Math.max(0, items.indexOf(current)), 0);
+        ArrayList<MessageObject> nextItems = media.musicQueue();
+        int oldActive = currentIndex;
+        int newActive = nextItems.indexOf(current);
+
+        final ArrayList<MessageObject> oldItems = items;
+        DiffUtil.DiffResult diff = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+            @Override public int getOldListSize() { return oldItems.size(); }
+            @Override public int getNewListSize() { return nextItems.size(); }
+            @Override public boolean areItemsTheSame(int o, int n) {
+                MessageObject a = oldItems.get(o), b = nextItems.get(n);
+                return a == b || (a.getId() == b.getId() && a.getDialogId() == b.getDialogId());
+            }
+            @Override public boolean areContentsTheSame(int o, int n) {
+                return (o == oldActive) == (n == newActive) && areItemsTheSame(o, n);
+            }
+        }, false);
+
+        items = nextItems;
+        currentIndex = newActive;
+        diff.dispatchUpdatesTo(adapter);
+        updateSummary();
+
+        if (current != previous && currentIndex >= 0) {
+            layout.scrollToPositionWithOffset(currentIndex, dp(10));
+        }
     }
 
-    void pulse(long position) {
-        int index = items.indexOf(current);
-        if (index < 0) return;
-        ViewHolder holder = findViewHolderForAdapterPosition(index);
-        if (holder != null && holder.itemView.getBackground() != null)
-            holder.itemView.getBackground().setAlpha((int)(42 + 16 * Math.sin(position / 210.0)));
+    void setPlaybackState(boolean isPlaying, float audioEnergy) {
+        playing = isPlaying;
+        energy = audioEnergy;
+        if (currentIndex < 0) return;
+        RecyclerView.ViewHolder vh = recycler.findViewHolderForAdapterPosition(currentIndex);
+        if (vh instanceof RowHolder) {
+            RowHolder rh = (RowHolder) vh;
+            rh.eq.setEnergy(audioEnergy);
+            rh.eq.setPlaying(isPlaying);
+        }
+    }
+
+    private void updateSummary() {
+        long totalSec = 0;
+        for (int i = 0; i < items.size(); i++) {
+            totalSec += Math.max(0, (long) items.get(i).getDuration());
+        }
+        String dur = MusicFormatUtils.formatTotalDuration(totalSec,
+                tr("год", "ч", "h"), tr("хв", "мин", "m"));
+        summaryText.setText(tr("На черзі", "В очереди", "Up next") + "  ·  " + items.size() + "  ·  " + dur);
+    }
+
+    private final class RowHolder extends RecyclerView.ViewHolder {
+        final FrameLayout coverBox;
+        final BackupImageView cover;
+        final View activeScrim;
+        final MiniEqualizerBarsView eq;
+        final TextView title;
+        final TextView artist;
+        final TextView duration;
+        final ImageView dragHandle;
+        final StringBuilder clockBuf = new StringBuilder(8);
+
+        RowHolder(Context c) {
+            super(new LinearLayout(c));
+            LinearLayout root = (LinearLayout) itemView;
+            root.setOrientation(HORIZONTAL);
+            root.setGravity(Gravity.CENTER_VERTICAL);
+            root.setPadding(dp(8), dp(6), dp(6), dp(6));
+            int rowHeight = Math.max(62, UiStyleManager.player().queueRowHeight);
+            root.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(rowHeight)));
+
+            int coverDp = Math.min(48, Math.max(44, UiStyleManager.player().queueCoverSize));
+            coverBox = new FrameLayout(c);
+            cover = new BackupImageView(c);
+            cover.setRoundRadius(dp(9));
+            coverBox.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+
+            View coverRim = new View(c);
+            coverRim.setBackground(glassPill(0x00000000, ColorUtils.setAlphaComponent(ink, dark ? 34 : 22), 9));
+            coverBox.addView(coverRim, new FrameLayout.LayoutParams(-1, -1));
+
+            activeScrim = new View(c);
+            activeScrim.setBackground(rounded(0x78000000, 9));
+            activeScrim.setVisibility(GONE);
+            coverBox.addView(activeScrim, new FrameLayout.LayoutParams(-1, -1));
+
+            eq = new MiniEqualizerBarsView(c, Color.WHITE, animate);
+            eq.setVisibility(GONE);
+            coverBox.addView(eq, new FrameLayout.LayoutParams(dp(18), dp(16), Gravity.CENTER));
+            root.addView(coverBox, new LinearLayout.LayoutParams(dp(coverDp), dp(coverDp)));
+
+            LinearLayout copy = new LinearLayout(c);
+            copy.setOrientation(VERTICAL);
+            copy.setPadding(dp(12), 0, dp(8), 0);
+            title = label(c, "", 15.5f, ink);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setSingleLine();
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            artist = label(c, "", 13.5f, ColorUtils.setAlphaComponent(ink, 175));
+            artist.setSingleLine();
+            artist.setEllipsize(TextUtils.TruncateAt.END);
+            copy.addView(title);
+            copy.addView(artist);
+            root.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            duration = tabularLabel(c, "", 12, ColorUtils.setAlphaComponent(ink, 160));
+            duration.setPadding(dp(4), 0, dp(6), 0);
+            root.addView(duration, -2, -2);
+
+            dragHandle = new ImageView(c);
+            dragHandle.setImageResource(R.drawable.yumi_drag_handle);
+            dragHandle.setColorFilter(ColorUtils.setAlphaComponent(ink, 108));
+            dragHandle.setPadding(dp(4), dp(8), dp(4), dp(8));
+            root.addView(dragHandle, dp(26), dp(36));
+        }
+    }
+
+    private final class QueueAdapter extends RecyclerView.Adapter<RowHolder> {
+        @Override public int getItemCount() { return items.size(); }
+
+        @NonNull @Override public RowHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+            return new RowHolder(parent.getContext());
+        }
+
+        @Override public void onBindViewHolder(@NonNull RowHolder h, int position) {
+            MessageObject song = items.get(position);
+            boolean isActive = song == current;
+            h.itemView.setBackground(isActive
+                    ? glassPill(ColorUtils.setAlphaComponent(ink, dark ? 30 : 22),
+                    ColorUtils.setAlphaComponent(ink, dark ? 34 : 24), 15)
+                    : null);
+            h.title.setText(song.getMusicTitle());
+            h.title.setTextColor(isActive ? activeTitleColor : ink);
+            h.artist.setText(song.getMusicAuthor());
+            MusicFormatUtils.formatClock((long) Math.max(0, song.getDuration()), h.clockBuf);
+            h.duration.setText(h.clockBuf);
+            h.activeScrim.setVisibility(isActive ? VISIBLE : GONE);
+            h.eq.setVisibility(isActive ? VISIBLE : GONE);
+            h.eq.setEnergy(energy);
+            h.eq.setPlaying(isActive && playing);
+            h.dragHandle.setVisibility(isActive ? INVISIBLE : VISIBLE);
+            ArtworkManager.bindPalette(h.cover, song, true, null);
+            action(h.itemView, () -> media.selectMusicTrack(song));
+        }
     }
 }

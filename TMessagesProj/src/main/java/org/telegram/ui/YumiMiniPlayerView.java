@@ -40,6 +40,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
     private final TextView artist;
     private final ImageView toggle;
     private final ImageView musicIcon;
+    private final org.telegram.ui.Components.BackupImageView coverImage;
     private final PlaybackProgressView progressView;
     private final GradientDrawable iconBackground;
     private final android.graphics.drawable.ShapeDrawable toggleBackground;
@@ -50,6 +51,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
     private boolean navigationVisible = true;
     private boolean reportedVisible;
     private boolean showingCover;
+    private MessageObject boundTrack;
 
     YumiMiniPlayerView(Context context, MainTabsActivity host, VisibilityListener visibilityListener) {
         super(context);
@@ -68,19 +70,26 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
         row.setGravity(Gravity.CENTER_VERTICAL);
         addView(row, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
+        FrameLayout coverSlot = new FrameLayout(context);
         musicIcon = new ImageView(context);
         musicIcon.setImageResource(R.drawable.yumi_category_player);
         musicIcon.setScaleType(ImageView.ScaleType.CENTER_CROP);
         musicIcon.setColorFilter(colors.accent, PorterDuff.Mode.SRC_IN);
         iconBackground = new GradientDrawable();
         iconBackground.setColor(Theme.multAlpha(colors.accent, .12f));
-        iconBackground.setCornerRadius(dp(13));
+        iconBackground.setCornerRadius(dp(12));
         musicIcon.setBackground(iconBackground);
         musicIcon.setClipToOutline(true);
         int inset = dp(9);
         musicIcon.setPadding(inset, inset, inset, inset);
         musicIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(musicIcon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        coverSlot.addView(musicIcon, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        coverImage = new org.telegram.ui.Components.BackupImageView(context);
+        coverImage.setRoundRadius(dp(12));
+        coverImage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        coverSlot.addView(coverImage, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        row.addView(coverSlot, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
         LinearLayout copy = new LinearLayout(context);
         copy.setOrientation(LinearLayout.VERTICAL);
@@ -158,7 +167,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
 
     private void openPlayer() {
         Context context = host.getParentActivity();
-        if (context != null && hasTrack) new AudioPlayerAlert(context, host.getResourceProvider()).show();
+        if (context != null && hasTrack) org.telegram.ui.music.YumiMusicPlayer.open(context, host.getResourceProvider()).show();
     }
 
     private void togglePlayback() {
@@ -184,19 +193,22 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
             title.setText(android.text.TextUtils.isEmpty(name) ? YumiLocale.getString(R.string.YumiNowPlaying) : name);
             artist.setText(android.text.TextUtils.isEmpty(author) ? YumiLocale.getString(R.string.Music) : author);
             progressView.setProgress(track.audioProgress);
-            Bitmap cover = null;
-            org.telegram.messenger.audioinfo.AudioInfo audioInfo = MediaController.getInstance().getAudioInfo();
-            if (audioInfo != null) {
-                Bitmap candidate = audioInfo.getCover();
-                if (candidate != null && !candidate.isRecycled()) cover = candidate;
+            if (boundTrack != track) {
+                boundTrack = track;
+                if (track.getDocument() != null) {
+                    org.telegram.ui.music.ArtworkManager.bind(coverImage, track, true, color -> {});
+                } else {
+                    coverImage.setImageDrawable(null);
+                }
             }
-            setCover(cover);
             boolean paused = MediaController.getInstance().isMessagePaused();
             glyph.setPause(!paused, false);
             toggle.setContentDescription(YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
             setContentDescription(title.getText() + ", " + artist.getText() + ", " +
                     YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
         } else {
+            boundTrack = null;
+            coverImage.setImageDrawable(null);
             setCover(null);
             progressView.setProgress(0f);
         }

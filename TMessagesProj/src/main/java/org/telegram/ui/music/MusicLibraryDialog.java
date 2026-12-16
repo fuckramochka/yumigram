@@ -2,145 +2,438 @@ package org.telegram.ui.music;
 
 import android.app.*;
 import android.content.Context;
+import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
+import androidx.annotation.NonNull;
+import androidx.core.graphics.ColorUtils;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.recyclerview.widget.DiffUtil;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MusicQueueOrder;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.PlayPauseDrawable;
 import java.util.*;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.ui.music.MusicUI.*;
 
-public final class MusicLibraryDialog extends Dialog {
+public final class MusicLibraryDialog extends Dialog implements NotificationCenter.NotificationCenterDelegate {
     private final Activity activity;
     private final MusicLibraryController lib;
-    private final ArrayList<MessageObject> songs = new ArrayList<>(), visible = new ArrayList<>();
+    private final ArrayList<MessageObject> songs = new ArrayList<>();
+    private final ArrayList<RowItem> visibleRows = new ArrayList<>();
+    private final boolean dark;
+    private final boolean animate;
     private final int ink;
-    private ArrayAdapter<String> adapter;
+    private final int bgColor;
+    private final int surfaceColor;
+    private final int strokeColor;
+    private int accentColor = 0xff8b5a72;
+
+    private LibraryAdapter adapter;
+    private RecyclerView recycler;
     private EditText search;
-    private TextView empty, heading;
+    private ImageView clearSearch;
+    private TextView empty, heading, countLabel;
+    private LinearLayout quickActions;
+    private LinearLayout tabsRow;
+    private LinearLayout miniBar;
+    private BackupImageView miniCover;
+    private TextView miniTitle, miniArtist;
+    private ImageView miniPlayBtn;
+    private PlayPauseDrawable miniPlayGlyph;
+    private View miniProgressFill;
     private int category, request;
     private String list, group;
-    private final ArrayList<String> groups = new ArrayList<>();
+    private final Runnable filterRunnable = this::filter;
+
+    boolean fromPlayer;
+    String initialSearch;
+
+    private static final class RowItem {
+        final MessageObject song;
+        final String groupName;
+        final int groupCount;
+
+        RowItem(MessageObject song) {
+            this.song = song;
+            this.groupName = null;
+            this.groupCount = 0;
+        }
+
+        RowItem(String groupName, int groupCount) {
+            this.song = null;
+            this.groupName = groupName;
+            this.groupCount = groupCount;
+        }
+    }
 
     public MusicLibraryDialog(Activity a, int account) {
         super(a, Theme.isCurrentThemeDark() ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         activity = a;
-        lib = new MusicLibraryController(account);
-        ink = Theme.isCurrentThemeDark() ? 0xfffafafa : 0xff171721;
+        lib = MusicLibraryController.getInstance(account);
+        animate = lib.prefs.getBoolean("animate", true);
+        int themePref = lib.prefs.getInt("theme", 0);
+        dark = themePref == 0 ? Theme.isCurrentThemeDark() : themePref == 1;
+        ink = dark ? 0xfffafafa : 0xff181622;
+        bgColor = dark ? 0xff0f0e16 : 0xfff7f4f8;
+        surfaceColor = dark ? 0xff1c1a27 : 0xffffffff;
+        strokeColor = ColorUtils.setAlphaComponent(ink, dark ? 26 : 18);
     }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Context c = getContext();
+        Window window = getWindow();
+        if (window != null) {
+            window.setLayout(-1, -1);
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+            WindowCompat.setDecorFitsSystemWindows(window, false);
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(!dark);
+                controller.setAppearanceLightNavigationBars(!dark);
+            }
+        }
+
         LinearLayout body = new LinearLayout(c);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16), dp(36), dp(16), dp(24));
+        body.setBackgroundColor(bgColor);
         setContentView(body);
+
+        ViewCompat.setOnApplyWindowInsetsListener(body, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(dp(16) + bars.left, dp(8) + bars.top, dp(16) + bars.right, dp(10) + bars.bottom);
+            return insets;
+        });
+
+        // Header
         LinearLayout header = row(c);
-        body.addView(header, -1, dp(58));
-        TextView title = heading = label(c, "‹   Yumi Music", 26, ink);
+        body.addView(header, -1, dp(52));
+        TextView title = heading = label(c, "‹  Yumi Music", 24, ink);
         title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        if (Build.VERSION.SDK_INT >= 21) title.setLetterSpacing(-0.025f);
         action(title, this::onBackPressed);
         weight(header, title);
-        TextView lists = label(c, tr("Плейлисты","Playlists"), 16, ink);
-        action(lists, this::playlists);
-        header.addView(lists);
+
+        LinearLayout listsBtn = row(c);
+        listsBtn.setPadding(dp(12), dp(7), dp(14), dp(7));
+        listsBtn.setBackground(glassPill(surfaceColor, strokeColor, 18));
+        ImageView listIcon = new ImageView(c);
+        listIcon.setImageDrawable(new VectorIcon(VectorIcon.QUEUE_LIST, ink));
+        listsBtn.addView(listIcon, dp(16), dp(16));
+        TextView listsLabel = label(c, tr("Плейлисти", "Плейлисты", "Playlists"), 13.5f, ink);
+        listsLabel.setPadding(dp(7), 0, 0, 0);
+        listsBtn.addView(listsLabel, -2, -2);
+        action(listsBtn, this::playlists);
+        attachSpringPress(listsBtn, animate);
+        header.addView(listsBtn, -2, -2);
+
+        // Glassmorphic Search Bar with VectorIcon search & clear button
+        LinearLayout searchWrap = row(c);
+        searchWrap.setBackground(glassPill(surfaceColor, strokeColor, 16));
+        searchWrap.setPadding(dp(13), dp(2), dp(8), dp(2));
+
+        ImageView searchIcon = new ImageView(c);
+        searchIcon.setImageDrawable(new VectorIcon(VectorIcon.SEARCH, ColorUtils.setAlphaComponent(ink, 130)));
+        LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        siLp.rightMargin = dp(10);
+        searchWrap.addView(searchIcon, siLp);
+
         search = new EditText(c);
         search.setSingleLine();
-        search.setHint(tr("Трек или исполнитель","Song or artist"));
-        body.addView(search);
+        search.setBackground(null);
+        search.setTextColor(ink);
+        search.setHintTextColor(ColorUtils.setAlphaComponent(ink, 115));
+        search.setTextSize(15);
+        search.setHint(tr("Пошук треку або виконавця", "Поиск трека или исполнителя", "Search songs or artists"));
+        searchWrap.addView(search, new LinearLayout.LayoutParams(0, dp(44), 1f));
+
+        clearSearch = new ImageView(c);
+        clearSearch.setImageDrawable(new VectorIcon(VectorIcon.CLOSE_X, ColorUtils.setAlphaComponent(ink, 145)));
+        clearSearch.setPadding(dp(8), dp(8), dp(8), dp(8));
+        clearSearch.setVisibility(View.GONE);
+        action(clearSearch, () -> search.setText(""));
+        searchWrap.addView(clearSearch, dp(34), dp(34));
+
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(46));
+        searchParams.topMargin = dp(4);
+        searchParams.bottomMargin = dp(10);
+        body.addView(searchWrap, searchParams);
+
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            public void onTextChanged(CharSequence s, int start, int before, int count) { filter(); }
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                clearSearch.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
+                body.removeCallbacks(filterRunnable);
+                body.postDelayed(filterRunnable, 110);
+            }
             public void afterTextChanged(Editable e) {}
         });
+
+        // Category Pill Tabs
         HorizontalScrollView scroll = new HorizontalScrollView(c);
-        LinearLayout tabs = row(c);
-        scroll.addView(tabs);
-        body.addView(scroll, -1, dp(52));
-        String[] names = {tr("Все","All"),tr("Недавние","Recent"),tr("Любимые","Favorites"),tr("Скачано","Downloads"),tr("Исполнители","Artists"),tr("Альбомы","Albums")};
+        scroll.setHorizontalScrollBarEnabled(false);
+        tabsRow = row(c);
+        scroll.addView(tabsRow);
+        LinearLayout.LayoutParams tabsParams = new LinearLayout.LayoutParams(-1, dp(40));
+        tabsParams.bottomMargin = dp(10);
+        body.addView(scroll, tabsParams);
+
+        String[] names = {
+                tr("Усі", "Все", "All"),
+                tr("Недавні", "Недавние", "Recent"),
+                tr("Улюблені", "Любимые", "Favorites"),
+                tr("Завантажені", "Скачано", "Downloads"),
+                tr("Виконавці", "Исполнители", "Artists"),
+                tr("Альбоми", "Альбомы", "Albums")
+        };
         for (int i = 0; i < names.length; i++) {
             int index = i;
-            TextView tab = label(c, names[i], 15, ink);
-            tab.setPadding(dp(10), 0, dp(10), 0);
+            TextView tab = label(c, names[i], 13.5f, ink);
+            tab.setPadding(dp(14), dp(7), dp(14), dp(7));
+            tab.setGravity(Gravity.CENTER);
             action(tab, () -> {
-                for (int j=0; j<tabs.getChildCount(); j++) tabs.getChildAt(j).setAlpha(j == index ? 1 : .54f);
+                selectTabVisual(index);
                 category = index;
                 load(index == 1 ? "recent" : index == 2 ? "favorites" : null);
             });
-            tabs.addView(tab, -2, dp(48));
+            attachSpringPress(tab, animate);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(36));
+            lp.rightMargin = dp(8);
+            tabsRow.addView(tab, lp);
         }
-        ListView rows = new ListView(c);
-        rows.setDivider(null);
-        body.addView(rows, new LinearLayout.LayoutParams(-1, 0, 1));
-        body.addView(empty = label(c, "", 17, ink), -1, -2);
-        rows.setEmptyView(empty);
-        rows.setAdapter(adapter = new ArrayAdapter<String>(c, android.R.layout.simple_list_item_1) {
-            @Override public View getView(int position, View recycled, ViewGroup parent) {
-                TextView line = (TextView)super.getView(position, recycled, parent);
-                line.setSingleLine(false);
-                line.setMaxLines(2);
-                line.setEllipsize(TextUtils.TruncateAt.END);
-                line.setPadding(dp(10), dp(11), dp(10), dp(11));
-                line.setTextSize(16);
-                String value = getItem(position);
-                SpannableString styled = new SpannableString(value);
-                int split = value.indexOf('\n');
-                if (split > 0) {
-                    styled.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, split, 0);
-                    styled.setSpan(new android.text.style.RelativeSizeSpan(.85f), split + 1, value.length(), 0);
-                }
-                line.setText(styled);
-                return line;
-            }
+
+        // Tactile Play All / Shuffle Quick Action Pills
+        quickActions = row(c);
+        quickActions.setPadding(0, 0, 0, dp(8));
+        LinearLayout playAll = pillAction(c, VectorIcon.PLAY_FILLED, tr("Грати все", "Играть все", "Play all"), true, () -> playVisible(false));
+        LinearLayout shuffleAll = pillAction(c, VectorIcon.SHUFFLE, tr("Перемішати", "Перемешать", "Shuffle"), false, () -> playVisible(true));
+        LinearLayout.LayoutParams btnLp1 = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        btnLp1.rightMargin = dp(8);
+        quickActions.addView(playAll, btnLp1);
+        quickActions.addView(shuffleAll, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        body.addView(quickActions, -1, dp(50));
+
+        countLabel = label(c, "", 12, ColorUtils.setAlphaComponent(ink, 140));
+        countLabel.setPadding(dp(4), 0, dp(4), dp(4));
+        body.addView(countLabel, -1, -2);
+
+        // Main RecyclerView + Empty state
+        FrameLayout listContainer = new FrameLayout(c);
+        recycler = new RecyclerView(c);
+        recycler.setLayoutManager(new LinearLayoutManager(c));
+        recycler.setClipToPadding(false);
+        recycler.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        recycler.setPadding(0, dp(2), 0, dp(16));
+        recycler.setAdapter(adapter = new LibraryAdapter());
+        listContainer.addView(recycler, new FrameLayout.LayoutParams(-1, -1));
+
+        empty = label(c, "", 15.5f, ColorUtils.setAlphaComponent(ink, 165));
+        empty.setGravity(Gravity.CENTER);
+        empty.setPadding(dp(24), dp(36), dp(24), dp(36));
+        listContainer.addView(empty, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        body.addView(listContainer, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        // Floating Now-Playing Glass Mini-Card pinned at bottom
+        miniBar = buildNowPlayingMiniBar(c);
+        LinearLayout.LayoutParams miniLp = new LinearLayout.LayoutParams(-1, -2);
+        miniLp.topMargin = dp(6);
+        body.addView(miniBar, miniLp);
+
+        if (!TextUtils.isEmpty(initialSearch)) {
+            search.setText(initialSearch);
+        }
+        tabsRow.getChildAt(0).performClick();
+        updateNowPlayingBar();
+    }
+
+    private LinearLayout buildNowPlayingMiniBar(Context c) {
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(glassPill(surfaceColor, strokeColor, 18));
+        card.setElevation(dp(8));
+        card.setClipToOutline(true);
+        card.setVisibility(View.GONE);
+
+        LinearLayout inner = row(c);
+        inner.setPadding(dp(10), dp(8), dp(10), dp(8));
+
+        miniCover = new BackupImageView(c);
+        miniCover.setRoundRadius(dp(9));
+        inner.addView(miniCover, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        LinearLayout copy = new LinearLayout(c);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(10), 0, dp(8), 0);
+        miniTitle = label(c, "", 14.5f, ink);
+        miniTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        miniTitle.setSingleLine();
+        miniTitle.setEllipsize(TextUtils.TruncateAt.END);
+        miniArtist = label(c, "", 12.5f, ColorUtils.setAlphaComponent(ink, 165));
+        miniArtist.setSingleLine();
+        miniArtist.setEllipsize(TextUtils.TruncateAt.END);
+        copy.addView(miniTitle);
+        copy.addView(miniArtist);
+        inner.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        miniPlayBtn = new ImageView(c);
+        miniPlayGlyph = new PlayPauseDrawable(20);
+        miniPlayGlyph.setColorFilter(new PorterDuffColorFilter(ink, PorterDuff.Mode.SRC_IN));
+        miniPlayBtn.setImageDrawable(miniPlayGlyph);
+        miniPlayGlyph.setParent(miniPlayBtn);
+        miniPlayBtn.setScaleType(ImageView.ScaleType.CENTER);
+        miniPlayBtn.setBackground(glassCircle(ColorUtils.setAlphaComponent(ink, dark ? 24 : 14), strokeColor));
+        action(miniPlayBtn, () -> {
+            MediaController mc = MediaController.getInstance();
+            MessageObject now = mc.getPlayingMessageObject();
+            if (now == null) return;
+            if (mc.isMessagePaused()) mc.playMessage(now);
+            else mc.pauseMessage(now);
+            updateNowPlayingBar();
         });
-        rows.setOnItemClickListener((parent, v, i, id) -> {
-            if (!groups.isEmpty()) {
-                group = groups.get(i);
-                heading.setText("‹   " + group);
-                filter();
-                return;
-            }
-            MediaController.getInstance().playMusicQueue(new ArrayList<>(visible), visible.get(i), false);
+        attachSpringPress(miniPlayBtn, animate);
+        inner.addView(miniPlayBtn, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        card.addView(inner, -1, -2);
+
+        // Subtle 2.5dp progress bar along bottom edge of mini-card
+        FrameLayout progTrack = new FrameLayout(c);
+        progTrack.setBackgroundColor(ColorUtils.setAlphaComponent(ink, 24));
+        miniProgressFill = new View(c);
+        miniProgressFill.setBackgroundColor(ink);
+        progTrack.addView(miniProgressFill, new FrameLayout.LayoutParams(0, -1, Gravity.START));
+        card.addView(progTrack, -1, dp(2.5f));
+
+        action(card, () -> {
             dismiss();
             if (!fromPlayer) YumiMusicPlayer.open(activity, null).show();
         });
-        rows.setOnItemLongClickListener((parent,v,i,id) -> {
-            if (!groups.isEmpty()) return false;
-            MessageObject m = visible.get(i);
-            boolean saved = lib.ids("saved").contains(MusicLibraryController.key(m));
-            String option = list != null ? tr("Убрать из списка","Remove from list")
-                    : saved ? tr("Убрать из сохранённых","Unsave") : tr("Сохранить в медиатеку","Save to library");
-            new AlertDialog.Builder(c).setTitle(m.getMusicTitle()).setItems(new String[]{
-                    tr("Добавить в плейлист","Add to playlist"),tr("Воспроизвести следующим","Play next"),
-                    option}, (dialog, n) -> {
-                if (n == 0) playlist(activity, lib, Collections.singletonList(m));
-                if (n == 1) next(activity, m);
-                if (n == 2) {
-                    if (list == null && !saved) lib.add("saved", m);
-                    else lib.remove(list == null ? "saved" : list, m);
-                    load(list);
-                }
-            }).show();
-            return true;
-        });
-        tabs.getChildAt(0).performClick();
+        return card;
     }
 
-    boolean fromPlayer;
+    private void updateNowPlayingBar() {
+        if (miniBar == null) return;
+        MediaController mc = MediaController.getInstance();
+        MessageObject now = mc.getPlayingMessageObject();
+        if (now == null || !now.isMusic() || now.getDocument() == null || now.currentAccount != lib.account) {
+            miniBar.setVisibility(View.GONE);
+            return;
+        }
+        miniBar.setVisibility(View.VISIBLE);
+        miniTitle.setText(now.getMusicTitle());
+        miniArtist.setText(now.getMusicAuthor());
+        miniPlayGlyph.setPause(!mc.isMessagePaused(), animate);
+        ArtworkManager.bindPalette(miniCover, now, true, palette -> accentColor = palette.accent);
+        updateMiniProgress(now.audioProgress);
+    }
+
+    private void updateMiniProgress(float progress) {
+        if (miniProgressFill == null || miniBar.getWidth() <= 0) return;
+        int targetW = Math.round(miniBar.getWidth() * Math.max(0f, Math.min(1f, progress)));
+        ViewGroup.LayoutParams lp = miniProgressFill.getLayoutParams();
+        if (Math.abs(lp.width - targetW) >= 2) {
+            lp.width = targetW;
+            miniProgressFill.setLayoutParams(lp);
+        }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        NotificationCenter nc = NotificationCenter.getInstance(lib.account);
+        nc.addObserver(this, NotificationCenter.messagePlayingDidStart);
+        nc.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+        nc.addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
+        nc.addObserver(this, NotificationCenter.messagePlayingDidReset);
+        updateNowPlayingBar();
+    }
+
+    @Override protected void onStop() {
+        NotificationCenter nc = NotificationCenter.getInstance(lib.account);
+        nc.removeObserver(this, NotificationCenter.messagePlayingDidStart);
+        nc.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+        nc.removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
+        nc.removeObserver(this, NotificationCenter.messagePlayingDidReset);
+        super.onStop();
+    }
+
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.messagePlayingProgressDidChanged) {
+            MessageObject now = MediaController.getInstance().getPlayingMessageObject();
+            if (now != null) updateMiniProgress(now.audioProgress);
+        } else {
+            updateNowPlayingBar();
+            if (adapter != null) adapter.notifyDataSetChanged();
+        }
+    }
+
+    private LinearLayout pillAction(Context c, int iconKind, String text, boolean primary, Runnable run) {
+        LinearLayout b = row(c);
+        int fg = primary ? (dark ? 0xff111018 : Color.WHITE) : ink;
+        b.setBackground(primary ? rounded(ink, 14) : glassPill(surfaceColor, strokeColor, 14));
+        ImageView iv = new ImageView(c);
+        iv.setImageDrawable(new VectorIcon(iconKind, fg));
+        b.addView(iv, dp(16), dp(16));
+        TextView tv = label(c, text, 14, fg);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setPadding(dp(8), 0, 0, 0);
+        b.addView(tv, -2, -2);
+        action(b, run);
+        attachSpringPress(b, animate);
+        return b;
+    }
+
+    private void selectTabVisual(int activeIdx) {
+        for (int j = 0; j < tabsRow.getChildCount(); j++) {
+            TextView tab = (TextView) tabsRow.getChildAt(j);
+            boolean active = j == activeIdx;
+            tab.setTextColor(active ? (dark ? 0xff111018 : Color.WHITE) : ColorUtils.setAlphaComponent(ink, 180));
+            tab.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            tab.setBackground(active ? rounded(ink, 18) : glassPill(surfaceColor, strokeColor, 18));
+        }
+    }
+
+    private void playVisible(boolean shuffle) {
+        ArrayList<MessageObject> tracks = new ArrayList<>();
+        for (RowItem row : visibleRows) {
+            if (row.song != null) tracks.add(row.song);
+        }
+        if (tracks.isEmpty()) return;
+        MediaController mc = MediaController.getInstance();
+        if (shuffle) {
+            Collections.shuffle(tracks);
+            if (!SharedConfig.shuffleMusic) mc.setPlaybackOrderType(2);
+        } else if (SharedConfig.shuffleMusic) {
+            mc.setPlaybackOrderType(0);
+        }
+        mc.playMusicQueue(tracks, tracks.get(0), false);
+        dismiss();
+        if (!fromPlayer) YumiMusicPlayer.open(activity, null).show();
+    }
 
     @Override public void onBackPressed() {
         if (group == null) super.onBackPressed();
         else {
             group = null;
-            heading.setText("‹   Yumi Music");
+            heading.setText("‹  Yumi Music");
             filter();
         }
     }
@@ -148,15 +441,18 @@ public final class MusicLibraryDialog extends Dialog {
     private void load(String name) {
         group = null;
         list = name;
-        heading.setText("‹   " + (name != null && name.startsWith("list/") ? name.substring(5) : "Yumi Music"));
+        heading.setText("‹  " + (name != null && name.startsWith("list/") ? name.substring(5) : "Yumi Music"));
         int sequence = ++request;
-        empty.setText(tr("Загрузка…","Loading…"));
+        empty.setText(tr("Завантаження…", "Загрузка…", "Loading…"));
         songs.clear();
         filter();
         lib.load(name, result -> {
             if (!isShowing() || sequence != request) return;
-            empty.setText(tr("Нет треков. Включите песню в чате или добавьте её через меню сообщения.",
-                    "No songs. Play a song in chat or add one from the message menu."));
+            empty.setText(tr(
+                    "Немає треків. Увімкніть пісню в чаті або додайте її через меню повідомлення.",
+                    "Нет треков. Включите песню в чате или добавьте её через меню сообщения.",
+                    "No songs yet. Play a track in chat or add one from the message menu."));
+            songs.clear();
             songs.addAll(result);
             if (category == 4) Collections.sort(songs, Comparator.comparing(MessageObject::getMusicAuthor, String.CASE_INSENSITIVE_ORDER));
             if (category == 5) Collections.sort(songs, Comparator.comparing(this::album, String.CASE_INSENSITIVE_ORDER));
@@ -165,90 +461,371 @@ public final class MusicLibraryDialog extends Dialog {
     }
 
     private String album(MessageObject m) {
-        return lib.prefs.getString("album/" + MusicLibraryController.key(m), tr("Без альбома","Unknown album"));
+        return lib.prefs.getString("album/" + MusicLibraryController.key(m), tr("Без альбому", "Без альбома", "Unknown album"));
     }
 
     private void filter() {
         if (adapter == null) return;
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        visible.clear();
-        groups.clear();
+        ArrayList<RowItem> next = new ArrayList<>();
         LinkedHashMap<String, Integer> counts = new LinkedHashMap<>();
-        adapter.setNotifyOnChange(false);
-        adapter.clear();
+
         for (MessageObject m : songs) {
             if (category == 3 && !m.mediaExists) continue;
-            String text = m.getMusicTitle() + "\n" + m.getMusicAuthor();
-            if (category == 5) text = album(m) + " · " + text;
-            if (!text.toLowerCase(Locale.ROOT).contains(query)) continue;
+            String title = m.getMusicTitle();
+            String author = m.getMusicAuthor();
+            String searchable = (title + " " + author + (category == 5 ? " " + album(m) : "")).toLowerCase(Locale.ROOT);
+            if (!query.isEmpty() && !searchable.contains(query)) continue;
             if (category == 4 || category == 5) {
-                String key = category == 4 ? m.getMusicAuthor() : album(m);
+                String key = category == 4 ? author : album(m);
                 if (group == null) {
                     counts.put(key, counts.getOrDefault(key, 0) + 1);
                     continue;
                 }
                 if (!group.equals(key)) continue;
             }
-            visible.add(m);
-            adapter.add(text);
+            next.add(new RowItem(m));
         }
         for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-            groups.add(entry.getKey());
-            adapter.add(entry.getKey() + "   ·   " + entry.getValue());
+            next.add(new RowItem(entry.getKey(), entry.getValue()));
         }
-        adapter.notifyDataSetChanged();
+
+        ArrayList<RowItem> old = new ArrayList<>(visibleRows);
+        visibleRows.clear();
+        visibleRows.addAll(next);
+
+        DiffUtil.DiffResult diff = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+            @Override public int getOldListSize() { return old.size(); }
+            @Override public int getNewListSize() { return visibleRows.size(); }
+            @Override public boolean areItemsTheSame(int o, int n) {
+                RowItem a = old.get(o), b = visibleRows.get(n);
+                if (a.song != null && b.song != null) return a.song.getId() == b.song.getId() && a.song.getDialogId() == b.song.getDialogId();
+                return a.song == null && b.song == null && TextUtils.equals(a.groupName, b.groupName);
+            }
+            @Override public boolean areContentsTheSame(int o, int n) {
+                RowItem a = old.get(o), b = visibleRows.get(n);
+                return areItemsTheSame(o, n) && a.groupCount == b.groupCount;
+            }
+        }, false);
+        diff.dispatchUpdatesTo(adapter);
+
+        boolean hasPlayable = !visibleRows.isEmpty() && visibleRows.get(0).song != null;
+        quickActions.setVisibility(hasPlayable ? View.VISIBLE : View.GONE);
+        empty.setVisibility(visibleRows.isEmpty() ? View.VISIBLE : View.GONE);
+        countLabel.setVisibility(visibleRows.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!visibleRows.isEmpty()) {
+            countLabel.setText(hasPlayable
+                    ? (visibleRows.size() + " " + tr("треків", "треков", "tracks"))
+                    : (visibleRows.size() + " " + tr("груп", "групп", "groups")));
+        }
     }
 
-    private static ArrayList<String> names(MusicLibraryController lib) {
-        ArrayList<String> names = new ArrayList<>();
-        for (String key : lib.prefs.getAll().keySet()) if (key.startsWith("list/")) names.add(key.substring(5));
-        Collections.sort(names);
-        return names;
+    private void onRowClick(int position) {
+        if (position < 0 || position >= visibleRows.size()) return;
+        RowItem item = visibleRows.get(position);
+        if (item.song == null) {
+            group = item.groupName;
+            heading.setText("‹  " + group);
+            filter();
+            return;
+        }
+        ArrayList<MessageObject> queue = new ArrayList<>();
+        for (RowItem r : visibleRows) if (r.song != null) queue.add(r.song);
+        MediaController.getInstance().playMusicQueue(queue, item.song, false);
+        dismiss();
+        if (!fromPlayer) YumiMusicPlayer.open(activity, null).show();
+    }
+
+    private void onRowLongClick(int position) {
+        if (position < 0 || position >= visibleRows.size()) return;
+        RowItem item = visibleRows.get(position);
+        if (item.song == null) return;
+        MessageObject m = item.song;
+        boolean saved = lib.ids("saved").contains(MusicLibraryController.key(m));
+        String option = list != null
+                ? tr("Прибрати зі списку", "Убрать из списка", "Remove from list")
+                : saved
+                ? tr("Прибрати зі збережених", "Убрать из сохранённых", "Unsave")
+                : tr("Зберегти в медіатеку", "Сохранить в медиатеку", "Save to library");
+
+        YumiGlassSheet sheet = new YumiGlassSheet(getContext(), dark, animate, accentColor,
+                m.getMusicTitle(), m.getMusicAuthor())
+                .add(VectorIcon.PLAYLIST_ADD, tr("Додати до плейлиста", "Добавить в плейлист", "Add to playlist"),
+                        () -> playlist(activity, lib, Collections.singletonList(m), dark, animate, accentColor))
+                .add(VectorIcon.SKIP_NEXT, tr("Відтворити наступним", "Воспроизвести следующим", "Play next"),
+                        () -> next(activity, m));
+        if (list != null || saved) {
+            sheet.addDestructive(VectorIcon.TRASH, option, () -> {
+                lib.remove(list == null ? "saved" : list, m);
+                load(list);
+            });
+        } else {
+            sheet.add(VectorIcon.LIBRARY_NOTES, option, () -> {
+                lib.add("saved", m);
+                load(list);
+            });
+        }
+        sheet.show();
+    }
+
+    private final class LibraryHolder extends RecyclerView.ViewHolder {
+        final FrameLayout thumbBox;
+        final BackupImageView cover;
+        final View activeScrim;
+        final MiniEqualizerBarsView eq;
+        final FrameLayout badgeBox;
+        final TextView title;
+        final ImageView downloadedIcon;
+        final TextView subtitle;
+        final TextView trailing;
+        final StringBuilder clockBuf = new StringBuilder(8);
+
+        LibraryHolder(Context c) {
+            super(new LinearLayout(c));
+            LinearLayout root = (LinearLayout) itemView;
+            root.setOrientation(LinearLayout.HORIZONTAL);
+            root.setGravity(Gravity.CENTER_VERTICAL);
+            root.setPadding(dp(8), dp(7), dp(8), dp(7));
+            root.setLayoutParams(new RecyclerView.LayoutParams(-1, dp(64)));
+
+            thumbBox = new FrameLayout(c);
+            cover = new BackupImageView(c);
+            cover.setRoundRadius(dp(10));
+            thumbBox.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+
+            View coverRim = new View(c);
+            coverRim.setBackground(glassPill(0x00000000, strokeColor, 10));
+            thumbBox.addView(coverRim, new FrameLayout.LayoutParams(-1, -1));
+
+            activeScrim = new View(c);
+            activeScrim.setBackground(rounded(0x78000000, 10));
+            activeScrim.setVisibility(View.GONE);
+            thumbBox.addView(activeScrim, new FrameLayout.LayoutParams(-1, -1));
+
+            eq = new MiniEqualizerBarsView(c, Color.WHITE, animate);
+            eq.setVisibility(View.GONE);
+            thumbBox.addView(eq, new FrameLayout.LayoutParams(dp(18), dp(16), Gravity.CENTER));
+
+            badgeBox = new FrameLayout(c);
+            badgeBox.setBackground(glassPill(surfaceColor, strokeColor, 10));
+            ImageView noteIv = new ImageView(c);
+            noteIv.setImageDrawable(new VectorIcon(VectorIcon.LIBRARY_NOTES, ColorUtils.setAlphaComponent(ink, 200)));
+            badgeBox.addView(noteIv, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            badgeBox.setVisibility(View.GONE);
+            thumbBox.addView(badgeBox, new FrameLayout.LayoutParams(-1, -1));
+            root.addView(thumbBox, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+            LinearLayout copy = new LinearLayout(c);
+            copy.setOrientation(LinearLayout.VERTICAL);
+            copy.setPadding(dp(12), 0, dp(8), 0);
+            title = label(c, "", 15.5f, ink);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setSingleLine();
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            copy.addView(title);
+
+            LinearLayout subRow = row(c);
+            subRow.setGravity(Gravity.CENTER_VERTICAL);
+            downloadedIcon = new ImageView(c);
+            downloadedIcon.setImageDrawable(new VectorIcon(VectorIcon.DOWNLOAD_DONE, ColorUtils.setAlphaComponent(ink, 145)));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(12), dp(12));
+            dlp.rightMargin = dp(5);
+            subRow.addView(downloadedIcon, dlp);
+
+            subtitle = label(c, "", 13, ColorUtils.setAlphaComponent(ink, 165));
+            subtitle.setSingleLine();
+            subtitle.setEllipsize(TextUtils.TruncateAt.END);
+            subRow.addView(subtitle, new LinearLayout.LayoutParams(0, -2, 1f));
+            copy.addView(subRow);
+            root.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            trailing = tabularLabel(c, "", 12, ColorUtils.setAlphaComponent(ink, 145));
+            root.addView(trailing, -2, -2);
+        }
+    }
+
+    private final class LibraryAdapter extends RecyclerView.Adapter<LibraryHolder> {
+        @Override public int getItemCount() { return visibleRows.size(); }
+
+        @NonNull @Override public LibraryHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+            return new LibraryHolder(parent.getContext());
+        }
+
+        @Override public void onBindViewHolder(@NonNull LibraryHolder h, int position) {
+            RowItem item = visibleRows.get(position);
+            if (item.song == null) {
+                h.itemView.setBackground(null);
+                h.cover.setVisibility(View.GONE);
+                h.activeScrim.setVisibility(View.GONE);
+                h.eq.setVisibility(View.GONE);
+                h.badgeBox.setVisibility(View.VISIBLE);
+                h.downloadedIcon.setVisibility(View.GONE);
+                h.title.setText(item.groupName);
+                h.subtitle.setText(item.groupCount + " " + tr("треків", "треков", "tracks"));
+                h.trailing.setText("›");
+            } else {
+                MessageObject m = item.song;
+                MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+                boolean isCurrent = playing != null && playing.getId() == m.getId() && playing.getDialogId() == m.getDialogId();
+                h.itemView.setBackground(isCurrent ? glassPill(surfaceColor, strokeColor, 14) : null);
+                h.badgeBox.setVisibility(View.GONE);
+                h.cover.setVisibility(View.VISIBLE);
+                h.activeScrim.setVisibility(isCurrent ? View.VISIBLE : View.GONE);
+                h.eq.setVisibility(isCurrent ? View.VISIBLE : View.GONE);
+                h.eq.setPlaying(isCurrent && !MediaController.getInstance().isMessagePaused());
+                h.title.setText(m.getMusicTitle());
+                h.downloadedIcon.setVisibility(m.mediaExists ? View.VISIBLE : View.GONE);
+                h.subtitle.setText(m.getMusicAuthor());
+                MusicFormatUtils.formatClock((long) Math.max(0, m.getDuration()), h.clockBuf);
+                h.trailing.setText(h.clockBuf);
+                ArtworkManager.bindPalette(h.cover, m, true, null);
+            }
+            action(h.itemView, () -> onRowClick(h.getAdapterPosition()));
+            h.itemView.setOnLongClickListener(v -> {
+                onRowLongClick(h.getAdapterPosition());
+                return true;
+            });
+        }
     }
 
     private void playlists() {
-        ArrayList<String> names = names(lib);
-        names.add(0, tr("+ Создать","+ Create"));
-        new AlertDialog.Builder(getContext()).setItems(names.toArray(new String[0]), (d,i) -> {
-            if (i == 0) create(activity, lib, Collections.emptyList());
-            else {
-                category = 0;
-                load("list/" + names.get(i));
+        ArrayList<String> names = lib.playlistNames();
+        YumiGlassSheet sheet = new YumiGlassSheet(getContext(), dark, animate, accentColor,
+                tr("Плейлисти", "Плейлисты", "Playlists"),
+                names.isEmpty() ? tr("Створіть свій перший плейлист", "Создайте свой первый плейлист", "Create your first playlist") : null);
+        sheet.add(VectorIcon.PLUS, tr("Створити плейлист", "Создать плейлист", "Create playlist"),
+                () -> openNameInputSheet(activity, dark, animate, accentColor,
+                        tr("Новий плейлист", "Новый плейлист", "New playlist"), "", name -> {
+                            append(activity, lib, name, Collections.emptyList());
+                        }));
+        for (int i = 0; i < names.size(); i++) {
+            String chosen = names.get(i);
+            int count = lib.ids("list/" + chosen).size();
+            Runnable openActions = () -> {
+                new YumiGlassSheet(getContext(), dark, animate, accentColor, chosen,
+                        count + " " + tr("треків", "треков", "tracks"))
+                        .add(VectorIcon.PLAY_FILLED, tr("Відкрити плейлист", "Открыть плейлист", "Open playlist"), () -> {
+                            category = 0;
+                            load("list/" + chosen);
+                        })
+                        .add(VectorIcon.EDIT_PENCIL, tr("Перейменувати", "Переименовать", "Rename"), () ->
+                                openNameInputSheet(activity, dark, animate, accentColor,
+                                        tr("Перейменувати плейлист", "Переименовать плейлист", "Rename playlist"), chosen, newName -> {
+                                            if (lib.renamePlaylist(chosen, newName) && ("list/" + chosen).equals(list)) {
+                                                load("list/" + newName);
+                                            }
+                                        }))
+                        .addDestructive(VectorIcon.TRASH, tr("Видалити плейлист", "Удалить плейлист", "Delete playlist"), () -> {
+                            lib.deletePlaylist(chosen);
+                            if (("list/" + chosen).equals(list)) load(null);
+                            Toast.makeText(activity, tr("Видалено", "Удалено", "Deleted"), Toast.LENGTH_SHORT).show();
+                        })
+                        .show();
+            };
+            if (i == 0) sheet.addSection(VectorIcon.QUEUE_LIST, chosen, Integer.toString(count), ("list/" + chosen).equals(list), openActions);
+            else sheet.add(VectorIcon.QUEUE_LIST, chosen, Integer.toString(count), ("list/" + chosen).equals(list), openActions);
+        }
+        sheet.show();
+    }
+
+    private static void openNameInputSheet(Context c, boolean dark, boolean animate, int accent,
+                                           String title, String initial, java.util.function.Consumer<String> onConfirm) {
+        int fg = dark ? Color.WHITE : 0xff181622;
+        int fieldFill = ColorUtils.setAlphaComponent(fg, dark ? 24 : 16);
+        int fieldStroke = ColorUtils.setAlphaComponent(fg, dark ? 34 : 24);
+
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(10), dp(4), dp(10), dp(12));
+
+        EditText field = new EditText(c);
+        field.setSingleLine();
+        field.setText(initial);
+        field.setSelection(initial.length());
+        field.setTextColor(fg);
+        field.setHintTextColor(ColorUtils.setAlphaComponent(fg, 115));
+        field.setHint(tr("Назва плейлиста", "Название плейлиста", "Playlist name"));
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.setPadding(dp(14), dp(12), dp(14), dp(12));
+        field.setBackground(glassPill(fieldFill, fieldStroke, 14));
+        box.addView(field, -1, dp(48));
+
+        TextView confirmBtn = label(c, tr("Зберегти", "Сохранить", "Save"), 15, dark ? 0xff14121c : Color.WHITE);
+        confirmBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        confirmBtn.setGravity(Gravity.CENTER);
+        confirmBtn.setBackground(rounded(fg, 14));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, dp(46));
+        blp.topMargin = dp(12);
+        box.addView(confirmBtn, blp);
+
+        YumiGlassSheet sheet = new YumiGlassSheet(c, dark, animate, accent, title, null).setCustomContent(box);
+        Runnable submit = () -> {
+            String value = field.getText().toString().trim();
+            if (!value.isEmpty()) {
+                sheet.dismissSmooth();
+                onConfirm.accept(value);
             }
-        }).show();
+        };
+        action(confirmBtn, submit);
+        field.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                submit.run();
+                return true;
+            }
+            return false;
+        });
+        attachSpringPress(confirmBtn, animate);
+        sheet.show();
+        field.post(() -> {
+            field.requestFocus();
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) c.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
     }
 
     private static void append(Context c, MusicLibraryController lib, String name, List<MessageObject> tracks) {
         LinkedHashSet<String> ids = new LinkedHashSet<>(lib.ids("list/" + name));
-        for (MessageObject m : tracks) if (MusicLibraryController.allowed(m) && m.currentAccount == lib.account)
-            ids.add(MusicLibraryController.key(m));
+        for (MessageObject m : tracks) {
+            if (MusicLibraryController.allowed(m) && m.currentAccount == lib.account) {
+                ids.add(MusicLibraryController.key(m));
+            }
+        }
         lib.save("list/" + name, new ArrayList<>(ids));
         Toast.makeText(c, name + " · " + ids.size(), Toast.LENGTH_SHORT).show();
     }
 
-    private static void create(Context c, MusicLibraryController lib, List<MessageObject> tracks) {
-        EditText field = new EditText(c);
-        field.setSingleLine();
-        new AlertDialog.Builder(c).setTitle(tr("Название плейлиста","Playlist name")).setView(field)
-                .setPositiveButton(android.R.string.ok, (d,i) -> {
-                    String name = field.getText().toString().trim();
-                    if (!name.isEmpty()) append(c, lib, name, tracks);
-                }).show();
+    static void playlist(Context c, MusicLibraryController lib, List<MessageObject> tracks) {
+        boolean isDark = Theme.isCurrentThemeDark();
+        playlist(c, lib, tracks, isDark, lib.prefs.getBoolean("animate", true), 0xff8b5a72);
     }
 
-    static void playlist(Context c, MusicLibraryController lib, List<MessageObject> tracks) {
+    static void playlist(Context c, MusicLibraryController lib, List<MessageObject> tracks,
+                         boolean dark, boolean animate, int accent) {
         boolean eligible = false;
         for (MessageObject track : tracks) if (MusicLibraryController.allowed(track)) eligible = true;
         if (!eligible) {
-            Toast.makeText(c, tr("Нет доступных для сохранения треков","No tracks available to save"), Toast.LENGTH_SHORT).show();
+            Toast.makeText(c, tr("Немає доступних для збереження треків", "Нет доступных для сохранения треков", "No tracks available to save"), Toast.LENGTH_SHORT).show();
             return;
         }
-        ArrayList<String> names = names(lib);
-        if (names.isEmpty()) { create(c, lib, tracks); return; }
-        names.add(0, tr("+ Создать","+ Create"));
-        new AlertDialog.Builder(c).setItems(names.toArray(new String[0]), (d,i) -> {
-            if (i == 0) create(c, lib, tracks); else append(c, lib, names.get(i), tracks);
-        }).show();
+        ArrayList<String> names = lib.playlistNames();
+        if (names.isEmpty()) {
+            openNameInputSheet(c, dark, animate, accent,
+                    tr("Новий плейлист", "Новый плейлист", "New playlist"), "", name -> append(c, lib, name, tracks));
+            return;
+        }
+        YumiGlassSheet sheet = new YumiGlassSheet(c, dark, animate, accent,
+                tr("Додати до плейлиста", "Добавить в плейлист", "Add to playlist"), null);
+        sheet.add(VectorIcon.PLUS, tr("Створити новий плейлист", "Создать новый плейлист", "Create new playlist"),
+                () -> openNameInputSheet(c, dark, animate, accent,
+                        tr("Новий плейлист", "Новый плейлист", "New playlist"), "", name -> append(c, lib, name, tracks)));
+        for (int i = 0; i < names.size(); i++) {
+            String n = names.get(i);
+            String count = Integer.toString(lib.ids("list/" + n).size());
+            if (i == 0) sheet.addSection(VectorIcon.QUEUE_LIST, n, count, false, () -> append(c, lib, n, tracks));
+            else sheet.add(VectorIcon.QUEUE_LIST, n, count, false, () -> append(c, lib, n, tracks));
+        }
+        sheet.show();
     }
 
     private static void next(Context c, MessageObject m) {
@@ -256,22 +833,27 @@ public final class MusicLibraryDialog extends Dialog {
         MessageObject playing = media.getPlayingMessageObject();
         ArrayList<MessageObject> queue = media.musicQueue();
         if (!MusicLibraryController.allowed(playing) || playing.currentAccount != m.currentAccount || !queue.contains(playing)) {
-            Toast.makeText(c, tr("Сначала включите музыку","Start playback first"), Toast.LENGTH_SHORT).show();
+            Toast.makeText(c, tr("Спочатку увімкніть музику", "Сначала включите музыку", "Start playback first"), Toast.LENGTH_SHORT).show();
             return;
         }
         if (!MusicQueueOrder.insertNext(queue, playing, m, MusicLibraryController::key)) return;
         media.playMusicQueue(queue, playing, true);
-        Toast.makeText(c, tr("Далее · ","Next · ") + m.getMusicTitle(), Toast.LENGTH_SHORT).show();
+        Toast.makeText(c, tr("Далі · ", "Далее · ", "Next · ") + m.getMusicTitle(), Toast.LENGTH_SHORT).show();
     }
 
     public static void add(Activity activity, MessageObject m) {
-        MusicLibraryController lib = new MusicLibraryController(m.currentAccount);
-        new AlertDialog.Builder(activity).setTitle("Yumi Music").setItems(new String[]{
-                tr("В медиатеку","Add to library"),tr("Воспроизвести следующим","Play next"),tr("В плейлист","Add to playlist")},
-                (d,i) -> {
-                    if (i == 0 && lib.add("saved", m)) Toast.makeText(activity, tr("Добавлено","Added"), Toast.LENGTH_SHORT).show();
-                    if (i == 1) next(activity, m);
-                    if (i == 2) playlist(activity, lib, Collections.singletonList(m));
-                }).show();
+        MusicLibraryController lib = MusicLibraryController.getInstance(m.currentAccount);
+        boolean isDark = Theme.isCurrentThemeDark();
+        boolean anim = lib.prefs.getBoolean("animate", true);
+        new YumiGlassSheet(activity, isDark, anim, 0xff8b5a72,
+                m.getMusicTitle(), m.getMusicAuthor())
+                .add(VectorIcon.LIBRARY_NOTES, tr("Зберегти в медіатеку", "Сохранить в медиатеку", "Save to library"), () -> {
+                    if (lib.add("saved", m)) Toast.makeText(activity, tr("Додано", "Добавлено", "Added"), Toast.LENGTH_SHORT).show();
+                })
+                .add(VectorIcon.SKIP_NEXT, tr("Відтворити наступним", "Воспроизвести следующим", "Play next"),
+                        () -> next(activity, m))
+                .add(VectorIcon.PLAYLIST_ADD, tr("Додати до плейлиста", "Добавить в плейлист", "Add to playlist"),
+                        () -> playlist(activity, lib, Collections.singletonList(m), isDark, anim, 0xff8b5a72))
+                .show();
     }
 }

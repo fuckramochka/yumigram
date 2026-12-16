@@ -8310,6 +8310,64 @@ public class MessagesStorage extends BaseController {
         return ref.get();
     }
 
+    public void getMessagesByDialogAndIds(java.util.Map<Long, java.util.ArrayList<Integer>> byDialog, Utilities.Callback<java.util.HashMap<String, TLRPC.Message>> callback) {
+        if (callback == null) {
+            return;
+        }
+        if (byDialog == null || byDialog.isEmpty()) {
+            callback.run(new java.util.HashMap<>());
+            return;
+        }
+        storageQueue.postRunnable(() -> {
+            java.util.HashMap<String, TLRPC.Message> result = new java.util.HashMap<>();
+            long clientUserId = getUserConfig().clientUserId;
+            try {
+                for (java.util.Map.Entry<Long, java.util.ArrayList<Integer>> entry : byDialog.entrySet()) {
+                    long dialogId = entry.getKey();
+                    java.util.ArrayList<Integer> mids = entry.getValue();
+                    if (mids == null || mids.isEmpty()) {
+                        continue;
+                    }
+                    int chunkSize = 200;
+                    for (int offset = 0; offset < mids.size(); offset += chunkSize) {
+                        int end = Math.min(mids.size(), offset + chunkSize);
+                        StringBuilder inClause = new StringBuilder((end - offset) * 8);
+                        for (int i = offset; i < end; i++) {
+                            if (i > offset) {
+                                inClause.append(',');
+                            }
+                            inClause.append(mids.get(i));
+                        }
+                        SQLiteCursor cursor = null;
+                        try {
+                            cursor = database.queryFinalized("SELECT mid, data FROM messages_v2 WHERE uid = " + dialogId + " AND mid IN (" + inClause + ")");
+                            while (cursor.next()) {
+                                int mid = cursor.intValue(0);
+                                NativeByteBuffer data = cursor.byteBufferValue(1);
+                                if (data != null) {
+                                    TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                                    if (message != null) {
+                                        message.readAttachPath(data, clientUserId);
+                                        message.dialog_id = dialogId;
+                                        result.put(dialogId + ":" + mid, message);
+                                    }
+                                    data.reuse();
+                                }
+                            }
+                        } finally {
+                            if (cursor != null) {
+                                cursor.dispose();
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                checkSQLException(e);
+            }
+            callback.run(result);
+        });
+    }
+
     private TLRPC.Message getMessageInternal(long dialogId, long msgId) {
         SQLiteCursor cursor = null;
         TLRPC.Message result = null;

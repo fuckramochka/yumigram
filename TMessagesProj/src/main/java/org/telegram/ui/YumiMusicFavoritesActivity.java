@@ -164,7 +164,7 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
             if (!changed && getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
                     YumiLocale.getString(R.string.YumiMusicFavoritesPlayFailed), android.widget.Toast.LENGTH_LONG).show();
             if (getParentActivity() != null)
-                new org.telegram.ui.Components.AudioPlayerAlert(getParentActivity(), getResourceProvider()).show();
+                org.telegram.ui.music.YumiMusicPlayer.open(getParentActivity(), getResourceProvider()).show();
             return;
         }
         ArrayList<MessageObject> queue = new ArrayList<>(tracks);
@@ -175,7 +175,7 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
                     YumiLocale.getString(R.string.YumiMusicFavoritesPlayFailed), android.widget.Toast.LENGTH_LONG).show();
         } else {
             if (getParentActivity() != null)
-                new org.telegram.ui.Components.AudioPlayerAlert(getParentActivity(), getResourceProvider()).show();
+                org.telegram.ui.music.YumiMusicPlayer.open(getParentActivity(), getResourceProvider()).show();
         }
     }
 
