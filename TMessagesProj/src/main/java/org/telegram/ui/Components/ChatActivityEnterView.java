@@ -241,6 +241,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     private int commonInputType;
     private boolean stickersEnabled;
     private ActionBarMenuSubItem sendWhenOnlineButton;
+    private ActionBarMenuSubItem sendTikTokMediaButton;
     private LinearLayout recordTimeContainer;
     private CharSequence overrideHint;
     private CharSequence overrideHint2;
@@ -7497,6 +7498,18 @@ public class ChatActivityEnterView extends FrameLayout implements
                     });
                     sendPopupLayout.addView(sendWithoutSoundButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, DEFAULT_HEIGHT));
                 }
+                sendTikTokMediaButton = new ActionBarMenuSubItem(getContext(), false, true, resourcesProvider);
+                sendTikTokMediaButton.setTextAndIcon(TikTokSendBarView.sendAsMediaMenuTitle(), R.drawable.msg_gallery);
+                sendTikTokMediaButton.setMinimumWidth(dp(196));
+                sendTikTokMediaButton.setOnClickListener(v -> {
+                    if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
+                        sendPopupWindow.dismiss();
+                    }
+                    if (parentFragment != null) {
+                        parentFragment.triggerTikTokSendAsMedia();
+                    }
+                });
+                sendPopupLayout.addView(sendTikTokMediaButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, DEFAULT_HEIGHT));
                 sendPopupWindow = new ActionBarPopupWindow(sendPopupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
                     @Override
                     public void dismiss() {
@@ -7527,6 +7540,14 @@ public class ChatActivityEnterView extends FrameLayout implements
                     sendWhenOnlineButton.setVisibility(VISIBLE);
                 } else {
                     sendWhenOnlineButton.setVisibility(GONE);
+                }
+            }
+            if (sendTikTokMediaButton != null) {
+                boolean showTikTok = parentFragment != null
+                        && parentFragment.canSendTikTokAsMedia(messageEditText != null ? messageEditText.getText() : null);
+                sendTikTokMediaButton.setVisibility(showTikTok ? VISIBLE : GONE);
+                if (showTikTok) {
+                    sendTikTokMediaButton.setTextAndIcon(TikTokSendBarView.sendAsMediaMenuTitle(), R.drawable.msg_gallery);
                 }
             }
             sendPopupLayout.setupRadialSelectors(getThemedColor(Theme.key_dialogButtonSelector));
@@ -7737,6 +7758,18 @@ public class ChatActivityEnterView extends FrameLayout implements
                     if (destroyed || !canOpenAiEditor()) return;
                     openAiEditor();
                 }, 120);
+            });
+            aiItem = true;
+        }
+
+        if (parentFragment != null
+                && parentFragment.canSendTikTokAsMedia(messageEditText != null ? messageEditText.getText() : null)) {
+            options.add(R.drawable.msg_gallery, TikTokSendBarView.sendAsMediaMenuTitle(), () -> {
+                if (messageSendPreview != null) {
+                    messageSendPreview.dismiss(false);
+                    messageSendPreview = null;
+                }
+                parentFragment.triggerTikTokSendAsMedia();
             });
             aiItem = true;
         }

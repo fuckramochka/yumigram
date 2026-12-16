@@ -299,6 +299,11 @@
     <string name="YumiConfirmVoiceCallInfo">Запрашивать подтверждение перед звонком во избежание случайных нажатий</string>
     <string name="YumiProfileMore">Ещё</string>
     <string name="YumiProfileV2">Профиль V2</string>
+    <string name="YumiSectionTikTok">TikTok Медиа</string>
+    <string name="YumiTikTokMedia">Нативные медиа из TikTok</string>
+    <string name="YumiTikTokAutoCaption">Добавлять автора и описание из TikTok</string>
+    <string name="YumiTikTokCarouselAudio">Музыка в фото-каруселях TikTok</string>
+    <string name="YumiTikTokMediaInfo">Отправляйте видео и фото-карусели TikTok как нативные медиа Telegram и открывайте чужие ссылки TikTok прямо во встроенном просмотрщике.</string>
     <string name="YumiAiInputHint">Спросите ИИ Агента или дайте команду…</string>
     <string name="YumiAiGreeting">Привет! Я твой личный ИИ Агент Yumi Copilot ✨\n\nЯ могу:\n• Пересказать любой твой чат или канал\n• Прочитать беседу и найти ответы\n• Отправить сообщение за тебя («Напиши [Имя]: [Текст]»)\n• Ответить на любой вопрос и перевести текст.</string>
     <!-- Yumigram Auto-Updates -->

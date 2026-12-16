@@ -58,6 +58,12 @@ public class YumiConfig {
 
     // --- 4. View-Once (Secret) Media ---
     public static final String KEY_SAVE_SECRET_MEDIA = "yumi_save_secret_media";
+
+    // --- TikTok Native Media ---
+    public static final String KEY_TIKTOK_MEDIA_ENABLED = "yumi_tiktok_media_enabled";
+    public static final String KEY_TIKTOK_AUTO_CAPTION = "yumi_tiktok_auto_caption";
+    public static final String KEY_TIKTOK_CAROUSEL_AUDIO = "yumi_tiktok_carousel_audio";
+    public static final String KEY_TIKTOK_CUSTOM_RESOLVER = "yumi_tiktok_custom_resolver";
     public static final String KEY_SEND_SECRET_MEDIA_READ = "yumi_send_secret_media_read";
     public static final String KEY_ALLOW_SECRET_SCREENSHOTS = "yumi_allow_secret_screenshots";
 
@@ -764,6 +770,54 @@ public class YumiConfig {
         SharedPreferences p = getPrefs();
         if (p != null) {
             p.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, enabled).apply();
+        }
+    }
+
+    public static boolean isTikTokMediaEnabled() {
+        SharedPreferences p = getPrefs();
+        return p == null || p.getBoolean(KEY_TIKTOK_MEDIA_ENABLED, true);
+    }
+
+    public static void setTikTokMediaEnabled(boolean enabled) {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit().putBoolean(KEY_TIKTOK_MEDIA_ENABLED, enabled).apply();
+        }
+    }
+
+    public static boolean isTikTokAutoCaptionEnabled() {
+        SharedPreferences p = getPrefs();
+        return p != null && p.getBoolean(KEY_TIKTOK_AUTO_CAPTION, false);
+    }
+
+    public static void setTikTokAutoCaptionEnabled(boolean enabled) {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit().putBoolean(KEY_TIKTOK_AUTO_CAPTION, enabled).apply();
+        }
+    }
+
+    public static boolean isTikTokCarouselAudioEnabled() {
+        SharedPreferences p = getPrefs();
+        return p == null || p.getBoolean(KEY_TIKTOK_CAROUSEL_AUDIO, true);
+    }
+
+    public static void setTikTokCarouselAudioEnabled(boolean enabled) {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit().putBoolean(KEY_TIKTOK_CAROUSEL_AUDIO, enabled).apply();
+        }
+    }
+
+    public static String getTikTokCustomResolver() {
+        SharedPreferences p = getPrefs();
+        return p == null ? "" : p.getString(KEY_TIKTOK_CUSTOM_RESOLVER, "");
+    }
+
+    public static void setTikTokCustomResolver(String url) {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit().putString(KEY_TIKTOK_CUSTOM_RESOLVER, url == null ? "" : url.trim()).apply();
         }
     }
 

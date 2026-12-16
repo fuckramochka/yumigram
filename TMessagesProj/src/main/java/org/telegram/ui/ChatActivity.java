@@ -468,6 +468,14 @@ public class ChatActivity extends BaseFragment implements
     private ChatActivityFadeView chatActivityFadeView;
     protected ChatActivityEnterView chatActivityEnterView;
     private ChatActivityEnterTopView chatActivityEnterTopView;
+    private TikTokSendBarView tikTokSendBarView;
+    private String detectedTikTokUrl;
+    private String detectedTikTokCaption;
+    private String dismissedTikTokUrl;
+    private org.telegram.messenger.yumigram.tiktok.TikTokMediaResolver.CancelHandle activeTikTokSendResolve;
+    private org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadHandle activeTikTokSendDownload;
+    private org.telegram.messenger.yumigram.tiktok.TikTokMediaResolver.CancelHandle activeTikTokViewResolve;
+    private org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadHandle activeTikTokViewDownload;
     private ChatReplyContainer replyLayout;
     private int chatActivityEnterViewAnimateFromTop;
     private boolean chatActivityEnterViewAnimateBeforeSending;
@@ -2253,6 +2261,7 @@ public class ChatActivity extends BaseFragment implements
                     showScheduledHint();
                 }
             }
+            updateTikTokSendBar(text);
         }
 
         @Override
@@ -3451,6 +3460,9 @@ public class ChatActivity extends BaseFragment implements
     public void onFragmentDestroy() {
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
+        cancelActiveTikTokSend(false);
+        cancelActiveTikTokView();
+        TikTokViewerBridge.stopCarouselAudio();
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
         super.onFragmentDestroy();
         if (messageMetricsView != null) {
@@ -8374,6 +8386,29 @@ public class ChatActivity extends BaseFragment implements
         actionsButtonsLayout.setClipToPadding(false);
         chatInputBubbleContainer.addView(actionsButtonsLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 106, Gravity.BOTTOM));
         chatActivityEnterView.setSuggestionButtonVisible(ChatObject.isMonoForum(currentChat), false);
+
+        tikTokSendBarView = new TikTokSendBarView(context, themeDelegate, new TikTokSendBarView.Listener() {
+            @Override
+            public void onSendAsMedia() {
+                triggerTikTokSendAsMedia();
+            }
+
+            @Override
+            public void onCancelLoading() {
+                cancelActiveTikTokSend(true);
+            }
+
+            @Override
+            public void onDismissBar() {
+                dismissedTikTokUrl = detectedTikTokUrl;
+                cancelActiveTikTokSend(false);
+                if (tikTokSendBarView != null) {
+                    tikTokSendBarView.hideBar();
+                }
+            }
+        });
+        chatInputBubbleContainer.addView(tikTokSendBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 12, 0, 12, 0));
+        chatActivityEnterView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateTikTokSendBarPosition());
 
         chatActivityEnterTopView = new ChatActivityEnterTopView(context) {
             @Override
@@ -38472,6 +38507,17 @@ public class ChatActivity extends BaseFragment implements
         } catch (Exception e) {
             FileLog.e(e);
         }
+        if (!forceAlert && currentEncryptedChat == null
+                && org.telegram.messenger.yumigram.YumiConfig.isTikTokMediaEnabled()
+                && org.telegram.messenger.yumigram.tiktok.TikTokUrlParser.isMediaUrl(url)) {
+            final Browser.Progress tikTokProgress = makeProgressForLink(cell, span);
+            openTikTokNativeViewer(url, tikTokProgress, () -> {
+                if (isFinished || isFinishing() || getParentActivity() == null) return;
+                boolean allowCustom = type == 0 || inlineReturn == 0;
+                Browser.openUrl(getParentActivity(), Uri.parse(url), allowCustom, !forceNoIV, null);
+            });
+            return;
+        }
         if (forceAlert || AndroidUtilities.shouldShowUrlInAlert(url)) {
             if (type == 0 || type == 2) {
                 boolean forceNotInternalForApps = false;
@@ -38491,6 +38537,357 @@ public class ChatActivity extends BaseFragment implements
                 Browser.openUrl(getParentActivity(), Uri.parse(url), inlineReturn == 0, !forceNoIV, makeProgressForLink(cell, span));
             }
         }
+    }
+
+    public boolean canSendTikTokAsMedia(CharSequence text) {
+        if (!org.telegram.messenger.yumigram.YumiConfig.isTikTokMediaEnabled()) return false;
+        if (currentEncryptedChat != null) return false;
+        if (chatActivityEnterView == null || chatActivityEnterView.isEditingMessage()) return false;
+        if (chatMode == MODE_EDIT_BUSINESS_LINK) return false;
+        if (currentChat != null) {
+            if (ChatObject.isChannel(currentChat) && !currentChat.megagroup && !ChatObject.canPost(currentChat)) {
+                return false;
+            }
+            if (!ChatObject.canSendPhoto(currentChat) && !ChatObject.canSendVideo(currentChat)) {
+                return false;
+            }
+        }
+        return org.telegram.messenger.yumigram.tiktok.TikTokUrlParser.extractFromText(text) != null;
+    }
+
+    private void updateTikTokSendBarPosition() {
+        if (tikTokSendBarView == null || chatActivityEnterView == null) return;
+        int enterH = chatActivityEnterView.getHeight();
+        if (enterH <= 0) enterH = dp(52);
+        tikTokSendBarView.setTranslationY(-(enterH + dp(8)));
+    }
+
+    private void updateTikTokSendBar(CharSequence text) {
+        if (tikTokSendBarView == null) return;
+        if (!canSendTikTokAsMedia(text)) {
+            if (tikTokSendBarView.isLoading()) {
+                cancelActiveTikTokSend(false);
+            }
+            detectedTikTokUrl = null;
+            detectedTikTokCaption = null;
+            dismissedTikTokUrl = null;
+            tikTokSendBarView.hideBar();
+            return;
+        }
+        org.telegram.messenger.yumigram.tiktok.TikTokUrlParser.Extraction ex =
+                org.telegram.messenger.yumigram.tiktok.TikTokUrlParser.extractFromText(text);
+        if (ex == null) {
+            if (tikTokSendBarView.isLoading()) {
+                cancelActiveTikTokSend(false);
+            }
+            detectedTikTokUrl = null;
+            detectedTikTokCaption = null;
+            dismissedTikTokUrl = null;
+            tikTokSendBarView.hideBar();
+            return;
+        }
+        boolean urlChanged = detectedTikTokUrl == null || !detectedTikTokUrl.equals(ex.url);
+        detectedTikTokUrl = ex.url;
+        detectedTikTokCaption = ex.remainingText;
+        if (tikTokSendBarView.isLoading()) {
+            if (urlChanged) {
+                cancelActiveTikTokSend(true);
+            }
+            return;
+        }
+        if (ex.url.equals(dismissedTikTokUrl)) {
+            tikTokSendBarView.hideBar();
+            return;
+        }
+        updateTikTokSendBarPosition();
+        tikTokSendBarView.showReady();
+    }
+
+    public void triggerTikTokSendAsMedia() {
+        if (chatActivityEnterView == null || currentEncryptedChat != null
+                || !org.telegram.messenger.yumigram.YumiConfig.isTikTokMediaEnabled()) {
+            return;
+        }
+        CharSequence fieldText = chatActivityEnterView.getFieldText();
+        org.telegram.messenger.yumigram.tiktok.TikTokUrlParser.Extraction ex =
+                org.telegram.messenger.yumigram.tiktok.TikTokUrlParser.extractFromText(fieldText);
+        if (ex == null) return;
+
+        final String url = ex.url;
+        final String userCaption = ex.remainingText;
+        detectedTikTokUrl = url;
+        detectedTikTokCaption = userCaption;
+        dismissedTikTokUrl = null;
+
+        cancelActiveTikTokSend(false);
+        if (tikTokSendBarView != null) {
+            updateTikTokSendBarPosition();
+            tikTokSendBarView.showResolving();
+        }
+
+        final org.telegram.messenger.yumigram.tiktok.TikTokMediaResolver.CancelHandle[] resolveHolder =
+                new org.telegram.messenger.yumigram.tiktok.TikTokMediaResolver.CancelHandle[1];
+        resolveHolder[0] = org.telegram.messenger.yumigram.tiktok.TikTokMediaResolver.resolve(url,
+                new org.telegram.messenger.yumigram.tiktok.TikTokMediaResolver.Callback() {
+                    @Override
+                    public void onResolved(org.telegram.messenger.yumigram.tiktok.TikTokMedia media) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (resolveHolder[0] == null || resolveHolder[0].isCancelled()) return;
+                            if (activeTikTokSendResolve == resolveHolder[0]) activeTikTokSendResolve = null;
+                            if (isFinished || isFinishing() || getParentActivity() == null) return;
+
+                            if (currentChat != null) {
+                                boolean allowed = media.type == org.telegram.messenger.yumigram.tiktok.TikTokMedia.Type.VIDEO
+                                        ? ChatObject.canSendVideo(currentChat)
+                                        : ChatObject.canSendPhoto(currentChat);
+                                if (!allowed) {
+                                    if (tikTokSendBarView != null) tikTokSendBarView.showReady();
+                                    BulletinFactory.of(ChatActivity.this)
+                                            .createSimpleBulletin(R.raw.error, TikTokSendBarView.mediaRestrictedHint())
+                                            .show(true);
+                                    return;
+                                }
+                            }
+
+                            final org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadHandle[] dlHolder =
+                                    new org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadHandle[1];
+                            dlHolder[0] = org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.download(media, false,
+                                    new org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadCallback() {
+                                        @Override
+                                        public void onProgress(float fraction, int completedItems, int totalItems) {
+                                            AndroidUtilities.runOnUIThread(() -> {
+                                                if (dlHolder[0] != null && dlHolder[0].isCancelled()) return;
+                                                if (tikTokSendBarView != null && !isFinished) {
+                                                    tikTokSendBarView.showProgress(fraction, completedItems, totalItems);
+                                                }
+                                            });
+                                        }
+
+                                        @Override
+                                        public void onComplete(org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadedMedia downloaded) {
+                                            AndroidUtilities.runOnUIThread(() -> {
+                                                if (dlHolder[0] != null && dlHolder[0].isCancelled()) return;
+                                                if (activeTikTokSendDownload == dlHolder[0]) activeTikTokSendDownload = null;
+                                                if (isFinished || isFinishing() || getParentActivity() == null) return;
+                                                sendDownloadedTikTokMedia(downloaded, userCaption);
+                                            });
+                                        }
+
+                                        @Override
+                                        public void onError(String reason) {
+                                            AndroidUtilities.runOnUIThread(() -> {
+                                                if (dlHolder[0] != null && dlHolder[0].isCancelled()) return;
+                                                if (activeTikTokSendDownload == dlHolder[0]) activeTikTokSendDownload = null;
+                                                if (isFinished || isFinishing() || getParentActivity() == null) return;
+                                                if (tikTokSendBarView != null) tikTokSendBarView.showReady();
+                                                BulletinFactory.of(ChatActivity.this)
+                                                        .createSimpleBulletin(R.raw.error, TikTokSendBarView.resolveFailedHint())
+                                                        .show(true);
+                                            });
+                                        }
+                                    });
+                            activeTikTokSendDownload = dlHolder[0];
+                        });
+                    }
+
+                    @Override
+                    public void onError(String reason) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (resolveHolder[0] != null && resolveHolder[0].isCancelled()) return;
+                            if (activeTikTokSendResolve == resolveHolder[0]) activeTikTokSendResolve = null;
+                            if (isFinished || isFinishing() || getParentActivity() == null) return;
+                            if (tikTokSendBarView != null) tikTokSendBarView.showReady();
+                            BulletinFactory.of(ChatActivity.this)
+                                    .createSimpleBulletin(R.raw.error, TikTokSendBarView.resolveFailedHint())
+                                    .show(true);
+                        });
+                    }
+                });
+        activeTikTokSendResolve = resolveHolder[0];
+    }
+
+    private void sendDownloadedTikTokMedia(org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadedMedia downloaded,
+                                           String userCaption) {
+        if (downloaded == null || downloaded.meta == null) {
+            if (tikTokSendBarView != null) tikTokSendBarView.showReady();
+            return;
+        }
+        String caption = (userCaption != null && !userCaption.trim().isEmpty())
+                ? userCaption.trim()
+                : (org.telegram.messenger.yumigram.YumiConfig.isTikTokAutoCaptionEnabled()
+                        ? downloaded.meta.formattedCaption() : null);
+        if (caption != null && caption.isEmpty()) caption = null;
+
+        boolean sentAny = false;
+        if (downloaded.meta.type == org.telegram.messenger.yumigram.tiktok.TikTokMedia.Type.VIDEO
+                && downloaded.videoFile != null && downloaded.videoFile.isFile()) {
+            ArrayList<SendMessagesHelper.SendingMediaInfo> batch = new ArrayList<>(1);
+            SendMessagesHelper.SendingMediaInfo info = new SendMessagesHelper.SendingMediaInfo();
+            info.path = downloaded.videoFile.getAbsolutePath();
+            info.isVideo = true;
+            info.highQuality = true;
+            if (downloaded.thumbFile != null && downloaded.thumbFile.isFile()) {
+                info.thumbPath = downloaded.thumbFile.getAbsolutePath();
+            }
+            info.caption = caption;
+            batch.add(info);
+            SendMessagesHelper.prepareSendingMedia(
+                    getAccountInstance(), batch, dialog_id, replyingMessageObject, getThreadMessage(),
+                    null, replyingQuote, false, false, null, true, 0, 0, chatMode, false, null,
+                    getMessageChatSendParams(), 0, false, 0, getSendMonoForumPeerId(), messageSuggestionParams
+            );
+            sentAny = true;
+        } else if (downloaded.photoFiles != null && !downloaded.photoFiles.isEmpty()) {
+            java.util.List<java.util.List<java.io.File>> chunks =
+                    org.telegram.messenger.yumigram.tiktok.TikTokUrlParser.chunkForTelegramAlbums(downloaded.photoFiles, 10);
+            for (int c = 0; c < chunks.size(); c++) {
+                java.util.List<java.io.File> chunk = chunks.get(c);
+                ArrayList<SendMessagesHelper.SendingMediaInfo> batch = new ArrayList<>(chunk.size());
+                for (int i = 0; i < chunk.size(); i++) {
+                    java.io.File photo = chunk.get(i);
+                    if (photo == null || !photo.isFile()) continue;
+                    SendMessagesHelper.SendingMediaInfo info = new SendMessagesHelper.SendingMediaInfo();
+                    info.path = photo.getAbsolutePath();
+                    info.isVideo = false;
+                    info.forceImage = true;
+                    info.highQuality = true;
+                    if (c == 0 && i == 0 && caption != null) {
+                        info.caption = caption;
+                    }
+                    batch.add(info);
+                }
+                if (!batch.isEmpty()) {
+                    SendMessagesHelper.prepareSendingMedia(
+                            getAccountInstance(), batch, dialog_id,
+                            c == 0 ? replyingMessageObject : null,
+                            getThreadMessage(), null,
+                            c == 0 ? replyingQuote : null,
+                            false, batch.size() > 1, null, true, 0, 0, chatMode, false, null,
+                            getMessageChatSendParams(), 0, false, 0, getSendMonoForumPeerId(), messageSuggestionParams
+                    );
+                    sentAny = true;
+                }
+            }
+        }
+
+        if (sentAny) {
+            afterMessageSend();
+            detectedTikTokUrl = null;
+            detectedTikTokCaption = null;
+            dismissedTikTokUrl = null;
+            if (chatActivityEnterView != null) {
+                chatActivityEnterView.setFieldText("");
+            }
+            if (tikTokSendBarView != null) {
+                tikTokSendBarView.hideBar();
+            }
+        } else {
+            if (tikTokSendBarView != null) tikTokSendBarView.showReady();
+            BulletinFactory.of(ChatActivity.this)
+                    .createSimpleBulletin(R.raw.error, TikTokSendBarView.resolveFailedHint())
+                    .show(true);
+        }
+    }
+
+    private void cancelActiveTikTokSend(boolean restoreReadyBar) {
+        if (activeTikTokSendResolve != null) {
+            activeTikTokSendResolve.cancel();
+            activeTikTokSendResolve = null;
+        }
+        if (activeTikTokSendDownload != null) {
+            activeTikTokSendDownload.cancel();
+            activeTikTokSendDownload = null;
+        }
+        if (restoreReadyBar && tikTokSendBarView != null && detectedTikTokUrl != null) {
+            tikTokSendBarView.showReady();
+        }
+    }
+
+    private void cancelActiveTikTokView() {
+        if (activeTikTokViewResolve != null) {
+            activeTikTokViewResolve.cancel();
+            activeTikTokViewResolve = null;
+        }
+        if (activeTikTokViewDownload != null) {
+            activeTikTokViewDownload.cancel();
+            activeTikTokViewDownload = null;
+        }
+    }
+
+    private void openTikTokNativeViewer(String url, Browser.Progress progress, Runnable browserFallback) {
+        cancelActiveTikTokView();
+        final boolean[] cancelled = new boolean[]{false};
+        if (progress != null) {
+            progress.init();
+            progress.onCancel(() -> {
+                cancelled[0] = true;
+                cancelActiveTikTokView();
+            });
+        }
+
+        final org.telegram.messenger.yumigram.tiktok.TikTokMediaResolver.CancelHandle[] resolveHolder =
+                new org.telegram.messenger.yumigram.tiktok.TikTokMediaResolver.CancelHandle[1];
+        resolveHolder[0] = org.telegram.messenger.yumigram.tiktok.TikTokMediaResolver.resolve(url,
+                new org.telegram.messenger.yumigram.tiktok.TikTokMediaResolver.Callback() {
+                    @Override
+                    public void onResolved(org.telegram.messenger.yumigram.tiktok.TikTokMedia media) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (cancelled[0] || (resolveHolder[0] != null && resolveHolder[0].isCancelled())) return;
+                            if (activeTikTokViewResolve == resolveHolder[0]) activeTikTokViewResolve = null;
+                            if (isFinished || isFinishing() || getParentActivity() == null) {
+                                if (progress != null) progress.end();
+                                return;
+                            }
+                            final org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadHandle[] dlHolder =
+                                    new org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadHandle[1];
+                            dlHolder[0] = org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.download(
+                                    media,
+                                    org.telegram.messenger.yumigram.YumiConfig.isTikTokCarouselAudioEnabled(),
+                                    new org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadCallback() {
+                                        @Override
+                                        public void onProgress(float fraction, int completedItems, int totalItems) {
+                                            // Native link shimmer indicates ongoing download
+                                        }
+
+                                        @Override
+                                        public void onComplete(org.telegram.messenger.yumigram.tiktok.TikTokMediaCache.DownloadedMedia downloaded) {
+                                            AndroidUtilities.runOnUIThread(() -> {
+                                                if (progress != null) progress.end();
+                                                if (cancelled[0] || (dlHolder[0] != null && dlHolder[0].isCancelled())) return;
+                                                if (activeTikTokViewDownload == dlHolder[0]) activeTikTokViewDownload = null;
+                                                if (isFinished || isFinishing() || getParentActivity() == null) return;
+                                                boolean opened = TikTokViewerBridge.open(ChatActivity.this, currentAccount, downloaded, dialog_id, mergeDialogId, threadMessageId);
+                                                if (!opened && browserFallback != null) {
+                                                    browserFallback.run();
+                                                }
+                                            });
+                                        }
+
+                                        @Override
+                                        public void onError(String reason) {
+                                            AndroidUtilities.runOnUIThread(() -> {
+                                                if (progress != null) progress.end();
+                                                if (cancelled[0] || (dlHolder[0] != null && dlHolder[0].isCancelled())) return;
+                                                if (activeTikTokViewDownload == dlHolder[0]) activeTikTokViewDownload = null;
+                                                if (browserFallback != null) browserFallback.run();
+                                            });
+                                        }
+                                    });
+                            activeTikTokViewDownload = dlHolder[0];
+                        });
+                    }
+
+                    @Override
+                    public void onError(String reason) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (progress != null) progress.end();
+                            if (cancelled[0] || (resolveHolder[0] != null && resolveHolder[0].isCancelled())) return;
+                            if (activeTikTokViewResolve == resolveHolder[0]) activeTikTokViewResolve = null;
+                            if (browserFallback != null) browserFallback.run();
+                        });
+                    }
+                });
+        activeTikTokViewResolve = resolveHolder[0];
     }
 
     public void logSponsoredClicked(MessageObject messageObject, boolean media, boolean fullscreen) {
@@ -43826,6 +44223,17 @@ public class ChatActivity extends BaseFragment implements
                         return;
                     }
                 }
+                if (currentEncryptedChat == null
+                        && org.telegram.messenger.yumigram.YumiConfig.isTikTokMediaEnabled()
+                        && org.telegram.messenger.yumigram.tiktok.TikTokUrlParser.isMediaUrl(webPage.url)) {
+                    final String tikTokUrl = webPage.url;
+                    final Browser.Progress tikTokProgress = progressDialogCurrent;
+                    openTikTokNativeViewer(tikTokUrl, tikTokProgress, () -> {
+                        if (isFinished || isFinishing() || getParentActivity() == null) return;
+                        Browser.openUrl(getParentActivity(), Uri.parse(tikTokUrl), true, true, false, null, null, false, true, false);
+                    });
+                    return;
+                }
                 Browser.openUrl(getParentActivity(), Uri.parse(webPage.url), true, true, false, progressDialogCurrent, null, false, true, false);
             } else {
                 if (messageObject.isSponsored()) {
@@ -43894,6 +44302,17 @@ public class ChatActivity extends BaseFragment implements
                                 }
                             }
                         };
+                        if (currentEncryptedChat == null
+                                && org.telegram.messenger.yumigram.YumiConfig.isTikTokMediaEnabled()
+                                && org.telegram.messenger.yumigram.tiktok.TikTokUrlParser.isMediaUrl(webPage.url)) {
+                            final String tikTokUrl = webPage.url;
+                            final Browser.Progress tikTokProgress = progressDialogCurrent;
+                            openTikTokNativeViewer(tikTokUrl, tikTokProgress, () -> {
+                                if (isFinished || isFinishing() || getParentActivity() == null) return;
+                                Browser.openUrl(getParentActivity(), Uri.parse(tikTokUrl), true, true, false, null, null, false, true, false);
+                            });
+                            return;
+                        }
                         Browser.openUrl(getParentActivity(), Uri.parse(webPage.url), true, true, false, progressDialogCurrent, null, false, true, false);
                     }
                 }

@@ -44,6 +44,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private static final int ID_HIDE_SPONSORED = 11;
     private static final int ID_CONFIRM_VOICE_CALL = 12;
     private static final int ID_PROFILE_V2 = 13;
+    private static final int ID_TIKTOK_MEDIA = 14;
+    private static final int ID_TIKTOK_AUTO_CAPTION = 15;
+    private static final int ID_TIKTOK_CAROUSEL_AUDIO = 16;
 
     private static final int ID_STYLE_MD3 = 20;
     private static final int ID_STYLE_GLASS = 21;
@@ -101,6 +104,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             case "hide_sponsored" -> ID_HIDE_SPONSORED;
             case "confirm_voice_call" -> ID_CONFIRM_VOICE_CALL;
             case "profile_v2" -> ID_PROFILE_V2;
+            case "tiktok_media" -> ID_TIKTOK_MEDIA;
+            case "tiktok_auto_caption" -> ID_TIKTOK_AUTO_CAPTION;
+            case "tiktok_carousel_audio" -> ID_TIKTOK_CAROUSEL_AUDIO;
             default -> 0;
         };
     }
@@ -304,6 +310,15 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         items.add(UItem.asCheck(ID_CONFIRM_VOICE_CALL, YumiLocale.getString(R.string.YumiConfirmVoiceCall)).setChecked(YumiConfig.isConfirmVoiceCallEnabled()));
         items.add(UItem.asCheck(ID_PROFILE_V2, YumiLocale.getString(R.string.YumiProfileV2)).setChecked(YumiConfig.isProfileV2Enabled()));
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiHideStoriesInfo)));
+
+        // --- TikTok Native Media ---
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSectionTikTok)));
+        items.add(UItem.asCheck(ID_TIKTOK_MEDIA, YumiLocale.getString(R.string.YumiTikTokMedia)).setChecked(YumiConfig.isTikTokMediaEnabled()));
+        if (YumiConfig.isTikTokMediaEnabled()) {
+            items.add(UItem.asCheck(ID_TIKTOK_AUTO_CAPTION, YumiLocale.getString(R.string.YumiTikTokAutoCaption)).setChecked(YumiConfig.isTikTokAutoCaptionEnabled()));
+            items.add(UItem.asCheck(ID_TIKTOK_CAROUSEL_AUDIO, YumiLocale.getString(R.string.YumiTikTokCarouselAudio)).setChecked(YumiConfig.isTikTokCarouselAudioEnabled()));
+        }
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiTikTokMediaInfo)));
     }
 
     private void markSearchTarget(ArrayList<UItem> items, String terms) {
@@ -1728,6 +1743,18 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 break;
             case ID_PROFILE_V2:
                 org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("profile_v2", !YumiConfig.isProfileV2Enabled());
+                updateList();
+                break;
+            case ID_TIKTOK_MEDIA:
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("tiktok_media", !YumiConfig.isTikTokMediaEnabled());
+                updateList();
+                break;
+            case ID_TIKTOK_AUTO_CAPTION:
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("tiktok_auto_caption", !YumiConfig.isTikTokAutoCaptionEnabled());
+                updateList();
+                break;
+            case ID_TIKTOK_CAROUSEL_AUDIO:
+                org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("tiktok_carousel_audio", !YumiConfig.isTikTokCarouselAudioEnabled());
                 updateList();
                 break;
         }

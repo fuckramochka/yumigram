@@ -93,6 +93,15 @@ public class GroupedPhotosListView extends View implements GestureDetector.OnGes
         backgroundPaint.setColor(0x7f000000);
     }
 
+    private static ImageLocation getMessageThumbLocation(MessageObject object) {
+        if (object != null && object.messageOwner != null && object.messageOwner.id < 0
+                && !android.text.TextUtils.isEmpty(object.messageOwner.attachPath)
+                && new java.io.File(object.messageOwner.attachPath).isFile()) {
+            return ImageLocation.getForPath(object.messageOwner.attachPath);
+        }
+        return ImageLocation.getForObject(FileLoader.getClosestPhotoSizeWithSize(object.photoThumbs, 56, true), object.photoThumbsObject);
+    }
+
     public void clear() {
         currentPhotos.clear();
         currentObjects.clear();
@@ -291,7 +300,7 @@ public class GroupedPhotosListView extends View implements GestureDetector.OnGes
                         MessageObject object = imagesArr.get(a);
                         if (slideshowMessageId != 0 || forcedGroup || object.getGroupIdForUse() == currentGroupId) {
                             currentObjects.add(object);
-                            currentPhotos.add(ImageLocation.getForObject(FileLoader.getClosestPhotoSizeWithSize(object.photoThumbs, 56, true), object.photoThumbsObject));
+                            currentPhotos.add(getMessageThumbLocation(object));
                         } else {
                             break;
                         }
@@ -304,7 +313,7 @@ public class GroupedPhotosListView extends View implements GestureDetector.OnGes
                         MessageObject object = imagesArr.get(a);
                         if (slideshowMessageId != 0 || forcedGroup || object.getGroupIdForUse() == currentGroupId) {
                             currentObjects.add(0, object);
-                            currentPhotos.add(0, ImageLocation.getForObject(FileLoader.getClosestPhotoSizeWithSize(object.photoThumbs, 56, true), object.photoThumbsObject));
+                            currentPhotos.add(0, getMessageThumbLocation(object));
                             currentImage++;
                         } else {
                             break;

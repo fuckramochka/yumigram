@@ -13882,6 +13882,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             ) {
                 if (message.isGif()) {
                     return ImageLocation.getForDocument(message.getDocument());
+                } else if (message.messageOwner != null && message.messageOwner.id < 0
+                        && !TextUtils.isEmpty(message.messageOwner.attachPath)
+                        && new File(message.messageOwner.attachPath).isFile()) {
+                    if (size != null) {
+                        size[0] = new File(message.messageOwner.attachPath).length();
+                    }
+                    return ImageLocation.getForPath(message.messageOwner.attachPath);
                 } else {
                     TLRPC.FileLocation location;
                     TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(message.photoThumbs, AndroidUtilities.getPhotoSize(true), false, null, true);
@@ -17157,7 +17164,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         filter = null;
                     }
                     boolean autoDownload = (DownloadController.getInstance(currentAccount).getAutodownloadMask() & DownloadController.AUTODOWNLOAD_TYPE_PHOTO) != 0;
-                    boolean needFullImage = autoDownload || currentIndex == index || FileLoader.getInstance(currentAccount).getPathToAttach(fileLocation).exists();
+                    boolean needFullImage = autoDownload || currentIndex == index
+                            || (imageLocation.path != null && new File(imageLocation.path).exists())
+                            || FileLoader.getInstance(currentAccount).getPathToAttach(fileLocation).exists();
                     ImageLocation imageThumbLocation = placeHolder == null ? ImageLocation.getForObject(thumbLocation, photoObject) : null;
                     BitmapDrawable thumbPlaceHolder = placeHolder != null ? new BitmapDrawable(placeHolder.bitmap) : null;
                     int cacheType = cacheOnly ? 1 : 0;

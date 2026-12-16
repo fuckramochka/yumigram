@@ -298,6 +298,11 @@
     <string name="YumiConfirmVoiceCallInfo">Shows confirmation dialog before placing voice and video calls</string>
     <string name="YumiProfileMore">More</string>
     <string name="YumiProfileV2">Profile V2</string>
+    <string name="YumiSectionTikTok">TikTok Media</string>
+    <string name="YumiTikTokMedia">TikTok Native Media</string>
+    <string name="YumiTikTokAutoCaption">Include TikTok Author &amp; Caption</string>
+    <string name="YumiTikTokCarouselAudio">Play Audio in Photo Carousels</string>
+    <string name="YumiTikTokMediaInfo">Send TikTok videos and photo carousels as native Telegram media, and open received TikTok links directly in Telegram\'s built-in viewer.</string>
     <string name="YumiAiInputHint">Ask AI Agent or give a command…</string>
     <string name="YumiAiGreeting">Hello! I am your personal Yumi Copilot AI Agent ✨\n\nI can:\n• Summarize any chat or channel\n• Read discussions and find answers\n• Send messages for you («Write to [Name]: [Text]»)\n• Answer questions and translate text.</string>
     <string name="YumiAiWorkspaceTitle">Yumi AI</string>
