@@ -9,3 +9,33 @@ These checks do not typecheck the Android app against its dependencies and do no
 3. Set **End of current track** on a local or streamable track. Let it end naturally, then start it again. Set it again and manually skip to B, then cross a cast/source switch; B or the cast session must not be paused. Confirm ordinary minutes-based timers independently.
 4. Open a long local track with a saved resume position, then immediately seek to zero while it is preparing. Confirm zero is honored when duration becomes available. Repeat offline against one cached item and one uncached item; the uncached item must not fake a successful seek.
 5. In a separate test account, open the music library with local favorites; verify the sheet stays responsive and results correspond to that account. Change account while a library load is in flight. Leave roaming/music preload disabled and check no speculative next-file download starts; opt in and verify forward, reversed, repeat-one, and explicitly forced loop cases.
+
+### Music library search and tabs (offline)
+
+Run `bash Tools/player-tests/run-library.sh` with JDK 17 on PATH. It compiles
+and runs the real dialog projection/lifecycle helper with synthetic rows. The
+100-track scenario checks one metadata read per field per load, no metadata
+reads during editing, preserved playlist order, sorted groups and rejection of
+stale tab/dismiss callbacks. The elapsed numbers cover host projection only;
+they exclude Android DiffUtil, binding/layout, and device frame times.
+
+Device follow-up: use 100 local favorites, type and clear a query rapidly while
+switching between Favorites, Downloads, Artists and Albums, and open a named
+playlist from Albums. Confirm the last query wins, playlist order stays intact
+with no stale selected tab, and closing/reopening the dialog cannot show a
+previous load. Record a frame trace before claiming responsiveness on weak
+hardware.
+
+### Accessible queue edits (offline)
+
+`bash Tools/player-tests/run-queue-accessibility.sh` tests actual queue
+action binding, valid directions at the first/last row, active-track
+protection, recycled holders and stale live queues, and the same
+`PendingQueueRemoval` Undo. It also syntax-checks the native queue view.
+This does not exercise Android's accessibility event delivery.
+
+On an Android device with TalkBack: focus an upcoming row and open its
+Actions menu. Try moving it up/down and removing it, then choose Undo.
+Confirm the active row has no edit actions and tapping another row still
+plays it. With an action menu open, change playback or scroll/recycle the
+row; a stale action must never edit a different track.

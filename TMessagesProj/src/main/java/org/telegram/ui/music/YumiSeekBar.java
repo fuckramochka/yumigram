@@ -273,6 +273,17 @@ final class YumiSeekBar extends View {
         info.setScrollable(true);
     }
 
+    @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // The existing media timeline begins at the physical left in both layouts.
+        // Match the drawn track and touch position, not the surrounding text direction.
+        if (event.hasNoModifiers()
+                && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                && seekDirectly(false, keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, null)) {
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
     @Override public boolean performAccessibilityAction(int action, Bundle arguments) {
         boolean set = Build.VERSION.SDK_INT >= 24
                 && action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId();
@@ -280,6 +291,10 @@ final class YumiSeekBar extends View {
         if (!set && !forward && action != AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
             return super.performAccessibilityAction(action, arguments);
         }
+        return seekDirectly(set, forward, arguments);
+    }
+
+    private boolean seekDirectly(boolean set, boolean forward, Bundle arguments) {
         if (!isEnabled() || listener == null || !listener.canSeek() || isDragging()) return false;
         float requested = set
                 ? SeekBarInput.target(arguments == null ? Float.NaN

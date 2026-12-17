@@ -1463,6 +1463,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         containerViewBack.setTranslationX(0);
         containerView.setLayerType(LAYER_TYPE_NONE, null);
         setInnerTranslationX(0);
+        // Both committed and cancelled interactive Back use this finalizer,
+        // not the ordinary open/close transition callbacks.
+        if (rebuildAfterAnimation && !transitionAnimationInProgress) {
+            checkNeedRebuild();
+        }
     }
 
     private void prepareForMoving() {

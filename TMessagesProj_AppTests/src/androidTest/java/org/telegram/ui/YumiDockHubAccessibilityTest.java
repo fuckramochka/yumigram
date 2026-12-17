@@ -1,0 +1,75 @@
+package org.telegram.ui;
+
+import android.app.Instrumentation;
+import android.content.Context;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.Test;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.util.concurrent.FutureTask;
+
+import static org.junit.Assert.*;
+
+/** Exercises the production quick-access button without opening an authenticated destination. */
+public class YumiDockHubAccessibilityTest {
+    @Test
+    public void nativeHubExposesIndependentPrimaryAndLongClickActionsInBothDirections() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        FutureTask<Void> checks = new FutureTask<>(() -> {
+            Context context = instrumentation.getTargetContext();
+            verifyHub(context, View.LAYOUT_DIRECTION_LTR);
+            verifyHub(context, View.LAYOUT_DIRECTION_RTL);
+            return null;
+        });
+        instrumentation.runOnMainSync(checks);
+        checks.get();
+    }
+
+    private static void verifyHub(Context context, int direction) throws Exception {
+        ClassLoader loader = context.getClassLoader();
+        Class<?> compositionType = loader.loadClass("org.telegram.ui.HomeComposition");
+        Class<?> styleType = loader.loadClass("org.telegram.messenger.yumigram.style.InterfaceStyle");
+        Class<?> providerType = loader.loadClass("org.telegram.ui.ActionBar.Theme$ResourcesProvider");
+        Object yumi = styleType.getField("YUMI").get(null);
+        // Construct the same production chrome explicitly so the test doesn't read or change the selected style.
+        Constructor<?> constructor = compositionType.getDeclaredConstructor(styleType, providerType, boolean.class);
+        constructor.setAccessible(true);
+        Object composition = constructor.newInstance(yumi, null, false);
+        Method createHub = compositionType.getDeclaredMethod("createHub", Context.class, Runnable.class, Runnable.class);
+        createHub.setAccessible(true);
+        int[] routed = {0, 0};
+        View hub = (View) createHub.invoke(composition, context,
+                (Runnable) () -> routed[0]++, (Runnable) () -> routed[1]++);
+        hub.setLayoutDirection(direction);
+
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, hub.getImportantForAccessibility());
+        // Detached views cannot prove window focus; requestFocus depends on system touch mode.
+        assertTrue("DPAD focus target", hub.isFocusable());
+
+        AccessibilityNodeInfo node = hub.createAccessibilityNodeInfo();
+        try {
+            assertEquals("android.widget.Button", node.getClassName().toString());
+            assertTrue(node.isEnabled());
+            assertTrue(node.isFocusable());
+            assertTrue(node.isClickable());
+            assertTrue(node.isLongClickable());
+            assertNotNull(node.getContentDescription());
+            assertFalse(node.getContentDescription().toString().trim().isEmpty());
+            assertTrue(node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK));
+            assertTrue(node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK));
+        } finally {
+            node.recycle();
+        }
+
+        assertArrayEquals(new int[]{0, 0}, routed);
+        assertTrue(hub.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null));
+        assertArrayEquals(new int[]{1, 0}, routed);
+        assertTrue(hub.performAccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, null));
+        assertArrayEquals(new int[]{1, 1}, routed);
+    }
+}

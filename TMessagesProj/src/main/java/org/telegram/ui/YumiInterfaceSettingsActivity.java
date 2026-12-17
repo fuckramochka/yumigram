@@ -78,6 +78,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private static final int ID_AVATAR_CIRCLE = 36;
     private static final int ID_AVATAR_SOFT_SQUARE = 37;
     private static final int ID_VARIANT_PREVIEW = 38;
+    private static final int PREVIEW_CARD_WIDTH = 214;
+    private static final int PREVIEW_CARD_SIDE_PADDING = 12;
     private static final int ID_MESSAGE_SHAPE_DEFAULT = 39;
     private static final int ID_MESSAGE_SHAPE_COMPACT = 40;
     private static final int ID_MESSAGE_SHAPE_ROUNDED = 41;
@@ -407,8 +409,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             float previewTextScale = spec.type.textScale * profileTextScale;
             LinearLayout card = new LinearLayout(context);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(org.telegram.messenger.AndroidUtilities.dp(12), org.telegram.messenger.AndroidUtilities.dp(9),
-                    org.telegram.messenger.AndroidUtilities.dp(12), org.telegram.messenger.AndroidUtilities.dp(9));
+            card.setPadding(AndroidUtilities.dp(PREVIEW_CARD_SIDE_PADDING), AndroidUtilities.dp(9),
+                    AndroidUtilities.dp(PREVIEW_CARD_SIDE_PADDING), AndroidUtilities.dp(9));
             org.telegram.messenger.yumigram.style.ThemeRoles colors = UiStyleManager.theme(getResourceProvider());
             int text = colors.primaryText;
             int secondary = colors.secondaryText;
@@ -442,15 +444,14 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             caption.setText(status == InterfaceStyleSelection.Status.ACTIVE ? "●  " + state : state);
             caption.setTextSize(10.5f * previewTextScale);
             caption.setTextColor(secondary);
-            previewMeta.addView(caption, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView statusChip = null;
             String developmentStatus = "";
             if (style != InterfaceStyle.STANDARD_TELEGRAM) {
                 developmentStatus = YumiLocale.getString(R.string.YumiStyleInDevelopment);
-                TextView statusChip = new TextView(context);
+                statusChip = new TextView(context);
                 statusChip.setText(developmentStatus);
                 statusChip.setTextSize(9.5f * previewTextScale);
                 statusChip.setTextColor(accent);
-                statusChip.setSingleLine(true);
                 statusChip.setPadding(org.telegram.messenger.AndroidUtilities.dp(7),
                         org.telegram.messenger.AndroidUtilities.dp(3),
                         org.telegram.messenger.AndroidUtilities.dp(7),
@@ -459,8 +460,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 chipBackground.setColor(Theme.multAlpha(accent, .12f));
                 chipBackground.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(999));
                 statusChip.setBackground(chipBackground);
-                previewMeta.addView(statusChip, LayoutHelper.createLinear(-2, -2, Gravity.CENTER_VERTICAL));
             }
+            addPreviewStatus(previewMeta, caption, statusChip);
             card.addView(previewMeta, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 5));
             card.setContentDescription(styleTitle(style) + ", " + state
                     + (developmentStatus.isEmpty() ? "" : ", " + developmentStatus)
@@ -476,7 +477,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
             View previewNavigation = createPreviewNavigation(context, style, previewTextScale, colors);
             int dockInset = spec.layout.navigation == InterfaceLayout.Navigation.FLOATING_BAR ? 10 : 0;
-            card.addView(previewNavigation, LayoutHelper.createLinear(-1, style == InterfaceStyle.YUMI ? 38 : 34,
+            card.addView(previewNavigation, LayoutHelper.createLinear(-1, -2,
                     dockInset, 6, dockInset, 0));
             // The card itself is the only actionable node; the miniature controls are illustrations.
             for (int i = 0; i < card.getChildCount(); i++) {
@@ -485,11 +486,36 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             card.setOnClickListener(v -> {
                 showVariantPreviewStudio(context, style);
             });
-            LinearLayout.LayoutParams cardParams = LayoutHelper.createLinear(214, height);
+            LinearLayout.LayoutParams cardParams = LayoutHelper.createLinear(PREVIEW_CARD_WIDTH, height);
             cardParams.setMarginEnd(AndroidUtilities.dp(8));
             row.addView(card, cardParams);
         }
         return scroll;
+    }
+
+    private static void addPreviewStatus(LinearLayout row, TextView caption, TextView chip) {
+        if (chip == null) {
+            row.addView(caption, LayoutHelper.createLinear(-1, -2));
+            return;
+        }
+        int width = AndroidUtilities.dp(PREVIEW_CARD_WIDTH) - 2 * AndroidUtilities.dp(PREVIEW_CARD_SIDE_PADDING);
+        int captionWidth = (int) Math.ceil(android.text.Layout.getDesiredWidth(caption.getText(), caption.getPaint()));
+        int chipWidth = (int) Math.ceil(android.text.Layout.getDesiredWidth(chip.getText(), chip.getPaint()))
+                + chip.getPaddingLeft() + chip.getPaddingRight();
+        int gap = AndroidUtilities.dp(4);
+        if (PickerPreviewSizing.stackStatus(width, captionWidth, chipWidth, gap)) {
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setGravity(Gravity.START);
+            row.addView(caption, LayoutHelper.createLinear(-1, -2));
+            LinearLayout.LayoutParams chipParams = LayoutHelper.createLinear(-2, -2, Gravity.START);
+            chipParams.topMargin = AndroidUtilities.dp(3);
+            row.addView(chip, chipParams);
+        } else {
+            row.addView(caption, new LinearLayout.LayoutParams(0, -2, 1f));
+            LinearLayout.LayoutParams chipParams = LayoutHelper.createLinear(-2, -2, Gravity.CENTER_VERTICAL);
+            chipParams.setMarginStart(gap);
+            row.addView(chip, chipParams);
+        }
     }
 
     private static int maxPreviewScroll(HorizontalScrollView scroll) {
@@ -572,6 +598,25 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     }
 
     private void showVariantPreviewStudio(Context context, InterfaceStyle style) {
+        StudioContent studio = createStudioContent(context, style);
+        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider())
+                .setCustomView(studio.root())
+                .setApplyTopPadding(true)
+                .setApplyBottomPadding(true);
+        builder.setUseFullWidth(true);
+        builder.setUseFullscreen(true);
+        BottomSheet sheet = builder.create();
+        studio.cancel().setOnClickListener(v -> sheet.dismiss());
+        studio.select().setOnClickListener(v -> {
+            if (!studio.previewingActive()) stageStyle(style);
+            sheet.dismiss();
+        });
+        sheet.show();
+    }
+
+    private record StudioContent(LinearLayout root, TextView cancel, TextView select, boolean previewingActive) {}
+
+    private StudioContent createStudioContent(Context context, InterfaceStyle style) {
         final org.telegram.messenger.yumigram.style.ThemeRoles colors =
                 org.telegram.messenger.yumigram.style.UiStyleManager.theme(getResourceProvider());
         final LinearLayout root = new LinearLayout(context);
@@ -602,9 +647,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         LinearLayout pageHost = new LinearLayout(context);
         pageHost.setOrientation(LinearLayout.VERTICAL);
         pageScroll.addView(pageHost, new ScrollView.LayoutParams(-1, -1));
-        int previewHeight = Math.max(org.telegram.messenger.AndroidUtilities.dp(280),
-                context.getResources().getDisplayMetrics().heightPixels - org.telegram.messenger.AndroidUtilities.dp(230));
-        root.addView(pageScroll, LayoutHelper.createLinear(-1, previewHeight));
+        // BottomSheet supplies the current viewport; reserve space for the title, tabs and
+        // wrapping action buttons before giving the remaining height to the scrolling sample.
+        root.addView(pageScroll, LayoutHelper.createLinear(-1, 0, 1f));
 
         String[] labels = {
                 YumiLocale.getString(R.string.MainTabsChats),
@@ -697,19 +742,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 org.telegram.messenger.AndroidUtilities.dp(8));
         actions.addView(select, selectParams);
         root.addView(actions, LayoutHelper.createLinear(-1, -2));
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider())
-                .setCustomView(root)
-                .setApplyTopPadding(true)
-                .setApplyBottomPadding(true);
-        builder.setUseFullWidth(true);
-        builder.setUseFullscreen(true);
-        BottomSheet sheet = builder.create();
-        cancel.setOnClickListener(v -> sheet.dismiss());
-        select.setOnClickListener(v -> {
-            if (!previewingActive) stageStyle(style);
-            sheet.dismiss();
-        });
-        sheet.show();
+        return new StudioContent(root, cancel, select, previewingActive);
     }
 
     private void updateStudioTabs(TextView[] tabs, int selected, InterfaceStyle style,
@@ -1222,7 +1255,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                                          org.telegram.messenger.yumigram.style.ThemeRoles colors) {
         LinearLayout navigation = new LinearLayout(context);
         navigation.setOrientation(LinearLayout.HORIZONTAL);
+        navigation.setBaselineAligned(false);
         navigation.setGravity(Gravity.CENTER);
+        navigation.setMinimumHeight(AndroidUtilities.dp(style == InterfaceStyle.YUMI ? 38 : 34));
         navigation.setPadding(org.telegram.messenger.AndroidUtilities.dp(4), 0,
                 org.telegram.messenger.AndroidUtilities.dp(4), 0);
         navigation.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
@@ -1266,6 +1301,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             LinearLayout slot = new LinearLayout(context);
             slot.setOrientation(LinearLayout.VERTICAL);
             slot.setGravity(Gravity.CENTER);
+            slot.setMinimumHeight(AndroidUtilities.dp(style == InterfaceStyle.YUMI ? 34 : 30));
             ImageView icon = previewIcon(context, icons[i], selected ? colors.accent : colors.secondaryText);
             if (style == InterfaceStyle.YUMI && i == 2) {
                 TextView brand = new TextView(context);
@@ -1293,12 +1329,12 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 label.setTextSize((style == InterfaceStyle.MD3_PIXEL ? 8 : 7) * textScale);
                 label.setGravity(Gravity.CENTER);
                 label.setTextColor(selected ? colors.accent : colors.secondaryText);
-                label.setSingleLine(true);
-                slot.addView(label, LayoutHelper.createLinear(-1, 10));
+                label.setMaxLines(2);
+                label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                slot.addView(label, LayoutHelper.createLinear(-1, -2));
             }
             slot.setContentDescription(labels[i]);
-            navigation.addView(slot, new LinearLayout.LayoutParams(0,
-                    org.telegram.messenger.AndroidUtilities.dp(style == InterfaceStyle.YUMI ? 34 : 30), 1f));
+            navigation.addView(slot, new LinearLayout.LayoutParams(0, -2, 1f));
         }
         return navigation;
     }

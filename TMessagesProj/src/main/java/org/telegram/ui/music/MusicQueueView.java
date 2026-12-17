@@ -2,6 +2,7 @@ package org.telegram.ui.music;
 
 import android.content.Context;
 import android.graphics.*;
+import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.FrameLayout;
@@ -10,11 +11,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.recyclerview.widget.*;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
+import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.Components.BackupImageView;
 import java.util.ArrayList;
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -133,6 +137,7 @@ final class MusicQueueView extends LinearLayout {
         undoLabel = label(c, "", 13, Color.WHITE);
         undoLabel.setSingleLine();
         undoLabel.setEllipsize(TextUtils.TruncateAt.END);
+        undoLabel.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         weight(undoBar, undoLabel);
         TextView undoBtn = label(c, tr("Скасувати", "Отменить", "Undo"), 13, 0xffffc4a8);
         undoBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -180,10 +185,8 @@ final class MusicQueueView extends LinearLayout {
                         || !gesture.matches(media.getPlayingMessageObject(), media.musicQueue())) {
                     return false;
                 }
-                items.add(b, items.remove(a));
-                currentIndex = items.indexOf(current);
                 dragDirty = true;
-                adapter.notifyItemMoved(a, b);
+                moveRow(a, b);
                 return true;
             }
 
@@ -235,14 +238,34 @@ final class MusicQueueView extends LinearLayout {
                     if (reset >= 0 && reset < items.size()) adapter.notifyItemChanged(reset);
                     return;
                 }
-                MessageObject removed = items.remove(i);
-                currentIndex = items.indexOf(current);
-                media.playMusicQueue(new ArrayList<>(items), current, true);
-                adapter.notifyItemRemoved(i);
-                updateSummary();
-                showUndo(removed, i);
+                removeRowWithUndo(i);
             }
         }).attachToRecyclerView(recycler);
+    }
+
+    private void moveRow(int from, int to) {
+        items.add(to, items.remove(from));
+        currentIndex = items.indexOf(current);
+        adapter.notifyItemMoved(from, to);
+    }
+
+    private void removeRowWithUndo(int index) {
+        MessageObject removed = items.remove(index);
+        currentIndex = items.indexOf(current);
+        media.playMusicQueue(new ArrayList<>(items), current, true);
+        adapter.notifyItemRemoved(index);
+        updateSummary();
+        showUndo(removed, index);
+    }
+
+    private boolean canAccessQueueRow(View view) {
+        return view.isAttachedToWindow() && view.isShown() && gesture == null && !dragDirty;
+    }
+
+    private void addQueueAction(AccessibilityNodeInfoCompat info, int id, int label) {
+        if (id != 0) {
+            info.addAction(new AccessibilityNodeInfoCompat.AccessibilityActionCompat(id, YumiLocale.getString(label)));
+        }
     }
 
     void setAccentHighlight(int color) {
@@ -375,6 +398,7 @@ final class MusicQueueView extends LinearLayout {
         final TextView duration;
         final ImageView dragHandle;
         final StringBuilder clockBuf = new StringBuilder(8);
+        final QueueAccessibilityActions<MessageObject> queueActions = new QueueAccessibilityActions<>();
 
         RowHolder(Context c) {
             super(new LinearLayout(c));
@@ -428,6 +452,39 @@ final class MusicQueueView extends LinearLayout {
             dragHandle.setColorFilter(ColorUtils.setAlphaComponent(ink, 108));
             dragHandle.setPadding(dp(4), dp(8), dp(4), dp(8));
             root.addView(dragHandle, dp(26), dp(36));
+
+            root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            ViewCompat.setScreenReaderFocusable(root, true);
+            ViewCompat.setAccessibilityDelegate(root, new RecyclerViewAccessibilityDelegate.ItemDelegate(recycler.getCompatAccessibilityDelegate()) {
+                @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfoCompat info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    if (!canAccessQueueRow(host)) {
+                        queueActions.invalidate();
+                        return;
+                    }
+                    if (!queueActions.expose(getAdapterPosition(), items, current,
+                            media.getPlayingMessageObject(), media.musicQueue())) return;
+                    addQueueAction(info, queueActions.id(QueueAccessibilityActions.UP, items.size()), R.string.YumiQueueMoveUp);
+                    addQueueAction(info, queueActions.id(QueueAccessibilityActions.DOWN, items.size()), R.string.YumiQueueMoveDown);
+                    addQueueAction(info, queueActions.id(QueueAccessibilityActions.REMOVE, items.size()), R.string.YumiQueueRemoveTrack);
+                }
+
+                @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
+                    if (!QueueAccessibilityActions.owns(action)) return super.performAccessibilityAction(host, action, args);
+                    if (!canAccessQueueRow(host) || recycler.isComputingLayout()) return false;
+                    QueueAccessibilityActions.Edit edit = queueActions.resolve(action, getAdapterPosition(),
+                            items, current, media.getPlayingMessageObject(), media.musicQueue());
+                    if (edit == null) return false;
+                    queueActions.invalidate();
+                    if (edit.remove()) {
+                        removeRowWithUndo(edit.from());
+                    } else {
+                        moveRow(edit.from(), edit.to());
+                        media.playMusicQueue(new ArrayList<>(items), current, true);
+                    }
+                    return true;
+                }
+            });
         }
     }
 
@@ -438,8 +495,15 @@ final class MusicQueueView extends LinearLayout {
             return new RowHolder(parent.getContext());
         }
 
+        @Override public void onViewRecycled(@NonNull RowHolder h) {
+            h.queueActions.bind(null);
+            h.itemView.setContentDescription(null);
+            super.onViewRecycled(h);
+        }
+
         @Override public void onBindViewHolder(@NonNull RowHolder h, int position) {
             MessageObject song = items.get(position);
+            h.queueActions.bind(song);
             boolean isActive = song == current;
             h.itemView.setBackground(isActive
                     ? glassPill(ColorUtils.setAlphaComponent(ink, dark ? 30 : 22),
@@ -450,6 +514,7 @@ final class MusicQueueView extends LinearLayout {
             h.artist.setText(song.getMusicAuthor());
             MusicFormatUtils.formatClock((long) Math.max(0, song.getDuration()), h.clockBuf);
             h.duration.setText(h.clockBuf);
+            h.itemView.setContentDescription(h.title.getText() + ", " + h.artist.getText() + ", " + h.duration.getText());
             h.activeScrim.setVisibility(isActive ? VISIBLE : GONE);
             h.eq.setVisibility(isActive ? VISIBLE : GONE);
             h.eq.setEnergy(energy);

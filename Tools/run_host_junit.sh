@@ -12,7 +12,8 @@ trap 'rm -rf -- "$work"' EXIT
 # Intentional allowlist. Unknown tests must not be silently discovered, stubbed
 # or skipped: Android/framework and unrelated broadcast suites run separately.
 sources=(
-  "$main"/ui/YumiDockOrder.java
+  "$main"/ui/{YumiDockOrder,PickerPreviewSizing,ProfilePhotoLegibility}.java
+  "$main"/ui/Components/glass/Md3NavigationLabelSizing.java
   "$main"/ui/music/{LrcParser,LyricsMatcher,MusicFormatUtils,PendingQueueRemoval}.java
   "$main"/messenger/MusicQueueOrder.java
   "$main"/messenger/yumigram/player/{FavoriteReferences,FavoriteWriteQueue}.java
@@ -21,6 +22,9 @@ sources=(
 )
 classes=(
   org.telegram.ui.YumiDockOrderTest
+  org.telegram.ui.PickerPreviewSizingTest
+  org.telegram.ui.ProfilePhotoLegibilityTest
+  org.telegram.ui.Components.glass.Md3NavigationLabelSizingTest
   org.telegram.ui.music.LrcParserTest
   org.telegram.ui.music.LyricsMatcherTest
   org.telegram.ui.music.PendingQueueRemovalTest

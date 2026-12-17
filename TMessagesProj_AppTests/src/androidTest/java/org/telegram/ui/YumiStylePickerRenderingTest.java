@@ -1,0 +1,180 @@
+package org.telegram.ui;
+
+import android.app.Instrumentation;
+import android.content.Context;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.util.AtomicFile;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.Test;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.FutureTask;
+
+import static org.junit.Assert.*;
+
+public class YumiStylePickerRenderingTest {
+    @Test
+    public void productionCardsMeasureLayoutAndDrawAtPhoneWidths() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context target = instrumentation.getTargetContext();
+        File captures = null;
+        if ("true".equals(InstrumentationRegistry.getArguments().getString("yumiCapturePicker"))) {
+            assertEquals("Picker capture is only allowed on the isolated QA target",
+                    "me.yumigram.app.web.pickerqa", target.getPackageName());
+            captures = new File(target.getFilesDir(), "picker-renders");
+            if (!captures.mkdirs() && !captures.isDirectory()) {
+                throw new IOException("Could not create private picker-renders directory");
+            }
+        }
+        File captureDirectory = captures;
+        FutureTask<Void> assertion = new FutureTask<>(() -> {
+            verify(target, 320, 2f, "MD3_PIXEL", captureDirectory);
+            verify(target, 412, 1f, "YUMI", captureDirectory);
+            return null;
+        });
+        instrumentation.runOnMainSync(assertion);
+        assertion.get();
+    }
+
+    private static void verify(Context target, int widthDp, float fontScale, String active, File captures) throws Exception {
+        Configuration config = new Configuration(target.getResources().getConfiguration());
+        config.fontScale = fontScale;
+        config.screenWidthDp = widthDp;
+        config.smallestScreenWidthDp = widthDp;
+        Context context = target.createConfigurationContext(config);
+        float density = context.getResources().getDisplayMetrics().density;
+        int width = Math.round(widthDp * density);
+
+        // Exercise the exact private factory used by fillItems, without a login or a test-only
+        // production entry point. Refactor this lookup when the production picker is reorganized.
+        ClassLoader loader = target.getClassLoader();
+        Class<?> pickerType = loader.loadClass("org.telegram.ui.YumiInterfaceSettingsActivity");
+        Class<?> styleType = loader.loadClass("org.telegram.messenger.yumigram.style.InterfaceStyle");
+        Object[] styles = styleType.getEnumConstants();
+        assertNotNull(styles);
+        assertEquals(4, styles.length);
+        Object current = null;
+        for (Object style : styles) {
+            if (((Enum<?>) style).name().equals(active)) current = style;
+        }
+        assertNotNull(active, current);
+        Method height = pickerType.getDeclaredMethod("previewCardHeight", Context.class);
+        height.setAccessible(true);
+        int itemHeight = (int) height.invoke(null, context);
+        assertTrue(fontScale > 1f ? itemHeight > 252 : itemHeight == 252);
+
+        Method create = pickerType.getDeclaredMethod("createVariantPreview", Context.class,
+                styleType, styleType, int.class);
+        create.setAccessible(true);
+        HorizontalScrollView picker = (HorizontalScrollView) create.invoke(
+                pickerType.getConstructor().newInstance(), context, current, current, itemHeight);
+        picker.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(Math.round((itemHeight + 14) * density),
+                        View.MeasureSpec.EXACTLY));
+        picker.layout(0, 0, picker.getMeasuredWidth(), picker.getMeasuredHeight());
+        assertEquals(width, picker.getWidth());
+        LinearLayout row = (LinearLayout) picker.getChildAt(0);
+        assertEquals(4, row.getChildCount());
+        assertTrue("Carousel should scroll, not shrink all cards into the viewport", row.getWidth() > width);
+
+        Set<String> titles = new HashSet<>();
+        int selected = 0;
+        for (int i = 0; i < styles.length; i++) {
+            String key = ((Enum<?>) styles[i]).name();
+            LinearLayout card = (LinearLayout) row.getChildAt(i);
+            assertTrue(key, card.getWidth() < width && card.getHeight() > 0);
+            TextView title = (TextView) card.getChildAt(0);
+            LinearLayout sample = (LinearLayout) card.getChildAt(2);
+            LinearLayout navigation = (LinearLayout) card.getChildAt(3);
+            assertTrue(key + " missing or duplicate label", title.length() > 0 && titles.add(title.getText().toString()));
+            assertTrue(key + " preview collapsed", sample.getHeight() > 0 && navigation.getHeight() > 0);
+            assertTrue(key + " card navigation overflows", navigation.getBottom() <= card.getHeight());
+            int expectedTabs = switch (key) {
+                case "MD3_PIXEL" -> 3;
+                case "YUMI" -> 5;
+                case "LIQUID_GLASS_IOS", "STANDARD_TELEGRAM" -> 4;
+                default -> throw new AssertionError("Unknown picker style: " + key);
+            };
+            assertEquals(key, expectedTabs, navigation.getChildCount());
+            if (key.equals("LIQUID_GLASS_IOS")) {
+                assertTrue("Glass preview dock must be inset from the visible sample",
+                        navigation.getWidth() < sample.getWidth());
+            }
+            for (int tab = 0; tab < expectedTabs; tab++) {
+                LinearLayout slot = (LinearLayout) navigation.getChildAt(tab);
+                boolean hasLabels = key.equals("MD3_PIXEL") || key.equals("STANDARD_TELEGRAM");
+                assertEquals(key, hasLabels ? 2 : 1, slot.getChildCount());
+                if (hasLabels) {
+                    assertTrue(key + " label clipped vertically",
+                            slot.getChildAt(1).getBottom() <= slot.getHeight()
+                                    && slot.getChildAt(1).getHeight() > 0);
+                }
+            }
+
+            boolean expectedSelected = key.equals(active);
+            if (card.isSelected()) selected++;
+            AccessibilityNodeInfo node = card.createAccessibilityNodeInfo();
+            try {
+                assertEquals(key, "android.widget.Button", node.getClassName().toString());
+                assertEquals(key, expectedSelected, node.isSelected());
+                assertTrue(key, node.isClickable());
+                assertTrue(key, node.getContentDescription().toString().contains(title.getText()));
+            } finally {
+                node.recycle();
+            }
+            assertDrawsSample(key, card, sample,
+                    captures == null ? null : new File(captures, widthDp + "-" + key + ".png"));
+        }
+        assertEquals(1, selected);
+    }
+
+    private static void assertDrawsSample(String key, LinearLayout card, View sample, File capture) throws IOException {
+        Bitmap bitmap = Bitmap.createBitmap(card.getWidth(), card.getHeight(), Bitmap.Config.ARGB_8888);
+        try {
+            card.draw(new Canvas(bitmap)); // Actual Android software Canvas, not a screenshot/golden mock.
+            Set<Integer> colors = new HashSet<>();
+            int step = Math.max(1, sample.getWidth() / 96);
+            samplePixels:
+            for (int y = sample.getTop(); y < sample.getBottom() && y < bitmap.getHeight(); y += step) {
+                for (int x = sample.getLeft(); x < sample.getRight(); x += step) {
+                    int pixel = bitmap.getPixel(x, y);
+                    if ((pixel >>> 24) != 0) colors.add(pixel);
+                    if (colors.size() >= 4) break samplePixels;
+                }
+            }
+            assertTrue(key + " synthetic Conversations sample did not paint visible content", colors.size() >= 4);
+            if (capture != null) writePng(bitmap, capture);
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
+    private static void writePng(Bitmap bitmap, File destination) throws IOException {
+        AtomicFile file = new AtomicFile(destination);
+        FileOutputStream stream = file.startWrite();
+        boolean complete = false;
+        try {
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                throw new IOException("Picker PNG compression failed for " + destination.getName());
+            }
+            file.finishWrite(stream);
+            complete = true;
+        } finally {
+            if (!complete) file.failWrite(stream);
+        }
+    }
+}

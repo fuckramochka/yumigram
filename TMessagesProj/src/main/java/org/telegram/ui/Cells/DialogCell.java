@@ -5131,8 +5131,17 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         interfaceSurfacePaint.setStyle(Paint.Style.FILL);
         int surfaceColor = Theme.getColor(spaces || structured || glass
                 ? Theme.key_windowBackgroundWhiteInputField : Theme.key_dialogBackground, resourcesProvider);
-        interfaceSurfacePaint.setColor(glass ? Theme.multAlpha(surfaceColor, 0.34f)
-                : structured ? Theme.multAlpha(surfaceColor, 0.68f) : surfaceColor);
+        // Actual chat-list cells read their host; the same cell class is reused
+        // by other lists and custom rows with independent backing/selection.
+        android.view.ViewParent rowParent = glass ? getParent() : null;
+        DialogsActivity.DialogsRecyclerView host = rowParent instanceof DialogsActivity.DialogsRecyclerView
+                ? (DialogsActivity.DialogsRecyclerView) rowParent : null;
+        boolean liveGlass = glass && (host == null || host.hasLiveGlassRows());
+        int fill = glass
+                ? org.telegram.messenger.yumigram.style.GlassSurfaceMaterial.dialogRowFill(
+                        surfaceColor, liveGlass ? 0 : host.glassRowBackingColor(), liveGlass)
+                : structured ? Theme.multAlpha(surfaceColor, 0.68f) : surfaceColor;
+        interfaceSurfacePaint.setColor(fill);
         float radius = glass
                 ? Math.min(dp(28), Math.max(0, getMeasuredHeight() / 2f - dp(1)))
                 : dp(structured ? 18 : spaces ? 20
@@ -5140,7 +5149,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         interfaceSurfaceRadius = radius;
         canvas.drawRoundRect(interfaceSurfaceRect, radius, radius, interfaceSurfacePaint);
 
-        if (glass) {
+        if (liveGlass) {
             interfaceGlassHighlightPaint.setStyle(Paint.Style.FILL);
             interfaceGlassHighlightPaint.setColor(Theme.multAlpha(Color.WHITE, 0.13f));
             float sheenInset = dp(9);

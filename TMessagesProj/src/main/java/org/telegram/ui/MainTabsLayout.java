@@ -23,6 +23,8 @@ import android.util.Log;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedLinearLayout;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -79,9 +81,34 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             for (int i = 0; i < getChildCount(); i++) {
                 if (isViewVisible(getChildAt(i))) count++;
             }
+            final int phoneTabHeight = Math.max(0, height - getPaddingTop() - getPaddingBottom());
+            final boolean md3 = composition.style == InterfaceStyle.MD3_PIXEL;
+            float md3LabelPx = 0f;
+            if (md3 && !composition.tabletRail && count > 0) {
+                // Equal-width destinations share one size, using the smallest slot after rounding.
+                final float requestedPx = UiStyleManager.scaledTextSizePx(getContext(), 12f);
+                final int labelBottom = phoneTabHeight - dp(HomeComposition.MD3_LINE_BOTTOM_GAP)
+                        - dp(HomeComposition.MD3_LINE_THICKNESS) - dp(2);
+                md3LabelPx = requestedPx;
+                for (int i = 0; i < getChildCount(); i++) {
+                    View child = getChildAt(i);
+                    if (child instanceof GlassTabView && isViewVisible(child)) {
+                        md3LabelPx = Math.min(md3LabelPx, ((GlassTabView) child)
+                                .fitMd3NavigationLabel(requestedPx, available / count, labelBottom));
+                    }
+                }
+            }
             int slot = 0;
             for (int i = 0; i < getChildCount(); i++) {
                 View child = getChildAt(i);
+                if (md3 && child instanceof GlassTabView) {
+                    GlassTabView tab = (GlassTabView) child;
+                    if (composition.tabletRail) {
+                        tab.setTextSizeDp(12f);
+                    } else if (md3LabelPx > 0f && isViewVisible(child)) {
+                        tab.setMd3NavigationLabelSize(md3LabelPx);
+                    }
+                }
                 int size = 0;
                 if (isViewVisible(child)) {
                     size = available * (slot + 1) / count - available * slot / count;
@@ -92,7 +119,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
                             MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY));
                 } else {
                     child.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(Math.max(0, height - getPaddingTop() - getPaddingBottom()), MeasureSpec.EXACTLY));
+                            MeasureSpec.makeMeasureSpec(phoneTabHeight, MeasureSpec.EXACTLY));
                 }
             }
             setMeasuredDimension(width, height);

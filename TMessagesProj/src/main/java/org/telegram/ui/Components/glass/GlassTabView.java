@@ -612,6 +612,40 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
     }
 
+    private CharSequence md3MeasuredLabel;
+    private float md3MeasuredSize;
+    private float md3WidestLabel;
+    private int md3TallestLabel;
+    private Paint.FontMetricsInt md3FontMetrics;
+    private TextPaint md3LabelPaint;
+
+    /** Phone slots reserve space below the label for the Material selection line. */
+    public float fitMd3NavigationLabel(float requestedPx, int slotWidth, int labelBottom) {
+        final CharSequence title = textView.getText();
+        if (!TextUtils.equals(md3MeasuredLabel, title) || md3MeasuredSize != requestedPx) {
+            md3MeasuredLabel = title;
+            md3MeasuredSize = requestedPx;
+            if (md3LabelPaint == null) md3LabelPaint = new TextPaint(defaultTextPaint);
+            if (md3FontMetrics == null) md3FontMetrics = new Paint.FontMetricsInt();
+            md3LabelPaint.setTextSize(requestedPx);
+            md3LabelPaint.setTypeface(AndroidUtilities.bold());
+            md3WidestLabel = android.text.Layout.getDesiredWidth(title, md3LabelPaint);
+            md3LabelPaint.getFontMetricsInt(md3FontMetrics);
+            md3TallestLabel = md3FontMetrics.bottom - md3FontMetrics.top;
+            md3LabelPaint.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD));
+            md3WidestLabel = Math.max(md3WidestLabel, android.text.Layout.getDesiredWidth(title, md3LabelPaint));
+            md3LabelPaint.getFontMetricsInt(md3FontMetrics);
+            md3TallestLabel = Math.max(md3TallestLabel, md3FontMetrics.bottom - md3FontMetrics.top);
+        }
+        return Md3NavigationLabelSizing.fit(requestedPx, dp(11), md3WidestLabel, md3TallestLabel,
+                slotWidth - dp(8), labelBottom - dp(iconTokens.navigationLabelTop));
+    }
+
+    public void setMd3NavigationLabelSize(float sizePx) {
+        if (Math.abs(textView.getTextSize() - sizePx) < .01f) return;
+        textView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sizePx);
+    }
+
     private enum TabAnimationType {
         LOTTIE,
         STATIC

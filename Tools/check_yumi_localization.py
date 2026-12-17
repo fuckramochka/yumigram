@@ -21,6 +21,7 @@ KEYS = {
     "YumiMusicFavoritesAdded", "YumiMusicFavoritesRemoved", "YumiMusicFavoritesSaveFailed",
     "YumigramBadgeAboutAction", "YumigramBadgeExampleName", "YumigramBadgeInlineLabel",
     "YumigramBadgeReplayAction",
+    "YumiQueueMoveUp", "YumiQueueMoveDown", "YumiQueueRemoveTrack",
 }
 PATTERN = re.compile(r"%(?:[%n]|(?:([1-9][0-9]*)\$)?([a-zA-Z]))")
 

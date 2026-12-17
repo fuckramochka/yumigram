@@ -6,8 +6,11 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 java -version
 bash Tools/player-tests/run.sh
+bash Tools/player-tests/run-library.sh
 sh Tools/profile-tests/run.sh
 python3 Tools/profile-tests/check_profile_toggle.py
+python3 Tools/profile-tests/check_profile_audio_lifecycle.py
+python3 Tools/standard-tests/check_swipe_rebuild.py
 sh Tools/artwork-tests/run.sh
 python3 Tools/check_badge_tap.py
 python3 Tools/check_badge_accessibility_route.py
@@ -18,4 +21,13 @@ python3 Tools/check_queue_gestures.py
 python3 Tools/check_host_modules.py
 python3 Tools/check_resource_text.py
 python3 Tools/check_yumi_localization.py
+sh Tools/glass-tests/run.sh
+python3 Tools/spaces-tests/run.py
+python3 Tools/standard-tests/check_standard_consumers.py
+# Parser/guard fixtures only. CI never starts ADB or requires a downloaded APK.
+PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_capture.py
+PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_collect_renders.py
+PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_standalone_artifact.py
+bash Tools/android-smoke/test_picker_operator_guards.sh
+python3 Tools/check_apk_badge_localization.py --self-test
 bash Tools/run_host_junit.sh

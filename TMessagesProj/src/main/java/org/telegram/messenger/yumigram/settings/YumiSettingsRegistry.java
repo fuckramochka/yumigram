@@ -1,5 +1,6 @@
 package org.telegram.messenger.yumigram.settings;
 
+import org.telegram.messenger.yumigram.player.EqualizerCurvePlan;
 import android.content.Context;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.R;
@@ -979,11 +980,11 @@ public final class YumiSettingsRegistry {
                 try { frequency = Integer.parseInt(rawFrequency); }
                 catch (NumberFormatException error) { throw new org.json.JSONException("Invalid equalizer frequency"); }
                 Object rawGain = savedCurve.get(rawFrequency);
-                if (frequency <= 0 || frequency > 1_000_000 || !(rawGain instanceof Number))
+                if (!EqualizerCurvePlan.validFrequency(frequency) || !(rawGain instanceof Number))
                     throw new org.json.JSONException("Invalid equalizer band");
                 Number number = (Number) rawGain;
                 int gain = number.intValue();
-                if (number.doubleValue() != gain || gain < -1500 || gain > 1500)
+                if (number.doubleValue() != gain || !EqualizerCurvePlan.validGain(gain))
                     throw new org.json.JSONException("Invalid equalizer gain");
                 if (equalizerCurve.put(frequency, gain) != null)
                     throw new org.json.JSONException("Duplicate equalizer frequency");

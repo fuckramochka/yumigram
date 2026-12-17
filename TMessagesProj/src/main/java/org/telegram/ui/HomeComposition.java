@@ -8,6 +8,8 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.animation.ValueAnimator;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
@@ -19,6 +21,9 @@ import org.telegram.ui.Components.glass.GlassTabView;
 
 /** Only owns the chrome. The existing pager remains the owner of all four pages. */
 final class HomeComposition {
+    static final int MD3_LINE_BOTTOM_GAP = 2;
+    static final int MD3_LINE_THICKNESS = 3;
+
     final InterfaceStyle style;
     final int inset;
     int maxWidth;
@@ -120,9 +125,9 @@ final class HomeComposition {
         if (style == InterfaceStyle.MD3_PIXEL) {
             // Pixel keeps the stock labeled tabs, but uses a crisp active rail
             // instead of the soft Telegram glass selector.
-            float y = bar.getHeight() - bar.getPaddingBottom() - dp(2);
+            float y = bar.getHeight() - bar.getPaddingBottom() - dp(MD3_LINE_BOTTOM_GAP);
             paint.setColor(accent);
-            canvas.drawRoundRect(cx - dp(12), y - dp(3), cx + dp(12), y,
+            canvas.drawRoundRect(cx - dp(12), y - dp(MD3_LINE_THICKNESS), cx + dp(12), y,
                     dp(1), dp(1), paint);
         } else if (style == InterfaceStyle.YUMI) {
             float y = bar.getHeight() - bar.getPaddingBottom() - dp(5);
@@ -165,6 +170,17 @@ final class HomeComposition {
         }
     }
 
+    static int railGravity(boolean rtl) {
+        // The app intentionally disables Android RTL mirroring. Resolve the app locale explicitly,
+        // as the pager does when it reserves space for this rail.
+        return (rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP;
+    }
+
+    static int md3RailIndicatorLeft(boolean rtl, int width, int leftPadding, int rightPadding,
+                                    int gap, int thickness) {
+        return rtl ? width - rightPadding - gap - thickness : leftPadding + gap;
+    }
+
     private void drawRailIndicator(Canvas canvas, MainTabsLayout bar) {
         float index = Math.max(0f, Math.min(3f, page));
         float cy = pageCenter(bar, index);
@@ -172,9 +188,11 @@ final class HomeComposition {
         int accent = Theme.getColor(Theme.key_glass_tabSelected, colors);
         float x = bar.getWidth() / 2f;
         if (style == InterfaceStyle.MD3_PIXEL) {
-            float left = bar.getPaddingLeft() + dp(2);
+            int thickness = dp(MD3_LINE_THICKNESS);
+            float left = md3RailIndicatorLeft(LocaleController.isRTL, bar.getWidth(),
+                    bar.getPaddingLeft(), bar.getPaddingRight(), dp(2), thickness);
             paint.setColor(accent);
-            canvas.drawRoundRect(left, cy - dp(12), left + dp(3), cy + dp(12), dp(1.5f), dp(1.5f), paint);
+            canvas.drawRoundRect(left, cy - dp(12), left + thickness, cy + dp(12), dp(1.5f), dp(1.5f), paint);
         } else if (style == InterfaceStyle.YUMI) {
             paint.setColor(accent);
             canvas.drawRoundRect(x - dp(10), cy - dp(1.5f), x + dp(10), cy + dp(1.5f),

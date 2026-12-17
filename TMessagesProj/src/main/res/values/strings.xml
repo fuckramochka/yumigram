@@ -239,6 +239,9 @@
     <string name="YumiApplyNamedInterfaceStyle">Apply %1$s</string>
     <string name="YumiDiscardInterfaceSelection">Discard selection</string>
     <string name="YumiStageInterfaceSelection">Select for Apply</string>
+    <string name="YumiQueueMoveUp">Move up</string>
+    <string name="YumiQueueMoveDown">Move down</string>
+    <string name="YumiQueueRemoveTrack">Remove from queue</string>
     <string name="YumiApplyInterfaceStyle">Apply interface</string>
     <string name="YumiStyleApplyBeforeCustomizing">Apply this interface to customize its profile.</string>
     <string name="YumiStylePreviewChat">Mira · online</string>

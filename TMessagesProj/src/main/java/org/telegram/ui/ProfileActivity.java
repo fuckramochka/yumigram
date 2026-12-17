@@ -450,6 +450,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private float profileMusicBass;
     private float profileMusicEnergy;
     private boolean profileMusicAnalyzed;
+    private volatile int profileAudioBeatGeneration;
     private final Paint profileV2CardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path profileV2CardPath = new Path();
     private final float[] profileV2CardRadii = new float[8];
@@ -1822,6 +1823,61 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    /** A soft shadow under the actual text bounds, not a bitmap-dependent recolor. */
+    private static final class ProfilePhotoTitleScrim {
+        private final RectF labels = new RectF();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RadialGradient gradient = new RadialGradient(0f, 0f, 1f,
+                new int[]{Color.BLACK, Color.BLACK, Color.TRANSPARENT},
+                new float[]{0f, ProfilePhotoLegibility.CORE_STOP, 1f}, Shader.TileMode.CLAMP);
+
+        ProfilePhotoTitleScrim() {
+            paint.setShader(gradient);
+        }
+
+        private void include(SimpleTextView label, int extraWidth) {
+            if (label == null || label.getVisibility() != View.VISIBLE || label.getAlpha() <= .01f
+                    || TextUtils.isEmpty(label.getText()) || label.getHeight() <= 0) {
+                return;
+            }
+            final Drawable left = label.getLeftDrawable();
+            final Drawable right2 = label.getRightDrawable2();
+            final int width = Math.min(label.getWidth(), label.getTextWidth()
+                    + label.getPaddingLeft() + label.getPaddingRight() + label.getRightDrawableWidth()
+                    + (left == null ? 0 : Math.max(0, left.getIntrinsicWidth()))
+                    + (right2 == null ? 0 : Math.max(0, right2.getIntrinsicWidth())) + extraWidth);
+            if (width <= 0) return;
+            final float sx = label.getScaleX(), sy = label.getScaleY();
+            if (sx <= 0f || sy <= 0f) return;
+            final float leftEdge = label.getX() + (1f - sx) * label.getPivotX();
+            final float topEdge = label.getY() + (1f - sy) * label.getPivotY();
+            labels.union(leftEdge, topEdge, leftEdge + width * sx, topEdge + label.getHeight() * sy);
+        }
+
+        void draw(Canvas canvas, View photoOverlay, SimpleTextView name, SimpleTextView status, float expanded) {
+            final int alpha = ProfilePhotoLegibility.alpha(expanded);
+            if (alpha == 0 || photoOverlay.getWidth() <= 0 || photoOverlay.getHeight() <= 0) return;
+            labels.setEmpty();
+            // Include the allocated room for verified, emoji-status and Yumigram drawables.
+            include(name, dp(24));
+            include(status, dp(8));
+            if (labels.isEmpty()) return;
+            labels.inset(-dp(5), -dp(8));
+            final float cx = labels.centerX(), cy = labels.centerY();
+            final float rx = labels.width() * .5f * ProfilePhotoLegibility.RADIUS_X_SCALE;
+            final float ry = labels.height() * .5f * ProfilePhotoLegibility.RADIUS_Y_SCALE;
+            paint.setAlpha(alpha);
+            final int save = canvas.save();
+            canvas.clipRect(photoOverlay.getLeft(), photoOverlay.getTop(),
+                    photoOverlay.getRight(), photoOverlay.getBottom());
+            // Transform the canvas instead of rebuilding/updating the shader on every frame.
+            canvas.translate(cx, cy);
+            canvas.scale(rx, ry);
+            canvas.drawRect(-1f, -1f, 1f, 1f, paint);
+            canvas.restoreToCount(save);
+        }
+    }
+
     private class OverlaysView extends View implements ProfileGalleryView.Callback {
 
         private final int statusBarHeight = actionBar.getOccupyStatusBar() && !inBubbleMode ? AndroidUtilities.statusBarHeight : 0;
@@ -2643,24 +2699,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
 
-        if (isProfileV2User()) {
-            MediaController.getInstance().setProfileAudioBeatListener(this, (account, beatDialogId, beat, bass, energy, analyzed) -> {
-                if (account != currentAccount || beatDialogId != getDialogId()) {
-                    return;
-                }
-                profileMusicBeat = beat;
-                profileMusicBass = bass;
-                profileMusicEnergy = energy;
-                profileMusicAnalyzed = analyzed;
-                if (giftsView != null) {
-                    giftsView.setMusicPulse(bass, beat, energy);
-                }
-                if (musicView != null) {
-                    musicView.setMusicPulse(bass, beat, energy, analyzed);
-                }
-            });
-        }
-
         Bulletin.addDelegate(this, new Bulletin.Delegate() {
             @Override
             public int getTopOffset(int tag) {
@@ -2755,9 +2793,44 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return !isPulledDown;
     }
 
+    private void attachVisibleProfileAudioBeat() {
+        MediaController media = MediaController.getInstance();
+        final int generation = ++profileAudioBeatGeneration;
+        if (fragmentView == null || !isProfileV2User()) {
+            media.clearProfileAudioBeatListener(this);
+            return;
+        }
+        media.setProfileAudioBeatListener(this, (account, beatDialogId, beat, bass, energy, analyzed) -> {
+            if (generation != profileAudioBeatGeneration || !isProfileV2User()
+                    || account != currentAccount || currentAccount != UserConfig.selectedAccount
+                    || beatDialogId != getDialogId()) {
+                return;
+            }
+            profileMusicBeat = beat;
+            profileMusicBass = bass;
+            profileMusicEnergy = energy;
+            profileMusicAnalyzed = analyzed;
+            if (giftsView != null) {
+                giftsView.setMusicPulse(bass, beat, energy);
+            }
+            if (musicView != null) {
+                musicView.setMusicPulse(bass, beat, energy, analyzed);
+            }
+        });
+    }
+
+    private void detachProfileAudioBeat() {
+        ++profileAudioBeatGeneration;
+        MediaController.getInstance().clearProfileAudioBeatListener(this);
+        profileMusicBeat = profileMusicBass = profileMusicEnergy = 0f;
+        profileMusicAnalyzed = false;
+        if (giftsView != null) giftsView.setMusicPulse(0f, 0f, 0f);
+        if (musicView != null) musicView.setMusicPulse(0f, 0f, 0f, false);
+    }
+
     @Override
     public void onFragmentDestroy() {
-        MediaController.getInstance().clearProfileAudioBeatListener(this);
+        detachProfileAudioBeat();
         super.onFragmentDestroy();
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onDestroy();
@@ -5700,6 +5773,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         };
         avatarContainer2 = new FrameLayout(context) {
 
+            private final ProfilePhotoTitleScrim titleScrim = isProfileV2User() ? new ProfilePhotoTitleScrim() : null;
             CanvasButton canvasButton;
 
             @Override
@@ -5777,16 +5851,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             @Override
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
                 // the selection of the media hides the profile's titles, the buttons under them stay
-                if (headerTitlesAlpha < 1f && child != actionsView && child != musicView && child != balanceView) {
-                    if (headerTitlesAlpha <= 0f) {
-                        return false;
-                    }
+                final boolean fade = headerTitlesAlpha < 1f && child != actionsView && child != musicView && child != balanceView;
+                if (fade && headerTitlesAlpha <= 0f) return false;
+                if (fade) {
                     canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * headerTitlesAlpha), Canvas.ALL_SAVE_FLAG);
-                    final boolean result = super.drawChild(canvas, child, drawingTime);
-                    canvas.restore();
-                    return result;
                 }
-                return super.drawChild(canvas, child, drawingTime);
+                final boolean result = super.drawChild(canvas, child, drawingTime);
+                if (titleScrim != null && child == overlaysView && !searchMode && isProfileV2User()) {
+                    // The gallery draws first. Keep the existing title, badges and gesture targets above this layer.
+                    titleScrim.draw(canvas, child, nameTextView, onlineTextView, currentExpandAnimatorValue);
+                }
+                if (fade) canvas.restore();
+                return result;
             }
 
             @Override
@@ -10639,6 +10715,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        attachVisibleProfileAudioBeat();
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onResume();
         }
@@ -10688,6 +10765,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onPause() {
+        detachProfileAudioBeat();
         super.onPause();
         if (undoView != null) {
             undoView.hide(true, 0);
@@ -13107,6 +13185,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void clearViews() {
+        detachProfileAudioBeat();
         peerColor = null;
         super.clearViews();
     }

@@ -50,12 +50,12 @@ public final class StyleComponentFactory {
                 break;
         }
 
-        // Keep the active theme authoritative while giving each variant its own
-        // material treatment. Glass surfaces let the preview underneath show
-        // through, Pixel uses a crisp low-contrast keyline, and Yumi gets a small
-        // accent wash that echoes its modular cards.
+        // Keep the active theme authoritative. With no glass/blur, give the
+        // live surface a stable backing instead of tinting whatever scrolls behind.
+        // Pixel keeps its keyline and Yumi keeps its accent wash.
         if (variant == InterfaceStyle.LIQUID_GLASS_IOS) {
-            color = Theme.multAlpha(color, surface == Surface.MESSAGE ? 0.78f : 0.68f);
+            color = GlassSurfaceMaterial.resolve(color, surface == Surface.MESSAGE,
+                    UiStyleManager.useTranslucentGlassSurface(variant));
         } else if (variant == InterfaceStyle.YUMI) {
             color = Theme.blendOver(color,
                     Theme.multAlpha(colors.accent, surface == Surface.MESSAGE ? 0.045f

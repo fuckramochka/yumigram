@@ -13,8 +13,13 @@ The separate `Yumigram host checks` workflow calls this runner on `master`
 pushes after verifying its pinned test JARs, without initializing Android
 submodules or publishing anything. The matrix includes the player, profile
 toggle, artwork, badge tap/accessibility/contrast/motion/preview, queue gestures,
-resource/localization checks, and the JUnit allowlist below. No standalone
-publisher or device/network tests are called.
+resource/localization checks, and the JUnit allowlist below. The same gate now also runs the Glass fallback policies, Standard Settings page
+switch, Yumi Spaces folder identity, MD3 dock sizing, profile-photo text contrast,
+large-font previews, searchable music library and guarded queue actions. Some tests
+exercise real pure Java code against synthetic inputs; others inspect Android
+wiring, not live activities. The screenshot/ADB guard and APK-localization
+fixtures use synthetic data, no emulator, APK, production key or account.
+No standalone publisher or device/network tests are called.
 
 `check_host_modules.py` needs Python 3, OpenSSL, and a Java 17+ runtime with the
 `jdk.compiler` module. It writes only to a temporary directory. It executes
@@ -74,6 +79,20 @@ and media3 submodules recursively. The normal CI task is
 `:TMessagesProj_AppStandalone:assembleAfatStandalone`; plugin-test uses
 `:TMessagesProj_AppStandalone:assembleAfatDebug -PpluginTest`. CI then checks
 packaged native runtime libraries and plugin SDK assets.
+
+After a standalone APK has already been downloaded, check its actual shipped
+badge text offline:
+
+```sh
+python3 Tools/check_apk_badge_localization.py --self-test
+python3 Tools/check_apk_badge_localization.py --apk /local/path/to/Yumigram.apk
+```
+
+This checks the Java-name hash in the runtime ID map and exact EN/RU/UK strings
+for About, sample name, preview caption, and Replay in the three bundled binary
+dictionaries. It does not extract files, install the APK, inspect Android
+resource config, check signatures, or test rendering/accessibility on a device.
+Only the parser fixtures run in host CI. Checking an actual APK needs its local path and Python 3.
 
 Without the SDK, media3/native submodules and APK/device, host checks do not
 establish full Android compilation, account/profile rendering, font scaling

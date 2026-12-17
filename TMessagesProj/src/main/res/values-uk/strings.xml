@@ -240,6 +240,9 @@
     <string name="YumiApplyNamedInterfaceStyle">Застосувати: %1$s</string>
     <string name="YumiDiscardInterfaceSelection">Скинути вибір</string>
     <string name="YumiStageInterfaceSelection">Вибрати для застосування</string>
+    <string name="YumiQueueMoveUp">Перемістити вище</string>
+    <string name="YumiQueueMoveDown">Перемістити нижче</string>
+    <string name="YumiQueueRemoveTrack">Вилучити з черги</string>
     <string name="YumiApplyInterfaceStyle">Застосувати інтерфейс</string>
     <string name="YumiStyleApplyBeforeCustomizing">Застосуйте інтерфейс, щоб налаштувати його профіль.</string>
     <string name="YumiStylePreviewChat">Міра · у мережі</string>

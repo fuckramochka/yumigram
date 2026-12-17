@@ -36,8 +36,9 @@ import static org.telegram.ui.music.MusicUI.*;
 public final class MusicLibraryDialog extends Dialog implements NotificationCenter.NotificationCenterDelegate {
     private final Activity activity;
     private final MusicLibraryController lib;
-    private final ArrayList<MessageObject> songs = new ArrayList<>();
-    private final ArrayList<RowItem> visibleRows = new ArrayList<>();
+    private List<MusicLibraryFilter.Entry<MessageObject>> indexedSongs = Collections.emptyList();
+    private final ArrayList<MusicLibraryFilter.Row<MessageObject>> visibleRows = new ArrayList<>();
+    private final MusicLibraryFilter.Loads loads = new MusicLibraryFilter.Loads();
     private final boolean dark;
     private final boolean animate;
     private final int ink;
@@ -59,30 +60,13 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
     private ImageView miniPlayBtn;
     private PlayPauseDrawable miniPlayGlyph;
     private View miniProgressFill;
-    private int category, request;
+    private int category;
+    private View filterHost;
     private String list, group;
     private final Runnable filterRunnable = this::filter;
 
     boolean fromPlayer;
     String initialSearch;
-
-    private static final class RowItem {
-        final MessageObject song;
-        final String groupName;
-        final int groupCount;
-
-        RowItem(MessageObject song) {
-            this.song = song;
-            this.groupName = null;
-            this.groupCount = 0;
-        }
-
-        RowItem(String groupName, int groupCount) {
-            this.song = null;
-            this.groupName = groupName;
-            this.groupCount = groupCount;
-        }
-    }
 
     public MusicLibraryDialog(Activity a, int account) {
         super(a, Theme.isCurrentThemeDark() ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
@@ -115,6 +99,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
 
         LinearLayout body = new LinearLayout(c);
         body.setOrientation(LinearLayout.VERTICAL);
+        filterHost = body;
         body.setBackgroundColor(bgColor);
         setContentView(body);
 
@@ -213,7 +198,6 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
             tab.setPadding(dp(14), dp(7), dp(14), dp(7));
             tab.setGravity(Gravity.CENTER);
             action(tab, () -> {
-                selectTabVisual(index);
                 category = index;
                 load(index == 1 ? "recent" : index == 2 ? "favorites" : null);
             });
@@ -263,7 +247,6 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
         if (!TextUtils.isEmpty(initialSearch)) {
             search.setText(initialSearch);
         }
-        tabsRow.getChildAt(0).performClick();
         updateNowPlayingBar();
     }
 
@@ -358,6 +341,8 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
 
     @Override protected void onStart() {
         super.onStart();
+        loads.start();
+        load(list);
         NotificationCenter nc = NotificationCenter.getInstance(lib.account);
         nc.addObserver(this, NotificationCenter.messagePlayingDidStart);
         nc.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
@@ -367,6 +352,8 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
     }
 
     @Override protected void onStop() {
+        loads.stop();
+        filterHost.removeCallbacks(filterRunnable);
         NotificationCenter nc = NotificationCenter.getInstance(lib.account);
         nc.removeObserver(this, NotificationCenter.messagePlayingDidStart);
         nc.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
@@ -413,7 +400,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
 
     private void playVisible(boolean shuffle) {
         ArrayList<MessageObject> tracks = new ArrayList<>();
-        for (RowItem row : visibleRows) {
+        for (MusicLibraryFilter.Row<MessageObject> row : visibleRows) {
             if (row.song != null) tracks.add(row.song);
         }
         if (tracks.isEmpty()) return;
@@ -439,23 +426,25 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
     }
 
     private void load(String name) {
+        filterHost.removeCallbacks(filterRunnable);
         group = null;
         list = name;
+        category = MusicLibraryFilter.categoryFor(category, name);
+        selectTabVisual(MusicLibraryFilter.selectedTab(category, name));
         heading.setText("‹  " + (name != null && name.startsWith("list/") ? name.substring(5) : "Yumi Music"));
-        int sequence = ++request;
+        long sequence = loads.next();
         empty.setText(tr("Завантаження…", "Загрузка…", "Loading…"));
-        songs.clear();
+        indexedSongs = Collections.emptyList();
         filter();
         lib.load(name, result -> {
-            if (!isShowing() || sequence != request) return;
+            if (!loads.accepts(sequence)) return;
             empty.setText(tr(
                     "Немає треків. Увімкніть пісню в чаті або додайте її через меню повідомлення.",
                     "Нет треков. Включите песню в чате или добавьте её через меню сообщения.",
                     "No songs yet. Play a track in chat or add one from the message menu."));
-            songs.clear();
-            songs.addAll(result);
-            if (category == 4) Collections.sort(songs, Comparator.comparing(MessageObject::getMusicAuthor, String.CASE_INSENSITIVE_ORDER));
-            if (category == 5) Collections.sort(songs, Comparator.comparing(this::album, String.CASE_INSENSITIVE_ORDER));
+            indexedSongs = MusicLibraryFilter.snapshot(result, category,
+                    MessageObject::getMusicTitle, MessageObject::getMusicAuthor, this::album);
+            filterHost.removeCallbacks(filterRunnable);
             filter();
         });
     }
@@ -466,31 +455,9 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
 
     private void filter() {
         if (adapter == null) return;
-        String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        ArrayList<RowItem> next = new ArrayList<>();
-        LinkedHashMap<String, Integer> counts = new LinkedHashMap<>();
-
-        for (MessageObject m : songs) {
-            if (category == 3 && !m.mediaExists) continue;
-            String title = m.getMusicTitle();
-            String author = m.getMusicAuthor();
-            String searchable = (title + " " + author + (category == 5 ? " " + album(m) : "")).toLowerCase(Locale.ROOT);
-            if (!query.isEmpty() && !searchable.contains(query)) continue;
-            if (category == 4 || category == 5) {
-                String key = category == 4 ? author : album(m);
-                if (group == null) {
-                    counts.put(key, counts.getOrDefault(key, 0) + 1);
-                    continue;
-                }
-                if (!group.equals(key)) continue;
-            }
-            next.add(new RowItem(m));
-        }
-        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-            next.add(new RowItem(entry.getKey(), entry.getValue()));
-        }
-
-        ArrayList<RowItem> old = new ArrayList<>(visibleRows);
+        ArrayList<MusicLibraryFilter.Row<MessageObject>> next = MusicLibraryFilter.project(
+                indexedSongs, category, group, search.getText().toString(), song -> song.mediaExists);
+        ArrayList<MusicLibraryFilter.Row<MessageObject>> old = new ArrayList<>(visibleRows);
         visibleRows.clear();
         visibleRows.addAll(next);
 
@@ -498,13 +465,13 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
             @Override public int getOldListSize() { return old.size(); }
             @Override public int getNewListSize() { return visibleRows.size(); }
             @Override public boolean areItemsTheSame(int o, int n) {
-                RowItem a = old.get(o), b = visibleRows.get(n);
-                if (a.song != null && b.song != null) return a.song.getId() == b.song.getId() && a.song.getDialogId() == b.song.getDialogId();
+                MusicLibraryFilter.Row<MessageObject> a = old.get(o), b = visibleRows.get(n);
+                if (a.song != null && b.song != null) return a.song.currentAccount == b.song.currentAccount && a.song.getId() == b.song.getId() && a.song.getDialogId() == b.song.getDialogId();
                 return a.song == null && b.song == null && TextUtils.equals(a.groupName, b.groupName);
             }
             @Override public boolean areContentsTheSame(int o, int n) {
-                RowItem a = old.get(o), b = visibleRows.get(n);
-                return areItemsTheSame(o, n) && a.groupCount == b.groupCount;
+                MusicLibraryFilter.Row<MessageObject> a = old.get(o), b = visibleRows.get(n);
+                return a.sameContents(b);
             }
         }, false);
         diff.dispatchUpdatesTo(adapter);
@@ -522,7 +489,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
 
     private void onRowClick(int position) {
         if (position < 0 || position >= visibleRows.size()) return;
-        RowItem item = visibleRows.get(position);
+        MusicLibraryFilter.Row<MessageObject> item = visibleRows.get(position);
         if (item.song == null) {
             group = item.groupName;
             heading.setText("‹  " + group);
@@ -530,7 +497,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
             return;
         }
         ArrayList<MessageObject> queue = new ArrayList<>();
-        for (RowItem r : visibleRows) if (r.song != null) queue.add(r.song);
+        for (MusicLibraryFilter.Row<MessageObject> r : visibleRows) if (r.song != null) queue.add(r.song);
         MediaController.getInstance().playMusicQueue(queue, item.song, false);
         dismiss();
         if (!fromPlayer) YumiMusicPlayer.open(activity, null).show();
@@ -538,7 +505,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
 
     private void onRowLongClick(int position) {
         if (position < 0 || position >= visibleRows.size()) return;
-        RowItem item = visibleRows.get(position);
+        MusicLibraryFilter.Row<MessageObject> item = visibleRows.get(position);
         if (item.song == null) return;
         MessageObject m = item.song;
         boolean saved = lib.ids("saved").contains(MusicLibraryController.key(m));
@@ -652,7 +619,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
         }
 
         @Override public void onBindViewHolder(@NonNull LibraryHolder h, int position) {
-            RowItem item = visibleRows.get(position);
+            MusicLibraryFilter.Row<MessageObject> item = visibleRows.get(position);
             if (item.song == null) {
                 h.itemView.setBackground(null);
                 h.cover.setVisibility(View.GONE);
@@ -673,9 +640,9 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
                 h.activeScrim.setVisibility(isCurrent ? View.VISIBLE : View.GONE);
                 h.eq.setVisibility(isCurrent ? View.VISIBLE : View.GONE);
                 h.eq.setPlaying(isCurrent && !MediaController.getInstance().isMessagePaused());
-                h.title.setText(m.getMusicTitle());
+                h.title.setText(item.title);
                 h.downloadedIcon.setVisibility(m.mediaExists ? View.VISIBLE : View.GONE);
-                h.subtitle.setText(m.getMusicAuthor());
+                h.subtitle.setText(item.author);
                 MusicFormatUtils.formatClock((long) Math.max(0, m.getDuration()), h.clockBuf);
                 h.trailing.setText(h.clockBuf);
                 ArtworkManager.bindPalette(h.cover, m, true, null);
@@ -705,7 +672,6 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
                 new YumiGlassSheet(getContext(), dark, animate, accentColor, chosen,
                         count + " " + tr("треків", "треков", "tracks"))
                         .add(VectorIcon.PLAY_FILLED, tr("Відкрити плейлист", "Открыть плейлист", "Open playlist"), () -> {
-                            category = 0;
                             load("list/" + chosen);
                         })
                         .add(VectorIcon.EDIT_PENCIL, tr("Перейменувати", "Переименовать", "Rename"), () ->

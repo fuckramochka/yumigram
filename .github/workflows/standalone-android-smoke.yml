@@ -1,0 +1,93 @@
+name: Standalone Android smoke (opt-in)
+
+on:
+  workflow_run:
+    workflows: [Build Yumigram]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: standalone-android-smoke-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  cold-start:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(github.event.workflow_run.head_commit.message, '[yumi-native-qa]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Verify source SHA and exact opt-in marker
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          [[ "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ $(git rev-parse HEAD) == "$HEAD_SHA" ]]
+          git show -s --format=%B HEAD | grep -F '[yumi-native-qa]' >/dev/null
+
+      - name: Require exactly one official arm64 artifact from the source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
+            jq -e --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .event == "push" and .status == "completed" and .conclusion == "success"
+              and .path == ".github/workflows/build.yml" and .head_branch == "master"
+              and .head_sha == $sha and .repository.full_name == $repo and .head_repository.full_name == $repo
+            ' >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/artifacts?per_page=100" |
+            jq -es --arg sha "$HEAD_SHA" --arg run "$BUILD_RUN" '
+              [.[].artifacts[] | select(.name == "Yumigram-arm64-v8a")] |
+              length == 1 and all(.[];
+                .expired == false and (.workflow_run.id | tostring) == $run
+                and .workflow_run.head_sha == $sha and .workflow_run.head_branch == "master")
+            ' >/dev/null
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Yumigram-arm64-v8a
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          path: ${{ runner.temp }}/standalone-ci-artifact
+
+      - name: Require Linux KVM
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          sudo chown root:"$(id -gn)" /dev/kvm
+          sudo chmod 0660 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Prepare Google SDK using runner's existing license records
+        shell: bash
+        run: |
+          test -s "$ANDROID_HOME/licenses/android-sdk-license"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            'emulator' 'platform-tools' 'build-tools;36.0.0' \
+            'system-images;android-30;google_apis;x86_64' < /dev/null
+
+      - name: Cold-start the original CI build without network
+        shell: bash
+        env:
+          APK_ARTIFACT_DIR: ${{ runner.temp }}/standalone-ci-artifact
+        run: bash Tools/android-smoke/run_standalone_ci.sh "$APK_ARTIFACT_DIR"

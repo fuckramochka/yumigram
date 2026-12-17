@@ -198,6 +198,17 @@ public final class UiStyleManager {
                 && LiteMode.isEnabledSetting(LiteMode.FLAG_LIQUID_GLASS);
     }
 
+    /** Render the translucent variant material only when its glass/blur is actually available. */
+    public static boolean useTranslucentGlassSurface(InterfaceStyle style) {
+        UiVariantProfile target = profile(style);
+        return GlassSurfaceMaterial.useTranslucency(
+                Build.VERSION.SDK_INT,
+                target.glassEffects != UiVariantProfile.GlassEffects.OFF,
+                LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS),
+                SharedConfig.chatBlurEnabled(),
+                isSystemMotionReductionEnabled() || target.reducedMotion);
+    }
+
     /** Theme roles are resolved on demand to honor theme animations and chat-local providers. */
     public static ThemeRoles theme(org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
         return ThemeRoles.resolve(provider);

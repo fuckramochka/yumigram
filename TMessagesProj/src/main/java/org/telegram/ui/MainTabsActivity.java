@@ -282,7 +282,21 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (dialogsActivity != null) dialogsActivity.setYumiMiniPlayerVisible(false);
             yumiMiniPlayer = null;
         }
+        dropSettingsPageForStyleChange();
         super.clearViews();
+    }
+
+    private void dropSettingsPageForStyleChange() {
+        // ViewPagerActivity clears child views but retains their fragment classes.
+        // Only the Settings tab changes its class between Standard and variants.
+        FragmentState state = fragmentsArr.get(POSITION_CALLS_OR_SETTINGS);
+        if (state == null) return;
+        boolean standard = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
+        if ((standard && state.fragment instanceof YumiSettingsActivity)
+                || (!standard && state.fragment instanceof SettingsActivity)) {
+            dropFragmentAtPosition(POSITION_CALLS_OR_SETTINGS);
+        }
     }
 
     private int getEstBackgroundColor() {
@@ -303,6 +317,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public void updateLayout() {
         if (viewPager == null || tabsViewWrapper == null || updateLayoutWrapper == null || composition == null) return;
         boolean shouldUseRail = AndroidUtilities.isTablet();
+        boolean railOnRight = LocaleController.isRTL;
         composition.updateFormFactor(shouldUseRail);
         if (tabletLayout != shouldUseRail) {
             tabletLayout = shouldUseRail;
@@ -311,7 +326,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             FrameLayout.LayoutParams wrapperParams = (FrameLayout.LayoutParams) tabsViewWrapper.getLayoutParams();
             wrapperParams.width = tabletLayout ? dp(88) : LayoutHelper.MATCH_PARENT;
             wrapperParams.height = tabletLayout ? LayoutHelper.MATCH_PARENT : LayoutHelper.WRAP_CONTENT;
-            wrapperParams.gravity = tabletLayout ? Gravity.START | Gravity.TOP : Gravity.BOTTOM;
             tabsViewWrapper.setLayoutParams(wrapperParams);
             FrameLayout.LayoutParams tabsParams = (FrameLayout.LayoutParams) tabsView.getLayoutParams();
             tabsParams.width = LayoutHelper.MATCH_PARENT;
@@ -322,15 +336,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         final int updateHeight = updateLayoutWrapper.isUpdateLayoutVisible() ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
         FrameLayout.LayoutParams wrapperParams = (FrameLayout.LayoutParams) tabsViewWrapper.getLayoutParams();
-        wrapperParams.leftMargin = tabletLayout && !org.telegram.messenger.LocaleController.isRTL ? insetLeft : 0;
-        wrapperParams.rightMargin = tabletLayout && org.telegram.messenger.LocaleController.isRTL ? insetRight : 0;
+        wrapperParams.gravity = tabletLayout ? HomeComposition.railGravity(railOnRight) : Gravity.BOTTOM;
+        wrapperParams.leftMargin = tabletLayout && !railOnRight ? insetLeft : 0;
+        wrapperParams.rightMargin = tabletLayout && railOnRight ? insetRight : 0;
         tabsViewWrapper.setLayoutParams(wrapperParams);
         tabsViewWrapper.setPadding(tabletLayout ? 0 : insetLeft,
                 tabletLayout ? AndroidUtilities.statusBarHeight + dp(10) : 0,
                 tabletLayout ? 0 : insetRight,
                 navigationBarHeight + updateHeight + (tabletLayout ? dp(10) : 0));
         FrameLayout.LayoutParams pagerParams = (FrameLayout.LayoutParams) viewPager.getLayoutParams();
-        boolean railOnRight = org.telegram.messenger.LocaleController.isRTL;
         pagerParams.leftMargin = insetLeft + (tabletLayout ? dp(railOnRight ? 6 : 100) : 0);
         pagerParams.rightMargin = insetRight + (tabletLayout ? dp(railOnRight ? 100 : 6) : 0);
         pagerParams.topMargin = tabletLayout ? dp(6) : 0;
@@ -427,6 +441,31 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 {tabs[INDEX_PROFILE]}
         });
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
+        if (composition != null && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
+            // Local accelerator for keyboards without a center button that supports long press.
+            tabs[INDEX_CHATS].setOnKeyListener((view, keyCode, event) -> {
+                if (keyCode != android.view.KeyEvent.KEYCODE_ENTER
+                        || !event.hasModifiers(android.view.KeyEvent.META_SHIFT_ON)) return false;
+                if (event.getAction() == android.view.KeyEvent.ACTION_UP && !event.isCanceled()) {
+                    openFoldersSelector(view);
+                }
+                return true;
+            });
+            tabs[INDEX_CHATS].setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override
+                public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    int longClick = android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK;
+                    info.removeAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK);
+                    boolean available = hasUsableSpace(getMessagesController().getDialogFilters());
+                    info.setLongClickable(available);
+                    if (available) {
+                        info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                                longClick, getString(R.string.YumiSpacesTitle)));
+                    }
+                }
+            });
+        }
         tabs[INDEX_CONTACTS].setOnLongClickListener(this::openContactsSelector);
         tabs[INDEX_CALLS].setOnLongClickListener(this::openCallsSelector);
         tabs[INDEX_PROFILE].setOnLongClickListener(this::openAccountSelector);
@@ -531,7 +570,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     navigationBarHeight + dp(10));
         }
         contentView.addView(tabsViewWrapper, tabletLayout
-                ? LayoutHelper.createFrame(dp(88), LayoutHelper.MATCH_PARENT, Gravity.START | Gravity.TOP)
+                ? LayoutHelper.createFrame(dp(88), LayoutHelper.MATCH_PARENT, HomeComposition.railGravity(LocaleController.isRTL))
                 : LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
 
         if (composition != null && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL) {
@@ -676,23 +715,41 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private Integer pendingFolderId;
+    private org.telegram.messenger.yumigram.style.YumiSpaceNavigation.Owner pendingSpaceOwner;
+
+    private boolean hasUsableSpace(ArrayList<MessagesController.DialogFilter> filters) {
+        if (filters == null || UserConfig.selectedAccount != currentAccount
+                || UserConfig.getInstance(currentAccount).getClientUserId() <= 0) return false;
+        for (MessagesController.DialogFilter folder : filters) {
+            if (!folder.isDefault() && !folder.locked
+                    && org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, folder.id)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private boolean openFoldersSelector(View anchor) {
         if (getContext() == null || getParentActivity() == null) return false;
         final ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
-        if (filters == null || filters.size() <= 1) return false;
-
-        final ItemOptions o = ItemOptions.makeOptions(this, anchor);
         boolean yumiSpaces = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI;
+        if (filters == null || filters.isEmpty() || !yumiSpaces && filters.size() <= 1) return false;
+
         int[] orderedFilterIndices = yumiSpaces
                 ? org.telegram.messenger.yumigram.style.YumiSpaceOrder.orderedIndices(currentAccount, filters)
                 : null;
+        org.telegram.messenger.yumigram.style.YumiSpaceNavigation.Owner spaceOwner = yumiSpaces
+                ? new org.telegram.messenger.yumigram.style.YumiSpaceNavigation.Owner(
+                        currentAccount, UserConfig.getInstance(currentAccount).getClientUserId()) : null;
+        if (yumiSpaces && !hasUsableSpace(filters)) return false;
+        final ItemOptions o = ItemOptions.makeOptions(this, anchor);
+        final int displayedSpaceId = yumiSpaces && dialogsActivity != null ? dialogsActivity.getDisplayedSpaceId() : -1;
         for (int position = 0; position < filters.size(); position++) {
             int i = orderedFilterIndices == null ? position : orderedFilterIndices[position];
             final MessagesController.DialogFilter folder = filters.get(i);
             if (yumiSpaces && !folder.isDefault()
-                    && !org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, folder.id)) {
+                    && (folder.locked || !org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, folder.id))) {
                 continue;
             }
             final ActionBarMenuSubItem folderItem = new ActionBarMenuSubItem(getParentActivity(), 2, false, false, getResourceProvider());
@@ -717,6 +774,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             final int unreadCount = folder.isDefault()
                     ? MessagesStorage.getInstance(currentAccount).getMainUnreadCount()
                     : folder.unreadCount;
+            final CharSequence spokenTitle = title;
             if (unreadCount > 0) {
                 final SpannableStringBuilder titleWithCounter = new SpannableStringBuilder(title);
                 final int counterStart = titleWithCounter.length();
@@ -730,7 +788,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 title = titleWithCounter;
                 folderItem.setContentDescription(
                         TextUtils.concat(
-                                title,
+                                yumiSpaces ? spokenTitle : title,
                                 "\n",
                                 LocaleController.formatPluralString("AccDescrUnreadCount", unreadCount)
                         )
@@ -742,19 +800,35 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             folderItem.setTextAndIcon(title, 0, new FolderDrawable(getContext(), R.drawable.msg_folders, color));
             folderItem.getTextView().setEmojiColor(getThemedColor(Theme.key_featuredStickers_addButton));
             folderItem.setMinimumWidth(160);
+            if (yumiSpaces) {
+                final boolean selected = displayedSpaceId == folder.id
+                        || folder.isDefault() && displayedSpaceId == 0;
+                folderItem.setFocusable(true);
+                folderItem.setContentDescription(unreadCount > 0 ? folderItem.getContentDescription() : spokenTitle);
+                folderItem.getTextView().setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                folderItem.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                    @Override
+                    public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                        super.onInitializeAccessibilityNodeInfo(host, info);
+                        info.setClassName(android.widget.Button.class.getName());
+                        info.setSelected(selected);
+                    }
+                });
+            }
             folderItem.setOnClickListener(e -> {
                 o.dismiss();
-                openFolder(folder.id);
+                openFolder(folder.id, spaceOwner);
             });
             o.addView(folderItem, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
 //        o.setBlur(true);
-        o.translate(-dp(8), -dp(4));
+        boolean mirror = yumiSpaces && LocaleController.isRTL;
+        o.translate(dp(mirror ? 8 : -8), -dp(4));
         o.setMaxHeight(dp(400));
         final ShapeDrawable bg = Theme.createRoundRectDrawable(dp(28), getThemedColor(Theme.key_windowBackgroundWhite));
         bg.getPaint().setShadowLayer(dp(6), 0, dp(1), Theme.multAlpha(0xFF000000, 0.15f));
         o.setScrimViewBackground(bg);
-        o.setGravity(Gravity.LEFT);
+        o.setGravity(mirror ? Gravity.RIGHT : Gravity.LEFT);
         o.show();
 
         return true;
@@ -828,7 +902,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
     }
 
-    private void openFolder(int folderId) {
+    private boolean ownsSpaceSelection(org.telegram.messenger.yumigram.style.YumiSpaceNavigation.Owner owner) {
+        return owner == null || UserConfig.selectedAccount == currentAccount
+                && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                    == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI
+                && owner.stillOwns(currentAccount, UserConfig.getInstance(currentAccount).getClientUserId());
+    }
+
+    private void openFolder(int folderId, org.telegram.messenger.yumigram.style.YumiSpaceNavigation.Owner owner) {
+        if (!ownsSpaceSelection(owner)) return;
         if (viewPager.getCurrentPosition() == POSITION_CHATS && dialogsActivity != null) {
             dialogsActivity.scrollToFolder(folderId);
         } else {
@@ -836,6 +918,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 prepareDialogsActivity(null);
             }
             pendingFolderId = folderId;
+            pendingSpaceOwner = owner;
             selectTab(POSITION_CHATS, true);
             viewPager.scrollToPosition(POSITION_CHATS);
         }
@@ -981,8 +1064,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 dropFragmentAtPosition(POSITION_PROFILE);
             }
             if (pendingFolderId != null && currentPosition == POSITION_CHATS && dialogsActivity != null) {
-                dialogsActivity.scrollToFolder(pendingFolderId);
+                if (ownsSpaceSelection(pendingSpaceOwner)) dialogsActivity.scrollToFolder(pendingFolderId);
                 pendingFolderId = null;
+                pendingSpaceOwner = null;
             }
         }
 

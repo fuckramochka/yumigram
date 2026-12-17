@@ -1710,6 +1710,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         public boolean updateDialogsOnNextDraw;
         private boolean firstLayout = true;
         private boolean ignoreLayout;
+        // Resolve once per list draw, never once per chat row. Keep the live
+        // rows' display lists in sync when Lite Mode / animator scale changes.
+        private boolean liveGlassRows;
+
+        public boolean hasLiveGlassRows() {
+            return liveGlassRows;
+        }
+
+        public int glassRowBackingColor() {
+            return getThemedColor(initialDialogsType == DIALOGS_TYPE_BOT_REQUEST_PEER
+                    ? Theme.key_windowBackgroundGray : Theme.key_windowBackgroundWhite);
+        }
+
         private final ViewPage parentPage;
         private int appliedPaddingTop;
         private int lastTop;
@@ -1805,6 +1818,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
+            org.telegram.messenger.yumigram.style.InterfaceStyle style =
+                    org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
+            boolean liveGlass = style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS
+                    && isHardwareAccelerated()
+                    && org.telegram.messenger.yumigram.style.UiStyleManager.useTranslucentGlassSurface(style);
+            if (liveGlassRows != liveGlass) {
+                liveGlassRows = liveGlass;
+                for (int i = 0; i < getChildCount(); i++) {
+                    if (getChildAt(i) instanceof DialogCell) {
+                        getChildAt(i).invalidate();
+                    }
+                }
+            }
             canvas.save();
             if (rightFragmentOpenedProgress > 0) {
                 canvas.clipRect(0, 0, AndroidUtilities.lerp(getMeasuredWidth(), dp(RightSlidingDialogContainer.getRightPaddingSize()), rightFragmentOpenedProgress), getMeasuredHeight());
@@ -6769,28 +6795,43 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         int tabId = -1;
         ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
-        for (int i = 0; i < filters.size(); ++i) {
-            if (filters.get(i).id == fid) {
-                tabId = i;
-                break;
+        boolean yumiSpaces = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
+                == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI;
+        if (yumiSpaces) {
+            tabId = org.telegram.messenger.yumigram.style.YumiSpaceNavigation.requested(
+                    filters.size(), fid, i -> filters.get(i).id,
+                    i -> isSelectableYumiSpace(filters.get(i))
+                            && filterTabsView.getStableIdForTabId(i) == filterTabStableId(filters.get(i)));
+            if (tabId < 0) return;
+        } else {
+            for (int i = 0; i < filters.size(); ++i) {
+                if (filters.get(i).id == fid) {
+                    tabId = i;
+                    break;
+                }
             }
         }
 
         int index = tabId < 0 ? filterTabsView.getTabsCount() - 1
                 : filterTabsView.getPositionForTabId(tabId);
-        if (index < 0 && org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
-            index = filterTabsView.getPositionForTabId(filterTabsView.getDefaultTabId());
-        }
         FilterTabsView.Tab tab = filterTabsView.getTab(index);
         if (tab != null) {
             if (viewPages != null && viewPages.length > 0 && viewPages[0].selectedType == tab.id) {
                 return;
             }
             filterTabsView.scrollToTab(tab, index);
-        } else {
+        } else if (!yumiSpaces) {
             filterTabsView.selectLastTab();
         }
+    }
+
+    private static int filterTabStableId(MessagesController.DialogFilter filter) {
+        return filter.isDefault() ? 0 : filter.localId;
+    }
+
+    private boolean isSelectableYumiSpace(MessagesController.DialogFilter filter) {
+        return !filter.locked && (filter.isDefault()
+                || org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, filter.id));
     }
 
     public void switchToCurrentSelectedMode(boolean animated) {
@@ -6854,13 +6895,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         boolean yumiSpaces = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI;
         int displayedFilterCount = 0;
+        boolean hasDefault = false;
+        boolean hasUsableSpace = false;
         for (MessagesController.DialogFilter filter : filters) {
+            if (filter.isDefault()) hasDefault = true;
             if (filter.isDefault() || !yumiSpaces
                     || org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, filter.id)) {
                 displayedFilterCount++;
+                if (!filter.isDefault() && !filter.locked) hasUsableSpace = true;
             }
         }
-        if (filters.size() > 1 && displayedFilterCount > 1) {
+        boolean showTabs = yumiSpaces
+                ? org.telegram.messenger.yumigram.style.YumiSpaceNavigation.showTabs(
+                        displayedFilterCount, hasDefault, hasUsableSpace)
+                : filters.size() > 1 && displayedFilterCount > 1;
+        if (showTabs) {
             if (force || filterTabsView.getVisibility() != View.VISIBLE) {
                 boolean animatedUpdateItems = animated;
                 if (filterTabsView.getVisibility() != View.VISIBLE) {
@@ -6872,18 +6921,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 int id = filterTabsView.getCurrentTabId();
                 int stableId = filterTabsView.getCurrentTabStableId();
                 boolean selectWithStableId = false;
-                if (yumiSpaces && id >= 0 && id < filters.size() && !filters.get(id).isDefault()
-                        && !org.telegram.messenger.yumigram.style.YumiSpaceLabels.isVisible(currentAccount, filters.get(id).id)) {
-                    id = filterTabsView.getDefaultTabId();
-                    stableId = 0;
-                    updateCurrentTab = true;
-                    selectWithStableId = true;
+                // The displayed filter is the source of truth across folder-list refreshes:
+                // adapter indices and DialogFilter.localId can both be regenerated.
+                MessagesController.DialogFilter displayedSpace = yumiSpaces ? getPageFilter(viewPages[0]) : null;
+                int displayedSpaceId = displayedSpace == null ? 0 : displayedSpace.id;
+                if (yumiSpaces) {
                     filterTabsView.resetTabId();
-                    for (int a = 0; a < viewPages.length; a++) {
-                        viewPages[a].selectedType = id;
-                    }
-                }
-                if (id != filterTabsView.getDefaultTabId() && id >= filters.size()) {
+                } else if (id != filterTabsView.getDefaultTabId() && id >= filters.size()) {
                     filterTabsView.resetTabId();
                     selectWithStableId = true;
                 }
@@ -6919,7 +6963,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         filterTabsView.addTab(a, filter.localId, title, titleEntities, noAnimateTitle, false, filters.get(a).locked);
                     }
                 }
-                if (stableId >= 0) {
+                if (yumiSpaces) {
+                    int target = org.telegram.messenger.yumigram.style.YumiSpaceNavigation.restore(
+                            orderedFilterIndices, displayedSpaceId, i -> filters.get(i).id,
+                            i -> filterTabsView.hasTab(i) && isSelectableYumiSpace(filters.get(i)));
+                    if (target >= 0) {
+                        MessagesController.DialogFilter filter = filters.get(target);
+                        filterTabsView.selectTabWithStableId(filterTabStableId(filter));
+                        if (viewPages[0].selectedType != target || filter.id != displayedSpaceId
+                                || !filter.isDefault() && filter != displayedSpace) {
+                            viewPages[0].selectedType = target;
+                            updateCurrentTab = true;
+                        }
+                    }
+                } else if (stableId >= 0) {
                     if (selectWithStableId) {
                         if (!filterTabsView.selectTabWithStableId(stableId)) {
                             while (id >= 0 && !filterTabsView.selectTabWithStableId(filterTabsView.getStableIdForTabId(id))) {
@@ -9325,6 +9382,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return initialDialogsType == DIALOGS_TYPE_DEFAULT && getMessagesController().isFilterUnreadOnly(getMessagesController().selectedDialogFilter[dialogsType == DIALOGS_TYPE_FOLDER2 ? 1 : 0]);
         }
         return false;
+    }
+
+    int getDisplayedSpaceId() {
+        if (viewPages == null || viewPages[0] == null) return -1;
+        MessagesController.DialogFilter displayed = getPageFilter(viewPages[0]);
+        return displayed == null ? 0 : displayed.id;
     }
 
     private MessagesController.DialogFilter getPageFilter(ViewPage page) {

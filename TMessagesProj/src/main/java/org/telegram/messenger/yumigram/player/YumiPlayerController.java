@@ -22,7 +22,8 @@ public class YumiPlayerController {
 
     private static final String TAG = "YumiPlayerController";
     private static final String EQ_PRESET_CUSTOM = "preset_custom";
-    private static final String EQ_PRESET_INDEX = "preset_index";
+    private static final String EQ_PRESET_INDEX = "preset_index"; // Legacy, not portable.
+    private static final String EQ_PRESET_NAME = "preset_name";
     private static final String EQ_PRESET_DEFAULT = "preset_default";
     private static Equalizer equalizer;
     private static java.lang.ref.WeakReference<Runnable> listener = new java.lang.ref.WeakReference<>(null);
@@ -69,12 +70,12 @@ public class YumiPlayerController {
         try {
             lastAudioSessionId = audioSessionId;
             equalizer = new Equalizer(0, audioSessionId);
-            if (equalizer.setEnabled(true) != android.media.audiofx.AudioEffect.SUCCESS)
+            if (!equalizer.hasControl() || equalizer.setEnabled(true) != android.media.audiofx.AudioEffect.SUCCESS)
                 throw new IllegalStateException("Equalizer unavailable");
             restoreCurve();
             org.telegram.messenger.yumigram.YumiDiagnostics.record(org.telegram.messenger.yumigram.YumiDiagnostics.Event.EQ_CONNECTED);
             FileLog.d(TAG + ": Equalizer attached to session " + audioSessionId);
-        } catch (Exception e) {
+        } catch (RuntimeException | LinkageError e) {
             org.telegram.messenger.yumigram.YumiDiagnostics.record(org.telegram.messenger.yumigram.YumiDiagnostics.Event.EQ_FAILED);
             releaseEqualizer();
             FileLog.e(TAG, e);
@@ -92,23 +93,18 @@ public class YumiPlayerController {
     }
 
     private static void restoreCurve() {
+        var saved = savedCurve();
+        if (!saved.isEmpty() || prefs().getBoolean(EQ_PRESET_DEFAULT, false)) applyCurve(saved);
+    }
+
+    private static void applyCurve(java.util.Map<Integer, Integer> curve) {
+        var bands = new java.util.TreeMap<>(curve);
         short[] range = equalizer.getBandLevelRange();
-        var saved = prefs();
-        boolean hasSavedBand = false;
-        for (short i = 0; i < equalizer.getNumberOfBands(); i++) {
-            String key = "hz_" + equalizer.getCenterFreq(i);
-            if (saved.contains(key)) {
-                hasSavedBand = true;
-                equalizer.setBandLevel(i,
-                        (short)Math.max(range[0], Math.min(range[1], saved.getInt(key, 0))));
-            } else if (saved.getBoolean(EQ_PRESET_DEFAULT, false)) {
-                equalizer.setBandLevel(i, (short)Math.max(range[0], Math.min(range[1], 0)));
-            }
+        short count = equalizer.getNumberOfBands();
+        for (short band = 0; band < count; band++) {
+            equalizer.setBandLevel(band,
+                    EqualizerCurvePlan.project(bands, equalizer.getCenterFreq(band), range[0], range[1]));
         }
-        // Older versions stored manual bands without tracking whether a
-        // platform preset had been selected. Such curves should read as custom.
-        if (!saved.contains(EQ_PRESET_CUSTOM) && hasSavedBand)
-            saved.edit().putBoolean(EQ_PRESET_CUSTOM, true).apply();
     }
 
     /** Portable manual bands keyed by center frequency, so devices with different EQ layouts can share them. */
@@ -122,7 +118,7 @@ public class YumiPlayerController {
             try {
                 int frequency = Integer.parseInt(key.substring(3));
                 int gain = (Integer) entry.getValue();
-                if (frequency > 0 && frequency <= 1_000_000 && gain >= -1500 && gain <= 1500)
+                if (EqualizerCurvePlan.validFrequency(frequency) && EqualizerCurvePlan.validGain(gain))
                     result.put(frequency, gain);
             } catch (NumberFormatException ignored) {}
         }
@@ -141,7 +137,7 @@ public class YumiPlayerController {
                 org.telegram.messenger.yumigram.util.YumiLocale.getString(org.telegram.messenger.R.string.YumiEqDefault));
     }
 
-    /** Replaces the saved curve, applying matching bands and neutralizing unmatched device bands. */
+    /** Replaces the saved curve and projects it onto the current device. */
     public static synchronized void restoreSavedCurve(java.util.Map<Integer, Integer> curve) {
         if (org.telegram.messenger.ApplicationLoader.applicationContext == null) return;
         var settings = prefs();
@@ -151,27 +147,16 @@ public class YumiPlayerController {
         if (curve != null) for (java.util.Map.Entry<Integer, Integer> entry : curve.entrySet()) {
             Integer frequency = entry.getKey();
             Integer gain = entry.getValue();
-            if (frequency == null || gain == null || frequency <= 0 || frequency > 1_000_000
-                    || gain < -1500 || gain > 1500) continue;
+            if (frequency == null || gain == null || !EqualizerCurvePlan.validFrequency(frequency)
+                    || !EqualizerCurvePlan.validGain(gain)) continue;
             accepted.put(frequency, gain);
             editor.putInt("hz_" + frequency, gain);
         }
-        editor.apply();
-        prefs().edit().putBoolean(EQ_PRESET_CUSTOM, !accepted.isEmpty())
+        editor.putBoolean(EQ_PRESET_CUSTOM, !accepted.isEmpty())
                 .putBoolean(EQ_PRESET_DEFAULT, accepted.isEmpty())
-                .remove(EQ_PRESET_INDEX).apply();
+                .remove(EQ_PRESET_INDEX).remove(EQ_PRESET_NAME).apply();
         try {
-            if (equalizer != null && equalizer.hasControl()) {
-                short[] range = equalizer.getBandLevelRange();
-                for (short band = 0; band < equalizer.getNumberOfBands(); band++) {
-                    Integer gain = accepted.get((int) equalizer.getCenterFreq(band));
-                    // A band absent from the imported device-independent curve
-                    // has no saved intent on this device; neutralize it instead
-                    // of leaving a stale value from the curve being replaced.
-                    int target = gain == null ? 0 : gain;
-                    equalizer.setBandLevel(band, (short) Math.max(range[0], Math.min(range[1], target)));
-                }
-            }
+            if (equalizer != null && equalizer.hasControl()) applyCurve(accepted);
         } catch (RuntimeException error) {
             FileLog.e(TAG + ": Could not apply imported equalizer curve", error);
         }
@@ -204,11 +189,24 @@ public class YumiPlayerController {
             } else if (saved.getBoolean(EQ_PRESET_CUSTOM, false)) {
                 currentPreset = -1;
             } else {
-                int systemPreset = eq.getCurrentPreset();
-                int storedPreset = saved.getInt(EQ_PRESET_INDEX, systemPreset);
-                currentPreset = storedPreset >= 0 && storedPreset < presets.length
-                        ? storedPreset : systemPreset;
+                var bands = savedCurve();
+                if (bands.isEmpty()) {
+                    int systemPreset = eq.getCurrentPreset();
+                    currentPreset = systemPreset >= 0 && systemPreset < presets.length ? systemPreset : -1;
+                } else {
+                    currentPreset = EqualizerCurvePlan.presetIndex(saved.getString(EQ_PRESET_NAME, null),
+                            presets, bands, frequency);
+                }
             }
+        }
+
+        private void saveCurrentBands(boolean custom, String presetName) {
+            var storage = prefs();
+            var editor = storage.edit();
+            for (String key : storage.getAll().keySet()) if (key.startsWith("hz_")) editor.remove(key);
+            for (int i = 0; i < gain.length; i++) editor.putInt("hz_" + frequency[i], gain[i]);
+            editor.putBoolean(EQ_PRESET_CUSTOM, custom).putBoolean(EQ_PRESET_DEFAULT, false)
+                    .remove(EQ_PRESET_INDEX).putString(EQ_PRESET_NAME, presetName).apply();
         }
 
         public boolean adjust(int index, int value) {
@@ -217,10 +215,7 @@ public class YumiPlayerController {
                 try {
                     source.setBandLevel((short)index, (short)value);
                     gain[index] = value;
-                    prefs().edit().putInt("hz_" + frequency[index], value)
-                            .putBoolean(EQ_PRESET_CUSTOM, true)
-                            .putBoolean(EQ_PRESET_DEFAULT, false)
-                            .remove(EQ_PRESET_INDEX).apply();
+                    saveCurrentBands(true, null);
                     return true;
                 } catch (RuntimeException e) { FileLog.e(e); return false; }
             }
@@ -231,14 +226,8 @@ public class YumiPlayerController {
                 if (source != equalizer || index < 0 || index >= presets.length) return false;
                 try {
                     source.usePreset((short)index);
-                    var editor = prefs().edit();
-                    for (short i = 0; i < gain.length; i++) {
-                        gain[i] = source.getBandLevel(i);
-                        editor.putInt("hz_" + frequency[i], gain[i]);
-                    }
-                    editor.putBoolean(EQ_PRESET_CUSTOM, false).putBoolean(EQ_PRESET_DEFAULT, false)
-                            .putInt(EQ_PRESET_INDEX, index);
-                    editor.apply();
+                    for (short i = 0; i < gain.length; i++) gain[i] = source.getBandLevel(i);
+                    saveCurrentBands(false, presets[index]);
                     return true;
                 } catch (RuntimeException e) { FileLog.e(e); return false; }
             }
@@ -258,14 +247,15 @@ public class YumiPlayerController {
      * Releases active equalizer instance.
      */
     public static synchronized void releaseEqualizer() {
-        if (equalizer != null) {
+        Equalizer old = equalizer;
+        equalizer = null;
+        lastAudioSessionId = 0;
+        if (old != null) {
             try {
-                equalizer.release();
-            } catch (Exception e) {
+                old.release();
+            } catch (RuntimeException | LinkageError e) {
                 FileLog.e(TAG, e);
             }
-            equalizer = null;
-            lastAudioSessionId = 0;
         }
     }
 

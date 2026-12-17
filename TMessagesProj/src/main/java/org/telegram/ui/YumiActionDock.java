@@ -138,6 +138,19 @@ final class YumiActionDock {
         return line;
     }
 
+    private void renderAfterKeyboardAction(View action, String fallbackTag) {
+        // Preserve input focus only. Do not steal touch-exploration focus or enter touch mode.
+        String focusedTag = action.isFocused() ? (String) action.getTag() : null;
+        render();
+        if (focusedTag == null) return;
+        View replacement = content.findViewWithTag(focusedTag);
+        if (replacement == null || !replacement.isEnabled()) {
+            replacement = fallbackTag == null ? null : content.findViewWithTag(fallbackTag);
+        }
+        if (replacement == null || !replacement.isEnabled()) replacement = content.findViewWithTag("edit");
+        if (replacement != null) replacement.requestFocus();
+    }
+
     private void render() {
         content.removeAllViews();
         LinearLayout header = row();
@@ -145,6 +158,8 @@ final class YumiActionDock {
         title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         add(header, title, 1);
         TextView edit = label(YumiLocale.getString(editing ? R.string.Done : R.string.Edit), 15, Theme.key_windowBackgroundWhiteBlueText);
+        edit.setTag("edit");
+        edit.setFocusable(true);
         edit.setOnClickListener(v -> {
             if (!ensureAccountCurrent()) {
                 if (sheet != null) sheet.dismiss();
@@ -168,7 +183,7 @@ final class YumiActionDock {
                 }
             }
             editing = !editing;
-            render();
+            renderAfterKeyboardAction(v, null);
         });
         add(header, edit, 0);
         if (editing) {
@@ -188,6 +203,7 @@ final class YumiActionDock {
                 LinearLayout reorderRow = new LinearLayout(context);
                 reorderRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
                 int index = modules.indexOf(m);
+                String toggleTag = m.name() + ":toggle";
                 line.setOnDragListener((target, event) -> {
                     if (event.getAction() == DragEvent.ACTION_DRAG_STARTED)
                         return event.getLocalState() instanceof Module && modules.contains(m);
@@ -238,21 +254,24 @@ final class YumiActionDock {
                 }
                 if (index > 0) {
                     ImageView up = moveButton(R.drawable.caption_arrow_up, R.string.YumiDockUp);
+                    up.setTag(m.name() + ":up");
                     up.setOnClickListener(v -> {
                         java.util.Collections.swap(modules, index, index - 1);
-                        render();
+                        renderAfterKeyboardAction(v, toggleTag);
                     });
                     addReorderControl(reorderRow, up, name.getText());
                 }
                 if (index >= 0 && index < modules.size() - 1) {
                     ImageView down = moveButton(R.drawable.caption_arrow_down, R.string.YumiDockDown);
+                    down.setTag(m.name() + ":down");
                     down.setOnClickListener(v -> {
                         java.util.Collections.swap(modules, index, index + 1);
-                        render();
+                        renderAfterKeyboardAction(v, toggleTag);
                     });
                     addReorderControl(reorderRow, down, name.getText());
                 }
                 android.widget.CheckBox check = new android.widget.CheckBox(context);
+                check.setTag(toggleTag);
                 check.setMinWidth(dp(48));
                 check.setMinHeight(dp(48));
                 check.setContentDescription(name.getText());
@@ -260,7 +279,7 @@ final class YumiActionDock {
                 check.setEnabled(index < 0 || modules.size() > 1);
                 check.setOnClickListener(v -> {
                     if (index < 0) modules.add(m); else modules.remove(m);
-                    render();
+                    renderAfterKeyboardAction(v, "edit");
                 });
                 LinearLayout.LayoutParams toggle = new LinearLayout.LayoutParams(dp(48), -2);
                 toggle.setMarginEnd(dp(4));
@@ -270,10 +289,12 @@ final class YumiActionDock {
                 }
             }
             TextView reset = label(YumiLocale.getString(R.string.Reset), 15, Theme.key_windowBackgroundWhiteBlueText);
+            reset.setTag("reset");
+            reset.setFocusable(true);
             reset.setOnClickListener(v -> {
                 modules.clear();
                 modules.addAll(Arrays.asList(Module.values()));
-                render();
+                renderAfterKeyboardAction(v, null);
             });
             content.addView(reset);
             return;
@@ -390,6 +411,7 @@ final class YumiActionDock {
         glyph.setParent(toggle);
         toggle.setBackground(Theme.createRoundRectDrawable(dp(24), Theme.getColor(
                 Theme.key_featuredStickers_addButton, host.getResourceProvider())));
+        toggle.setFocusable(true);
         toggle.setContentDescription(YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
         toggle.setOnClickListener(v -> {
             if (!ensureAccountCurrent()) { sheet.dismiss(); return; }
