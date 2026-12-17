@@ -71,7 +71,7 @@ public final class YumiMusicPlayer extends Dialog implements
     private final StringBuilder remainingBuf = new StringBuilder(10);
 
     private boolean paused, lyricsRequested, frameRunning;
-    private long lastSyncPosMs, lastSyncUptimeMs;
+    private final PlayerPositionClock positionClock = new PlayerPositionClock();
     private long lastDisplayedSec = -1;
     private int currentAccent = 0xff9a586a;
     private MessageObject song, picking;
@@ -116,6 +116,7 @@ public final class YumiMusicPlayer extends Dialog implements
     };
 
     private final Handler repeatSeekHandler = new Handler(Looper.getMainLooper());
+    private final TrackSeekGesture<MessageObject> scrubGesture = new TrackSeekGesture<>();
 
     public static Dialog open(Context c, Theme.ResourcesProvider provider) {
         MessageObject song = MediaController.getInstance().getPlayingMessageObject();
@@ -325,12 +326,14 @@ public final class YumiMusicPlayer extends Dialog implements
         seek.setContentDescription(tr("Перемотка", "Перемотка", "Seek"));
         seek.setListener(new YumiSeekBar.Listener() {
             @Override public void onStartScrub() {
+                scrubGesture.begin(song, media.getPlayingMessageObject());
                 scrubHint.setVisibility(View.INVISIBLE);
                 if (animate) timesRow.animate().translationY(dp(3)).setDuration(140).start();
             }
             @Override public void onScrub(float progress, float precision) {
-                if (song == null) return;
-                long ms = Math.round(song.getDuration() * 1000.0 * progress);
+                MessageObject target = scrubGesture.preview(song, media.getPlayingMessageObject());
+                if (target == null) return;
+                long ms = Math.round(target.getDuration() * 1000.0 * progress);
                 updateTimestamps(ms, true);
                 if (precision < 0.99f) {
                     scrubHint.setText(precision <= 0.3f
@@ -342,14 +345,22 @@ public final class YumiMusicPlayer extends Dialog implements
                 }
             }
             @Override public void onFinishScrub(float progress) {
-                scrubHint.setVisibility(View.INVISIBLE);
-                if (animate) timesRow.animate().translationY(0f).setDuration(180).start();
-                if (song == null) return;
-                media.seekToProgress(song, progress);
-                long ms = Math.round(song.getDuration() * 1000.0 * progress);
-                lastSyncPosMs = ms;
-                lastSyncUptimeMs = SystemClock.uptimeMillis();
+                clearScrubHint();
+                MessageObject target = scrubGesture.finish(song, media.getPlayingMessageObject());
+                if (target == null || !media.seekToProgress(target, progress)
+                        || !TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())) {
+                    restoreScrubPosition();
+                    return;
+                }
+                long ms = Math.round(target.getDuration() * 1000.0 * progress);
+                positionClock.anchor(ms, SystemClock.uptimeMillis());
+                updateTimestamps(ms, true);
                 if (mode == 1) lyrics.update(ms);
+            }
+            @Override public void onCancelScrub() {
+                scrubGesture.cancel();
+                clearScrubHint();
+                restoreScrubPosition();
             }
         });
         body.addView(seek, -1, dp(30));
@@ -572,22 +583,42 @@ public final class YumiMusicPlayer extends Dialog implements
         return chip;
     }
 
+    private void clearScrubHint() {
+        scrubHint.setVisibility(View.INVISIBLE);
+        if (animate) timesRow.animate().translationY(0f).setDuration(180).start();
+    }
+
+    private void restoreScrubPosition() {
+        if (TrackSeekGesture.isCurrent(song, song, media.getPlayingMessageObject())) {
+            syncPositionFromPlayer(true);
+        }
+    }
+
     private void attachHoldFastSeek(View btn, long deltaMs) {
         btn.setOnLongClickListener(v -> {
-            if (song == null) return false;
+            final MessageObject target = song;
+            if (!TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())) return false;
             String hintText = deltaMs < 0 ? "−10s" : "+10s";
             Runnable task = new Runnable() {
                 @Override public void run() {
-                    if (!v.isPressed() || song == null) {
+                    if (!v.isPressed() || !isShowing()
+                            || !TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())) {
                         scrubHint.setVisibility(View.INVISIBLE);
                         return;
                     }
-                    long cur = Math.max(0, media.getCurrentPosition());
-                    long dur = Math.max(1000L, (long) (song.getDuration() * 1000.0));
+                    long cur = media.getProgressMs(target);
+                    if (cur < 0) {
+                        restoreScrubPosition();
+                        return;
+                    }
+                    long dur = Math.max(1000L, (long) (target.getDuration() * 1000.0));
                     long next = Math.max(0, Math.min(dur - 500, cur + deltaMs));
-                    media.seekToProgressMs(song, next);
-                    lastSyncPosMs = next;
-                    lastSyncUptimeMs = SystemClock.uptimeMillis();
+                    if (!media.seekToProgressMs(target, next)
+                            || !TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())) {
+                        restoreScrubPosition();
+                        return;
+                    }
+                    positionClock.anchor(next, SystemClock.uptimeMillis());
                     updateTimestamps(next, true);
                     scrubHint.setText(hintText);
                     scrubHint.setVisibility(View.VISIBLE);
@@ -881,8 +912,15 @@ public final class YumiMusicPlayer extends Dialog implements
 
     private void bind(MessageObject current) {
         boolean trackChanged = song != null && song != current;
+        if (trackChanged) {
+            seek.cancelScrub();
+            scrubGesture.cancel();
+            repeatSeekHandler.removeCallbacksAndMessages(null);
+            clearScrubHint();
+        }
         repository.cancel();
         song = current;
+        positionClock.reset(SystemClock.uptimeMillis());
         info = media.getAudioInfo();
         lyricsRequested = false;
         lastDisplayedSec = -1;
@@ -985,18 +1023,21 @@ public final class YumiMusicPlayer extends Dialog implements
     }
 
     private void syncPositionFromPlayer(boolean forceTime) {
-        if (song == null) return;
-        long pos = Math.max(0, media.getCurrentPosition());
-        lastSyncPosMs = pos;
-        lastSyncUptimeMs = SystemClock.uptimeMillis();
-        seek.setBuffering(media.isAudioBuffering());
+        if (!TrackSeekGesture.isCurrent(song, song, media.getPlayingMessageObject())) return;
+        long pos = positionClock.anchor(media.getProgressMs(song), SystemClock.uptimeMillis());
+        seek.setBuffering(media.isAudioBuffering() || media.isDownloadingCurrentMessage());
         if (!seek.isDragging()) {
-            double durMs = Math.max(1000.0, song.getDuration() * 1000.0);
-            seek.setProgress((float) (pos / durMs));
+            long durMs = displayedDurationMs();
+            seek.setProgress((float) (pos / (double) durMs));
             seek.setBufferedProgress(song.bufferedProgress);
             updateTimestamps(pos, forceTime);
         }
         if (mode == 1) lyrics.update(pos);
+    }
+
+    private long displayedDurationMs() {
+        long decoded = media.getDuration();
+        return decoded > 0 ? decoded : Math.max(1000L, Math.round(song.getDuration() * 1000.0));
     }
 
     private void syncFrameTicker() {
@@ -1019,12 +1060,12 @@ public final class YumiMusicPlayer extends Dialog implements
         }
         if (now != song) bind(now);
         long uptime = SystemClock.uptimeMillis();
-        float speed = Math.max(0.25f, media.getPlaybackSpeed(true));
-        long interpolatedMs = lastSyncPosMs + Math.round((uptime - lastSyncUptimeMs) * speed);
-        long maxMs = Math.max(1000L, (long) (song.getDuration() * 1000.0));
-        if (interpolatedMs > maxMs) interpolatedMs = maxMs;
+        boolean buffering = media.isAudioBuffering() || media.isDownloadingCurrentMessage();
+        long maxMs = displayedDurationMs();
+        long interpolatedMs = Math.min(maxMs, positionClock.frame(uptime, !buffering && !media.isMessagePaused(),
+                media.getPlaybackSpeed(true), () -> media.getProgressMs(now)));
 
-        seek.setBuffering(media.isAudioBuffering());
+        seek.setBuffering(buffering);
         if (!seek.isDragging()) {
             seek.setProgress((float) (interpolatedMs / (double) maxMs));
             seek.setBufferedProgress(song.bufferedProgress);
@@ -1069,6 +1110,8 @@ public final class YumiMusicPlayer extends Dialog implements
     }
 
     @Override protected void onStop() {
+        seek.cancelScrub();
+        scrubGesture.cancel();
         frameRunning = false;
         Choreographer.getInstance().removeFrameCallback(this);
         repeatSeekHandler.removeCallbacksAndMessages(null);
@@ -1174,6 +1217,13 @@ public final class YumiMusicPlayer extends Dialog implements
                 bigReadout.setText(String.format(Locale.ROOT, "%.2f×", sp));
                 refreshPills[0].run();
             }
+            @Override public void onCancelScrub() {
+                float sp = media.getPlaybackSpeed(true);
+                activeSpeed[0] = sp;
+                slider.setProgress((sp - 0.5f) / 1.5f);
+                bigReadout.setText(String.format(Locale.ROOT, "%.2f×", sp));
+                refreshPills[0].run();
+            }
             @Override public void onFinishScrub(float p) {
                 float sp = Math.round((0.5f + p * 1.5f) * 10f) / 10f;
                 activeSpeed[0] = sp;
@@ -1235,11 +1285,18 @@ public final class YumiMusicPlayer extends Dialog implements
                 updateSleepChip();
             });
         }
-        sheet.add(VectorIcon.SLEEP_MOON, tr("До кінця треку", "До конца трека", "End of current track"),
-                null, endTrack, () -> {
-                    YumiPlayerController.setSleepAfterCurrentTrack(true);
-                    updateSleepChip();
-                });
+        final MessageObject selectedTrack = song;
+        if (YumiPlayerController.canSleepAfterCurrentTrack(selectedTrack)) {
+            sheet.add(VectorIcon.SLEEP_MOON, tr("До кінця треку", "До конца трека", "End of current track"),
+                    null, endTrack, () -> {
+                        if (!YumiPlayerController.startSleepAfterCurrentTrack(selectedTrack)) {
+                            Toast.makeText(activity, tr("Поточний трек змінився або недоступний",
+                                    "Текущий трек сменился или недоступен",
+                                    "The current track changed or is unavailable"), Toast.LENGTH_SHORT).show();
+                        }
+                        updateSleepChip();
+                    });
+        }
         for (int mins : new int[]{10, 15, 30, 45, 60}) {
             sheet.add(VectorIcon.SLEEP_MOON, mins + " " + tr("хвилин", "минут", "minutes"),
                     null, false, () -> {
@@ -1511,6 +1568,7 @@ public final class YumiMusicPlayer extends Dialog implements
             return;
         }
         if (id == NotificationCenter.messagePlayingSpeedChanged) {
+            syncPositionFromPlayer(true);
             updateInfoChips();
             return;
         }

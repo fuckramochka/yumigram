@@ -2703,6 +2703,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             return;
         }
 
+        YumiPlayerController.clearSleepAfterCurrentTrack();
+
         if (audioPlayer != null) {
             if (reporter != null) {
                 reporter.destroy();
@@ -4166,20 +4168,30 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 }
                 int tag = ++playerNum;
                 audioPlayer.setDelegate(new VideoPlayer.VideoPlayerDelegate() {
+                    private boolean pausedAtSleepEnd;
+
                     @Override
                     public void onStateChanged(boolean playWhenReady, int playbackState) {
                         if (tag != playerNum) {
                             return;
                         }
+                        if (pausedAtSleepEnd) {
+                            if (playWhenReady && playbackState == ExoPlayer.STATE_READY) {
+                                pausedAtSleepEnd = false;
+                            } else {
+                                // pause/seek can report ENDED again before reaching the start.
+                                return;
+                            }
+                        }
                         if (playbackState == ExoPlayer.STATE_ENDED || (playbackState == ExoPlayer.STATE_IDLE || playbackState == ExoPlayer.STATE_BUFFERING) && playWhenReady && messageObject.audioProgress >= 0.999f) {
                             messageObject.audioProgress = 1f;
                             NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingProgressDidChanged, messageObject.getId(), 0);
-                            final boolean restored = restoreMusicPlaylistState();
-                            if (!restored) {
-                                if (messageObject.isMusic() && YumiPlayerController.consumeSleepAfterCurrentTrack()) {
-                                    pauseMessage(messageObject);
-                                    seekToProgress(messageObject, 0f);
-                                } else if (!playlist.isEmpty() && (playlist.size() > 1 || !messageObject.isVoice())) {
+                            if (YumiPlayerController.consumeSleepAfterCurrentTrack(messageObject, getLocalMusicSource(messageObject))) {
+                                pausedAtSleepEnd = true;
+                                pauseMessage(messageObject, false);
+                                seekToProgress(messageObject, 0f);
+                            } else if (!restoreMusicPlaylistState()) {
+                                if (!playlist.isEmpty() && (playlist.size() > 1 || !messageObject.isVoice())) {
                                     playNextMessageWithoutOrder(true);
                                 } else {
                                     cleanupPlayer(true, hasNoNextVoiceOrRoundVideoMessage(), messageObject.isVoice(), false);
@@ -4458,6 +4470,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
     private boolean ignorePlayerUpdate;
     public void syncCastedPlayer() {
+        if (CastSync.isActive()) YumiPlayerController.clearSleepAfterCurrentTrack();
         if (playingMessageObject == null) return;
 
         ignorePlayerUpdate = true;
@@ -4478,6 +4491,14 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         setPlayerVolume();
 
         ignorePlayerUpdate = false;
+    }
+
+    /** Generation of the local decoder, without retaining or exposing the player instance. */
+    public long getLocalMusicSource(MessageObject track) {
+        if (track == null || track != playingMessageObject || !track.isMusic() || audioPlayer == null
+                || downloadingCurrentMessage || CastSync.isActive()
+                || ChromecastController.getInstance().isCasting()) return 0;
+        return Integer.toUnsignedLong(playerNum);
     }
 
     public long getCurrentPosition() {

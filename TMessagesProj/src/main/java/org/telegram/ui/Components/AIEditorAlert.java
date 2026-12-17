@@ -1273,6 +1273,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
 
         AlwaysCell(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context, 21, false, resourcesProvider);
+            disableAdaptiveTextLayout();
         }
 
         void setSubtitle(CharSequence sub, boolean animated) {

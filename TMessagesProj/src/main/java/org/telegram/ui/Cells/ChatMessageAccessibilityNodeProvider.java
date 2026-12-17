@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Cells;
 
+import com.exteragram.messenger.badges.UserBadgeSpan;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.formatPluralString;
 import static org.telegram.messenger.LocaleController.formatString;
@@ -535,6 +537,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
                 String content = UserObject.getUserName(cell.currentUser);
                 CharSequence badgeTitle = cell.getYumigramBadgeAccessibilityTitle();
                 if (!TextUtils.isEmpty(badgeTitle)) content += ", " + badgeTitle;
+                cell.addYumigramBadgeAccessibilityAction(info);
                 info.setText(content);
                 rect.set((int) cell.nameX, (int) cell.nameY, (int) (cell.nameX + cell.nameWidth), (int) (cell.nameY + (cell.nameLayout != null ? cell.nameLayout.getHeight() : 10)));
                 info.setBoundsInParent(rect);
@@ -901,6 +904,9 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
 
     @Override
     public boolean performAction(int virtualViewId, int action, Bundle arguments) {
+        if (UserBadgeSpan.isBadgeAccessibilityAction(action)) {
+            return virtualViewId == PROFILE && cell.performYumigramBadgeAccessibilityAction(action);
+        }
         if (virtualViewId == HOST_VIEW_ID) {
             cell.performAccessibilityAction(action, arguments);
         } else {

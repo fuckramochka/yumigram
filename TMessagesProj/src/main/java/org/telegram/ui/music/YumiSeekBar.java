@@ -22,6 +22,7 @@ final class YumiSeekBar extends View {
         void onStartScrub();
         void onScrub(float progress, float precisionScale);
         void onFinishScrub(float progress);
+        default void onCancelScrub() {}
     }
 
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -41,6 +42,7 @@ final class YumiSeekBar extends View {
     private boolean buffering;
     private float lastTouchX;
     private float startTouchY;
+    private float startProgress;
     private float lastPrecision = 1f;
     private final int ink;
     private final boolean dark;
@@ -99,6 +101,15 @@ final class YumiSeekBar extends View {
         }
     }
 
+    void cancelScrub() {
+        if (!dragging) return;
+        dragging = false;
+        progress = startProgress;
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        if (listener != null) listener.onCancelScrub();
+        invalidate();
+    }
+
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         int w = getWidth();
@@ -106,6 +117,7 @@ final class YumiSeekBar extends View {
         switch (action) {
             case MotionEvent.ACTION_DOWN:
                 dragging = true;
+                startProgress = progress;
                 lastTouchX = event.getX();
                 startTouchY = event.getY();
                 lastPrecision = 1f;
@@ -136,8 +148,11 @@ final class YumiSeekBar extends View {
                 if (listener != null) listener.onScrub(progress, precision);
                 invalidate();
                 return true;
-            case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
+                if (!dragging) return false;
+                cancelScrub();
+                return true;
+            case MotionEvent.ACTION_UP:
                 if (!dragging) return false;
                 dragging = false;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
@@ -227,7 +242,10 @@ final class YumiSeekBar extends View {
             float v = Math.max(0f, Math.min(1f, arguments.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, progress)));
             progress = v;
             invalidate();
-            if (listener != null) listener.onFinishScrub(v);
+            if (listener != null) {
+                listener.onStartScrub();
+                listener.onFinishScrub(v);
+            }
             return true;
         }
         return super.performAccessibilityAction(action, arguments);

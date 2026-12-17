@@ -13,6 +13,7 @@ import android.text.style.ReplacementSpan;
 import android.view.View;
 import android.view.MotionEvent;
 import android.view.ViewParent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -31,7 +32,14 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 
 public final class UserBadgeSpan extends ReplacementSpan {
+    // A custom accessibility ID, scoped to one bound span rather than a
+    // reusable View. Android framework/resource actions are outside this range.
+    private static final int BADGE_ACTION_NAMESPACE = 0x02000000;
+    private static final int BADGE_ACTION_MASK = 0x00FFFFFF;
+    private static int nextBadgeAction;
+    private int badgeAction;
     private final int badge;
+    private final long userId;
     private final YumiBadgeDrawable mark;
     private final WeakReference<View> host;
     private final Rect visibleBounds = new Rect();
@@ -42,7 +50,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
 
     public static UserBadgeSpan forUser(View host, long userId) {
         int badge = UserBadges.badgeFor(userId);
-        return badge == 0 ? null : new UserBadgeSpan(host, badge);
+        return badge == 0 ? null : new UserBadgeSpan(host, userId, badge);
     }
 
     private static final int[] TITLES = {R.string.YumigramBadgeTitle, R.string.YumigramBadgeFrame,
@@ -57,6 +65,30 @@ public final class UserBadgeSpan extends ReplacementSpan {
 
     public CharSequence accessibleTitle() {
         return LocaleController.getString(TITLES[badge]);
+    }
+
+    public boolean isCurrentFor(long ownerId) {
+        return ownerId > 0 && ownerId == userId && UserBadges.badgeFor(ownerId) == badge;
+    }
+
+    public void addAccessibilityAction(AccessibilityNodeInfo info, long ownerId) {
+        if (!isCurrentFor(ownerId)) return;
+        if (badgeAction == 0) {
+            badgeAction = BADGE_ACTION_NAMESPACE | (++nextBadgeAction & BADGE_ACTION_MASK);
+        }
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(badgeAction,
+                LocaleController.getString(R.string.YumigramBadgeAboutAction)));
+    }
+
+    public static boolean isBadgeAccessibilityAction(int action) {
+        return (action & ~BADGE_ACTION_MASK) == BADGE_ACTION_NAMESPACE;
+    }
+
+    public boolean performBadgeAccessibilityAction(View view, long ownerId, int action) {
+        if (badgeAction == 0 || badgeAction != action || host.get() != view
+                || !view.isAttachedToWindow() || !isCurrentFor(ownerId)) return false;
+        open(view);
+        return true;
     }
 
     public static void showInfo(View host, int badge) {
@@ -166,15 +198,17 @@ public final class UserBadgeSpan extends ReplacementSpan {
 
     public static final class Tap {
         private final RectF target = new RectF();
-        private boolean tracking;
-        private int badgeId;
+        private UserBadgeSpan drawnBadge;
+        private UserBadgeSpan pressedBadge;
+        private int activePointer = -1;
 
         public void clear() {
             target.setEmpty();
+            drawnBadge = null;
         }
 
         public void draw(UserBadgeSpan badge, Canvas canvas, float x, float center, Paint paint) {
-            badgeId = badge.badge;
+            drawnBadge = badge;
             final float half = badge.height(paint) / 2f;
             target.set(x, center - half, x + badge.width(paint), center + half);
             badge.drawAt(canvas, x, center, paint);
@@ -182,18 +216,37 @@ public final class UserBadgeSpan extends ReplacementSpan {
 
         public boolean handle(View host, MotionEvent event) {
             int action = event.getActionMasked();
-            boolean hit = target.contains(event.getX(), event.getY());
-            if (action == MotionEvent.ACTION_DOWN) tracking = hit;
-            if (!tracking) return false;
+            if (action == MotionEvent.ACTION_DOWN) {
+                pressedBadge = drawnBadge != null && target.contains(event.getX(), event.getY()) ? drawnBadge : null;
+                activePointer = pressedBadge == null ? -1 : event.getPointerId(0);
+                return pressedBadge != null;
+            }
+            if (activePointer == -1) return false;
+            int pointerIndex = event.findPointerIndex(activePointer);
+            // A normal redraw replaces the hit rectangle but keeps the same span. A
+            // recycled row, revoked badge, or dragged-off pointer must not open it.
+            if (pressedBadge != drawnBadge || pointerIndex < 0
+                    || !target.contains(event.getX(pointerIndex), event.getY(pointerIndex))) {
+                pressedBadge = null;
+            }
+            if (action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(event.getActionIndex()) == activePointer) {
+                pressedBadge = null;
+            }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                tracking = false;
-                if (action == MotionEvent.ACTION_UP && hit) showInfo(host, badgeId);
+                UserBadgeSpan selected = pressedBadge;
+                activePointer = -1;
+                pressedBadge = null;
+                if (action == MotionEvent.ACTION_UP && selected != null
+                        && UserBadges.badgeFor(selected.userId) == selected.badge) {
+                    selected.open(host);
+                }
             }
             return true;
         }
     }
 
-    private UserBadgeSpan(View host, int badge) {
+    private UserBadgeSpan(View host, long userId, int badge) {
+        this.userId = userId;
         this.badge = Math.max(1, Math.min(3, badge));
         this.host = new WeakReference<>(host);
         mark = new YumiBadgeDrawable(this.badge);
@@ -208,7 +261,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
         if (badge == 0 || TextUtils.isEmpty(name)) {
             return paint == null ? name : TextUtils.ellipsize(name, paint, width, TextUtils.TruncateAt.END);
         }
-        UserBadgeSpan span = new UserBadgeSpan(host, badge);
+        UserBadgeSpan span = new UserBadgeSpan(host, id, badge);
         if (paint != null) {
             int remaining = width - span.getSize(paint, "", 0, 0, null);
             if (remaining <= 0) return TextUtils.ellipsize(name, paint, width, TextUtils.TruncateAt.END);

@@ -8,4 +8,5 @@
     <string name="YumiBadgeSoft">Лёгкая анимация</string>
     <string name="YumiBadgeFull">Полная анимация</string>
     <string name="YumiBadgeMotionTitle">Анимация бейджей</string>
+    <string name="YumigramBadgeAboutAction">О бейдже</string>
 </resources>

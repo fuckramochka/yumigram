@@ -11,6 +11,8 @@ import android.os.Looper;
 
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MediaController;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.yumigram.YumiConfig;
 
 /**
@@ -46,7 +48,7 @@ public class YumiPlayerController {
     private static long sleepTimerDeadlineMs;
     private static int sleepTimerAccount = -1;
     private static long sleepTimerOwner;
-    private static volatile boolean sleepAfterCurrentTrack;
+    private static final EndOfTrackTimer endOfTrackTimer = new EndOfTrackTimer();
 
     /**
      * Attaches or updates the audio equalizer for the current audio session.
@@ -294,7 +296,7 @@ public class YumiPlayerController {
         sleepTimerAccount = scheduledAccount;
         sleepTimerOwner = scheduledOwner;
         sleepTimerDeadlineMs = scheduledDeadline;
-        sleepAfterCurrentTrack = false;
+        endOfTrackTimer.clear();
         scheduleSleepAlarm(scheduledAccount, scheduledOwner, scheduledDeadline);
         sleepTimerRunnable = () -> finishSleepTimer(scheduledAccount, scheduledOwner, scheduledDeadline);
         sleepTimerHandler.postDelayed(sleepTimerRunnable, Math.max(0, sleepTimerDeadlineMs - System.currentTimeMillis()));
@@ -409,7 +411,6 @@ public class YumiPlayerController {
         sleepTimerDeadlineMs = 0;
         sleepTimerAccount = -1;
         sleepTimerOwner = 0;
-        sleepAfterCurrentTrack = false;
         if (sleepTimerRunnable != null) sleepTimerHandler.removeCallbacks(sleepTimerRunnable);
         sleepTimerRunnable = null;
     }
@@ -431,6 +432,7 @@ public class YumiPlayerController {
         Context context = org.telegram.messenger.ApplicationLoader.applicationContext;
         cancelSleepAlarm(context);
         clearSleepTimerState();
+        endOfTrackTimer.clear();
         org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
                 org.telegram.messenger.R.string.YumiSleepTimer, timerBefore,
                 org.telegram.messenger.yumigram.util.YumiLocale.getString(
@@ -458,24 +460,44 @@ public class YumiPlayerController {
         return (int) Math.max(1, (remainingMs + 59_999L) / 60_000L);
     }
 
-    public static synchronized void setSleepAfterCurrentTrack(boolean enabled) {
-        if (enabled) {
-            cancelSleepTimer();
-            sleepAfterCurrentTrack = true;
-            notifyControls();
-        } else if (sleepAfterCurrentTrack) {
-            sleepAfterCurrentTrack = false;
-            notifyControls();
-        }
+    private static EndOfTrackTimer.Track trackKey(MessageObject track, long source) {
+        if (track == null || source == 0 || track.currentAccount < 0
+                || track.currentAccount >= UserConfig.MAX_ACCOUNT_COUNT || !track.isMusic()) return null;
+        long owner = UserConfig.getInstance(track.currentAccount).getClientUserId();
+        return owner == 0 ? null : new EndOfTrackTimer.Track(track.currentAccount, owner,
+                track.getDialogId(), track.getId(), track.eventId, source);
     }
 
-    public static boolean isSleepAfterCurrentTrack() {
-        return sleepAfterCurrentTrack;
+    public static boolean canSleepAfterCurrentTrack(MessageObject track) {
+        return trackKey(track, MediaController.getInstance().getLocalMusicSource(track)) != null;
     }
 
-    public static synchronized boolean consumeSleepAfterCurrentTrack() {
-        if (!sleepAfterCurrentTrack) return false;
-        sleepAfterCurrentTrack = false;
+    public static synchronized boolean startSleepAfterCurrentTrack(MessageObject selectedTrack) {
+        EndOfTrackTimer.Track key = trackKey(selectedTrack,
+                MediaController.getInstance().getLocalMusicSource(selectedTrack));
+        // A stale sheet or a source without a reliable end callback must not
+        // replace a valid ordinary (minutes-based) sleep timer.
+        if (key == null) return false;
+        cancelSleepTimer();
+        boolean armed = endOfTrackTimer.arm(key);
+        if (armed) notifyControls();
+        return armed;
+    }
+
+    public static synchronized boolean isSleepAfterCurrentTrack() {
+        if (!endOfTrackTimer.isArmed()) return false;
+        MediaController media = MediaController.getInstance();
+        MessageObject track = media.getPlayingMessageObject();
+        return endOfTrackTimer.matches(trackKey(track, media.getLocalMusicSource(track)));
+    }
+
+    /** Called on decoder teardown or when handing playback off to an external source. */
+    public static synchronized void clearSleepAfterCurrentTrack() {
+        if (endOfTrackTimer.clear()) notifyControls();
+    }
+
+    public static synchronized boolean consumeSleepAfterCurrentTrack(MessageObject track, long source) {
+        if (!endOfTrackTimer.complete(trackKey(track, source))) return false;
         notifyControls();
         return true;
     }

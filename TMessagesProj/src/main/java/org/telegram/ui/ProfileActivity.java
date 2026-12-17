@@ -177,6 +177,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.yumigram.YumiConfig;
+import org.telegram.messenger.yumigram.style.ProfileLayoutSelector;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
@@ -481,18 +482,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean openingAvatar;
     private boolean fragmentViewAttached;
 
+    private ProfileLayoutSelector.Layout getProfileLayout() {
+        return ProfileLayoutSelector.select(
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent(),
+                userId, chatId, isTopic, YumiConfig.isProfileV2Enabled());
+    }
+
     private boolean isVariantProfileEnabled() {
-        org.telegram.messenger.yumigram.style.InterfaceStyle style =
-                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent();
-        boolean standard = style == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
-        boolean hasSupportedPeer = userId != 0 || !standard && chatId != 0;
-        return hasSupportedPeer && !isTopic && (!standard || YumiConfig.isProfileV2Enabled());
+        return getProfileLayout() != ProfileLayoutSelector.Layout.LEGACY;
     }
 
     private boolean isProfileV2User() {
-        return userId != 0 && !isTopic && (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
-                || YumiConfig.isProfileV2Enabled());
+        return getProfileLayout() == ProfileLayoutSelector.Layout.USER_V2;
     }
 
     private boolean isProfileV2HeaderActive() {
@@ -4325,7 +4326,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return true;
             });
 
-            actionsView = new ProfileActionsView(context, getActionsRowHeight());
+            actionsView = new ProfileActionsView(context, getActionsRowHeight(),
+                    ProfileLayoutSelector.useUserV2Actions(getProfileLayout()));
             setActionsMode();
             updateNotifications(false);
 
@@ -6157,7 +6159,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         avatarContainer2.addView(storyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         giftsView = new ProfileGiftsView(context, currentAccount, getDialogId(), avatarContainer, avatarImage, resourcesProvider);
         giftsView.setActionsView(actionsView);
-        giftsView.setProfileGiftOrbitsEnabled(!isBot);
+        giftsView.setProfileGiftOrbitsEnabled(
+                ProfileLayoutSelector.allowGiftOrbits(userId, isBot, getProfileLayout()));
         giftsView.setMusicGrooveListener(this::setProfileV2MusicNight);
         giftsView.setMusicPulse(profileMusicBass, profileMusicBeat, profileMusicEnergy);
         avatarContainer2.addView(giftsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));

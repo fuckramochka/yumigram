@@ -6268,7 +6268,19 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private final UserBadgeSpan.Tap yumigramBadgeTap = new UserBadgeSpan.Tap();
 
     CharSequence getYumigramBadgeAccessibilityTitle() {
-        return yumigramAuthorBadge == null ? null : yumigramAuthorBadge.accessibleTitle();
+        return currentUser == null || yumigramAuthorBadge == null || !yumigramAuthorBadge.isCurrentFor(currentUser.id)
+                ? null : yumigramAuthorBadge.accessibleTitle();
+    }
+
+    void addYumigramBadgeAccessibilityAction(AccessibilityNodeInfo info) {
+        if (currentUser != null && yumigramAuthorBadge != null) {
+            yumigramAuthorBadge.addAccessibilityAction(info, currentUser.id);
+        }
+    }
+
+    boolean performYumigramBadgeAccessibilityAction(int action) {
+        return currentUser != null && yumigramAuthorBadge != null
+                && yumigramAuthorBadge.performBadgeAccessibilityAction(this, currentUser.id, action);
     }
 
     private void setMessageContent(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {

@@ -38,7 +38,6 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
@@ -82,6 +81,7 @@ public class ProfileActionsView extends View {
 
     private int activeCount = 0;
     private final int targetHeight;
+    private final boolean userProfileV2;
     private final int touchSlop;
     private float currentHeight = 0;
 
@@ -136,8 +136,9 @@ public class ProfileActionsView extends View {
 
     public boolean myProfile;
 
-    public ProfileActionsView(Context context, int targetHeight) {
+    public ProfileActionsView(Context context, int targetHeight, boolean userProfileV2) {
         super(context);
+        this.userProfileV2 = userProfileV2;
 
         paint.setColor(Color.BLACK);
         paint.setAlpha(40);
@@ -278,10 +279,7 @@ public class ProfileActionsView extends View {
     }
 
     private boolean isProfileV2() {
-        final boolean profileV2Style = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
-                || YumiConfig.isProfileV2Enabled();
-        return profileV2Style && (mode == MODE_USER || mode == MODE_MY_PROFILE || mode == MODE_BOT);
+        return userProfileV2 && (mode == MODE_USER || mode == MODE_MY_PROFILE || mode == MODE_BOT);
     }
 
     public boolean hasVisibleActions() {

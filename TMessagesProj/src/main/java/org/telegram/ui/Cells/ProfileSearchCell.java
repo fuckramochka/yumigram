@@ -15,6 +15,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -1200,13 +1201,23 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
     }
 
     @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        if (UserBadgeSpan.isBadgeAccessibilityAction(action)) {
+            return user != null && yumigramNameBadge != null
+                    && yumigramNameBadge.performBadgeAccessibilityAction(this, user.id, action);
+        }
+        return super.performAccessibilityAction(action, arguments);
+    }
+
+    @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
         StringBuilder builder = new StringBuilder();
         if (nameLayout != null) {
             builder.append(nameLayout.getText());
         }
-        if (yumigramNameBadge != null) {
+        if (user != null && yumigramNameBadge != null && yumigramNameBadge.isCurrentFor(user.id)) {
+            yumigramNameBadge.addAccessibilityAction(info, user.id);
             if (builder.length() > 0) builder.append(", ");
             builder.append(yumigramNameBadge.accessibleTitle());
         }

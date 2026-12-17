@@ -32,6 +32,9 @@ import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.SettingsTextLayout;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.AvatarSpan;
@@ -65,6 +68,7 @@ public class TextCheckCell extends FrameLayout {
     private Theme.ResourcesProvider resourcesProvider;
     ImageView imageView;
     private boolean isRTL;
+    private boolean adaptiveTextLayout = true;
 
     public static final Property<TextCheckCell, Float> ANIMATION_PROGRESS = new AnimationProperties.FloatProperty<TextCheckCell>("animationProgress") {
         @Override
@@ -132,6 +136,64 @@ public class TextCheckCell extends FrameLayout {
         setClipChildren(false);
 
         isRTL = LocaleController.isRTL;
+        if (usesAdaptiveTextLayout()) {
+            textView.setSingleLine(false);
+            textView.setMaxLines(2);
+        }
+    }
+
+    private boolean usesAdaptiveTextLayout() {
+        return adaptiveTextLayout && UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM;
+    }
+
+    /** For subclasses that control the text block and its animated height themselves. */
+    protected final void disableAdaptiveTextLayout() {
+        adaptiveTextLayout = false;
+        textView.setSingleLine(true);
+        textView.setMaxLines(1);
+    }
+
+    private void measureAdaptiveText(int widthSpec) {
+        if (isRTL != LocaleController.isRTL) {
+            updateRTL();
+        }
+        final int width = MeasureSpec.getSize(widthSpec);
+        final boolean withValue = valueTextView.getVisibility() == VISIBLE;
+        final int start = AndroidUtilities.dp(imageView != null && imageView.getVisibility() == VISIBLE ? 65 : padding);
+        final int end = AndroidUtilities.dp(checkBox.getVisibility() == VISIBLE ? 70 : 21);
+        final int textWidth = Math.max(0, width - getPaddingLeft() - getPaddingRight() - start - end);
+        final int exactWidth = MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY);
+        final int naturalHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        textView.measure(exactWidth, naturalHeight);
+        if (withValue) {
+            valueTextView.measure(exactWidth, naturalHeight);
+        }
+        final int minimum = withValue ? UiStyleManager.settingsMetrics().valueRowHeight : height;
+        final SettingsTextLayout fit = SettingsTextLayout.fit(
+                Math.max(0, AndroidUtilities.dp(Math.max(48, minimum)) - getPaddingTop() - getPaddingBottom()),
+                textView.getMeasuredHeight(), withValue ? valueTextView.getMeasuredHeight() : 0,
+                AndroidUtilities.dp(3), AndroidUtilities.dp(9), needDivider ? 1 : 0);
+        configureTextPosition(textView, start, end, fit.titleTop);
+        configureTextPosition(valueTextView, start, end, fit.valueTop);
+        super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(fit.height + getPaddingTop() + getPaddingBottom(), MeasureSpec.EXACTLY));
+    }
+
+    private void configureTextPosition(TextView view, int start, int end, int top) {
+        final LayoutParams params = (LayoutParams) view.getLayoutParams();
+        params.width = LayoutParams.MATCH_PARENT;
+        params.height = LayoutParams.WRAP_CONTENT;
+        params.leftMargin = isRTL ? end : start;
+        params.rightMargin = isRTL ? start : end;
+        params.topMargin = top;
+        params.gravity = (isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP;
+    }
+
+    private void configureValueLines(boolean multiline) {
+        valueTextView.setSingleLine(false);
+        valueTextView.setMaxLines(multiline ? Integer.MAX_VALUE : 2);
+        valueTextView.setEllipsize(multiline ? null : TextUtils.TruncateAt.END);
+        valueTextView.setPadding(0, 0, 0, 0);
     }
 
     @Override
@@ -150,7 +212,9 @@ public class TextCheckCell extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        if (isMultiline) {
+        if (usesAdaptiveTextLayout()) {
+            measureAdaptiveText(widthMeasureSpec);
+        } else if (isMultiline) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
         } else {
             int targetHeight = valueTextView.getVisibility() == VISIBLE
@@ -190,6 +254,18 @@ public class TextCheckCell extends FrameLayout {
             return;
         }
         isRTL = LocaleController.isRTL;
+        if (usesAdaptiveTextLayout()) {
+            int gravity = isRTL ? Gravity.RIGHT : Gravity.LEFT;
+            textView.setGravity(gravity | Gravity.CENTER_VERTICAL);
+            valueTextView.setGravity(gravity);
+            ((LayoutParams) checkBox.getLayoutParams()).gravity =
+                    (isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL;
+            if (imageView != null) {
+                ((LayoutParams) imageView.getLayoutParams()).gravity = gravity | Gravity.CENTER_VERTICAL;
+            }
+            requestLayout();
+            return;
+        }
 
         textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         removeView(textView);
@@ -242,7 +318,9 @@ public class TextCheckCell extends FrameLayout {
         needDivider = divider;
         valueTextView.setVisibility(VISIBLE);
         isMultiline = multiline;
-        if (multiline) {
+        if (usesAdaptiveTextLayout()) {
+            configureValueLines(multiline);
+        } else if (multiline) {
             valueTextView.setLines(0);
             valueTextView.setMaxLines(0);
             valueTextView.setSingleLine(false);
@@ -270,7 +348,9 @@ public class TextCheckCell extends FrameLayout {
         needDivider = divider;
         valueTextView.setVisibility(VISIBLE);
         isMultiline = multiline;
-        if (multiline) {
+        if (usesAdaptiveTextLayout()) {
+            configureValueLines(multiline);
+        } else if (multiline) {
             valueTextView.setLines(0);
             valueTextView.setMaxLines(0);
             valueTextView.setSingleLine(false);
@@ -426,12 +506,15 @@ public class TextCheckCell extends FrameLayout {
     @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
-        info.setClassName("android.widget.Switch");
-        info.setCheckable(true);
-        info.setChecked(checkBox.isChecked());
+        if (!usesAdaptiveTextLayout() || checkBox.getVisibility() == VISIBLE) {
+            info.setClassName("android.widget.Switch");
+            info.setCheckable(true);
+            info.setChecked(checkBox.isChecked());
+        }
         StringBuilder sb = new StringBuilder();
         sb.append(textView.getText());
-        if (!TextUtils.isEmpty(valueTextView.getText())) {
+        if ((!usesAdaptiveTextLayout() || valueTextView.getVisibility() == VISIBLE)
+                && !TextUtils.isEmpty(valueTextView.getText())) {
             sb.append('\n');
             sb.append(valueTextView.getText());
         }

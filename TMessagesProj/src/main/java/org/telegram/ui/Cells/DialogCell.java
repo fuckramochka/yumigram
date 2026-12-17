@@ -5737,6 +5737,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     @Override
     public boolean performAccessibilityAction(int action, Bundle arguments) {
+        if (UserBadgeSpan.isBadgeAccessibilityAction(action)) {
+            return user != null && yumigramNameBadge != null
+                    && yumigramNameBadge.performBadgeAccessibilityAction(this, user.id, action);
+        }
         if (action == R.id.acc_action_chat_preview && parentFragment != null) {
             parentFragment.showChatPreview(this);
             return true;
@@ -5754,6 +5758,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             info.addAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);
             if (!isFolderCell() && parentFragment != null) {
                 info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.acc_action_chat_preview, getString(R.string.AccActionChatPreview)));
+            }
+            if (user != null && yumigramNameBadge != null) {
+                yumigramNameBadge.addAccessibilityAction(info, user.id);
             }
         }
         if (checkBox != null && checkBox.isChecked()) {
@@ -5799,7 +5806,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         sb.append(ContactsController.formatName(user.first_name, user.last_name));
                     }
                 }
-                if (yumigramNameBadge != null) {
+                if (yumigramNameBadge != null && yumigramNameBadge.isCurrentFor(user.id)) {
                     sb.append(", ").append(yumigramNameBadge.accessibleTitle());
                 }
                 sb.append(". ");

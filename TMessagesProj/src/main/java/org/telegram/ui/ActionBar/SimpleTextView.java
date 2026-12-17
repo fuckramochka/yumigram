@@ -12,6 +12,7 @@ import com.exteragram.messenger.badges.UserBadgeSpan;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
@@ -1322,12 +1323,22 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        if (UserBadgeSpan.isBadgeAccessibilityAction(action)) {
+            return yumigramBadge != null
+                    && yumigramBadge.performBadgeAccessibilityAction(this, yumigramBadgeUser, action);
+        }
+        return super.performAccessibilityAction(action, arguments);
+    }
+
+    @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
         info.setVisibleToUser(true);
         info.setClassName("android.widget.TextView");
         info.setText(text);
-        if (yumigramBadge != null) {
+        if (yumigramBadge != null && yumigramBadge.isCurrentFor(yumigramBadgeUser)) {
+            yumigramBadge.addAccessibilityAction(info, yumigramBadgeUser);
             CharSequence accessibleName = getContentDescription();
             if (TextUtils.isEmpty(accessibleName)) accessibleName = text;
             if (!TextUtils.isEmpty(accessibleName)) {
