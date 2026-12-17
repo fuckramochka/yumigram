@@ -1847,6 +1847,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         float[] real = new float[BUFFER_SIZE];
         ByteBuffer byteBuffer;
         int position = 0;
+        private final org.telegram.messenger.ProfileMusicLiveAnalysis liveAnalysis = new org.telegram.messenger.ProfileMusicLiveAnalysis();
 
         public VisualizerBufferSink() {
             byteBuffer = ByteBuffer.allocateDirect(MAX_BUFFER_SIZE);
@@ -1855,7 +1856,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
         @Override
         public void flush(int sampleRateHz, int channelCount, int encoding) {
-
+            liveAnalysis.reset(sampleRateHz, channelCount);
         }
 
 
@@ -1877,6 +1878,8 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             if (!audioVisualizerDelegate.needUpdate()) {
                 return;
             }
+
+            liveAnalysis.processPcm(buffer);
 
             int len = buffer.limit();
             if (len > MAX_BUFFER_SIZE) {
@@ -1916,19 +1919,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 }
                 float amplitude = (float) (Math.sqrt(sum / len));
 
-                // Slots 0..6 retain the chat visualizer format; the profile uses raw RMS and a low-frequency band.
-                float[] partsAmplitude = new float[9];
+                // Slots 0..6 retain the chat visualizer format; slots 7..9 carry 2048-pt Hann STFT + tempo-tracked bass, energy, beat.
+                float[] partsAmplitude = new float[10];
                 partsAmplitude[6] = amplitude;
-                partsAmplitude[8] = amplitude;
-                float bassPower = 0f;
-                for (int i = 1; i <= 6; i++) {
-                    float r = fft.getSpectrumReal()[i];
-                    float img = fft.getSpectrumImaginary()[i];
-                    float peak = (float) Math.sqrt(r * r + img * img) / 30f;
-                    peak = Math.max(0f, Math.min(1f, peak));
-                    bassPower += peak * peak;
-                }
-                partsAmplitude[7] = (float) Math.sqrt(bassPower / 6f);
+                partsAmplitude[7] = liveAnalysis.getBass();
+                partsAmplitude[8] = liveAnalysis.getEnergy();
+                partsAmplitude[9] = liveAnalysis.getBeat();
                 if (amplitude < 0.4f) {
                     for (int k = 0; k < 7; k++) {
                         partsAmplitude[k] = 0;

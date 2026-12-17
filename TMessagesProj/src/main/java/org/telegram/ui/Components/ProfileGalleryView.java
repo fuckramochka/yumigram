@@ -134,6 +134,8 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
         void onPhotosLoaded();
 
         void onVideoSet();
+
+        default void onCenterTap() {}
     }
 
     private int roundTopRadius;
@@ -483,30 +485,38 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
             isSwipingViewPager = true;
             scrolledByUser = true;
             downPoint.set(ev.getX(), ev.getY());
-            if (adapter.getCount() > 1 && callback != null) {
-                callback.onDown(ev.getX() < getWidth() / 3f);
+            if (adapter.getCount() > 1 && callback != null && (ev.getX() < getWidth() * 0.2f || ev.getX() > getWidth() * 0.8f)) {
+                callback.onDown(ev.getX() < getWidth() * 0.2f);
             }
             isDownReleased = false;
         } else if (action == MotionEvent.ACTION_UP) {
             if (!isDownReleased) {
-                int itemsCount = getRealCount();
-                int currentItem = getCurrentItem();
-                if (itemsCount > 1) {
-                    if (ev.getX() > getWidth() / 3f) {
-                        final int extraCount = adapter.getExtraCount();
-                        if (++currentItem >= itemsCount + extraCount) {
-                            currentItem = extraCount;
-                        }
-                    } else {
-                        final int extraCount = adapter.getExtraCount();
-                        if (--currentItem < extraCount) {
-                            currentItem = itemsCount + extraCount - 1;
-                        }
-                    }
+                final float width = getWidth();
+                if (ev.getX() >= width * 0.2f && ev.getX() <= width * 0.8f) {
                     if (callback != null) {
                         callback.onRelease();
+                        callback.onCenterTap();
                     }
-                    setCurrentItem(currentItem, false);
+                } else {
+                    int itemsCount = getRealCount();
+                    int currentItem = getCurrentItem();
+                    if (itemsCount > 1) {
+                        if (ev.getX() > width * 0.8f) {
+                            final int extraCount = adapter.getExtraCount();
+                            if (++currentItem >= itemsCount + extraCount) {
+                                currentItem = extraCount;
+                            }
+                        } else {
+                            final int extraCount = adapter.getExtraCount();
+                            if (--currentItem < extraCount) {
+                                currentItem = itemsCount + extraCount - 1;
+                            }
+                        }
+                        if (callback != null) {
+                            callback.onRelease();
+                        }
+                        setCurrentItem(currentItem, false);
+                    }
                 }
             }
         } else if (action == MotionEvent.ACTION_MOVE) {

@@ -54,6 +54,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private static final String PROFILE_GIFT_DROP_SHADER =
             "uniform float2 center;\n" +
             "uniform float uRadius;\n" +
+            "uniform float uScale;\n" +
             "uniform float2 stretch;\n" +
             "uniform float2 pull;\n" +
             "uniform float2 squash;\n" +
@@ -72,8 +73,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             "uniform float layer;\n" +
             "float giftHash(float2 p) { p = fract(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\n" +
             "float giftNoise(float2 p) { float2 i = floor(p); float2 f = fract(p); float2 u = f * f * (3.0 - 2.0 * f); return mix(mix(giftHash(i), giftHash(i + float2(1.0, 0.0)), u.x), mix(giftHash(i + float2(0.0, 1.0)), giftHash(i + float2(1.0, 1.0)), u.x), u.y); }\n" +
-            "float giftFbm(float2 p) { float sum = 0.0; float amp = 0.5; for (int i = 0; i < 3; i++) { sum += amp * giftNoise(p); p = float2(1.6 * p.x + 1.2 * p.y, -1.2 * p.x + 1.6 * p.y) + float2(1.7, 9.2); amp *= 0.5; } return sum; }\n" +
+            "float giftFbm(float2 p) { float sum = 0.0; float amp = 0.5; for (int i = 0; i < 3; i++) { sum += amp * giftNoise(p); p = float2(1.6 * p.x - 1.2 * p.y, 1.2 * p.x + 1.6 * p.y) + float2(1.7, 9.2); amp *= 0.5; } return sum; }\n" +
             "half4 main(float2 p) {\n" +
+            "  float invScale = 1.0 / max(uScale, 1.0);\n" +
+            "  float radiusPt = uRadius * invScale;\n" +
             "  float2 delta = (p - center) / uRadius;\n" +
             "  float cosine = cos(rotation);\n" +
             "  float sine = sin(rotation);\n" +
@@ -104,10 +107,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             "  float2 normal = distance > 1e-3 ? q / distance : float2(0.0, -1.0);\n" +
             "  float gradient = max(length(float2(dot(normal, way) * ju, dot(normal, side) * jv)), 0.3);\n" +
             "  float edge = (distance - edgeRadius) / gradient;\n" +
-            "  float aa = max(fwidth(edge), 0.012);\n" +
+            "  float aa = max(fwidth(edge), 1e-4);\n" +
             "  float mask = 1.0 - smoothstep(-aa, aa, edge);\n" +
             "  if (layer < 0.5) {\n" +
-            "    float rho = distance / edgeRadius;\n" +
+            "    float rho = clamp(distance / edgeRadius, 0.0, 1.0);\n" +
             "    float drift = flow * 0.35;\n" +
             "    float2 warp = float2(giftFbm(q * 1.7 + float2(0.0, drift)), giftFbm(q * 1.7 + float2(5.2, -drift)));\n" +
             "    float cloud = smoothstep(0.35, 0.80, giftFbm(q * 2.2 + warp * 1.5 - drift * 0.6));\n" +
@@ -117,41 +120,75 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             "    float liquidAlpha = min(amount * 0.9 * fill, 0.95);\n" +
             "    float3 body = smokeColor * liquidAlpha * (1.0 - dim);\n" +
             "    float bodyAlpha = 1.0 - (1.0 - liquidAlpha) * (1.0 - dim);\n" +
-            "    float haloWidth = clamp(uRadius * 0.12, 2.0, 4.5);\n" +
-            "    float halo = exp(-max(edge, 0.0) * uRadius / (haloWidth * (1.0 + 1.2 * glow))) * (0.18 + 0.18 * glow) * (1.0 - mask);\n" +
+            "    float haloWidth = clamp(radiusPt * 0.12, 2.0, 4.5);\n" +
+            "    float halo = exp(-max(edge, 0.0) * radiusPt / (haloWidth * (1.0 + 1.2 * glow))) * (0.18 + 0.18 * glow) * (1.0 - mask);\n" +
             "    body += smokeColor * glow * (0.07 + 0.11 * (1.0 - rho * rho));\n" +
             "    float3 bodyColor = body * mask + tint.rgb * halo;\n" +
             "    float alpha = (bodyAlpha * mask + halo) * opacity;\n" +
             "    return half4(half3(bodyColor * opacity), half(alpha));\n" +
             "  }\n" +
-            "  float rho = distance / edgeRadius;\n" +
-            "  float currentRadius = uRadius * edgeRadius;\n" +
-            "  float edgeDepth = max(-edge, 0.0) * uRadius;\n" +
+            "  float rho = clamp(distance / edgeRadius, 0.0, 1.0);\n" +
+            "  float currentRadiusPt = radiusPt * edgeRadius;\n" +
+            "  float edgeDepthPt = max(-edge, 0.0) * radiusPt;\n" +
             "  float2 direction = normalize(q + float2(0.0, -1e-4));\n" +
             "  float lit = clamp(dot(direction, normalize(float2(-0.55, -0.83))) * 0.5 + 0.5, 0.0, 1.0);\n" +
             "  lit *= lit;\n" +
-            "  float width = mix(clamp(currentRadius * 0.06, 1.3, 2.2), 2.0, held);\n" +
+            "  float width = mix(clamp(radiusPt * 0.06, 1.3, 2.2), 2.0, held);\n" +
             "  float rimMidpoint = width * 0.5;\n" +
-            "  float rimProfile = smoothstep(0.0, rimMidpoint, edgeDepth) * (1.0 - smoothstep(rimMidpoint, rimMidpoint + width, edgeDepth));\n" +
+            "  float rimProfile = smoothstep(0.0, rimMidpoint, edgeDepthPt) * (1.0 - smoothstep(rimMidpoint, rimMidpoint + width, edgeDepthPt));\n" +
             "  float rimLight = rimProfile * (0.06 + 0.2 * lit) * (1.0 - 0.35 * held);\n" +
-            "  float groove = smoothstep(width * 0.5, width, edgeDepth) * (1.0 - smoothstep(width, width * 2.7, edgeDepth));\n" +
-            "  float glint = smoothstep(width * 0.7, width * 1.3, edgeDepth) * (1.0 - smoothstep(width * 1.3, width * 3.0, edgeDepth)) * lit * lit * 0.1 * (1.0 - 0.6 * held);\n" +
-            "  float2 specPoint = q * uRadius - float2(-0.42, -0.55) * currentRadius;\n" +
+            "  float groove = smoothstep(width * 0.5, width, edgeDepthPt) * (1.0 - smoothstep(width, width * 2.7, edgeDepthPt));\n" +
+            "  float glint = smoothstep(width * 0.7, width * 1.3, edgeDepthPt) * (1.0 - smoothstep(width * 1.3, width * 3.0, edgeDepthPt)) * lit * lit * 0.1 * (1.0 - 0.6 * held);\n" +
+            "  float2 specPoint = q * radiusPt - float2(-0.42, -0.55) * currentRadiusPt;\n" +
             "  float2 specCoord = float2((specPoint.x * 0.8 + specPoint.y * 0.6) / 1.5, -specPoint.x * 0.6 + specPoint.y * 0.8);\n" +
-            "  float specRadius = clamp(currentRadius * 0.1, 1.8, mix(5.0, 3.5, held));\n" +
+            "  float specRadius = clamp(currentRadiusPt * 0.1, 1.8, mix(5.0, 3.5, held));\n" +
             "  float specular = exp(-dot(specCoord, specCoord) / (specRadius * specRadius)) * mix(0.22, 0.14, held);\n" +
-            "  float2 bouncePoint = q * uRadius - float2(0.42, 0.52) * currentRadius;\n" +
-            "  float bounceLight = exp(-dot(bouncePoint, bouncePoint) / pow(clamp(currentRadius * 0.22, 3.0, 10.0), 2.0)) * 0.05;\n" +
-            "  float fresnel = exp(-edgeDepth / 5.0) * 0.06 * (1.0 - 0.5 * held);\n" +
-            "  float shine = rimLight + glint + specular + bounceLight + fresnel;\n" +
+            "  float2 bouncePoint = q * radiusPt - float2(0.42, 0.52) * currentRadiusPt;\n" +
+            "  float bounceLight = exp(-dot(bouncePoint, bouncePoint) / pow(clamp(currentRadiusPt * 0.22, 3.0, 10.0), 2.0)) * 0.05;\n" +
+            "  float fresnel = exp(-edgeDepthPt / 5.0) * 0.06 * (1.0 - 0.5 * held);\n" +
+            "  float lens = 1.0 - 0.35 * (1.0 - rho * rho) + 0.12 * pow(rho, 4.0);\n" +
+            "  float2 lensSway = float2(sin(q.y * 2.6 + time * 0.9), cos(q.x * 2.3 - time * 0.8)) * 0.02 * (0.3 + 0.7 * rho);\n" +
+            "  float2 refractedUv = q * lens + lensSway;\n" +
+            "  float caustic = exp(-dot(refractedUv - float2(0.18, 0.24), refractedUv - float2(0.18, 0.24)) * 6.5) * 0.08 * (1.0 - dim);\n" +
+            "  float sparkleAcc = 0.0;\n" +
+            "  for (int i = 0; i < 3; i++) {\n" +
+            "    float fi = float(i);\n" +
+            "    float phase = fract(time * (0.42 + 0.11 * fi) + fi * 0.37);\n" +
+            "    float pulse = sin(phase * 3.14159265);\n" +
+            "    float2 spPos = float2(cos(fi * 2.1 + flow * 0.35), sin(fi * 2.7 - flow * 0.28)) * (0.42 + 0.14 * fi);\n" +
+            "    float2 d = abs(q - spPos) * 9.5;\n" +
+            "    float star = max(0.0, 1.0 - (d.x + d.y) * 0.55) * exp(-min(d.x, d.y) * 1.8);\n" +
+            "    sparkleAcc += star * pulse * (0.35 + 0.45 * glow + 0.2 * beat);\n" +
+            "  }\n" +
+            "  float shine = rimLight + glint + specular + bounceLight + fresnel + caustic + sparkleAcc;\n" +
             "  float shade = 0.1 * rho * rho * clamp(dot(direction, float2(0.45, 0.89)), 0.0, 1.0) + 0.05 * groove * (1.0 - 0.6 * lit);\n" +
-            // The collectible sticker is a separate layer between the liquid body and this glass rim. Unlike the body,
-            // the front pass must not lay a smoke veil across its centre.
-            "  float3 color = clamp(float3(shine) * (1.0 - dim), 0.0, 1.0);\n" +
+            "  float3 color = float3(shine) * (1.0 - dim);\n" +
             "  color += tint.rgb * glow * (0.18 * exp(-rho * rho * 2.5) + 0.04);\n" +
             "  float alpha = mask * max(max(max(color.r, color.g), color.b), shade) * opacity;\n" +
             "  return half4(half3(color * mask * opacity), half(alpha));\n" +
             "}\n";
+
+    private static final android.util.LruCache<Long, android.graphics.Bitmap> symbolAtlasCache = new android.util.LruCache<>(24);
+
+    private static android.graphics.Bitmap getOrCreateSymbolAtlas(long docId, android.graphics.Bitmap source) {
+        if (source == null || source.isRecycled()) {
+            return null;
+        }
+        android.graphics.Bitmap cached = symbolAtlasCache.get(docId);
+        if (cached != null && !cached.isRecycled()) {
+            return cached;
+        }
+        // iOS ProfileGiftSymbolAtlas: 118x64 mipmap strip at (0, 64), (66, 32), (100, 16)
+        android.graphics.Bitmap atlas = android.graphics.Bitmap.createBitmap(118, 64, android.graphics.Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(atlas);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        android.graphics.Rect src = new android.graphics.Rect(0, 0, source.getWidth(), source.getHeight());
+        c.drawBitmap(source, src, new android.graphics.Rect(0, 0, 64, 64), p);
+        c.drawBitmap(source, src, new android.graphics.Rect(66, 0, 98, 32), p);
+        c.drawBitmap(source, src, new android.graphics.Rect(100, 0, 116, 16), p);
+        symbolAtlasCache.put(docId, atlas);
+        return atlas;
+    }
 
     private final Paint profileGiftDropPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Object profileGiftDropShader;
@@ -192,10 +229,26 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         notifyMusicGrooveChanged();
     }
 
-    private float getVisibleMusicGroove() {
-        if (isReducedMotionEnabled()) {
-            return 0f;
+    private float orbitDirection = 1f;
+    private float throb = 0f;
+    private float orbitGroove = 0f;
+    private View musicExclusionView;
+    private long downTime;
+
+    public void setMusicExclusionView(View view) {
+        this.musicExclusionView = view;
+    }
+
+    private boolean isInsideMusicExclusion(float x, float y) {
+        if (musicExclusionView == null || musicExclusionView.getVisibility() != VISIBLE || musicExclusionView.getAlpha() <= 0.01f) {
+            return false;
         }
+        final float mx = musicExclusionView.getX() - getX();
+        final float my = musicExclusionView.getY() - getY();
+        return x >= mx && x <= mx + musicExclusionView.getWidth() && y >= my && y <= my + musicExclusionView.getHeight();
+    }
+
+    private float getVisibleMusicGroove() {
         float photo = Utilities.clamp01((Utilities.clamp01(expandProgress) - .05f) / .55f);
         photo = photo * photo * (3f - 2f * photo);
         final float goneScroll = dp(135f * .72f);
@@ -215,6 +268,17 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     public void refreshMusicGroove() {
         reportedMusicGroove = -1f;
         notifyMusicGrooveChanged();
+    }
+
+    public void collectClubLightDrops(org.telegram.ui.Components.ProfileClubLightView clubView, float offsetX, float offsetY) {
+        if (clubView == null) return;
+        clubView.clearDrops();
+        final float glow = Utilities.clamp01(.25f * musicClub * musicBass + .55f * musicClub * musicBeat);
+        for (Gift gift : gifts) {
+            if (!gift.frameValid || gift.frameAlpha <= .01f) continue;
+            final float r = dp(27f) * Math.abs(gift.frameScale) * gift.frameAlpha;
+            clubView.addDrop(gift.frameX + offsetX, gift.frameY + offsetY, r, gift.color, glow);
+        }
     }
 
     public void setMusicNight(float night) {
@@ -616,7 +680,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         private float offsetX, offsetY, offsetVelocityX, offsetVelocityY;
         private float tilt;
         private float dragScale = 1f, dragScaleVelocity, stretchX = 1f, stretchY = 1f;
-        private float orbitAngle, orbitOffset, orbitSpeed, frameOrbitAngle, frameOrbitSpeed, photoVanish;
+        private float orbitAngle, orbitOffset, orbitSpeed, frameOrbitAngle, frameOrbitSpeed, photoVanish, jelly, jellyVelocity;
         private float orbitRadius, orbitTilt, orbitRoll, orbitCenterX, orbitCenterY;
         private boolean orbitAngleInitialized;
         private boolean dragging, returning, launched, scatterInitialized, leaving;
@@ -702,13 +766,16 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
             final float gsz = dp(54);
             bounds.set(cx - gsz / 2, cy - gsz / 2, cx + gsz / 2, cy + gsz / 2);
-            float scale = ascale * bounce.getScale(0.1f);
-            scale *= 1f + musicClub * (.12f * musicBeat + .02f * musicBass);
+            float scale = ascale;
+            if (!dragging && this != pressedGift) {
+                scale *= 1f + musicClub * (.12f * throb + .02f * musicBass);
+            }
             final RuntimeShader dropShader = Build.VERSION.SDK_INT >= 33 && profileGiftDropShader instanceof RuntimeShader
                     ? (RuntimeShader) profileGiftDropShader : null;
             final float dropRadius = gsz * 0.5f * scale;
             final float sparkleGrow = Utilities.clamp01((dragScale - 1f) * 0.5f);
-            final float wobbleScale = 1.05f * (1f - .45f * sparkleGrow) * (1f + .4f * musicClub * musicBass);
+            final float liquid = Math.min(1f + .4f * musicClub * musicBass + .5f * Math.abs(jelly), 1.5f);
+            final float wobbleScale = 1.05f * (1f - .45f * sparkleGrow) * liquid;
             final float dim = Math.min(.08f, Math.max(0f, -frameDepth / dp(100f) * .08f));
             stepProfileGiftLiquidPull(cx, cy, dropRadius, frameHomeX, frameHomeY, dragging || this == pressedGift);
             stepProfileGiftSparkles(cx, cy, dropRadius, frameTimeSeconds, sparkleGrow);
@@ -810,7 +877,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.save();
                 canvas.translate(stickerX, stickerY);
                 canvas.rotate(stickerAngle);
-                starGiftDrawable.drawProfileGiftSticker(canvas, 0f, 0f, stickerRadius * 2f, Math.round(alpha * 255f));
+                starGiftDrawable.drawProfileGiftSticker(canvas, 0f, 0f, stickerRadius, Math.round(alpha * 255f));
                 canvas.restore();
             }
             canvas.restore();
@@ -861,8 +928,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                     liquidX += towardX * dent * 1.6f * smoothBump - liquidX * dent * .25f;
                     liquidY += towardY * dent * 1.6f * smoothBump - liquidY * dent * .25f;
                 }
-                float eX = qx - .45f * pullNX;
-                float eY = qy - .45f * pullNY;
+                float eX = qx + .45f * pullNX;
+                float eY = qy + .45f * pullNY;
                 final float sideOffset = (eX * sideX + eY * sideY) * .1f * pullStretch;
                 eX += sideX * sideOffset;
                 eY += sideY * sideOffset;
@@ -883,7 +950,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 final float rotation = -(sparkleTilts[i] + sparkleSpins[i] * time);
                 final int symbolSave = canvas.save();
                 canvas.rotate((float) Math.toDegrees(rotation), x, y);
-                final boolean drewSymbol = starGiftDrawable != null && starGiftDrawable.drawProfileGiftSymbol(canvas, x, y, size * 2f, alphaByte);
+                final boolean drewSymbol = starGiftDrawable != null && starGiftDrawable.drawProfileGiftSymbol(canvas, x, y, size, alphaByte);
                 canvas.restoreToCount(symbolSave);
                 if (drewSymbol) {
                     continue;
@@ -1035,24 +1102,27 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             if (radius <= 0f || alpha <= 0f) return;
             shader.setFloatUniform("center", cx, cy);
             shader.setFloatUniform("uRadius", radius);
+            shader.setFloatUniform("uScale", AndroidUtilities.density);
             shader.setFloatUniform("stretch", Math.max(0.5f, stretchX), Math.max(0.5f, stretchY));
             shader.setFloatUniform("pull", pullX, pullY);
             shader.setFloatUniform("squash", squashX, squashY);
             shader.setFloatUniform("rotation", (float) Math.toRadians(rotation));
             shader.setFloatUniform("tint", Color.red(color) / 255f, Color.green(color) / 255f, Color.blue(color) / 255f, 1f);
-            shader.setFloatUniform("time", time);
-            shader.setFloatUniform("flow", flow);
+            shader.setFloatUniform("time", time % 3600f);
+            shader.setFloatUniform("flow", flow % 3600f);
             shader.setFloatUniform("wobbleScale", wobbleScale);
             shader.setFloatUniform("held", held);
             shader.setFloatUniform("beat", beat);
             shader.setFloatUniform("bass", bass);
-            shader.setFloatUniform("glow", Math.min(0.25f * musicOn * bass + 0.55f * musicOn * beat, 1f));
-            shader.setFloatUniform("fill", 1f + held);
+            final float baseGlow = Math.min(0.25f * musicOn * bass + 0.55f * musicOn * beat, 1.0f);
+            final float neonGlow = baseGlow * (1.0f + 1.3f * musicNight) + 0.25f * musicNight;
+            shader.setFloatUniform("glow", neonGlow);
+            shader.setFloatUniform("fill", 1f + Math.min(held * 1.2f, 1.2f));
             shader.setFloatUniform("opacity", alpha);
             shader.setFloatUniform("dim", dim);
             shader.setFloatUniform("layer", layer);
             final float pullPadding = radius > 0f ? Math.min((float) Math.hypot(pullX, pullY) / radius * .45f, .36f) : 0f;
-            final float extent = radius * Math.max(0.5f, Math.max(stretchX, stretchY)) * (1.08f + pullPadding);
+            final float extent = radius * Math.max(0.5f, Math.max(stretchX, stretchY)) * (1.14f + pullPadding) + dp(24f);
             canvas.drawRect(cx - extent, cy - extent, cx + extent, cy + extent, profileGiftDropPaint);
         }
     }
@@ -1235,7 +1305,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     private void drawProfileGiftLightOverlay(@NonNull Canvas canvas) {
         if (!active || !supportsProfileGiftOrbits() || gifts.isEmpty()
-                || headerAlpha <= .01f || expandProgress >= .12f || collapseProgress <= 0f || actionBarProgress >= 1f) {
+                || headerAlpha <= .01f || collapseProgress <= 0f || actionBarProgress >= 1f) {
             return;
         }
         final float baseFade = headerAlpha * collapseProgress * (1f - actionBarProgress);
@@ -1250,7 +1320,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final float avatarWidth = avatarContainer.getWidth() * avatarContainer.getScaleX();
         final float avatarHeight = avatarContainer.getHeight() * avatarContainer.getScaleY();
         final float avatarRadius = Math.min(avatarWidth, avatarHeight) * .5f;
-        if (avatarRadius > 1f) {
+        if (avatarRadius > 1f && rimFade > .01f) {
             final float avatarCx = avatarX + avatarWidth * .5f;
             final float avatarCy = avatarY + avatarHeight * .5f;
             for (Gift gift : gifts) {
@@ -1270,7 +1340,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final float actionY = actionsView.getY() - getY();
         final float actionScaleX = actionsView.getScaleX();
         final float actionScaleY = actionsView.getScaleY();
-        final float lightGlow = Utilities.clamp01(.25f * musicClub * musicBass + .55f * musicBeat);
+        final float lightGlow = Utilities.clamp01(.25f * musicClub * musicBass + .55f * musicClub * musicBeat);
         for (ProfileActionsView.ProfileV2GlassSpot spot : profileGiftGlassSpots) {
             final float cx = actionX + spot.rect.centerX() * actionScaleX;
             final float cy = actionY + spot.rect.centerY() * actionScaleY;
@@ -1291,8 +1361,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final float dy = lightY - cy;
         final float distance = Math.max(1f, (float) Math.hypot(dx, dy));
         if (!avatar && distance - lightRadius >= dp(130f)) return;
-        final float gap = avatar ? Math.max(distance - shapeRadius - lightRadius, 0f) : Math.max(distance - lightRadius, 0f);
-        final float near = (float) Math.exp(-gap / (avatar ? 24f : 26f)) * Utilities.clamp01(strength);
+        final float gap = Math.max(distance - shapeRadius - lightRadius, 0f);
+        final float near = (float) Math.exp(-gap / dp(avatar ? 24f : 26f)) * Utilities.clamp01(strength);
         if (near <= .006f) return;
         final float lightAngle = (float) Math.atan2(dy, dx);
         final float halfAngle = (float) Math.asin(Math.min(1f, lightRadius / distance)) + .5f;
@@ -1496,17 +1566,27 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                     break;
             }
             final float groove = visibleGroove;
+            if (orbitDt > 0f) {
+                throb += (musicClub * musicBeat - throb) * (1f - (float) Math.exp(-orbitDt / 0.08f));
+                orbitGroove += (groove * musicEnergy - orbitGroove) * (1f - (float) Math.exp(-orbitDt / 0.40f));
+                final float k = 170f - 35f * orbitSlot;
+                final float c = reduceMotion ? 2.2f * (float) Math.sqrt(k) : 12.0f;
+                gift.jellyVelocity += (k * (throb - gift.jelly) - c * gift.jellyVelocity) * orbitDt;
+                gift.jelly += gift.jellyVelocity * orbitDt;
+            }
             // iOS adds its music groove to the 0.35 rad/s cruise in proportion to live audio energy.
-            final float baseOrbitSpeed = reduceMotion ? 0f : .35f + .1225f * groove * musicEnergy;
+            final float baseOrbitSpeed = reduceMotion ? 0f : (.35f + .1225f * orbitGroove) * orbitDirection;
             final float baseAngle = .6f + orbitSlot * (float) (Math.PI * 2.0 / 3.0)
                     + (orbitPosition / 3) * (float) Math.PI;
             if (!gift.orbitAngleInitialized) {
                 gift.orbitAngle = baseAngle;
                 gift.orbitAngleInitialized = true;
-            } else if (orbitDt > 0f) {
-                // Integrate the changing music speed; multiplying uptime by the current speed made the orbit jump
-                // whenever the beat energy changed.
+            } else if (orbitDt > 0f && !spinning && !gift.dragging && gift != pressedGift) {
                 gift.orbitAngle += baseOrbitSpeed * orbitDt;
+                final float formationLag = computeFormationLag(gift);
+                if (!reduceMotion && Math.abs(formationLag) > 1e-4f) {
+                    gift.orbitAngle -= formationLag * orbitDirection * Math.min(1f, orbitDt * 1.8f);
+                }
             }
             gift.orbitOffset += gift.orbitSpeed * orbitDt;
             gift.orbitSpeed *= (float) Math.exp(-orbitDt / .9f);
@@ -1681,7 +1761,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
         framesPrepared = true;
         if (animateVisibleGifts && active && supportsProfileGiftOrbits() && isAttachedToWindow()) {
-            postInvalidateDelayed(34);
+            postInvalidateOnAnimation();
         }
     }
 
@@ -1706,9 +1786,41 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         gift.returning = true;
     }
 
+    private static float wrapAnglePi(float a) {
+        final float twoPi = (float) (Math.PI * 2.0);
+        float x = a % twoPi;
+        if (x > (float) Math.PI) x -= twoPi;
+        if (x <= -(float) Math.PI) x += twoPi;
+        return x;
+    }
+
+    /**
+     * Port of iOS ProfileOrbit.formation(): measures each gift's angular lag relative to the
+     * equal-share ring phase so satellites gently equalize spacing around the orbit.
+     */
+    private float computeFormationLag(Gift target) {
+        final int n = gifts.size();
+        if (n <= 1) return 0f;
+        final float share = (float) (Math.PI * 2.0 / n);
+        final ArrayList<Gift> order = new ArrayList<>(gifts);
+        java.util.Collections.sort(order, (a, b) -> Float.compare(wrapAnglePi(a.orbitAngle), wrapAnglePi(b.orbitAngle)));
+        double sx = 0.0, sy = 0.0;
+        int targetIndex = -1;
+        for (int k = 0; k < order.size(); k++) {
+            Gift g = order.get(k);
+            sx += Math.cos(g.orbitAngle - share * k);
+            sy += Math.sin(g.orbitAngle - share * k);
+            if (g == target) {
+                targetIndex = k;
+            }
+        }
+        if (targetIndex < 0) return 0f;
+        final float phase = (float) Math.atan2(sy, sx);
+        return wrapAnglePi(target.orbitAngle - phase - share * targetIndex) * orbitDirection;
+    }
+
     private void drawGiftLayer(@NonNull Canvas canvas, boolean front) {
         final int saveCount = canvas.save();
-        canvas.clipRect(0, 0, getWidth(), expandY);
         for (int i = 0; i < gifts.size(); i++) {
             Gift next = null;
             for (Gift gift : gifts) {
@@ -1758,6 +1870,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         if (!active || headerAlpha <= .01f || !supportsProfileGiftOrbits() || expandProgress >= .02f || profileScroll >= dp(18f) || collapseProgress <= 0f || actionBarProgress >= 1f) return false;
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            if (event.getX() < dp(16f) || isInsideMusicExclusion(event.getX(), event.getY())) {
+                return false;
+            }
+            downTime = event.getEventTime();
             pressedGift = getGiftUnder(event.getX(), event.getY());
             gestureOwned = pressedGift != null;
             gestureDragged = false;
@@ -1776,7 +1892,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             downY = lastY = event.getY();
             lastTouchTime = event.getEventTime();
             if (pressedGift != null) {
-                pressedGift.bounce.setPressed(true);
+                try { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK, android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING); } catch (Exception ignore) {}
                 pressedGift.dragOffsetX = pressedGift.bounds.centerX() - downX;
                 pressedGift.dragOffsetY = pressedGift.bounds.centerY() - downY;
                 pressedGift.velocityX = pressedGift.velocityY = 0;
@@ -1837,9 +1953,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 final float dt = Math.max(.001f, (event.getEventTime() - lastTouchTime) / 1000f);
                 final float dx = x - downX;
                 final float dy = y - downY;
-                // The iOS orbit springs a held gift to three times its resting size.
-                pressedGift.stretchX = Math.min(1.52f, 1f + Math.abs(dx) / dp(270f));
-                pressedGift.stretchY = Math.min(1.52f, 1f + Math.abs(dy) / dp(270f));
+                // The iOS orbit springs a held gift to three times its resting size without affine stretch.
+                pressedGift.stretchX = 1f;
+                pressedGift.stretchY = 1f;
                 final float edgeMargin = dp(27f) * .45f;
                 pressedGift.dragX = softenDragAxis(x + pressedGift.dragOffsetX, edgeMargin, getWidth() - edgeMargin);
                 pressedGift.dragY = softenDragAxis(y + pressedGift.dragOffsetY, edgeMargin, getHeight() - edgeMargin);
@@ -1852,6 +1968,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
             return true;
         } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) && spinGesture) {
+            if (action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(event.getActionIndex()) != activePointerId) {
+                return true;
+            }
             if (spinVelocityTracker != null) {
                 spinVelocityTracker.addMovement(event);
                 spinVelocityTracker.computeCurrentVelocity(1000);
@@ -1860,6 +1979,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                         ? spinVelocityTracker.getXVelocity(activePointerId)
                         : spinVelocityTracker.getXVelocity();
                 spinVelocity = Math.max(-8f, Math.min(8f, -fingerVelocityX / dp(138f)));
+                if (Math.abs(spinVelocity) > 0.25f) {
+                    orbitDirection = spinVelocity >= 0f ? 1f : -1f;
+                }
+                if (Math.abs(fingerVelocityX) > dp(300f)) {
+                    try { performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP, android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING); } catch (Exception ignore) {}
+                }
                 spinVelocityTracker.recycle();
                 spinVelocityTracker = null;
             }
@@ -1869,7 +1994,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             invalidate();
             return true;
         } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) && gestureOwned && pressedGift != null) {
-            if (action == MotionEvent.ACTION_UP && !gestureDragged) {
+            if (action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(event.getActionIndex()) != activePointerId) {
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP && !gestureDragged && (event.getEventTime() - downTime) < 500L) {
                 continueGiftReturn(pressedGift);
                 onGiftClick(pressedGift);
                 pressedGift.bounce.setPressed(false);

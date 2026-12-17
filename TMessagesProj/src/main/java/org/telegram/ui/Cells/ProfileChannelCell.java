@@ -77,6 +77,16 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
         subscribersView.setGravity(Gravity.LEFT);
         headerLayout.addView(subscribersView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 17, Gravity.LEFT | Gravity.TOP, 4, 1, 4, 0));
 
+        if (org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled()) {
+            headerView.setTypeface(AndroidUtilities.regular());
+            headerView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            subscribersView.setTypeface(AndroidUtilities.regular());
+            subscribersView.setTextSize(dp(13));
+            subscribersView.setPadding(0, 0, 0, 0);
+            subscribersView.setGravity(Gravity.RIGHT);
+            subscribersView.setBackground(null);
+        }
+
         dialogCell = new DialogCell(null, context, false, true, UserConfig.selectedAccount, resourcesProvider);
         dialogCell.setBackgroundColor(0);
         dialogCell.setDialogCellDelegate(new DialogCell.DialogCellDelegate() {
@@ -405,12 +415,39 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
         }
     }
 
+    public int getCardTopOffset() {
+        if (!org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled() || dialogCell == null) {
+            return 0;
+        }
+        int top = dialogCell.getTop();
+        return top > 0 ? top : dp(30);
+    }
+
+    private boolean headerOverColoredBackground;
+
+    public void setHeaderOverColoredBackground(boolean overColoredBackground) {
+        if (this.headerOverColoredBackground == overColoredBackground) {
+            return;
+        }
+        this.headerOverColoredBackground = overColoredBackground;
+        updateColors();
+    }
+
     public int processColor(int color) {
         return color;
     }
 
     @Override
     public void updateColors() {
+        if (org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled()) {
+            final int textColor = headerOverColoredBackground
+                    ? android.graphics.Color.argb(217, 255, 255, 255)
+                    : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
+            subscribersView.setTextColor(textColor);
+            subscribersView.setBackground(null);
+            headerView.setTextColor(textColor);
+            return;
+        }
         final int headerColor = processColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader, resourcesProvider));
         subscribersView.setTextColor(headerColor);
         subscribersView.setBackground(Theme.createRoundRectDrawable(dp(9f), dp(9f), Theme.multAlpha(headerColor, .1f)));

@@ -52,6 +52,20 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
 
         /** The widget drew a new frame or scrolled: the glass over it captures again. */
         default void onContentChanged() {}
+
+        /** The widget failed to load and was recorded in ProfileWidgetFailureMemory. */
+        default void onFailed() {}
+    }
+
+    private static final java.util.HashMap<Long, Integer> failedWidgetMemory = new java.util.HashMap<>();
+
+    public static void markFailed(long botId, int widgetHash) {
+        failedWidgetMemory.put(botId, widgetHash);
+    }
+
+    public static boolean hasFailed(long botId, int widgetHash) {
+        Integer recorded = failedWidgetMemory.get(botId);
+        return recorded != null && recorded == widgetHash;
     }
 
     public static final int BOTTOM_BUTTON_DP = 48, BOTTOM_PAD_DP = 12;
@@ -147,7 +161,12 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
 
     /** The widget has drawn what it builds on load (or there is none to wait for): the opening may reveal it. */
     public boolean hasLoadedFrame() {
-        return message == null || message.hasLoadedFrame() || message.failure() != null;
+        if (message != null && message.failure() != null) {
+            markFailed(botId, message.hashCode());
+            delegate.onFailed();
+            return true;
+        }
+        return message == null || message.hasLoadedFrame();
     }
 
     private void startIfReady() {
@@ -233,7 +252,9 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
     /** UI: what the button does now: Start, Open App or Open Chat. */
     public void updateState() {
         CharSequence label;
-        if (!delegate.isStarted() || delegate.isBlocked()) {
+        if (delegate.isBlocked()) {
+            label = LocaleController.getString(R.string.BotRestart);
+        } else if (!delegate.isStarted()) {
             label = LocaleController.getString(R.string.Start);
         } else if (delegate.hasMainApp()) {
             label = LocaleController.getString(R.string.ProfileBotOpenApp);

@@ -3922,11 +3922,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     public static float top(View child) {
-        if (child.getTag(R.id.dragging) != null) {
-            return child.getTop();
-        } else {
-            return child.getY();
+        float base = child.getTag(R.id.dragging) != null ? child.getTop() : child.getY();
+        if (child instanceof org.telegram.ui.Cells.ProfileChannelCell) {
+            base += ((org.telegram.ui.Cells.ProfileChannelCell) child).getCardTopOffset();
         }
+        return base;
     }
 
     public static float bottom(View child) {

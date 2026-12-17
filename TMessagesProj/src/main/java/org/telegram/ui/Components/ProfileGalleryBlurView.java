@@ -449,7 +449,7 @@ public class ProfileGalleryBlurView extends View {
                 canvas.translate(-offset / scale, 0f);
 
                 canvas.save();
-                canvas.scale(1f, 2f, 0, frameHeight);
+                canvas.scale(1f, 3f, 0, frameHeight);
                 canvas.drawRect(0, frameHeight, frameWidth, frameHeight + hAction, paints[0]);
                 canvas.restore();
 
@@ -543,7 +543,7 @@ public class ProfileGalleryBlurView extends View {
             recordingCanvas.save();
             recordingCanvas.scale(1f, -1f);
             recordingCanvas.translate(0f, -h - size);
-            recordingCanvas.scale(1f, 2f, 0, h);
+            recordingCanvas.scale(1f, 3f, 0, h);
             drawingView.draw(recordingCanvas);
             recordingCanvas.restore();
         }
@@ -606,7 +606,7 @@ public class ProfileGalleryBlurView extends View {
         recordingCanvas.save();
         recordingCanvas.scale(1f, -1f);
         recordingCanvas.translate(0f, -height - scaledSize);
-        recordingCanvas.scale(1f, 2f, 0, height);
+        recordingCanvas.scale(1f, 3f, 0, height);
         imageReceiver.draw(recordingCanvas);
         recordingCanvas.restore();
 

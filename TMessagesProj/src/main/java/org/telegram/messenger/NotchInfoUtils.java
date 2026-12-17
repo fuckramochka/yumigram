@@ -22,8 +22,50 @@ public class NotchInfoUtils {
 
     @SuppressLint("DiscouragedApi")
     public static NotchInfo getInfo(Context ctx) {
+        return getInfo(ctx, null);
+    }
+
+    @SuppressLint("DiscouragedApi")
+    public static NotchInfo getInfo(Context ctx, android.view.View anchorView) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             return null;
+        }
+        if (anchorView != null && anchorView.getRootWindowInsets() != null) {
+            android.view.DisplayCutout cutout = anchorView.getRootWindowInsets().getDisplayCutout();
+            if (cutout != null) {
+                android.graphics.Rect topRect = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    topRect = cutout.getBoundingRectTop();
+                } else if (!cutout.getBoundingRects().isEmpty()) {
+                    topRect = cutout.getBoundingRects().get(0);
+                }
+                if (topRect != null && !topRect.isEmpty()) {
+                    NotchInfo info = new NotchInfo();
+                    info.bounds = new RectF(topRect);
+                    DisplayMetrics metrics = ctx.getResources().getDisplayMetrics();
+                    if (Math.abs(info.bounds.centerX() - metrics.widthPixels / 2f) <= dp(2)) {
+                        info.gravity = Gravity.CENTER;
+                    } else if (info.bounds.left < metrics.widthPixels / 4f) {
+                        info.gravity = Gravity.LEFT;
+                    } else if (info.bounds.right > metrics.widthPixels / 4f * 3f) {
+                        info.gravity = Gravity.RIGHT;
+                    } else {
+                        info.gravity = Gravity.CENTER;
+                    }
+                    info.isLikelyCircle = info.bounds.width() <= dp(32) || info.bounds.width() <= info.bounds.height();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && cutout.getCutoutPath() != null) {
+                        info.path = new Path(cutout.getCutoutPath());
+                        info.isAccurate = true;
+                    } else {
+                        Path p = new Path();
+                        float r = Math.min(info.bounds.width(), info.bounds.height()) * 0.5f;
+                        p.addRoundRect(info.bounds, r, r, Path.Direction.CW);
+                        info.path = p;
+                        info.isAccurate = false;
+                    }
+                    return info;
+                }
+            }
         }
 
         NotchInfo info = new NotchInfo();

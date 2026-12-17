@@ -72,7 +72,13 @@ public class SimpleActionBarMenu extends LinearLayout {
         if (text != null) {
             item.textView.setText(text);
             lp = new LinearLayout.LayoutParams(width != 0 ? width : ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            lp.leftMargin = lp.rightMargin = dp(6);
+            if (parentBar.splitMenuPills) {
+                item.textView.setPadding(dp(14), 0, dp(14), 0);
+                lp.leftMargin = dp(12);
+                lp.rightMargin = 0;
+            } else {
+                lp.leftMargin = lp.rightMargin = dp(6);
+            }
         } else {
             if (drawable instanceof RLottieDrawable) {
                 item.iconView.setAnimation((RLottieDrawable) drawable);
@@ -81,8 +87,14 @@ public class SimpleActionBarMenu extends LinearLayout {
             } else if (icon != 0) {
                 item.iconView.setImageResource(icon);
             }
-            lp = new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT);
-            lp.leftMargin = lp.rightMargin = -dp(5);
+            if (parentBar.splitMenuPills) {
+                lp = new LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.MATCH_PARENT);
+                lp.leftMargin = dp(12);
+                lp.rightMargin = 0;
+            } else {
+                lp = new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT);
+                lp.leftMargin = lp.rightMargin = -dp(5);
+            }
         }
         addView(item, index, lp);
         item.setOnClickListener(v -> {

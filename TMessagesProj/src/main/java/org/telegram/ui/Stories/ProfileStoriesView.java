@@ -180,7 +180,7 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
         titleDrawable.setCallback(this);
 
         clipOutAvatar.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
-        paint.setStrokeWidth(dpf2(2.33f));
+        paint.setStrokeWidth(dpf2(3.0f));
         paint.setStyle(Paint.Style.STROKE);
         updateStories(false, false);
     }
@@ -609,7 +609,7 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
                 paint.setAlpha((int) (255 * segmentsAlpha));
                 boolean isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId);
                 if (isForum) {
-                    float r = rect2.height() * 0.32f;
+                    float r = rect2.height() * 0.25f;
                     canvas.drawRoundRect(rect2, r, r, paint);
                 } else {
                     canvas.drawCircle(rect2.centerX(), rect2.centerY(), rect2.width() / 2f, paint);

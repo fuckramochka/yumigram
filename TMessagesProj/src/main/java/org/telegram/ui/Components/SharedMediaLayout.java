@@ -443,6 +443,16 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         return isPinnedToTop;
     }
 
+    private float pinnedContentAlpha = 1f;
+
+    public void setPinnedContentAlpha(float alpha) {
+        if (this.pinnedContentAlpha == alpha) return;
+        this.pinnedContentAlpha = alpha;
+        if (scrollSlidingTextTabStrip != null && isPinnedToTop) {
+            scrollSlidingTextTabStrip.invalidate();
+        }
+    }
+
     public void setPinnedToTop(boolean pinnedToTop) {
         if (isPinnedToTop != pinnedToTop) {
             isPinnedToTop = pinnedToTop;
@@ -1645,7 +1655,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     public SharedMediaLayout(Context context, long did, SharedMediaPreloader preloader, int commonGroupsCount, ArrayList<Integer> sortedUsers, TLRPC.ChatFull chatInfo, TLRPC.UserFull userInfo, int initialTab, int initialStoryAlbumId, BaseFragment parent, Delegate delegate, int viewType, Theme.ResourcesProvider resourcesProvider, BlurredBackgroundDrawableViewFactory iBlur3FactoryLiquidGlass) {
         super(context);
 
-        liquidGlassTabs = org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed();
+        liquidGlassTabs = (parent instanceof ProfileActivity && org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled())
+                || org.telegram.messenger.yumigram.style.UiStyleManager.isGlassEffectAllowed();
 
         iBlur3SourceColor = new GlassSourceColor();
         iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
@@ -3629,11 +3640,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
             searchTagsList.setShown(0f);
             addView(searchTagsList, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38, Gravity.LEFT | Gravity.TOP, 0, 4, 0, 0));
-            if (simpleActionBar == null) {
-                // the selection takes the place of the tabs: the same glass pill
+            if (simpleActionBar == null || (liquidGlassTabs && org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled())) {
+                // the selection takes the place of the tabs or sits as a 40dp bottom circular glass bar (iOS Profile V2)
+                final boolean bottomSelectionBar = liquidGlassTabs && org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled();
                 if (liquidGlassTabs) {
                     final BlurredBackgroundDrawable actionModeBackground = iBlur3FactoryLiquidGlass.create(actionModeLayout, glassColors);
-                    actionModeBackground.setRadius(dp(18));
+                    actionModeBackground.setRadius(dp(bottomSelectionBar ? 20 : 18));
                     actionModeBackground.setPadding(dp(6.666f));
                     actionModeLayout.setBackground(actionModeBackground);
                 } else {
@@ -3643,7 +3655,11 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     actionModeLayout.setBackground(solidActionModeBackground);
                 }
                 actionModeLayout.setPadding(dp(8), 0, dp(8), 0);
-                addView(actionModeLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP));
+                if (bottomSelectionBar) {
+                    addView(actionModeLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 16, 0, 16, 16));
+                } else {
+                    addView(actionModeLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP));
+                }
             }
             applyTopPanelOffset();
         }
@@ -4197,6 +4213,25 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        if (org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled() && mediaPages != null && mediaPages.length > 0) {
+            int type = mediaPages[0].selectedType;
+            if (type == TAB_SAVED_MESSAGES || type == TAB_POLLS) {
+                Drawable wallpaper = Theme.getCachedWallpaper();
+                if (wallpaper != null) {
+                    canvas.save();
+                    canvas.clipRect(0, 0, getWidth(), getHeight());
+                    int topScreen = 0;
+                    int[] loc = new int[2];
+                    getLocationInWindow(loc);
+                    topScreen = -loc[1];
+                    int dw = AndroidUtilities.displaySize.x;
+                    int dh = AndroidUtilities.displaySize.y;
+                    wallpaper.setBounds(0, topScreen, Math.max(getWidth(), dw), topScreen + Math.max(getHeight(), dh));
+                    wallpaper.draw(canvas);
+                    canvas.restore();
+                }
+            }
+        }
         if (scrollSlidingTextTabStrip != null) {
             canvas.save();
             canvas.translate(scrollSlidingTextTabStrip.getX(), scrollSlidingTextTabStrip.getY());
@@ -4317,7 +4352,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 final TLRPC.ProfileTab main_tab;
                 if (isChannel) {
                     final TLRPC.Chat chat = profileActivity.getMessagesController().getChat(info.id);
-                    if (!ChatObject.canUserDoAction(chat, ChatObject.ACTION_POST))
+                    if (!ChatObject.canUserDoAction(chat, ChatObject.ACTION_CHANGE_INFO))
                         return false;
                     main_tab = info.main_tab;
                 } else {
@@ -6838,6 +6873,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 tabs.add(new Pair(TAB_STORIES, getString(R.string.ProfileStories)));
                 scrollSlidingTextTabStrip.animationDuration = 420;
             }
+            if (hasEditBotPreviews) {
+                tabs.add(new Pair(TAB_BOT_PREVIEWS, getString(R.string.ProfileBotPreviewTab)));
+            }
             if (hasBotPreviews) {
                 tabs.add(new Pair(TAB_STORIES, getString(R.string.ProfileBotPreviewTab)));
             } else if ((DialogObject.isUserDialog(dialog_id) || DialogObject.isChatDialog(dialog_id)) && !DialogObject.isEncryptedDialog(dialog_id) && (userInfo != null && userInfo.stories_pinned_available || info != null && info.stories_pinned_available || isStoriesView()) && includeStories()) {
@@ -6846,17 +6884,18 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     scrollSlidingTextTabStrip.animationDuration = 420;
                 } else {
                     tabs.add(new Pair(TAB_STORIES, getString(R.string.ProfileStories)));
-                    if (isStoriesView()) {
-                        tabs.add(new Pair(TAB_ARCHIVED_STORIES, getString(R.string.ProfileArchivedStories)));
-                    }
                 }
             }
             if (hasGifts) {
                 tabs.add(new Pair(TAB_GIFTS, TextUtils.concat(getString(R.string.ProfileGifts), giftsContainer.getLastEmojis(null))));
                 giftsLastHash = giftsContainer.getLastEmojisHash();
             }
-            if (hasEditBotPreviews) {
-                tabs.add(new Pair(TAB_BOT_PREVIEWS, getString(R.string.ProfileBotPreviewTab)));
+            if (!hasBotPreviews && isStoriesView() && !isArchivedOnlyStoriesView()
+                    && (DialogObject.isUserDialog(dialog_id) || DialogObject.isChatDialog(dialog_id))
+                    && !DialogObject.isEncryptedDialog(dialog_id)
+                    && (userInfo != null && userInfo.stories_pinned_available || info != null && info.stories_pinned_available || isStoriesView())
+                    && includeStories()) {
+                tabs.add(new Pair(TAB_ARCHIVED_STORIES, getString(R.string.ProfileArchivedStories)));
             }
             if (!isStoriesView()) {
                 if (hasSavedDialogs) {
@@ -6866,7 +6905,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     tabs.add(new Pair(TAB_GROUPUSERS, getString(R.string.GroupMembers)));
                 }
                 if (hasMedia[0] > 0) {
-                    if (hasMedia[1] == 0 && hasMedia[2] == 0 && hasMedia[3] == 0 && hasMedia[4] == 0 && hasMedia[5] == 0 && hasMedia[6] == 0 && chatUsersAdapter.chatInfo == null) {
+                    if (!(parentFragment instanceof ProfileActivity && org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled())
+                            && hasMedia[1] == 0 && hasMedia[2] == 0 && hasMedia[3] == 0 && hasMedia[4] == 0 && hasMedia[5] == 0 && hasMedia[6] == 0 && chatUsersAdapter.chatInfo == null) {
                         tabs.add(new Pair(TAB_PHOTOVIDEO, getString(R.string.SharedMediaTabFull2)));
                     } else {
                         tabs.add(new Pair(TAB_PHOTOVIDEO, getString(R.string.SharedMediaTab2)));
@@ -6879,26 +6919,20 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 if (hasMedia[1] > 0) {
                     tabs.add(new Pair(TAB_FILES, getString(R.string.SharedFilesTab2)));
                 }
-                if (!DialogObject.isEncryptedDialog(dialog_id)) {
-                    if (hasMedia[3] > 0) {
-                        tabs.add(new Pair(TAB_LINKS, getString(R.string.SharedLinksTab2)));
-                    }
-                    if (hasMedia[4] > 0) {
-                        tabs.add(new Pair(TAB_AUDIO, getString(R.string.SharedMusicTab2)));
-                    }
-                    if (hasMedia[MEDIA_POLL] > 0) {
-                        tabs.add(new Pair(TAB_POLL, getString(R.string.SharedPollTab)));
-                    }
-                } else {
-                    if (hasMedia[4] > 0) {
-                        tabs.add(new Pair(TAB_AUDIO, getString(R.string.SharedMusicTab2)));
-                    }
+                if (hasMedia[4] > 0) {
+                    tabs.add(new Pair(TAB_AUDIO, getString(R.string.SharedMusicTab2)));
                 }
                 if (hasMedia[2] > 0) {
                     tabs.add(new Pair(TAB_VOICE, getString(R.string.SharedVoiceTab2)));
                 }
+                if (!DialogObject.isEncryptedDialog(dialog_id) && hasMedia[3] > 0) {
+                    tabs.add(new Pair(TAB_LINKS, getString(R.string.SharedLinksTab2)));
+                }
                 if (hasMedia[5] > 0) {
                     tabs.add(new Pair(TAB_GIF, getString(R.string.SharedGIFsTab2)));
+                }
+                if (!DialogObject.isEncryptedDialog(dialog_id) && hasMedia[MEDIA_POLL] > 0) {
+                    tabs.add(new Pair(TAB_POLL, getString(R.string.SharedPollTab)));
                 }
                 if (hasMedia[6] > 0) {
                     tabs.add(new Pair(TAB_COMMON_GROUPS, getString(R.string.SharedGroupsTab2)));

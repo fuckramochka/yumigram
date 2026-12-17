@@ -97,12 +97,12 @@ public class ProfileGooeyView extends FrameLayout {
         return 24f;
     }
 
-    /** Y of the center of a round camera cutout, where a hiding avatar goes; {@code fallback} without one. */
+    /** Y of the center of a round camera cutout, where a hiding avatar goes; {@code -statusBarHeight / 2} without one. */
     public float getHiddenAvatarCenterY(float fallback) {
-        if (notchInfo != null && notchInfo.isLikelyCircle) {
+        if (notchInfo != null && notchInfo.bounds != null) {
             return notchInfo.bounds.centerY();
         }
-        return fallback;
+        return AndroidUtilities.statusBarHeight > 0 ? -AndroidUtilities.statusBarHeight * 0.5f : fallback;
     }
 
     /**
@@ -144,12 +144,43 @@ public class ProfileGooeyView extends FrameLayout {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        notchInfo = NotchInfoUtils.getInfo(getContext());
+        notchInfo = NotchInfoUtils.getInfo(getContext(), this);
         if (notchInfo != null && (notchInfo.gravity != Gravity.CENTER) || getWidth() > getHeight()) {
             notchInfo = null;
         }
 
         impl.onSizeChanged(w, h);
+    }
+
+    private static final float[][] SUCTION_NECK_TABLE = {
+            {0.000f, 0.000f, 0.000f, 0.000f, 0.000f},
+            {0.298f, 0.000f, 0.000f, 0.000f, 0.000f},
+            {0.299f, 0.699f, 0.525f, 0.925f, 0.600f},
+            {0.304f, 0.703f, 0.551f, 0.725f, 0.575f},
+            {0.309f, 0.707f, 0.576f, 0.650f, 0.525f},
+            {0.319f, 0.739f, 0.623f, 0.450f, 0.600f},
+            {0.350f, 0.977f, 0.747f, 0.350f, 0.725f},
+            {0.400f, 1.218f, 0.892f, 0.425f, 0.700f},
+            {0.450f, 1.357f, 1.008f, 0.450f, 0.675f},
+            {0.500f, 1.442f, 1.134f, 0.425f, 0.650f},
+            {0.550f, 1.511f, 1.274f, 0.400f, 0.625f},
+            {0.600f, 1.683f, 1.434f, 0.425f, 0.675f},
+            {0.650f, 1.844f, 1.627f, 0.500f, 0.775f},
+            {0.700f, 1.994f, 1.877f, 0.575f, 0.950f},
+            {0.750f, 2.076f, 2.160f, 0.825f, 1.225f},
+            {0.800f, 2.117f, 2.478f, 0.975f, 1.100f},
+            {0.850f, 2.173f, 3.142f, 1.200f, 1.075f},
+            {1.000f, 2.173f, 3.142f, 1.200f, 1.075f}
+    };
+    private final Path vectorSuctionPath = new Path();
+    private final Path vectorClipPath = new Path();
+    private final Paint vectorShadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private android.graphics.LinearGradient vectorShadeGradient;
+    private float vectorShadeTop = Float.NaN;
+
+    private static float smoothstep(float edge0, float edge1, float x) {
+        float t = Utilities.clamp01((x - edge0) / Math.max(1e-5f, edge1 - edge0));
+        return t * t * (3f - 2f * t);
     }
 
     @Override
@@ -158,12 +189,129 @@ public class ProfileGooeyView extends FrameLayout {
             super.draw(canvas);
             return;
         }
+        if (org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled() && getChildCount() > 0) {
+            drawProfileV2VectorSuction(canvas);
+            return;
+        }
         impl.draw(c -> {
             c.save();
             c.translate(0, dp(BLACK_KING_BAR));
             super.draw(c);
             c.restore();
         }, canvas);
+    }
+
+    private void drawProfileV2VectorSuction(@NonNull Canvas canvas) {
+        super.draw(canvas);
+        final View avatar = getChildAt(0);
+        if (avatar == null) return;
+        final float s = Utilities.clamp01(pullProgress);
+        final float suctionAlpha = smoothstep(0f, 0.06f, s) * (1f - smoothstep(0.96f, 1f, s));
+        if (suctionAlpha <= 0.001f) return;
+
+        final float avW = avatar.getWidth() * avatar.getScaleX();
+        final float avH = avatar.getHeight() * avatar.getScaleY();
+        final float avR = Math.min(avW, avH) * 0.5f;
+        if (avR <= 0.5f) return;
+        final float avCx = avatar.getX() + avW * 0.5f;
+        final float avCy = avatar.getY() + avH * 0.5f;
+
+        final float islL, islT, islR, islB, islRad;
+        if (notchInfo != null && notchInfo.bounds != null) {
+            islL = notchInfo.bounds.left;
+            islT = notchInfo.bounds.top;
+            islR = notchInfo.bounds.right;
+            islB = notchInfo.bounds.bottom;
+            islRad = Math.min(notchInfo.bounds.width(), notchInfo.bounds.height()) * 0.5f;
+        } else {
+            final float sbH = Math.max(dp(24), AndroidUtilities.statusBarHeight);
+            final float halfW = dp(63);
+            islL = getWidth() * 0.5f - halfW;
+            islT = -sbH;
+            islR = getWidth() * 0.5f + halfW;
+            islB = 0f;
+            islRad = sbH * 0.5f;
+        }
+
+        // 1. Over-avatar darkening & 36dp island shade clipped to avatar (+0.5px rim guard).
+        final float darkening = smoothstep(0.35f, 0.95f, s) * suctionAlpha;
+        final float islandShade = smoothstep(0f, 0.3f, s) * suctionAlpha;
+        if (darkening > 0.001f || islandShade > 0.001f) {
+            canvas.save();
+            vectorClipPath.rewind();
+            vectorClipPath.addCircle(avCx, avCy, avR + 0.5f, Path.Direction.CW);
+            canvas.clipPath(vectorClipPath);
+            if (darkening > 0.001f) {
+                blackPaint.setColor(Color.BLACK);
+                blackPaint.setAlpha(Math.round(darkening * 255f));
+                canvas.drawCircle(avCx, avCy, avR + 0.5f, blackPaint);
+            }
+            if (islandShade > 0.001f) {
+                final float shadeH = dp(36);
+                if (vectorShadeGradient == null || Math.abs(vectorShadeTop - islB) > 0.5f) {
+                    vectorShadeTop = islB;
+                    vectorShadeGradient = new android.graphics.LinearGradient(
+                            0, islB, 0, islB + shadeH,
+                            new int[]{0xFF000000, 0xD7000000, 0x80000000, 0x28000000, 0x00000000},
+                            new float[]{0f, 0.25f, 0.5f, 0.75f, 1f},
+                            Shader.TileMode.CLAMP);
+                    vectorShadePaint.setShader(vectorShadeGradient);
+                }
+                vectorShadePaint.setAlpha(Math.round(islandShade * 255f));
+                canvas.drawRect(avCx - avR - 1f, islB, avCx + avR + 1f, islB + shadeH, vectorShadePaint);
+            }
+            canvas.restore();
+        }
+
+        // 2. Island capsule + analytical 18-point Bezier neck with even-odd avatar hole cutout.
+        vectorSuctionPath.rewind();
+        vectorSuctionPath.setFillType(Path.FillType.EVEN_ODD);
+        vectorSuctionPath.addRoundRect(islL, islT, islR, islB, islRad, islRad, Path.Direction.CW);
+        if (s >= 0.299f) {
+            float spread = 0f, angle = 0f, islH = 0f, avHFactor = 0f;
+            for (int i = 1; i < SUCTION_NECK_TABLE.length; i++) {
+                if (s <= SUCTION_NECK_TABLE[i][0] || i == SUCTION_NECK_TABLE.length - 1) {
+                    float s0 = SUCTION_NECK_TABLE[i - 1][0];
+                    float s1 = SUCTION_NECK_TABLE[i][0];
+                    float u = s1 > s0 ? Utilities.clamp01((s - s0) / (s1 - s0)) : 1f;
+                    spread = lerp(SUCTION_NECK_TABLE[i - 1][1], SUCTION_NECK_TABLE[i][1], u);
+                    angle = lerp(SUCTION_NECK_TABLE[i - 1][2], SUCTION_NECK_TABLE[i][2], u);
+                    islH = lerp(SUCTION_NECK_TABLE[i - 1][3], SUCTION_NECK_TABLE[i][3], u);
+                    avHFactor = lerp(SUCTION_NECK_TABLE[i - 1][4], SUCTION_NECK_TABLE[i][4], u);
+                    break;
+                }
+            }
+            final float islCx = (islL + islR) * 0.5f;
+            final float maxHalfFoot = (islR - islL) * 0.5f - islRad * 0.25f;
+            final float footDx = Math.min(maxHalfFoot, spread * avR);
+            final float footY = islB;
+            final float meetX = (float) Math.sin(angle) * avR;
+            final float meetY = avCy - (float) Math.cos(angle) * avR;
+            final float floorY = islB - 1f;
+            final float handleScale = Utilities.clamp01((meetY - floorY) / 2f);
+            final float hIsl = islH * avR * handleScale;
+            final float hAv = avHFactor * avR * handleScale;
+            final float avTx = (float) Math.cos(angle);
+            final float avTy = (float) Math.sin(angle);
+
+            vectorSuctionPath.moveTo(islCx - footDx, footY);
+            vectorSuctionPath.lineTo(islCx + footDx, footY);
+            vectorSuctionPath.cubicTo(
+                    islCx + footDx + hIsl * 0.35f, footY,
+                    avCx + meetX - avTx * hAv, meetY - avTy * hAv,
+                    avCx + meetX, meetY);
+            vectorSuctionPath.lineTo(avCx - meetX, meetY);
+            vectorSuctionPath.cubicTo(
+                    avCx - meetX + avTx * hAv, meetY - avTy * hAv,
+                    islCx - footDx - hIsl * 0.35f, footY,
+                    islCx - footDx, footY);
+            vectorSuctionPath.close();
+        }
+        vectorSuctionPath.addCircle(avCx, avCy, avR, Path.Direction.CW);
+        blackPaint.setColor(Color.BLACK);
+        blackPaint.setAlpha(Math.round(suctionAlpha * 255f));
+        canvas.drawPath(vectorSuctionPath, blackPaint);
+        blackPaint.setAlpha(255);
     }
 
     private final class CPUImpl implements Impl {

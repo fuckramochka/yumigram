@@ -661,9 +661,12 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                 return;
             if (list.hasFilters() && list.gifts.size() <= 0 && list.endReached && !list.loading)
                 return;
-            final int spanCount = Math.max(1, list == null || list.totalCount == 0 ? 3 : Math.min(3, list.totalCount));
+            final int maxColumns = (org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled() && listView != null && listView.getMeasuredWidth() > dp(480))
+                    ? (AndroidUtilities.isTablet() ? 4 : 5)
+                    : 3;
+            final int spanCount = Math.max(1, list == null || list.totalCount == 0 ? maxColumns : Math.min(maxColumns, list.totalCount));
             if (list != null) {
-                int spanCountLeft = 3;
+                int spanCountLeft = maxColumns;
                 for (TL_stars.SavedStarGift userGift : list.gifts) {
                     items.add(
                         GiftSheet.GiftCell.Factory.asStarGift(0, userGift, true, false, isCollection)
@@ -671,11 +674,11 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                     );
                     spanCountLeft--;
                     if (spanCountLeft == 0) {
-                        spanCountLeft = 3;
+                        spanCountLeft = maxColumns;
                     }
                 }
                 if (list.loading || !list.endReached) {
-                    for (int i = 0; i < (spanCountLeft <= 0 ? 3 : spanCountLeft); ++i) {
+                    for (int i = 0; i < (spanCountLeft <= 0 ? maxColumns : spanCountLeft); ++i) {
                         items.add(UItem.asFlicker(1 + i, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
                     }
                 }

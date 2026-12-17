@@ -12987,4 +12987,12 @@ Caption: %4$s</string>
     <string name="YumiAiSmartReplyPermissionsRequired">Enable AI, chat reading, and Smart Replies in settings to use reply suggestions.</string>
     <string name="YumiAiReadChatAccountUnavailable">Could not identify the account for reading this chat.</string>
     <string name="YumiAiNoRecentIncomingText">No recent incoming text message was found to reply to.</string>
+    <string name="UserInfoFakeUserWarning">Warning: Many users reported this account as a fake account. Please be careful, especially if it asks you for money.</string>
+    <string name="UserInfoFakeBotWarning">Warning: Many users reported this bot as a fake account. Please be careful, especially if it asks you for money.</string>
+    <string name="UserInfoScamUserWarning">Warning: Many users reported this account as a scam. Please be careful, especially if it asks you for money.</string>
+    <string name="UserInfoScamBotWarning">Warning: Many users reported this bot as a scam. Please be careful, especially if it asks you for money.</string>
+    <string name="ChannelInfoFakeWarning">Warning: Many users reported this channel as a fake account. Please be careful, especially if it asks you for money.</string>
+    <string name="ChannelInfoScamWarning">Warning: Many users reported this channel as a scam. Please be careful, especially if it asks you for money.</string>
+    <string name="GroupInfoFakeWarning">Warning: Many users reported this group as a fake account. Please be careful, especially if it asks you for money.</string>
+    <string name="GroupInfoScamWarning">Warning: Many users reported this group as a scam. Please be careful, especially if it asks you for money.</string>
 </resources>

@@ -567,7 +567,7 @@ public class ProfileMusicView extends View {
 
         final float pillHeight = dp(profileV2 ? 24 : 17);
         final float pillTop = dp(profileV2 ? 6.5f : 10);
-        rect.set(left, pillTop, left + containerWidth, pillTop + pillHeight * alpha);
+        rect.set(left, pillTop, left + containerWidth, pillTop + pillHeight);
         canvas.save();
         canvas.scale(scale, scale, rect.centerX(), getHeight() / 2f);
 
@@ -611,10 +611,14 @@ public class ProfileMusicView extends View {
             final float fraction = getProfilePlaybackProgress();
             if (fraction > 0f) {
                 float[] hsv = new float[3];
-                Color.colorToHSV(buttonColor == 0 ? Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider) : buttonColor, hsv);
+                final int baseFillColor = (!hasColorById || buttonColor == 0 || buttonColor == Color.WHITE)
+                        ? Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider)
+                        : buttonColor;
+                Color.colorToHSV(baseFillColor, hsv);
                 hsv[1] = Math.min(1f, hsv[1] * 1.15f);
                 hsv[2] = 1f;
-                final int fill = Color.HSVToColor((int) ((Theme.isCurrentThemeDark() ? 102 : 56) * alpha), hsv);
+                final int fillAlpha = hasColorById ? 102 : (Theme.isCurrentThemeDark() ? 102 : 56);
+                final int fill = Color.HSVToColor(Math.round(fillAlpha * alpha), hsv);
                 progressPaint.setColor(fill);
                 canvas.save();
                 canvas.clipPath(clipPath);
@@ -622,7 +626,7 @@ public class ProfileMusicView extends View {
                 canvas.restore();
             }
             if (scrubFraction < 0f && profileV2MusicPlaying && fraction < 1f && isAttachedToWindow()) {
-                postInvalidateDelayed(16);
+                postInvalidateOnAnimation();
             }
         }
 

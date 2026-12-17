@@ -4221,10 +4221,14 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     public void onVisualizerUpdate(boolean playing, boolean animate, float[] values) {
                         Theme.getCurrentAudiVisualizerDrawable().setWaveform(playing, animate, values);
                         float energy = playing && values != null && values.length > 8 ? values[8] : 0f;
-                        float onset = playing && hasPreviousAudioEnergy ? Math.max(0f, energy - previousAudioEnergy) : 0f;
-                        previousAudioEnergy = energy;
-                        hasPreviousAudioEnergy = playing && values != null;
-                        audioBeatPulse = playing ? Math.max(Math.min(onset * 5f, 1f), audioBeatPulse * .82f) : 0f;
+                        if (playing && values != null && values.length > 9) {
+                            audioBeatPulse = values[9];
+                        } else {
+                            float onset = playing && hasPreviousAudioEnergy ? Math.max(0f, energy - previousAudioEnergy) : 0f;
+                            previousAudioEnergy = energy;
+                            hasPreviousAudioEnergy = playing && values != null;
+                            audioBeatPulse = playing ? Math.max(Math.min(onset * 5f, 1f), audioBeatPulse * .82f) : 0f;
+                        }
                         ProfileAudioBeatListener listener = profileAudioBeatListener;
                         PlayerAudioBeatListener playerListener = playerAudioBeatListener;
                         if (listener != null || playerListener != null) {

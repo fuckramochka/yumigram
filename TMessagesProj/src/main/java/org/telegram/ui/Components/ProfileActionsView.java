@@ -86,6 +86,10 @@ public class ProfileActionsView extends View {
     private float currentHeight = 0;
 
     private OnActionClickListener onActionClickListener = null;
+    private OnActionClickListener onActionLongClickListener = null;
+    private int highlightedButtonKey = -1;
+    private float highlightDimProgress = 0f;
+    private android.animation.ValueAnimator highlightDimAnimator;
 
     private final Set<Integer> allAvailableActions = new HashSet<>();
 
@@ -117,6 +121,7 @@ public class ProfileActionsView extends View {
     public static final int KEY_EDIT_INFO = 16;
     public static final int KEY_SETTINGS = 17;
     public static final int KEY_MORE = 18;
+    public static final int KEY_SEARCH = 19;
 
     private boolean isApplying;
     private boolean isNotificationsEnabled;
@@ -193,6 +198,37 @@ public class ProfileActionsView extends View {
 
     public void setOnActionClickListener(OnActionClickListener onActionClickListener) {
         this.onActionClickListener = onActionClickListener;
+    }
+
+    public void setOnActionLongClickListener(OnActionClickListener listener) {
+        this.onActionLongClickListener = listener;
+    }
+
+    public boolean supportsContextMenuMorph(int key) {
+        if (key == KEY_MORE || key == KEY_VOICE_CHAT || key == KEY_STREAM) {
+            return true;
+        }
+        if (key == KEY_NOTIFICATION) {
+            return isNotificationsEnabled;
+        }
+        return false;
+    }
+
+    public void setHighlightedButtonKey(int key) {
+        if (this.highlightedButtonKey == key) return;
+        this.highlightedButtonKey = key;
+        final float target = key != -1 ? 1f : 0f;
+        if (highlightDimAnimator != null) {
+            highlightDimAnimator.cancel();
+        }
+        highlightDimAnimator = android.animation.ValueAnimator.ofFloat(highlightDimProgress, target);
+        highlightDimAnimator.setDuration(org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled() ? 0 : 200);
+        highlightDimAnimator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+        highlightDimAnimator.addUpdateListener(anim -> {
+            highlightDimProgress = (float) anim.getAnimatedValue();
+            invalidate();
+        });
+        highlightDimAnimator.start();
     }
 
     public void setParentExpanded(float expanded) {
@@ -278,10 +314,7 @@ public class ProfileActionsView extends View {
     }
 
     private boolean isProfileV2() {
-        final boolean profileV2Style = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM
-                || YumiConfig.isProfileV2Enabled();
-        return profileV2Style && (mode == MODE_USER || mode == MODE_MY_PROFILE || mode == MODE_BOT);
+        return org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled();
     }
 
     public boolean hasVisibleActions() {
@@ -530,6 +563,9 @@ public class ProfileActionsView extends View {
 
         canvas.save();
         alpha *= action.getAlpha();
+        if (highlightedButtonKey != -1 && action.key != highlightedButtonKey) {
+            alpha *= (1f - 0.7f * highlightDimProgress);
+        }
         final float cx = action.rect.centerX();
         final float cy = isProfileV2() ? action.rect.top + Math.min(dp(27), action.rect.height() / 2f) : action.rect.centerY();
         fraction *= action.getScale();
@@ -657,10 +693,9 @@ public class ProfileActionsView extends View {
                     downX = x;
                     downY = y;
                     downTime = System.currentTimeMillis();
-                    hit.bounce.setPressed(true);
-//                    try {
-//                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-//                    } catch (Exception ignore) {}
+                    if (!isProfileV2() || !supportsContextMenuMorph(hit.key)) {
+                        hit.bounce.setPressed(true);
+                    }
                     break;
                 }
             }
@@ -675,13 +710,14 @@ public class ProfileActionsView extends View {
             if (hit != null) {
                 hit.bounce.setPressed(false);
                 if (eventAction == MotionEvent.ACTION_UP && isActionHit(hit, x, y)) {
-                    if (System.currentTimeMillis() - downTime > 250) {
+                    final boolean isLongPress = System.currentTimeMillis() - downTime >= android.view.ViewConfiguration.getLongPressTimeout();
+                    if (isLongPress) {
                         try {
                             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignore) {
                         }
                     }
-                    if (hit.supportsLoading && !hit.isLoading) {
+                    if (!isProfileV2() && hit.supportsLoading && !hit.isLoading) {
                         hit.isLoading = true;
                         invalidate();
                     }
@@ -690,7 +726,9 @@ public class ProfileActionsView extends View {
                     }
                     hit.startTime = System.currentTimeMillis();
                     final Action finalHit = hit;
-                    if (onActionClickListener != null) {
+                    if (isLongPress && isProfileV2() && supportsContextMenuMorph(finalHit.key) && onActionLongClickListener != null) {
+                        onActionLongClickListener.onClick(hit.key, hit.rect.left, hit.rect.top);
+                    } else if (onActionClickListener != null) {
                         if (finalHit.callDelay == 0) {
                             onActionClickListener.onClick(hit.key, hit.rect.left, hit.rect.top);
                         } else {
@@ -843,61 +881,94 @@ public class ProfileActionsView extends View {
                 insertIfAvailable(out, KEY_MESSAGE);
                 if (isProfileV2()) {
                     insertIfAvailable(out, KEY_CALL);
+                    insertIfAvailable(out, KEY_VIDEO);
                     insertIfAvailable(out, KEY_NOTIFICATION);
+                    insertIfAvailable(out, KEY_SEARCH);
+                    out.add(getOrCreate(KEY_MORE));
                 } else {
                     insertIfAvailable(out, KEY_NOTIFICATION);
                     insertIfAvailable(out, KEY_CALL);
+                    insertIfAvailable(out, KEY_VIDEO);
+                    insertIfNotAvailable(out, KEY_GIFT, KEY_VIDEO);
                 }
-                insertIfAvailable(out, KEY_VIDEO);
-                insertIfNotAvailable(out, KEY_GIFT, KEY_VIDEO);
-                if (isProfileV2()) out.add(getOrCreate(KEY_MORE));
                 break;
             case MODE_TOPIC:
-                insertIfAvailable(out, KEY_MESSAGE);
-                insertIfAvailable(out, KEY_NOTIFICATION);
+                if (isProfileV2()) {
+                    insertIfAvailable(out, KEY_NOTIFICATION);
+                    insertIfAvailable(out, KEY_SEARCH);
+                } else {
+                    insertIfAvailable(out, KEY_MESSAGE);
+                    insertIfAvailable(out, KEY_NOTIFICATION);
+                }
                 break;
             case MODE_CHANNEL:
-                if (join) {
-                    insertIfAvailable(out, KEY_JOIN);
-                } else {
-                    insertIfAvailable(out, KEY_VOICE_CHAT);
-                    insertIfNotAvailable(out, KEY_STREAM, KEY_VOICE_CHAT);
-                }
-                insertIfAvailable(out, KEY_NOTIFICATION);
-                if (!join) {
+                if (isProfileV2()) {
+                    insertIfAvailable(out, KEY_STREAM);
+                    insertIfNotAvailable(out, KEY_VOICE_CHAT, KEY_STREAM);
+                    insertIfAvailable(out, KEY_MESSAGE);
+                    insertIfAvailable(out, KEY_NOTIFICATION);
                     insertIfAvailable(out, KEY_DISCUSS);
-                    insertIfNotAvailable2(out, KEY_GIFT, KEY_DISCUSS, KEY_STORY);
-                }
-                insertIfNotAvailable(out, KEY_SHARE, KEY_STORY);
-                if (join) {
-                    out.add(getOrCreate(KEY_REPORT));
+                    insertIfAvailable(out, KEY_SEARCH);
+                    insertIfAvailable(out, KEY_LEAVE);
+                    out.add(getOrCreate(KEY_MORE));
                 } else {
-                    insertIfAvailable(out, KEY_STORY);
-                    insertIfNotAvailable(out, KEY_LEAVE, KEY_STORY);
+                    if (join) {
+                        insertIfAvailable(out, KEY_JOIN);
+                    } else {
+                        insertIfAvailable(out, KEY_VOICE_CHAT);
+                        insertIfNotAvailable(out, KEY_STREAM, KEY_VOICE_CHAT);
+                    }
+                    insertIfAvailable(out, KEY_NOTIFICATION);
+                    if (!join) {
+                        insertIfAvailable(out, KEY_DISCUSS);
+                        insertIfNotAvailable2(out, KEY_GIFT, KEY_DISCUSS, KEY_STORY);
+                    }
+                    insertIfNotAvailable(out, KEY_SHARE, KEY_STORY);
+                    if (join) {
+                        out.add(getOrCreate(KEY_REPORT));
+                    } else {
+                        insertIfAvailable(out, KEY_STORY);
+                        insertIfNotAvailable(out, KEY_LEAVE, KEY_STORY);
+                    }
                 }
                 break;
             case MODE_GROUP:
             case MODE_FORUM:
-                if (join) {
-                    insertIfAvailable(out, KEY_JOIN);
-                } else {
-                    insertIfAvailable(out, KEY_MESSAGE);
-                }
-                insertIfAvailable(out, KEY_NOTIFICATION);
-                if (join) {
-                    out.add(getOrCreate(KEY_REPORT));
-                } else {
+                if (isProfileV2()) {
                     insertIfAvailable(out, KEY_VOICE_CHAT);
                     insertIfNotAvailable(out, KEY_STREAM, KEY_VOICE_CHAT);
-                    insertIfAvailable(out, KEY_STORY);
+                    insertIfAvailable(out, KEY_NOTIFICATION);
+                    insertIfAvailable(out, KEY_SEARCH);
                     insertIfAvailable(out, KEY_LEAVE);
+                    out.add(getOrCreate(KEY_MORE));
+                } else {
+                    if (join) {
+                        insertIfAvailable(out, KEY_JOIN);
+                    } else {
+                        insertIfAvailable(out, KEY_MESSAGE);
+                    }
+                    insertIfAvailable(out, KEY_NOTIFICATION);
+                    if (join) {
+                        out.add(getOrCreate(KEY_REPORT));
+                    } else {
+                        insertIfAvailable(out, KEY_VOICE_CHAT);
+                        insertIfNotAvailable(out, KEY_STREAM, KEY_VOICE_CHAT);
+                        insertIfAvailable(out, KEY_STORY);
+                        insertIfAvailable(out, KEY_LEAVE);
+                    }
                 }
                 break;
             case MODE_BOT:
                 insertIfAvailable(out, KEY_MESSAGE);
                 insertIfAvailable(out, KEY_NOTIFICATION);
-                insertIfAvailable(out, KEY_SHARE);
-                out.add(getOrCreate(KEY_STOP));
+                if (isProfileV2()) {
+                    insertIfAvailable(out, KEY_SEARCH);
+                    insertIfAvailable(out, KEY_STOP);
+                    out.add(getOrCreate(KEY_MORE));
+                } else {
+                    insertIfAvailable(out, KEY_SHARE);
+                    out.add(getOrCreate(KEY_STOP));
+                }
                 break;
         }
 
@@ -975,6 +1046,9 @@ public class ProfileActionsView extends View {
                 break;
             case KEY_SHARE:
                 newAction = new Action(ActionButton.SHARE);
+                break;
+            case KEY_SEARCH:
+                newAction = new Action(ActionButton.SEARCH);
                 break;
             case KEY_CALL:
                 newAction = new Action(ActionButton.CALL);
@@ -1386,7 +1460,8 @@ public class ProfileActionsView extends View {
         EDIT_USERNAME(R.string.ProfileActionsEditUsername, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
         EDIT_INFO(R.string.ProfileActionsEditInfo, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
         SETTINGS(R.string.Settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings),
-        MORE(R.raw.anim_profilemore, R.string.YumiProfileMore, 0, 0, false),;
+        MORE(R.raw.anim_profilemore, R.string.YumiProfileMore, 0, 0, false),
+        SEARCH(R.string.Search, R.drawable.ic_ab_search, R.drawable.ic_ab_search),;
 
         final @RawRes int animatedIcon;
         final boolean animatedIconPlays;

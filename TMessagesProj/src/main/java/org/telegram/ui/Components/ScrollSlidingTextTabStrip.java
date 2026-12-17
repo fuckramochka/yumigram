@@ -551,7 +551,9 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
             tab.setSingleLine();
             tab.setMaxLines(1);
 //            tab.setMaxLines(2);
-            tab.setTypeface(AndroidUtilities.bold());
+            tab.setTypeface(org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled()
+                    ? AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM)
+                    : AndroidUtilities.bold());
             tab.setPadding(dp(16), 0, dp(16), 0);
             tab.setOnClickListener(v -> {
                 scrollTo(id, tabsContainer.indexOfChild(v), v);
@@ -756,22 +758,18 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
                 l += current.getTranslationX();
                 r += current.getTranslationX();
             }
-            int wasAlpha = selectorDrawable.getAlpha();
-            selectorDrawable.setAlpha((int) (wasAlpha * tabsContainer.getAlpha()));
-//            selectorDrawable.setBounds(
-//                (int) l,
-//                height - dpr(4),
-//                (int) r,
-//                height
-//            );
-            selectorDrawable.setBounds(
-                getPaddingLeft() + (int) l + dp(4),
-                getPaddingTop() + dp(4),
-                getPaddingLeft() + (int) r - dp(4),
-                height - getPaddingBottom() - dp(4)
-            );
-            selectorDrawable.draw(canvas);
-            selectorDrawable.setAlpha(wasAlpha);
+            if (tabsContainer.getChildCount() > 1) {
+                int wasAlpha = selectorDrawable.getAlpha();
+                selectorDrawable.setAlpha((int) (wasAlpha * tabsContainer.getAlpha()));
+                selectorDrawable.setBounds(
+                    getPaddingLeft() + (int) l + dp(4),
+                    getPaddingTop() + dp(4),
+                    getPaddingLeft() + (int) r - dp(4),
+                    height - getPaddingBottom() - dp(4)
+                );
+                selectorDrawable.draw(canvas);
+                selectorDrawable.setAlpha(wasAlpha);
+            }
 
             return result;
         }

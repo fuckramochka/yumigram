@@ -382,18 +382,37 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
 
         if (glassMenu != null) {
-            final float alpha = computeMenuPill(menuPillRect);
-            // a menu growing out of the pill takes over its glass
             final boolean pillInOverlay = isMenuPillInOverlay();
-            if (alpha > 0 && menuPillRect.width() > 0 && !pillInOverlay) {
-                final float radius = menuPillRect.height() / 2f;
-                if (Math.abs(radius - glassMenuRadius) > 0.5f) {
-                    glassMenuRadius = radius;
-                    glassMenu.setRadius(radius);
+            if (splitMenuPills && getSearchFactor() <= 0.01f && getActionModeFactor() <= 0.01f && menu != null && menu.getVisibility() != GONE && !pillInOverlay) {
+                final float cy = getRowTop() + ActionBar.getCurrentActionBarHeight() / 2f;
+                final float half = dp(22);
+                glassMenuRadius = half;
+                glassMenu.setRadius(half);
+                for (int i = 0; i < menu.getChildCount(); i++) {
+                    View child = menu.getChildAt(i);
+                    if (child.getVisibility() != VISIBLE || child.getAlpha() <= 0.01f || child.getWidth() <= 0) {
+                        continue;
+                    }
+                    final float cx = menu.getX() + child.getX() + child.getWidth() / 2f;
+                    final float hw = Math.max(half, (child.getWidth() * child.getScaleX()) / 2f);
+                    final float hh = half * child.getScaleY();
+                    glassMenu.setBounds((int) (cx - hw) - p, (int) (cy - hh) - p, (int) (cx + hw) + p, (int) (cy + hh) + p);
+                    glassMenu.setAlpha((int) (255 * child.getAlpha() * menuPillAlpha));
+                    glassMenu.draw(canvas);
                 }
-                glassMenu.setBounds((int) menuPillRect.left - p, (int) menuPillRect.top - p, (int) menuPillRect.right + p, (int) menuPillRect.bottom + p);
-                glassMenu.setAlpha((int) (255 * alpha * menuPillAlpha));
-                glassMenu.draw(canvas);
+            } else {
+                final float alpha = computeMenuPill(menuPillRect);
+                // a menu growing out of the pill takes over its glass
+                if (alpha > 0 && menuPillRect.width() > 0 && !pillInOverlay) {
+                    final float radius = menuPillRect.height() / 2f;
+                    if (Math.abs(radius - glassMenuRadius) > 0.5f) {
+                        glassMenuRadius = radius;
+                        glassMenu.setRadius(radius);
+                    }
+                    glassMenu.setBounds((int) menuPillRect.left - p, (int) menuPillRect.top - p, (int) menuPillRect.right + p, (int) menuPillRect.bottom + p);
+                    glassMenu.setAlpha((int) (255 * alpha * menuPillAlpha));
+                    glassMenu.draw(canvas);
+                }
             }
         }
 
@@ -408,6 +427,15 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     private final RectF menuPillRect = new RectF();
     private float menuPillAlpha = 1f;
+    boolean splitMenuPills;
+
+    /** Draws separate 44dp glass capsules with 12dp gap for each visible menu item (iOS Profile V2). */
+    public void setSplitMenuPills(boolean splitMenuPills) {
+        if (this.splitMenuPills == splitMenuPills) return;
+        this.splitMenuPills = splitMenuPills;
+        requestLayout();
+        invalidate();
+    }
 
     /** Fades the menu's glass pill, e.g. with the menu itself when a screen hides its header buttons. */
     public void setMenuPillAlpha(float alpha) {
@@ -623,7 +651,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final boolean hasBack = hasBackButton();
 
         final int buttonTop = rowTop + (rowHeight - dp(46)) / 2;
-        setMargins(backButton, dp(6), buttonTop, 0);
+        setMargins(backButton, dp(splitMenuPills ? 16 : 6), buttonTop, 0);
 
         final float menuWidth = menu != null && menu.getVisibility() != GONE ? menu.getTargetPillWidth() : 0;
         final float doneSpace = getDoneButtonSpace(true);
@@ -634,7 +662,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         titleLayout.getLayoutParams().height = rowHeight;
 
         if (menu != null) {
-            setMargins(menu, 0, rowTop, dp(10));
+            setMargins(menu, 0, rowTop, dp(splitMenuPills ? 16 : 10));
             menu.getLayoutParams().height = rowHeight;
         }
         if (actionMode != null) {

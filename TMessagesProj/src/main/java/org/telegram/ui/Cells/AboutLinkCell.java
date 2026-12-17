@@ -716,28 +716,41 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
 //            float speedMultiplier = Math.min(Math.max(dHeight / AndroidUtilities.dp(76), 0.5f), 2f);
 
             collapseAnimator = ValueAnimator.ofFloat(0, 1);
-            final float duration = Math.abs(fromValue - toValue) * 1250 * 2f;
-            final SpringInterpolator spring = new SpringInterpolator(380f, 20.17f);
-            final AtomicReference<Float> lastValue = new AtomicReference<>(fromValue);
-            collapseAnimator.addUpdateListener(a -> {
-                float now = (float) a.getAnimatedValue();
-                float deltaTime = (now - lastValue.getAndSet(now)) * 1000 * 8f;
+            if (profileV2Layout) {
+                collapseAnimator.setDuration(Math.round(Math.abs(fromValue - toValue) * 350f));
+                collapseAnimator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+                collapseAnimator.addUpdateListener(a -> {
+                    float now = (float) a.getAnimatedValue();
+                    rawCollapseT = AndroidUtilities.lerp(fromValue, toValue, now);
+                    expandT = rawCollapseT;
+                    if (expandT > 0.8f && container.getBackground() == null) {
+                        container.setBackground(rippleBackground);
+                    }
+                    showMoreTextBackgroundView.setAlpha(1f - expandT);
+                    bottomShadow.setAlpha(0f);
+                    updateHeight();
+                    container.invalidate();
+                });
+            } else {
+                final float duration = Math.abs(fromValue - toValue) * 1250 * 2f;
+                final SpringInterpolator spring = new SpringInterpolator(380f, 20.17f);
+                final AtomicReference<Float> lastValue = new AtomicReference<>(fromValue);
+                collapseAnimator.addUpdateListener(a -> {
+                    float now = (float) a.getAnimatedValue();
+                    float deltaTime = (now - lastValue.getAndSet(now)) * 1000 * 8f;
 
-                rawCollapseT = AndroidUtilities.lerp(fromValue, toValue, (float) a.getAnimatedValue());
-                expandT = AndroidUtilities.lerp(fromValue, toValue, spring.getValue(deltaTime));
-                if (profileV2Layout) {
-                    // The spring can overshoot; keep height and layer opacity within valid bounds.
-                    expandT = Math.max(0f, Math.min(1f, expandT));
-                }
-                if (expandT > 0.8f && container.getBackground() == null) {
-                    container.setBackground(rippleBackground);
-                }
-                showMoreTextBackgroundView.setAlpha(1f - expandT);
-                bottomShadow.setAlpha((float) Math.pow(1f - expandT, 2f));
+                    rawCollapseT = AndroidUtilities.lerp(fromValue, toValue, (float) a.getAnimatedValue());
+                    expandT = AndroidUtilities.lerp(fromValue, toValue, spring.getValue(deltaTime));
+                    if (expandT > 0.8f && container.getBackground() == null) {
+                        container.setBackground(rippleBackground);
+                    }
+                    showMoreTextBackgroundView.setAlpha(1f - expandT);
+                    bottomShadow.setAlpha((float) Math.pow(1f - expandT, 2f));
 
-                updateHeight();
-                container.invalidate();
-            });
+                    updateHeight();
+                    container.invalidate();
+                });
+            }
             collapseAnimator.addListener(new AnimatorListenerAdapter() {
                 private boolean cancelled;
 

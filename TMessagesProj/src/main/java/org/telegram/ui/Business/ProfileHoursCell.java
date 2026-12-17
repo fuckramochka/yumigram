@@ -72,18 +72,19 @@ public class ProfileHoursCell extends LinearLayout {
                         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(Math.max(MeasureSpec.getSize(heightMeasureSpec), dp(60)), MeasureSpec.getMode(heightMeasureSpec)));
                     }
                 };
-                line.setMinimumHeight(dp(60));
+                final boolean profileV2 = org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled();
+                line.setMinimumHeight(dp(profileV2 ? 64 : 60));
 
                 textView = new TextView(context);
                 textView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-                line.addView(textView, LayoutHelper.createFrameRelatively(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.START, 0, 9.33f, 0, 0));
+                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, profileV2 ? 17 : 16);
+                line.addView(textView, LayoutHelper.createFrameRelatively(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.START, 0, profileV2 ? 32f : 9.33f, 0, profileV2 ? 10 : 0));
 
                 labelText[i] = new TextView(context);
                 labelText[i].setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-                labelText[i].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                labelText[i].setTextSize(TypedValue.COMPLEX_UNIT_DIP, profileV2 ? 15 : 13);
                 ThemeBind.textColor(labelText[i], Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-                line.addView(labelText[i], LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.START | Gravity.TOP, 0, 33, 0, 10));
+                line.addView(labelText[i], LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.START | Gravity.TOP, 0, profileV2 ? 11 : 33, 0, profileV2 ? 0 : 10));
 
                 todayTimeTextContainer2 = new LinearLayout(context);
                 todayTimeTextContainer2.setOrientation(VERTICAL);
@@ -117,10 +118,10 @@ public class ProfileHoursCell extends LinearLayout {
                 todayTimeTextContainer2.addView(todayTimeTextContainer, LayoutHelper.createLinearRelatively(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
                 switchText = new ClickableAnimatedTextView(context);
                 switchText.getDrawable().updateAll = true;
-                switchText.setTextSize(dp(13));
-                switchText.setPadding(dp(6), 0, dp(6), 0);
+                switchText.setTextSize(dp(profileV2 ? 12 : 13));
+                switchText.setPadding(dp(profileV2 ? 7 : 6), 0, dp(profileV2 ? 7 : 6), 0);
                 switchText.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
-                switchText.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(8), Theme.multAlpha(processColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider)), .10f), Theme.multAlpha(processColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider)), .22f)));
+                switchText.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(profileV2 ? 6 : 8), Theme.multAlpha(processColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider)), .10f), Theme.multAlpha(processColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider)), .22f)));
                 switchText.setTextColor(processColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider)));
                 switchText.getDrawable().setScaleProperty(.6f);
                 switchText.setVisibility(View.GONE);

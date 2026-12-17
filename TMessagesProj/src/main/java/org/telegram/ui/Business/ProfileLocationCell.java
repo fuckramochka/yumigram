@@ -77,23 +77,31 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
             Theme.multAlpha(color, .1f),
             Theme.multAlpha(color, .3f)
         );
-        thumbDrawable.setRadiiDp(4);
+        final boolean profileV2 = org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled();
+        final int mapRadius = profileV2 ? 18 : 4;
+        thumbDrawable.setRadiiDp(mapRadius);
         thumbDrawable.strokePaint.setStrokeWidth(dp(1));
 
-        imageReceiver.setRoundRadius(dp(4));
+        imageReceiver.setRoundRadius(dp(mapRadius));
 
         textView1 = new TextView(context);
         textView1.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         ThemeBind.textColor(textView1, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        textView1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        addView(textView1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, LocaleController.isRTL ? 70 : 18, 10, LocaleController.isRTL ? 18 : 70, 4));
+        textView1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, profileV2 ? 17 : 16);
 
         textView2 = new TextView(context);
         textView2.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         ThemeBind.textColor(textView2, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
         textView2.setText(LocaleController.getString(R.string.BusinessProfileLocation));
-        textView2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        addView(textView2, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, LocaleController.isRTL ? 70 : 18, 0, LocaleController.isRTL ? 18 : 70, 8));
+        textView2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, profileV2 ? 15 : 13);
+
+        if (profileV2) {
+            addView(textView2, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, LocaleController.isRTL ? 98 : 16, 11, LocaleController.isRTL ? 16 : 98, 3));
+            addView(textView1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, LocaleController.isRTL ? 98 : 16, 0, LocaleController.isRTL ? 16 : 98, 10));
+        } else {
+            addView(textView1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, LocaleController.isRTL ? 70 : 18, 10, LocaleController.isRTL ? 18 : 70, 4));
+            addView(textView2, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, LocaleController.isRTL ? 70 : 18, 0, LocaleController.isRTL ? 18 : 70, 8));
+        }
 
         setWillNotDraw(false);
     }
@@ -122,10 +130,12 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
 
     @Override
     protected void onDraw(Canvas canvas) {
+        final int mapSide = org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled() ? dp(66) : dp(44);
+        final int mapInset = org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled() ? dp(11) : dp(16);
         imageReceiver.setImageCoords(
-            LocaleController.isRTL ? dp(16) : getWidth() - dp(44 + 16),
-            dp(8),
-            dp(44), dp(44)
+            LocaleController.isRTL ? mapInset : getWidth() - mapSide - mapInset,
+            org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled() ? dp(11) : dp(8),
+            mapSide, mapSide
         );
         imageReceiver.draw(canvas);
 
@@ -134,7 +144,9 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
         if (needDivider) {
             Paint dividerPaint = Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider);
             if (dividerPaint == null) dividerPaint = Theme.dividerPaint;
-            canvas.drawRect(dp(LocaleController.isRTL ? 0 : 21.33f), getMeasuredHeight() - 1, getWidth() - dp(LocaleController.isRTL ? 21.33f : 0), getMeasuredHeight(), dividerPaint);
+            final float divInset = org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled() ? dp(16) : dp(21.33f);
+            final float divRightInset = org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled() ? dp(16) : 0;
+            canvas.drawRect(LocaleController.isRTL ? divRightInset : divInset, getMeasuredHeight() - 1, getWidth() - (LocaleController.isRTL ? divInset : divRightInset), getMeasuredHeight(), dividerPaint);
         }
     }
 

@@ -193,7 +193,7 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         textParams.topMargin = dp(32);
         textParams.leftMargin = dp(10);
         textParams.rightMargin = dp(10);
-        textParams.bottomMargin = dp(hasSecondaryLine ? 34 : 10);
+        textParams.bottomMargin = dp(10);
         textView.setLayoutParams(textParams);
         FrameLayout.LayoutParams labelParams = (FrameLayout.LayoutParams) valueTextView.getLayoutParams();
         labelParams.gravity = Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
@@ -202,6 +202,24 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         labelParams.rightMargin = dp(16);
         labelParams.bottomMargin = 0;
         valueTextView.setLayoutParams(labelParams);
+        rightValueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        rightValueTextView.setPadding(0, 0, 0, 0);
+        FrameLayout.LayoutParams rightParams = (FrameLayout.LayoutParams) rightValueTextView.getLayoutParams();
+        rightParams.gravity = Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
+        rightParams.topMargin = dp(11);
+        rightParams.leftMargin = dp(16);
+        rightParams.rightMargin = dp(16);
+        rightParams.bottomMargin = 0;
+        rightValueTextView.setLayoutParams(rightParams);
+        if (imageView != null) {
+            FrameLayout.LayoutParams imageParams = (FrameLayout.LayoutParams) imageView.getLayoutParams();
+            imageParams.width = dp(42);
+            imageParams.height = dp(42);
+            imageParams.gravity = Gravity.TOP | Gravity.END;
+            imageParams.topMargin = dp(9);
+            imageParams.rightMargin = dp(6);
+            imageView.setLayoutParams(imageParams);
+        }
         updateColors();
     }
 
