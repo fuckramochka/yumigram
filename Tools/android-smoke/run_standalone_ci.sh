@@ -56,14 +56,8 @@ PY2
 )
 export ANDROID_ADB_SERVER_PORT="$chosen_adb_port"
 serial=emulator-5554
-"$adb" -L "tcp:127.0.0.1:$chosen_adb_port" nodaemon server >"$tmp/adb.log" 2>&1 &
-adb_pid=$!
-for attempt in {1..50}; do
-    kill -0 "$adb_pid"
-    if bash -c "</dev/tcp/127.0.0.1/$chosen_adb_port" 2>/dev/null; then break; fi
-    sleep 0.2
-done
-bash -c "</dev/tcp/127.0.0.1/$chosen_adb_port" 2>/dev/null
+source "$repo/Tools/android-smoke/private_adb.sh"
+private_adb_start "$adb" "$chosen_adb_port" "$tmp/adb.log"
 device() { timeout 8 "$adb" -H 127.0.0.1 -P "$chosen_adb_port" -s "$serial" "$@"; }
 prop() { device shell getprop "$1" | tr -d '\r'; }
 "$emulator" -avd "$avd" -port 5554 -no-window -no-audio -no-boot-anim \

@@ -41,6 +41,12 @@ jobs:
         shell: bash
         run: |
           source Tools/android-smoke/picker_operator_guards.sh
+          # These three upstream test suites opt out of implicit recursion.
+          # Materialize only their pinned commits; the recursive gate still checks all of them.
+          quickjs=TMessagesProj/jni/twidget/widget-sandbox/packages/ios/Sources/CQuickJS/quickjs
+          picker_materialize_ci_pin TMessagesProj/jni/twidget/nova tests/test262
+          picker_materialize_ci_pin "$quickjs" test262
+          picker_materialize_ci_pin "exteraGram/$quickjs" test262
           picker_check_sources checkout
           free_kib=$(df -Pk . | awk 'NR == 2 {print $4}')
           if (( free_kib < 12 * 1024 * 1024 )); then

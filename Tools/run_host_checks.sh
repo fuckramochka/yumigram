@@ -29,5 +29,6 @@ PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_capture.py
 PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_collect_renders.py
 PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_standalone_artifact.py
 bash Tools/android-smoke/test_picker_operator_guards.sh
+bash Tools/android-smoke/test_private_adb.sh
 python3 Tools/check_apk_badge_localization.py --self-test
 bash Tools/run_host_junit.sh

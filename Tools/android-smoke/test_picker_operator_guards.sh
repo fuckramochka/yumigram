@@ -54,4 +54,38 @@ git update-index --add --cacheinfo "160000,$fake_sha,TMessagesProj/jni/third_par
 rm TMessagesProj/jni/third_party/opus/.git
 ! picker_check_sources checkout 2> error
 grep -q 'recursive submodule checkouts are missing or not at the pinned commits' error
+
+# Exercise the real Git default-none and explicit-checkout behaviors offline.
+export GIT_ALLOW_PROTOCOL=file
+leaf=$fixture/leaf
+parent=$fixture/parent
+checkout=$fixture/checkout
+git init -q "$leaf"
+git -C "$leaf" -c user.name=fixture -c user.email=fixture@example.invalid commit --allow-empty -qm pinned
+pin=$(git -C "$leaf" rev-parse HEAD)
+git init -q "$parent"
+git -C "$parent" submodule add -q --name suite "file://$leaf" tests/test262
+git -C "$parent" config --file .gitmodules submodule.suite.update none
+git -C "$parent" add .gitmodules
+git -C "$parent" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm gitlink
+git clone -q "file://$parent" "$checkout"
+git -C "$checkout" submodule update --init --recursive
+status=$(git -C "$checkout" submodule status -- tests/test262)
+[[ $status == "-$pin "* ]]
+picker_materialize_ci_pin "$checkout" tests/test262
+[[ $(git -C "$checkout/tests/test262" rev-parse HEAD) == "$pin" ]]
+status=$(git -C "$checkout" submodule status -- tests/test262)
+[[ $status == " $pin "* ]]
+
+git -C "$checkout/tests/test262" -c user.name=fixture -c user.email=fixture@example.invalid commit --allow-empty -qm wrong
+wrong=$(git -C "$checkout/tests/test262" rev-parse HEAD)
+status=$(git -C "$checkout" submodule status -- tests/test262)
+[[ $status == "+$wrong "* ]]
+if picker_materialize_ci_pin "$checkout" tests/test262 2> error; then
+    echo 'A populated, mismatched child must not be overwritten.' >&2
+    exit 1
+fi
+grep -Fq 'Refusing to overwrite a mismatched' error
+[[ $(git -C "$checkout/tests/test262" rev-parse HEAD) == "$wrong" ]]
+
 echo 'Picker operator guards passed (offline)'

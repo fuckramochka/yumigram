@@ -45,3 +45,27 @@ remain out of scope.
 
 Offline checks: `bash -n Tools/android-smoke/run_standalone_ci.sh` and
 `PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_standalone_artifact.py`.
+
+## Troubleshooting the isolated runners
+
+`picker_check_sources checkout` rejects missing or mismatched recursive
+gitlinks. The hosted picker first checks out the exact pinned revisions for
+three known upstream `test262` gitlinks that opt out of implicit recursion;
+all recursive pins are still checked before the SDK or emulator is used.
+The real local Git fixtures verify that only the missing gitlink is filled
+and that a populated checkout at a different revision is never moved.
+
+Both native workflows start a private ADB daemon with `-L tcp:PORT` and
+without `-a`. Current Linux Platform-Tools reject a hostname inside that
+listen specification. Before using the daemon, the harness verifies that the
+child it owns is listening only on IPv4 loopback. On startup failure it
+reports a bounded category and version without publishing the raw daemon log.
+
+```sh
+bash Tools/android-smoke/test_picker_operator_guards.sh
+bash Tools/android-smoke/test_private_adb.sh
+# Optional: exercise the same loopback check with an existing SDK binary.
+bash Tools/android-smoke/test_private_adb.sh /absolute/path/to/adb
+```
+
+These are runner regressions; they do not boot Android or test the app.

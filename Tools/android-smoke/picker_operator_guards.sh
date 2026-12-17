@@ -31,6 +31,34 @@ picker_check_sources() {
     fi
 }
 
+# Hosted workflow only: materialize one known upstream update=none gitlink.
+# Reject local gitlink changes and populated checkouts at a different commit.
+picker_materialize_ci_pin() {
+    local parent=$1 child=$2 pinned indexed entry status actual
+    pinned=$(git -C "$parent" rev-parse --verify "HEAD:$child") || return 2
+    indexed=$(git -C "$parent" rev-parse --verify ":$child") || return 2
+    entry=$(git -C "$parent" ls-tree HEAD -- "$child") || return 2
+    if [[ $entry != "160000 commit $pinned"$'\t'"$child" || $indexed != "$pinned" ]]; then
+        echo "Not an unchanged pinned gitlink: $parent/$child" >&2
+        return 2
+    fi
+
+    status=$(git -C "$parent" submodule status -- "$child") || return 2
+    [[ $status != *$'\n'* ]] || return 2
+    case "${status:0:1}" in
+        -) git -C "$parent" submodule update --init --depth 1 --checkout -- "$child" || return 2 ;;
+        ' ') ;;
+        *) echo "Refusing to overwrite a mismatched or unmerged checkout: $parent/$child" >&2; return 2 ;;
+    esac
+
+    [[ -e $parent/$child/.git ]] || return 2
+    actual=$(git -C "$parent/$child" rev-parse --verify HEAD) || return 2
+    if [[ $actual != "$pinned" ]]; then
+        echo "Did not materialize pinned checkout: $parent/$child" >&2
+        return 2
+    fi
+}
+
 picker_exec_emulator() {
     local mode=$1
     shift

@@ -168,14 +168,8 @@ with socket.socket() as adb:
 PY
 )
 export ANDROID_ADB_SERVER_PORT="$chosen_adb_port"
-# Track the unique adb server as a child, never kill a server by port alone.
-"$adb" -L "tcp:127.0.0.1:$chosen_adb_port" nodaemon server >"$tmp/adb.log" 2>&1 &
-adb_pid=$!
-for i in {1..50}; do
-    kill -0 "$adb_pid" 2>/dev/null || { cat "$tmp/adb.log" >&2; exit 1; }
-    if grep -q 'ADB server' "$tmp/adb.log" || bash -c "</dev/tcp/127.0.0.1/$chosen_adb_port" 2>/dev/null; then break; fi
-    sleep 0.2
-done
+source "$repo/Tools/android-smoke/private_adb.sh"
+private_adb_start "$adb" "$chosen_adb_port" "$tmp/adb.log"
 serial="emulator-$emu_port"
 device() { "$adb" -H 127.0.0.1 -P "$chosen_adb_port" -s "$serial" "$@"; }
 picker_exec_emulator "$emulation" "$emulator" -avd "$avd" -port "$emu_port" -no-window -no-audio -no-boot-anim \
