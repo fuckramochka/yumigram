@@ -191,6 +191,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
 
     @Override
     protected void onDetachedFromWindow() {
+        resetYumigramBadgeGeometry();
         super.onDetachedFromWindow();
         attachedToWindow = false;
         AnimatedEmojiSpan.release(this, emojiStack);
@@ -393,9 +394,19 @@ public class SimpleTextView extends View implements Drawable.Callback {
         yumigramBadgeUser = userId;
         yumigramBadgeGeneration = generation;
         yumigramBadge = UserBadgeSpan.forUser(this, userId);
-        yumigramBadgeBounds.setEmpty();
+        resetYumigramBadgeGeometry();
         requestLayout();
         invalidate();
+    }
+
+    private void resetYumigramBadgeGeometry() {
+        yumigramBadgeBounds.setEmpty();
+        yumigramBadgePressed = false;
+    }
+
+    private boolean hasVisibleYumigramBadge() {
+        return yumigramBadge != null && !yumigramBadgeBounds.isEmpty()
+                && yumigramBadge.isCurrentFor(yumigramBadgeUser);
     }
 
     private int yumigramBadgeWidth() {
@@ -403,6 +414,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     protected boolean createLayout(int width) {
+        resetYumigramBadgeGeometry();
         width = Math.max(0, width - yumigramBadgeWidth());
         CharSequence text = this.text;
         replacingDrawableTextIndex = -1;
@@ -726,6 +738,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
         if (text == null && value == null || !force && text != null && text.equals(value)) {
             return false;
         }
+        resetYumigramBadgeGeometry();
         text = value;
         currentScrollDelay = SCROLL_DELAY_MS;
         recreateLayoutMaybe();
@@ -1176,7 +1189,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
             rightDrawable2.draw(canvas);
         }
         yumigramBadgeBounds.setEmpty();
-        if (yumigramBadge != null && layout != null) {
+        if (yumigramBadge != null && UserBadgeSpan.hasVisibleNameOnFirstLine(layout)) {
             float afterName = layoutX + layout.getLineRight(0);
             if (!rightDrawableHidden && rightDrawable != null) {
                 afterName = Math.max(afterName, rightDrawable.getBounds().right);
@@ -1325,7 +1338,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
     @Override
     public boolean performAccessibilityAction(int action, Bundle arguments) {
         if (UserBadgeSpan.isBadgeAccessibilityAction(action)) {
-            return yumigramBadge != null
+            return hasVisibleYumigramBadge()
                     && yumigramBadge.performBadgeAccessibilityAction(this, yumigramBadgeUser, action);
         }
         return super.performAccessibilityAction(action, arguments);
@@ -1337,7 +1350,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
         info.setVisibleToUser(true);
         info.setClassName("android.widget.TextView");
         info.setText(text);
-        if (yumigramBadge != null && yumigramBadge.isCurrentFor(yumigramBadgeUser)) {
+        if (hasVisibleYumigramBadge()) {
             yumigramBadge.addAccessibilityAction(info, yumigramBadgeUser);
             CharSequence accessibleName = getContentDescription();
             if (TextUtils.isEmpty(accessibleName)) accessibleName = text;
@@ -1394,7 +1407,8 @@ public class SimpleTextView extends View implements Drawable.Callback {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
-        boolean badgeHit = yumigramBadgeBounds.contains(event.getX(), event.getY());
+        boolean badgeHit = hasVisibleYumigramBadge()
+                && yumigramBadgeBounds.contains(event.getX(), event.getY());
         if (action == MotionEvent.ACTION_DOWN) yumigramBadgePressed = badgeHit;
         if (yumigramBadgePressed) {
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {

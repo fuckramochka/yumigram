@@ -223,10 +223,10 @@ component="$runner/androidx.test.runner.AndroidJUnitRunner"
 device shell pm list instrumentation | grep -Fq "instrumentation:$component (target=$target)"
 # An explicit allowlist avoids running the unrelated network/broadcast instrumentations.
 # Exercise these actual Android View implementations with one target install.
-native_views=org.telegram.ui.YumiStylePickerRenderingTest,org.telegram.ui.YumiDockHubAccessibilityTest,org.telegram.ui.YumiSeekBarInputTest,org.telegram.ui.YumiTabletRailLayoutTest,org.telegram.ui.YumiStyleStudioLayoutTest
+native_views=org.telegram.ui.YumiStylePickerRenderingTest,org.telegram.ui.YumiDockHubAccessibilityTest,org.telegram.ui.YumiSeekBarInputTest,org.telegram.ui.YumiTabletRailLayoutTest,org.telegram.ui.YumiStyleStudioLayoutTest,com.exteragram.messenger.badges.UserBadgeNameLayoutTest
 timeout 10m "$adb" -H 127.0.0.1 -P "$chosen_adb_port" -s "$serial" shell am instrument -w -r \
     -e class "$native_views" "${capture_args[@]}" "$component" | tee "$tmp/result.txt"
-grep -Eq '^OK \(5 tests\)[[:space:]]*$' "$tmp/result.txt"
+grep -Eq '^OK \(6 tests\)[[:space:]]*$' "$tmp/result.txt"
 if [[ -n $render_dir ]]; then
     ADB="$adb" bash Tools/android-smoke/collect_picker_renders.sh \
         --loopback-guest "$chosen_adb_port" "$serial" "$target" "$render_dir"

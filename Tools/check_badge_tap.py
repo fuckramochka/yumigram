@@ -106,6 +106,13 @@ public class BadgeTapCheck {
         require(event(tap,1,25,3),"consume final finger");
         require(openCount==1,"a different finger cannot open the badge");
         require(!event(tap,0,70,0),"outside touch remains the list row's");
+        require(event(tap,0,25,0),"start before same-user relayout");
+        tap.reset();
+        draw(tap,second);
+        require(event(tap,1,25,0),"consume stale release after layout changes");
+        require(openCount==1,"old press must not open an identical badge after relayout");
+        tap.reset();
+        require(!event(tap,0,25,0),"old hit box absent immediately after rebind");
         System.out.println("Badge tap: rebind, normal redraw, drag, revoke and pointer checks passed");
         UserBadges.assignments.put(11L,1);
         var firstNode=new AccessibilityNodeInfo();

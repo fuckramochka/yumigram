@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -238,6 +239,12 @@ public final class UserBadgeSpan extends ReplacementSpan {
             drawnBadge = null;
         }
 
+        /** Geometry and the old gesture no longer belong to the current layout/binding. */
+        public void reset() {
+            clear();
+            pressedBadge = null;
+        }
+
         public boolean isDrawn(UserBadgeSpan badge) {
             return badge != null && drawnBadge == badge && !target.isEmpty();
         }
@@ -300,8 +307,12 @@ public final class UserBadgeSpan extends ReplacementSpan {
         UserBadgeSpan span = new UserBadgeSpan(host, id, badge);
         if (paint != null) {
             int remaining = width - span.getSize(paint, "", 0, 0, null);
-            if (remaining <= 0) return TextUtils.ellipsize(name, paint, width, TextUtils.TruncateAt.END);
-            name = TextUtils.ellipsize(name, paint, remaining, TextUtils.TruncateAt.END);
+            CharSequence shortened = remaining > 0
+                    ? TextUtils.ellipsize(name, paint, remaining, TextUtils.TruncateAt.END) : "";
+            if (!hasVisibleName(shortened)) {
+                return TextUtils.ellipsize(name, paint, width, TextUtils.TruncateAt.END);
+            }
+            name = shortened;
         }
         return withInlineMark(name, span);
     }
@@ -322,14 +333,45 @@ public final class UserBadgeSpan extends ReplacementSpan {
                 UserBadgeSpan badge = badges[0];
                 int start = spans.getSpanStart(badge);
                 int remaining = width - badge.getSize(paint, text, 0, 0, null);
-                if (start >= 0 && remaining > 0 && android.text.Layout.getDesiredWidth(text, paint) > width) {
-                    return new SpannableStringBuilder(TextUtils.ellipsize(
-                            text.subSequence(0, start), paint, remaining, TextUtils.TruncateAt.END))
-                            .append(text.subSequence(start, text.length()));
+                if (start >= 0 && android.text.Layout.getDesiredWidth(text, paint) > width) {
+                    CharSequence name = text.subSequence(0, start);
+                    CharSequence shortened = remaining > 0
+                            ? TextUtils.ellipsize(name, paint, remaining, TextUtils.TruncateAt.END) : "";
+                    if (!hasVisibleName(shortened)) {
+                        return TextUtils.ellipsize(name, paint, width, TextUtils.TruncateAt.END);
+                    }
+                    return new SpannableStringBuilder(shortened).append(text.subSequence(start, text.length()));
                 }
             }
         }
         return TextUtils.ellipsize(text, paint, width, TextUtils.TruncateAt.END);
+    }
+
+    // Do not reserve space for a decoration when that leaves only a
+    // truncation marker, directional controls, or whitespace for the name.
+    private static boolean hasVisibleName(CharSequence text) {
+        return hasVisibleName(text, 0, text.length());
+    }
+
+    /** Separate badge draw paths must also have visible name glyphs on their first line. */
+    public static boolean hasVisibleNameOnFirstLine(Layout layout) {
+        if (layout == null || layout.getLineCount() == 0) return false;
+        int start = layout.getLineStart(0);
+        int end = layout.getEllipsisCount(0) > 0
+                ? start + layout.getEllipsisStart(0) : layout.getLineEnd(0);
+        return hasVisibleName(layout.getText(), start, end);
+    }
+
+    private static boolean hasVisibleName(CharSequence text, int start, int end) {
+        for (int i = start; i < end;) {
+            int codePoint = Character.codePointAt(text, i);
+            i += Character.charCount(codePoint);
+            if (codePoint != '\u2026' && codePoint != '\ufffc' && !Character.isWhitespace(codePoint)
+                    && !Character.isSpaceChar(codePoint) && Character.getType(codePoint) != Character.FORMAT) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

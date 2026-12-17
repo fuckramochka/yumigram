@@ -16,7 +16,13 @@ public final class PlayerPositionClockTest {
         require(3720, clock.frame(8600, false, 2f, () -> -1), "paused unavailable decoding falls back to last observation");
         clock.reset(9000);
         require(0, clock.frame(9000, false, 1f, PlayerPositionClockTest::unexpected), "track replacement discards old anchor");
-        System.out.println("PlayerPositionClockTest: 11 checks passed");
+        long decoded = PlayerPositionClock.durationMs(100_000, 90.0);
+        require(100_000, decoded, "display uses decoder duration when metadata is wrong");
+        require(50_000, PlayerPositionClock.seekPositionMs(decoded, .5f), "paused preview matches decoder seek");
+        require(45_000, PlayerPositionClock.seekPositionMs(PlayerPositionClock.durationMs(-1, 90.0), .5f), "metadata only before decoder reports duration");
+        require(0, PlayerPositionClock.durationMs(-1, Double.NaN), "unknown duration remains unknown");
+        require(0, PlayerPositionClock.seekPositionMs(decoded, Float.NaN), "invalid fraction is rejected");
+        System.out.println("PlayerPositionClockTest: 16 checks passed");
     }
     private static long unexpected() { throw new AssertionError("unexpected decoder poll"); }
     private static void require(long expected, long actual, String reason) {

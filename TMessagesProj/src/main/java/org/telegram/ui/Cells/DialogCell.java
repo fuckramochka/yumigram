@@ -823,6 +823,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public void setDialog(TLRPC.Dialog dialog, int type, int folder) {
+        yumigramBadgeTap.reset();
         if (currentDialogId != dialog.id) {
             if (statusDrawableAnimator != null) {
                 statusDrawableAnimator.removeAllListeners();
@@ -869,6 +870,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public void setDialog(CustomDialog dialog) {
+        yumigramBadgeTap.reset();
         customDialog = dialog;
         messageId = 0;
         update(0);
@@ -928,6 +930,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public void setDialog(long dialog_id, MessageObject messageObject, int date, boolean useMe, boolean animated) {
+        yumigramBadgeTap.reset();
         if (currentDialogId != dialog_id) {
             lastStatusDrawableParams = -1;
         }
@@ -952,6 +955,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public void setDialog(long dialog_id, MessageObject messageObject, ArrayList<MessageObject> groupMessageObject, int date, boolean useMe, boolean animated) {
+        yumigramBadgeTap.reset();
         if (currentDialogId != dialog_id) {
             lastStatusDrawableParams = -1;
         }
@@ -990,6 +994,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     @Override
     protected void onDetachedFromWindow() {
+        yumigramBadgeTap.reset();
         super.onDetachedFromWindow();
         isSliding = false;
         drawRevealBackground = false;
@@ -2478,6 +2483,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
         try {
+            yumigramBadgeTap.reset();
             yumigramNameBadge = user == null ? null : UserBadgeSpan.forUser(this, user.id);
             int badgeWidth = yumigramNameBadge == null ? 0 : yumigramNameBadge.width(Theme.dialogs_namePaint[paintIndex]) + dp(4);
             int ellipsizeWidth = nameWidth - dp(12) - badgeWidth;
@@ -3916,6 +3922,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     @SuppressLint("DrawAllocation")
     @Override
     protected void onDraw(Canvas canvas) {
+        yumigramBadgeTap.clear();
         if (currentDialogId == 0 && customDialog == null) {
             return;
         }
@@ -4628,8 +4635,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
 
             }
-            yumigramBadgeTap.clear();
-            if (yumigramNameBadge != null && nameLayout != null) {
+            if (yumigramNameBadge != null && UserBadgeSpan.hasVisibleNameOnFirstLine(nameLayout)) {
                 float x = nameLeft + nameLayoutTranslateX + nameLayout.getLineRight(0) + dp(4);
                 if (drawPremium || drawVerified || drawScam != 0 || drawMuted) {
                     x = Math.max(x, nameMuteLeft + dp(drawScam != 0 ? 44 : 24));
@@ -5744,10 +5750,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
     }
 
+    private boolean hasVisibleYumigramNameBadge() {
+        return user != null && yumigramBadgeTap.isDrawn(yumigramNameBadge)
+                && yumigramNameBadge.isCurrentFor(user.id);
+    }
+
     @Override
     public boolean performAccessibilityAction(int action, Bundle arguments) {
         if (UserBadgeSpan.isBadgeAccessibilityAction(action)) {
-            return user != null && yumigramNameBadge != null
+            return hasVisibleYumigramNameBadge()
                     && yumigramNameBadge.performBadgeAccessibilityAction(this, user.id, action);
         }
         if (action == R.id.acc_action_chat_preview && parentFragment != null) {
@@ -5768,7 +5779,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (!isFolderCell() && parentFragment != null) {
                 info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.acc_action_chat_preview, getString(R.string.AccActionChatPreview)));
             }
-            if (user != null && yumigramNameBadge != null) {
+            if (hasVisibleYumigramNameBadge()) {
                 yumigramNameBadge.addAccessibilityAction(info, user.id);
             }
         }
@@ -5815,7 +5826,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         sb.append(ContactsController.formatName(user.first_name, user.last_name));
                     }
                 }
-                if (yumigramNameBadge != null && yumigramNameBadge.isCurrentFor(user.id)) {
+                if (hasVisibleYumigramNameBadge()) {
                     sb.append(", ").append(yumigramNameBadge.accessibleTitle());
                 }
                 sb.append(". ");

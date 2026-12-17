@@ -219,6 +219,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         this.allowEmojiStatus = allowEmojiStatus;
     }
     public void setData(Object object, TLRPC.EncryptedChat ec, CharSequence n, CharSequence s, boolean needCount, boolean saved) {
+        yumigramBadgeTap.reset();
         currentName = n;
         if (object instanceof TLRPC.User) {
             user = (TLRPC.User) object;
@@ -340,6 +341,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
 
     @Override
     protected void onDetachedFromWindow() {
+        yumigramBadgeTap.reset();
         super.onDetachedFromWindow();
         avatarImage.onDetachedFromWindow();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
@@ -434,6 +436,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
     }
 
     public void buildLayout() {
+        yumigramBadgeTap.reset();
         CharSequence nameString = null;
         TextPaint currentNamePaint;
 
@@ -1041,7 +1044,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
             }
             setDrawableBounds(statusDrawable, x, nameTop + (nameLayout.getHeight() - statusDrawable.getIntrinsicHeight()) / 2f);
             statusDrawable.draw(canvas);
-            if (yumigramNameBadge != null) {
+            if (yumigramNameBadge != null && UserBadgeSpan.hasVisibleNameOnFirstLine(nameLayout)) {
                 float left = Math.max(nameLeft + nameLayout.getLineRight(0), statusDrawable.getBounds().right) + dp(4);
                 if (left + yumigramNameBadge.width(nameLayout.getPaint()) <= getWidth() - dp(4)) {
                     yumigramBadgeTap.draw(yumigramNameBadge, canvas, left,
@@ -1200,10 +1203,15 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         return premiumBlocked;
     }
 
+    private boolean hasVisibleYumigramNameBadge() {
+        return user != null && yumigramBadgeTap.isDrawn(yumigramNameBadge)
+                && yumigramNameBadge.isCurrentFor(user.id);
+    }
+
     @Override
     public boolean performAccessibilityAction(int action, Bundle arguments) {
         if (UserBadgeSpan.isBadgeAccessibilityAction(action)) {
-            return user != null && yumigramNameBadge != null
+            return hasVisibleYumigramNameBadge()
                     && yumigramNameBadge.performBadgeAccessibilityAction(this, user.id, action);
         }
         return super.performAccessibilityAction(action, arguments);
@@ -1216,7 +1224,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         if (nameLayout != null) {
             builder.append(nameLayout.getText());
         }
-        if (user != null && yumigramNameBadge != null && yumigramNameBadge.isCurrentFor(user.id)) {
+        if (hasVisibleYumigramNameBadge()) {
             yumigramNameBadge.addAccessibilityAction(info, user.id);
             if (builder.length() > 0) builder.append(", ");
             builder.append(yumigramNameBadge.accessibleTitle());

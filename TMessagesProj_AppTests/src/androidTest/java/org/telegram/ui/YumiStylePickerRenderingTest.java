@@ -42,12 +42,34 @@ public class YumiStylePickerRenderingTest {
         }
         File captureDirectory = captures;
         FutureTask<Void> assertion = new FutureTask<>(() -> {
+            verifyStatusContrast(target);
             verify(target, 320, 2f, "MD3_PIXEL", captureDirectory);
             verify(target, 412, 1f, "YUMI", captureDirectory);
             return null;
         });
         instrumentation.runOnMainSync(assertion);
         assertion.get();
+    }
+
+    private static void verifyStatusContrast(Context target) throws Exception {
+        ClassLoader loader = target.getClassLoader();
+        Class<?> colors = loader.loadClass("org.telegram.ui.PickerStateColors");
+        Method withContrast = colors.getDeclaredMethod("withContrast", int.class, int.class, int.class, double.class);
+        withContrast.setAccessible(true);
+        Class<?> colorUtils = loader.loadClass("androidx.core.graphics.ColorUtils");
+        Method ratio = colorUtils.getMethod("calculateContrast", int.class, int.class);
+        // Bundled Night uses translucent caption text, and light development badges
+        // have their own tinted background rather than the white used by captions.
+        for (int[] fixture : new int[][]{
+                {0xff808384, 0xff222222, 0xffffffff},
+                {0xff4092cd, 0xff222222, 0xffe8f2f9},
+                {0x6effffff, 0xfff5f5f5, 0xff1e1e1e}
+        }) {
+            assertTrue((double) ratio.invoke(null, fixture[0], fixture[2]) < 4.5);
+            int fixed = (int) withContrast.invoke(null, fixture[0], fixture[1], fixture[2], 4.5);
+            assertTrue((double) ratio.invoke(null, fixed, fixture[2]) >= 4.5);
+        }
+        assertEquals(0xff112233, (int) withContrast.invoke(null, 0xff112233, 0xff111111, 0xffffffff, 4.5));
     }
 
     private static void verify(Context target, int widthDp, float fontScale, String active, File captures) throws Exception {

@@ -576,6 +576,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (composition != null && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL) {
             createPixelComposeButton(context);
         }
+        if (dialogsActivity != null) {
+            dialogsActivity.setPixelComposeButtonSuppressed(pixelComposeButton != null);
+        }
 
         updateLayoutWrapper = new UpdateLayoutWrapper(context);
         contentView.addView(updateLayoutWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
@@ -632,7 +635,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         contentView.addView(pixelComposeButton, LayoutHelper.createFrame(56, 56,
                 Gravity.END | Gravity.BOTTOM, composeStartInset, 0, composeEndInset,
                 DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + 18));
-        if (dialogsActivity != null) dialogsActivity.setPixelComposeButtonSuppressed(true);
+
     }
 
     private void updatePixelComposeButton(float position) {

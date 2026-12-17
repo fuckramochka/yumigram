@@ -24,7 +24,8 @@ expected_signer=$(cat "$repo/Tools/android-smoke/standalone-public-signer.sha256
 [[ "$expected_signer" =~ ^[a-f0-9]{64}$ && "$signer" == "$expected_signer" ]] || { echo "Unexpected APK signer." >&2; exit 1; }
 
 tmp=$(mktemp -d "${RUNNER_TEMP:?}/standalone-android.XXXXXXXX")
-status="FAIL (AVD provisioning)"
+stage="AVD provisioning"
+status="FAIL"
 emu_pid= adb_pid=
 cleanup() {
     local result=$?
@@ -33,6 +34,11 @@ cleanup() {
         if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
     done
     rm -rf -- "$tmp"
+    # Report only controlled labels; raw provisioning, guest and app logs stay private.
+    if (( result != 0 )); then
+        status="FAIL ($stage; exit $result)"
+        printf 'Standalone Android smoke: %s\n' "$status" >&2
+    fi
     printf 'Standalone API 30 / KVM cold start: %s\n' "$status" >>"$GITHUB_STEP_SUMMARY"
     exit "$result"
 }
@@ -45,6 +51,7 @@ unset ADB_SERVER_SOCKET ANDROID_SERIAL ANDROID_ADB_SERVER_ADDRESS ANDROID_PREFS_
 mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
 avd="standaloneqa_${tmp##*.}"
 printf 'no\n' | "$avdmanager" create avd --name "$avd" --package "$image" --path "$tmp/device.avd" >"$tmp/avd.log" 2>&1
+stage="reserved emulator port availability"
 chosen_adb_port=$(python3 - <<'PY2'
 import socket
 with socket.socket() as adb, socket.socket() as console, socket.socket() as device:
@@ -57,13 +64,14 @@ PY2
 export ANDROID_ADB_SERVER_PORT="$chosen_adb_port"
 serial=emulator-5554
 source "$repo/Tools/android-smoke/private_adb.sh"
+stage="private loopback ADB startup"
 private_adb_start "$adb" "$chosen_adb_port" "$tmp/adb.log"
 device() { timeout 8 "$adb" -H 127.0.0.1 -P "$chosen_adb_port" -s "$serial" "$@"; }
 prop() { device shell getprop "$1" | tr -d '\r'; }
 "$emulator" -avd "$avd" -port 5554 -no-window -no-audio -no-boot-anim \
     -no-snapshot -wipe-data -accel on -gpu swiftshader_indirect >"$tmp/emulator.log" 2>&1 &
 emu_pid=$!
-status="FAIL (boot or ARM translation)"
+stage="emulator boot"
 deadline=$((SECONDS + 480))
 while (( SECONDS < deadline )); do
     kill -0 "$emu_pid" && kill -0 "$adb_pid" || exit 1
@@ -71,13 +79,15 @@ while (( SECONDS < deadline )); do
     sleep 2
 done
 (( SECONDS < deadline ))
+stage="AVD identity and API level"
 [[ $(device emu avd name | sed -n '1p' | tr -d '\r') == "$avd" ]]
 [[ $(prop ro.product.cpu.abi) == x86_64 && $(prop ro.build.version.sdk) == 30 ]]
+stage="guest ARM64 translation"
 [[ ,$(prop ro.product.cpu.abilist), == *,arm64-v8a,* ]]
 [[ $(prop ro.dalvik.vm.native.bridge) == libndk_translation.so ]]
 device shell 'test -r /system/lib64/libndk_translation.so'
 
-status="FAIL (guest network not proven offline)"
+stage="guest network not proven offline"
 device shell cmd connectivity airplane-mode enable >/dev/null
 device shell svc wifi disable
 device shell svc data disable
@@ -107,7 +117,7 @@ for attempt in {1..15}; do
     sleep 1
 done
 [[ "$offline" == true ]]
-status="FAIL (signed-out package cold-start check)"
+stage="signed-out package cold-start check"
 if ! YUMIGRAM_DISPOSABLE_EMULATOR=1 YUMI_LOCAL_ADB_PORT="$chosen_adb_port" ADB="$adb" AAPT2="$aapt2" \
         bash "$repo/Tools/android-smoke/run.sh" "$serial" "$apk" "$tmp/result" >"$tmp/smoke.log" 2>&1; then
     exit 1

@@ -172,6 +172,16 @@ android {
     }
 }
 
+// Mirror the shipping app's C++ runtime collision policy for the isolated
+// arm64 smoke target only. llama-android and hook-core both supply this path.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        if (pickerSmokeKeystore != null && variant.name == "afatDebug") {
+            variant.packaging.jniLibs.pickFirsts.add("lib/arm64-v8a/libc++_shared.so")
+        }
+    }
+}
+
 // Kotlin is needed only by this module's instrumentation tests (AGP's built-in Kotlin).
 kotlin {
     compilerOptions {

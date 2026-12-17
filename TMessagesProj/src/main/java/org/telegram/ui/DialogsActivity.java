@@ -99,6 +99,7 @@ import androidx.viewpager.widget.ViewPager;
 
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.yumigram.style.YumiSpaceNavigation;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BirthdayController;
@@ -3163,8 +3164,27 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private YumiSpaceNavigation.Owner filterViewOwner;
+    private int folderIdForRecreatedView = -1;
+
+    @Override
+    public void clearViews() {
+        if (fragmentView != null && filterTabsView != null && filterViewOwner != null
+                && filterViewOwner.stillOwns(currentAccount, getUserConfig().getClientUserId())) {
+            folderIdForRecreatedView = getDisplayedSpaceId();
+        }
+        super.clearViews();
+    }
+
     @Override
     public View createView(final Context context) {
+        int recreatedViewFolderId = folderIdForRecreatedView;
+        folderIdForRecreatedView = -1;
+        final long viewUserId = getUserConfig().getClientUserId();
+        if (filterViewOwner == null || !filterViewOwner.stillOwns(currentAccount, viewUserId)) {
+            recreatedViewFolderId = -1;
+        }
+        filterViewOwner = new YumiSpaceNavigation.Owner(currentAccount, viewUserId);
         searching = false;
         searchWas = false;
         wasDrawn = false;
@@ -5593,7 +5613,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         };
-        updateFilterTabs(true, false);
+        updateFilterTabs(true, false, recreatedViewFolderId);
         rightSlidingDialogContainer.setOpenProgress(0f);
         contentView.addView(dialogStoriesCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogStoriesCell.HEIGHT_IN_DP));
         contentView.addView(rightSlidingDialogContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -6884,6 +6904,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void updateFilterTabs(boolean force, boolean animated) {
+        updateFilterTabs(force, animated, -1);
+    }
+
+    private void updateFilterTabs(boolean force, boolean animated, int recreatedViewFolderId) {
         if (filterTabsView == null || inPreviewMode || searchIsShowed || (rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment())) {
             return;
         }
@@ -6965,7 +6989,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
                 if (yumiSpaces) {
                     int target = org.telegram.messenger.yumigram.style.YumiSpaceNavigation.restore(
-                            orderedFilterIndices, displayedSpaceId, i -> filters.get(i).id,
+                            orderedFilterIndices, recreatedViewFolderId >= 0 ? recreatedViewFolderId : displayedSpaceId,
+                            i -> filters.get(i).id,
                             i -> filterTabsView.hasTab(i) && isSelectableYumiSpace(filters.get(i)));
                     if (target >= 0) {
                         MessagesController.DialogFilter filter = filters.get(target);
@@ -6976,20 +7001,27 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             updateCurrentTab = true;
                         }
                     }
-                } else if (stableId >= 0) {
-                    if (selectWithStableId) {
-                        if (!filterTabsView.selectTabWithStableId(stableId)) {
-                            while (id >= 0 && !filterTabsView.selectTabWithStableId(filterTabsView.getStableIdForTabId(id))) {
-                                id--;
-                            }
-                            if (id < 0) {
-                                id = 0;
+                } else {
+                    int target = YumiSpaceNavigation.requested(filters.size(), recreatedViewFolderId,
+                            i -> filters.get(i).id, i -> filterTabsView.hasTab(i) && !filters.get(i).locked);
+                    if (target >= 0 && filterTabsView.selectTabWithStableId(filterTabStableId(filters.get(target)))) {
+                        viewPages[0].selectedType = target;
+                        updateCurrentTab = true;
+                    } else if (stableId >= 0) {
+                        if (selectWithStableId) {
+                            if (!filterTabsView.selectTabWithStableId(stableId)) {
+                                while (id >= 0 && !filterTabsView.selectTabWithStableId(filterTabsView.getStableIdForTabId(id))) {
+                                    id--;
+                                }
+                                if (id < 0) {
+                                    id = 0;
+                                }
                             }
                         }
-                    }
-                    if (filterTabsView.getStableIdForTabId(viewPages[0].selectedType) != stableId) {
-                        updateCurrentTab = true;
-                        viewPages[0].selectedType = id;
+                        if (filterTabsView.getStableIdForTabId(viewPages[0].selectedType) != stableId) {
+                            updateCurrentTab = true;
+                            viewPages[0].selectedType = id;
+                        }
                     }
                 }
                 for (int a = 0; a < viewPages.length; a++) {

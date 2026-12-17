@@ -49,6 +49,7 @@ PY
 [[ ${#pair[@]} == 4 && ${pair[2]} == "${pair[0]}.test" ]] || {
     echo "Missing or mismatched AppTests APK metadata." >&2; exit 1;
 }
+python3 Tools/android-smoke/check_picker_native_runtime.py "${pair[1]}"
 cp -- "${pair[1]}" "$output/target.apk"
 cp -- "${pair[3]}" "$output/runner.apk"
 printf '%s\n' "${pair[0]}" > "$output/target-package"

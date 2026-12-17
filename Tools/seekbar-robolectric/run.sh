@@ -15,6 +15,24 @@ for archive in "$YUMI_ROBO_DEPS"/*.aar "$YUMI_ANDROIDX_CORE_AAR"; do
     name=$(basename "$archive" .aar)
     unzip -p "$archive" classes.jar > "$work/aar/$name.jar"
 done
+cp="$YUMI_ROBO_DEPS/*:$work/aar/*:$YUMI_ANDROID_JAR"
+if [[ ${1:-} == --dialog ]]; then
+    shift
+    player="$base/YumiMusicPlayer.java"
+    if [[ $# == 1 ]]; then
+        git -C "$root" show "$1:TMessagesProj/src/main/java/org/telegram/ui/music/YumiMusicPlayer.java" > "$work/YumiMusicPlayer.java"
+        player="$work/YumiMusicPlayer.java"
+    elif [[ $# != 0 ]]; then
+        echo 'Usage: run.sh --dialog [git-revision-of-YumiMusicPlayer]' >&2
+        exit 2
+    fi
+    python3 "$root/Tools/seekbar-robolectric/extract_dialog.py" "$player" > "$work/ProductionDialogSlice.java"
+    "${JAVAC:-javac}" -J-Xmx350m --release 17 -cp "$cp" -d "$work/classes" \
+        "$work/ProductionDialogSlice.java" "$root/Tools/seekbar-robolectric/YumiPlayerDialogRobolectricTest.java"
+    "${JAVA:-java}" -Xmx600m -Drobolectric.offline=true -Drobolectric.dependency.dir="$YUMI_ROBO_FRAMEWORKS" \
+        -cp "$work/classes:$cp" org.junit.runner.JUnitCore org.telegram.ui.YumiPlayerDialogRobolectricTest
+    exit
+fi
 cat > "$work/AndroidUtilities.java" <<'JAVA'
 package org.telegram.messenger;
 // Only dp(float) is used by YumiSeekBar; this matches production rounding.
@@ -35,7 +53,6 @@ else
     echo 'Usage: run.sh [git-revision-of-YumiSeekBar]' >&2
     exit 2
 fi
-cp="$YUMI_ROBO_DEPS/*:$work/aar/*:$YUMI_ANDROID_JAR"
 "${JAVAC:-javac}" -J-Xmx350m --release 17 -cp "$cp" -d "$work/classes" \
     "$work/AndroidUtilities.java" "$base/SeekBarInput.java" "$seekbar" \
     "$root/TMessagesProj_AppTests/src/androidTest/java/org/telegram/ui/YumiSeekBarInputTest.java" \

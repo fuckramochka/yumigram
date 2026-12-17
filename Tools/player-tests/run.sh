@@ -4,13 +4,14 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 temp="$(mktemp -d)"
 trap 'rm -rf -- "$temp"' EXIT
 java -m jdk.compiler/com.sun.tools.javac.Main -source 17 -target 17 -Xlint:-options -d "$temp" \
-    "$root/TMessagesProj/src/main/java/org/telegram/ui/music/"{TrackSeekGesture,PlayerPositionClock,MusicLibraryOwner,MusicLibraryDelivery,LyricsRequestPolicy,LrcParser,LyricsRowHighlight,SeekBarInput}.java \
+    "$root/TMessagesProj/src/main/java/org/telegram/ui/music/"{TrackSeekGesture,PlayerPositionClock,PlaybackSpeedSlider,MusicLibraryOwner,MusicLibraryDelivery,LyricsRequestPolicy,LrcParser,LyricsRowHighlight,SeekBarInput}.java \
     "$root/TMessagesProj/src/main/java/org/telegram/messenger/yumigram/player/"{EndOfTrackTimer,EqualizerCurvePlan}.java \
     "$root/TMessagesProj/src/main/java/org/telegram/messenger/"{PlaybackProgressTicker,MusicPrefetchPlan,PendingAudioSeek,FilePrefetchGate}.java \
     "$root/TMessagesProj/src/main/java/org/telegram/ui/MiniPlayerTrackAction.java" \
-    "$root/Tools/player-tests/"{TrackSeekGestureTest,PlayerPositionClockTest,EndOfTrackTimerTest,PlaybackProgressTickerTest,MusicLibraryOwnerTest,MusicPrefetchPlanTest,MusicLibraryDeliveryTest,PendingAudioSeekTest,FilePrefetchGateTest,MiniPlayerTrackActionTest,LyricsRequestPolicyTest,LyricsRowHighlightTest,LrcParserPropertyTest,SeekBarInputTest,EqualizerCurvePlanTest}.java
+    "$root/Tools/player-tests/"{TrackSeekGestureTest,PlayerPositionClockTest,PlaybackSpeedSliderTest,EndOfTrackTimerTest,PlaybackProgressTickerTest,MusicLibraryOwnerTest,MusicPrefetchPlanTest,MusicLibraryDeliveryTest,PendingAudioSeekTest,FilePrefetchGateTest,MiniPlayerTrackActionTest,LyricsRequestPolicyTest,LyricsRowHighlightTest,LrcParserPropertyTest,SeekBarInputTest,EqualizerCurvePlanTest}.java
 java -cp "$temp" org.telegram.ui.music.TrackSeekGestureTest
 java -cp "$temp" org.telegram.ui.music.PlayerPositionClockTest
+java -cp "$temp" org.telegram.ui.music.PlaybackSpeedSliderTest
 java -cp "$temp" org.telegram.messenger.yumigram.player.EndOfTrackTimerTest
 java -cp "$temp" org.telegram.messenger.PlaybackProgressTickerTest
 java -cp "$temp" org.telegram.ui.music.MusicLibraryOwnerTest

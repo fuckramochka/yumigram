@@ -4,6 +4,17 @@ import java.util.function.LongSupplier;
 
 /** Interpolates only while the decoder is actually advancing. */
 final class PlayerPositionClock {
+    static long durationMs(long decoderDurationMs, double metadataDurationSeconds) {
+        if (decoderDurationMs > 0) return decoderDurationMs;
+        if (!Double.isFinite(metadataDurationSeconds) || metadataDurationSeconds <= 0) return 0L;
+        return Math.round(metadataDurationSeconds * 1000.0);
+    }
+
+    static long seekPositionMs(long durationMs, float fraction) {
+        if (durationMs <= 0 || !Float.isFinite(fraction)) return 0L;
+        return Math.round(durationMs * (double) Math.max(0f, Math.min(1f, fraction)));
+    }
+
     private long positionMs;
     private long anchorUptimeMs;
     private boolean advancing;

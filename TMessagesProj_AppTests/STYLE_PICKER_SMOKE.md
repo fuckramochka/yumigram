@@ -141,6 +141,8 @@ the declared paths. No pull-request event, account credentials, APK or
 screenshot upload is configured. Its single target install runs the
 production picker cards, Yumi hub accessibility node/actions, Yumi seekbar
 input events, tablet rail container at synthetic RTL/LTR positions, and Studio actions after a small-window resize.
-The operator requires all five Android test cases, not just process exit 0.
+The operator requires all six Android test cases, not just process exit 0.
+The badge name layout case uses offline Android text measurement with synthetic
+names and a generated badge; it does not need an account or a badge registry.
 Feature packages and release signing remain untouched. Test duration here is
 not a physical-phone performance measurement.

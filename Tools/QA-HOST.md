@@ -17,7 +17,8 @@ resource/localization checks, and the JUnit allowlist below. The same gate now a
 switch, Yumi Spaces folder identity, MD3 dock sizing, profile-photo text contrast,
 large-font previews, searchable music library and guarded queue actions. Some tests
 exercise real pure Java code against synthetic inputs; others inspect Android
-wiring, not live activities. The screenshot/ADB guard and APK-localization
+wiring, not live activities. The retained-dialogs compose regression runs the
+production visibility and rebuild logic with surrogate buttons on the JVM. A separate retained-folder fixture checks owner identity, stable folder IDs and fallback when a folder disappears. The picker APK guard checks the arm64 shared C++ runtime in the actual isolated target before handing it to ADB; its fast archive/ELF fixtures do not execute JNI. The screenshot/ADB guard and APK-localization
 fixtures use synthetic data, no emulator, APK, production key or account.
 No standalone publisher or device/network tests are called.
 

@@ -15,6 +15,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.graphics.ColorUtils;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
@@ -105,6 +107,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private final InterfaceStyleSelection styleSelection = new InterfaceStyleSelection();
     private HorizontalScrollView previewCarousel;
     private int previewScrollFromStart;
+    private InterfaceStyle keyboardFocusAfterStage;
     private final String searchQuery;
     private int searchTargetPosition = -1;
     private long spaceOwner;
@@ -373,6 +376,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     /** Compare the same home screen in each variant before entering its full preview studio. */
     private View createVariantPreview(Context context, InterfaceStyle current, InterfaceStyle selected, int height) {
+        if (keyboardFocusAfterStage != selected) keyboardFocusAfterStage = null;
         if (previewCarousel != null && previewCarousel.isLaidOut() && previewCarousel.getChildCount() > 0) {
             int oldX = previewCarousel.getScrollX();
             previewScrollFromStart = previewCarousel.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
@@ -417,8 +421,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             int accent = colors.accent;
             GradientDrawable background = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
                     getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD);
+            int backing = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider()) | 0xff000000;
+            int cardFill = ColorUtils.compositeColors(background.getColor().getDefaultColor(), backing);
             background.setStroke(org.telegram.messenger.AndroidUtilities.dp(selected == style ? 2 : 1),
-                    selected == style ? accent : colors.outline);
+                    selected == style ? PickerStateColors.withContrast(accent, text, cardFill, 3) : colors.outline);
             card.setBackground(background);
             card.setForeground(Theme.createRadSelectorDrawable(
                     Theme.multAlpha(accent, .14f),
@@ -443,7 +449,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             });
             caption.setText(status == InterfaceStyleSelection.Status.ACTIVE ? "●  " + state : state);
             caption.setTextSize(10.5f * previewTextScale);
-            caption.setTextColor(secondary);
+            caption.setTextColor(PickerStateColors.withContrast(secondary, text, cardFill, 4.5));
             TextView statusChip = null;
             String developmentStatus = "";
             if (style != InterfaceStyle.STANDARD_TELEGRAM) {
@@ -451,13 +457,15 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 statusChip = new TextView(context);
                 statusChip.setText(developmentStatus);
                 statusChip.setTextSize(9.5f * previewTextScale);
-                statusChip.setTextColor(accent);
+                int chipTint = Theme.multAlpha(accent, .12f);
+                int chipFill = ColorUtils.compositeColors(chipTint, cardFill);
+                statusChip.setTextColor(PickerStateColors.withContrast(accent, text, chipFill, 4.5));
                 statusChip.setPadding(org.telegram.messenger.AndroidUtilities.dp(7),
                         org.telegram.messenger.AndroidUtilities.dp(3),
                         org.telegram.messenger.AndroidUtilities.dp(7),
                         org.telegram.messenger.AndroidUtilities.dp(3));
                 GradientDrawable chipBackground = new GradientDrawable();
-                chipBackground.setColor(Theme.multAlpha(accent, .12f));
+                chipBackground.setColor(chipTint);
                 chipBackground.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(999));
                 statusChip.setBackground(chipBackground);
             }
@@ -483,9 +491,14 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             for (int i = 0; i < card.getChildCount(); i++) {
                 card.getChildAt(i).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             }
-            card.setOnClickListener(v -> {
-                showVariantPreviewStudio(context, style);
-            });
+            card.setOnClickListener(v -> showVariantPreviewStudio(context, style, v));
+            if (style == selected && style == keyboardFocusAfterStage) {
+                PickerKeyboardFocus.restoreAfterLayout(card, () -> {
+                    if (previewCarousel != scroll || keyboardFocusAfterStage != style) return false;
+                    keyboardFocusAfterStage = null;
+                    return true;
+                });
+            }
             LinearLayout.LayoutParams cardParams = LayoutHelper.createLinear(PREVIEW_CARD_WIDTH, height);
             cardParams.setMarginEnd(AndroidUtilities.dp(8));
             row.addView(card, cardParams);
@@ -597,7 +610,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         return sample;
     }
 
-    private void showVariantPreviewStudio(Context context, InterfaceStyle style) {
+    private void showVariantPreviewStudio(Context context, InterfaceStyle style, View origin) {
+        boolean returnKeyboardFocus = PickerKeyboardFocus.shouldReturnTo(origin);
         StudioContent studio = createStudioContent(context, style);
         BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider())
                 .setCustomView(studio.root())
@@ -608,7 +622,15 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         BottomSheet sheet = builder.create();
         studio.cancel().setOnClickListener(v -> sheet.dismiss());
         studio.select().setOnClickListener(v -> {
-            if (!studio.previewingActive()) stageStyle(style);
+            if (!studio.previewingActive()) {
+                if (returnKeyboardFocus && !v.isInTouchMode()) {
+                    // Wait for the dialog window to go away, not merely for its hide animation
+                    // to start. Cancel/Back never registers this callback.
+                    sheet.setOnDismissListener(dialog -> stageStyle(style, true));
+                } else {
+                    stageStyle(style);
+                }
+            }
             sheet.dismiss();
         });
         sheet.show();
@@ -1777,6 +1799,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     public void onFragmentDestroy() {
         styleSelection.discard();
         previewCarousel = null;
+        keyboardFocusAfterStage = null;
         if (listView != null) listView.allowReorder(false);
         super.onFragmentDestroy();
     }
@@ -1911,7 +1934,14 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     }
 
     private void stageStyle(InterfaceStyle style) {
-        if (styleSelection.stage(style, UiStyleManager.getCurrent())) updateList();
+        stageStyle(style, false);
+    }
+
+    private void stageStyle(InterfaceStyle style, boolean returnKeyboardFocus) {
+        if (styleSelection.stage(style, UiStyleManager.getCurrent())) {
+            keyboardFocusAfterStage = returnKeyboardFocus ? style : null;
+            updateList();
+        }
     }
 
     private void updateList() {

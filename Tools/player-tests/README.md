@@ -39,3 +39,24 @@ Actions menu. Try moving it up/down and removing it, then choose Undo.
 Confirm the active row has no edit actions and tapping another row still
 plays it. With an action menu open, change playback or scroll/recycle the
 row; a stale action must never edit a different track.
+
+### Full player playback interruptions and selected-account changes (device)
+
+Use two disposable signed-in accounts and a locally available track in A.
+1. Open the full player directly from the mini player. Pause/resume from
+   the system notification while the dialog remains open. Check that the
+   button and cover scale follow playback, the elapsed time and lyrics stop
+   advancing while paused, and the clock reanchors without rebinding the
+   cover simply for a pause. Close the dialog and check the mini player's
+   button/position; reopen and try next/previous from the notification.
+2. Test a local wired output disconnect and a second app requesting permanent,
+   transient, or duckable audio focus. Check that the UI follows the actual
+   paused/playing state. Do not require automatic resume on every focus gain:
+   Telegram's audio policy still owns recovery, not the full player.
+3. While either paused or playing, switch from A to B with the directly shown
+   dialog still visible (e.g. drive the account change through a second window/
+   app entry on a test tablet). The old full-screen cover and controls must
+   close even if the transport still has A; no new pause, resume, or seek
+   should be sent by the dialog. Switch back and reopen for the current track.
+   Repeat using one dialog opened from the mini player and one from the music
+   library. This account-switch check requires real signed-in UI coverage.

@@ -39,3 +39,31 @@ progress action routing, pointer owner/index reorder, system CANCEL, and a
 fresh successful commit. The old view should fail specifically at
 `right must seek, not jump focus`. Actual media playback, a screen reader,
 keyboard focus traversal and physical-device behavior are separate tests.
+
+### Picker focus and contrast
+
+Run `Tools/seekbar-robolectric/run-picker.sh` with the same dependency settings,
+an API 30+ compile jar, and the API 30 Robolectric instrumented framework
+(`android-all-instrumented-11-robolectric-6757853-i7.jar`). Works on JDK 17.
+Exercises the production focus helper with actual framework views and the
+production contrast helper with AndroidX. Does not drive the picker activity,
+capture rendering, or use a signed-in account.
+
+## Full player dialog lifecycle (2026-12-17)
+
+Same dependencies, same offline runner, no application APK:
+
+```sh
+bash ./run.sh --dialog
+bash ./run.sh --dialog 555a5320c   # baseline: first frame and owner-close tests both fail
+```
+
+The harness compiles the production `YumiMusicPlayer.show` and
+`syncFrameTicker` methods verbatim plus the exact account capture, global
+observer register/remove, close branch and frame cleanup source lines.
+It inserts them into a real Android framework Dialog, using a small synthetic
+account-event bus and playing/paused flag in place of Telegram's application.
+Current code should report `OK (2 tests)`: first frame without a second
+play-state event, and paused-dialog closure with balanced registration,
+idempotent dismissal and no stale reopen. This does not exercise the full
+dialog hierarchy, production notification dispatch, or audio/decoder behavior.

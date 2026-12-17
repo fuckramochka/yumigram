@@ -11,8 +11,11 @@ sh Tools/profile-tests/run.sh
 python3 Tools/profile-tests/check_profile_toggle.py
 python3 Tools/profile-tests/check_profile_audio_lifecycle.py
 python3 Tools/standard-tests/check_swipe_rebuild.py
+python3 Tools/standard-tests/check_compose_fab_rebuild.py
+python3 Tools/standard-tests/check_folder_recreation.py
 sh Tools/artwork-tests/run.sh
 python3 Tools/check_badge_tap.py
+python3 Tools/check_badge_row_visibility.py
 python3 Tools/check_badge_accessibility_route.py
 python3 Tools/check_badge_contrast.py
 python3 Tools/check_badge_motion.py
@@ -28,6 +31,7 @@ python3 Tools/standard-tests/check_standard_consumers.py
 PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_capture.py
 PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_collect_renders.py
 PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_standalone_artifact.py
+PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_picker_native_runtime.py
 bash Tools/android-smoke/test_picker_operator_guards.sh
 bash Tools/android-smoke/test_private_adb.sh
 python3 Tools/check_apk_badge_localization.py --self-test
