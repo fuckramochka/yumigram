@@ -720,8 +720,9 @@ public class YumiConfig {
 
     public static void setProfileV2Enabled(boolean enabled) {
         SharedPreferences p = getPrefs();
-        if (p != null) {
+        if (p != null && p.getBoolean(KEY_PROFILE_V2, true) != enabled) {
             p.edit().putBoolean(KEY_PROFILE_V2, enabled).apply();
+            org.telegram.messenger.yumigram.style.UiStyleManager.onUserProfileLayoutChanged();
         }
     }
 

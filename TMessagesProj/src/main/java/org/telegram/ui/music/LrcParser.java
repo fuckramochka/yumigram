@@ -16,12 +16,14 @@ public final class LrcParser {
 
     public static final class Word {
         public final long ms;
+        private final long unclampedMs;
         public final String text;
         public final int startIndex;
         public final int endIndex;
 
         public Word(long ms, String text, int startIndex, int endIndex) {
-            this.ms = ms;
+            this.unclampedMs = ms;
+            this.ms = Math.max(0, ms);
             this.text = text;
             this.startIndex = startIndex;
             this.endIndex = endIndex;
@@ -32,15 +34,22 @@ public final class LrcParser {
         public final long ms;
         public final String text;
         public final ArrayList<Word> words;
+        private final long repeatOffsetMs;
 
         Line(long ms, String text) {
-            this(ms, text, null);
+            this(ms, text, null, 0);
         }
 
-        Line(long ms, String text, ArrayList<Word> words) {
+        Line(long ms, String text, ArrayList<Word> words, long repeatOffsetMs) {
             this.ms = ms;
             this.text = text;
             this.words = words;
+            this.repeatOffsetMs = repeatOffsetMs;
+        }
+
+        /** Karaoke timestamps in repeated verses refer to the first line cue. */
+        public long wordTimeMs(int index) {
+            return Math.max(0, words.get(index).unclampedMs + repeatOffsetMs);
         }
     }
 
@@ -50,7 +59,7 @@ public final class LrcParser {
         Matcher offset = OFFSET.matcher(input);
         long shift = offset.find() ? Long.parseLong(offset.group(1)) : 0;
 
-        for (String row : input.split("\\r?\\n")) {
+        for (String row : input.split("\\r\\n|[\\r\\n]")) {
             Matcher time = TIME.matcher(row);
             String rawContent = time.replaceAll("").trim();
             if (rawContent.isEmpty()) continue;
@@ -70,7 +79,7 @@ public final class LrcParser {
                         int sIdx = sb.length();
                         sb.append(seg);
                         if (pendingWordMs >= 0 && !seg.trim().isEmpty()) {
-                            parsedWords.add(new Word(Math.max(0, pendingWordMs - shift), seg, sIdx, sb.length()));
+                            parsedWords.add(new Word(pendingWordMs - shift, seg, sIdx, sb.length()));
                         }
                     }
                     pendingWordMs = parseTimeMs(wm.group(1), wm.group(2), wm.group(3));
@@ -81,19 +90,19 @@ public final class LrcParser {
                     int sIdx = sb.length();
                     sb.append(tail);
                     if (pendingWordMs >= 0 && !tail.trim().isEmpty()) {
-                        parsedWords.add(new Word(Math.max(0, pendingWordMs - shift), tail, sIdx, sb.length()));
+                        parsedWords.add(new Word(pendingWordMs - shift, tail, sIdx, sb.length()));
                     }
                 }
                 cleanText = sb.toString().trim();
                 if (cleanText.isEmpty()) continue;
                 // Re-align word indices if leading whitespace was trimmed
                 int leading = sb.indexOf(cleanText);
-                if (leading > 0) {
+                if (leading > 0 || cleanText.length() != sb.length()) {
                     ArrayList<Word> shifted = new ArrayList<>(parsedWords.size());
                     for (Word w : parsedWords) {
                         int s = Math.max(0, w.startIndex - leading);
                         int e = Math.min(cleanText.length(), w.endIndex - leading);
-                        if (e > s) shifted.add(new Word(w.ms, cleanText.substring(s, e), s, e));
+                        if (e > s) shifted.add(new Word(w.unclampedMs, cleanText.substring(s, e), s, e));
                     }
                     parsedWords = shifted;
                 }
@@ -101,10 +110,12 @@ public final class LrcParser {
             }
 
             time.reset();
+            long firstCueMs = -1;
             while (time.find()) {
                 long ms = parseTimeMs(time.group(1), time.group(2), time.group(3));
                 if (result.size() >= 5000) return new ArrayList<>();
-                result.add(new Line(Math.max(0, ms - shift), cleanText, parsedWords));
+                if (firstCueMs < 0) firstCueMs = ms;
+                result.add(new Line(Math.max(0, ms - shift), cleanText, parsedWords, ms - firstCueMs));
             }
         }
         // Collections.sort is TimSort (stable), preserving original order for identical timestamps.
@@ -136,7 +147,7 @@ public final class LrcParser {
         int end = 0;
         for (int i = 0; i < words.size(); i++) {
             Word w = words.get(i);
-            if (w.ms <= ms) {
+            if (line.wordTimeMs(i) <= ms) {
                 end = w.endIndex;
             } else {
                 break;

@@ -24,6 +24,7 @@ import org.telegram.messenger.*;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.audioinfo.AudioInfo;
 import org.telegram.messenger.yumigram.YumiConfig;
+import org.telegram.messenger.yumigram.player.YumiMusicLibrary;
 import org.telegram.messenger.yumigram.player.YumiPlayerController;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.ui.ActionBar.Theme;
@@ -61,6 +62,7 @@ public final class YumiMusicPlayer extends Dialog implements
     private final MediaController media = MediaController.getInstance();
     private final LyricsRepository repository = new LyricsRepository();
     private final MusicLibraryController library;
+    private final Runnable favoriteRefreshListener = this::updateFavorite;
     private final Activity activity;
     private final Theme.ResourcesProvider provider;
     private final int ink;
@@ -346,16 +348,14 @@ public final class YumiMusicPlayer extends Dialog implements
             }
             @Override public void onFinishScrub(float progress) {
                 clearScrubHint();
-                MessageObject target = scrubGesture.finish(song, media.getPlayingMessageObject());
-                if (target == null || !media.seekToProgress(target, progress)
-                        || !TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())) {
-                    restoreScrubPosition();
-                    return;
-                }
-                long ms = Math.round(target.getDuration() * 1000.0 * progress);
-                positionClock.anchor(ms, SystemClock.uptimeMillis());
-                updateTimestamps(ms, true);
-                if (mode == 1) lyrics.update(ms);
+                commitSeek(scrubGesture.finish(song, media.getPlayingMessageObject()), progress);
+            }
+            @Override public boolean canSeek() {
+                return TrackSeekGesture.isCurrent(song, song, media.getPlayingMessageObject())
+                        && song.getDuration() > 0;
+            }
+            @Override public boolean onAccessibilitySeek(float progress) {
+                return commitSeek(song, progress);
             }
             @Override public void onCancelScrub() {
                 scrubGesture.cancel();
@@ -586,6 +586,21 @@ public final class YumiMusicPlayer extends Dialog implements
     private void clearScrubHint() {
         scrubHint.setVisibility(View.INVISIBLE);
         if (animate) timesRow.animate().translationY(0f).setDuration(180).start();
+    }
+
+    private boolean commitSeek(MessageObject target, float progress) {
+        if (Float.isNaN(progress) || Float.isInfinite(progress)
+                || !TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())
+                || !media.seekToProgress(target, progress)
+                || !TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())) {
+            restoreScrubPosition();
+            return false;
+        }
+        long ms = Math.round(target.getDuration() * 1000.0 * progress);
+        positionClock.anchor(ms, SystemClock.uptimeMillis());
+        updateTimestamps(ms, true);
+        if (mode == 1) lyrics.update(ms);
+        return true;
     }
 
     private void restoreScrubPosition() {
@@ -896,18 +911,6 @@ public final class YumiMusicPlayer extends Dialog implements
                     long pos = Math.max(0, media.getCurrentPosition());
                     lyrics.update(pos);
                 });
-        prefetchNextLyrics();
-    }
-
-    private void prefetchNextLyrics() {
-        ArrayList<MessageObject> q = media.musicQueue();
-        int idx = q.indexOf(song);
-        if (idx >= 0 && idx + 1 < q.size()) {
-            MessageObject next = q.get(idx + 1);
-            if (next != null && next.isMusic() && next.getDocument() != null) {
-                repository.prefetch(library, next, null);
-            }
-        }
     }
 
     private void bind(MessageObject current) {
@@ -1096,6 +1099,7 @@ public final class YumiMusicPlayer extends Dialog implements
         acc.addObserver(this, NotificationCenter.fileLoaded);
 
         YumiPlayerController.listen(sleepRefreshListener);
+        YumiMusicLibrary.listen(favoriteRefreshListener);
         media.setPlayerAudioBeatListener(this, (beat, bass, energy, playing) -> {
             background.setAudioBeat(playing ? beat : 0f, playing ? bass : 0f);
             if (mode == 2) queue.setPlaybackState(playing, energy);
@@ -1117,6 +1121,7 @@ public final class YumiMusicPlayer extends Dialog implements
         repeatSeekHandler.removeCallbacksAndMessages(null);
         media.clearPlayerAudioBeatListener(this);
         YumiPlayerController.unlisten(sleepRefreshListener);
+        YumiMusicLibrary.unlisten(favoriteRefreshListener);
         background.setPlaying(false);
 
         NotificationCenter global = NotificationCenter.getGlobalInstance();

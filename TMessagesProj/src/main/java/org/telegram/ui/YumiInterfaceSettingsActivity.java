@@ -15,11 +15,18 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.yumigram.YumiConfig;
+import org.telegram.messenger.yumigram.style.InterfaceLayout;
 import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.InterfaceStyleSelection;
+import org.telegram.messenger.yumigram.style.StyleComponentFactory;
+import org.telegram.messenger.yumigram.style.StyleSpec;
+import org.telegram.messenger.yumigram.style.ThemeRoles;
 import org.telegram.messenger.yumigram.style.UiVariantProfile;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.messenger.yumigram.style.UiStylePreset;
@@ -39,6 +46,16 @@ import java.util.ArrayList;
  * Dedicated settings screen for Yumigram appearance and interface variants.
  */
 public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
+
+    private static final View.AccessibilityDelegate PREVIEW_BUTTON_ACCESSIBILITY = new View.AccessibilityDelegate() {
+        @Override
+        public void onInitializeAccessibilityNodeInfo(View host,
+                android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(host, info);
+            info.setClassName(android.widget.Button.class.getName());
+            info.setSelected(host.isSelected());
+        }
+    };
 
     private static final int ID_HIDE_STORIES = 10;
     private static final int ID_HIDE_SPONSORED = 11;
@@ -77,12 +94,15 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private static final int ID_TEXT_SCALE_DEFAULT = 52;
     private static final int ID_TEXT_SCALE_LARGE = 53;
     private static final int ID_TOGGLE_SPACE_REORDER = 54;
+    private static final int ID_DISCARD_INTERFACE_STYLE = 55;
     private static final int ID_PRESET_BASE = 1000;
     private static final int ID_YUMI_SPACE_BASE = 10000;
     private static final int ID_YUMI_SPACE_VISIBLE_BASE = 20000;
     private static final int ID_YUMI_SPACE_ICON_BASE = 30000;
 
-    private InterfaceStyle stagedStyle;
+    private final InterfaceStyleSelection styleSelection = new InterfaceStyleSelection();
+    private HorizontalScrollView previewCarousel;
+    private int previewScrollFromStart;
     private final String searchQuery;
     private int searchTargetPosition = -1;
     private long spaceOwner;
@@ -162,12 +182,14 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             spaceReorderMode = false;
             if (listView != null) listView.allowReorder(false);
         }
-        InterfaceStyle selectedStyle = stagedStyle == null ? currentStyle : stagedStyle;
+        InterfaceStyle selectedStyle = styleSelection.selected(currentStyle);
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiStyleTitle)));
         markSearchTarget(items, "interface style design theme appearance оформление дизайн оформлення стиль зовнішній вигляд");
         Context previewContext = getParentActivity();
         if (previewContext != null) {
-            UItem previewItem = UItem.asCustomShadow(createVariantPreview(previewContext, currentStyle, selectedStyle), 266);
+            int previewHeight = previewCardHeight(previewContext);
+            UItem previewItem = UItem.asCustomShadow(
+                    createVariantPreview(previewContext, currentStyle, selectedStyle, previewHeight), previewHeight + 14);
             previewItem.id = ID_VARIANT_PREVIEW;
             items.add(previewItem);
         }
@@ -179,9 +201,15 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         items.add(radioStyle(ID_STYLE_YUMI, InterfaceStyle.YUMI, R.string.YumiStyleYumi, selectedStyle));
         markSearchTarget(items, "standard telegram original стандарт телеграм оригінальний");
         items.add(radioStyle(ID_STYLE_STANDARD, InterfaceStyle.STANDARD_TELEGRAM, R.string.YumiStyleStandard, selectedStyle));
+        boolean pending = selectedStyle != currentStyle;
         items.add(UItem.asButton(ID_APPLY_INTERFACE_STYLE, R.drawable.msg_check_s,
-                YumiLocale.getString(R.string.YumiApplyInterfaceStyle))
-                .setEnabled(selectedStyle != currentStyle));
+                pending ? YumiLocale.formatString("YumiApplyNamedInterfaceStyle",
+                        R.string.YumiApplyNamedInterfaceStyle, styleTitle(selectedStyle))
+                        : YumiLocale.getString(R.string.YumiApplyInterfaceStyle)).setEnabled(pending));
+        if (pending) {
+            items.add(UItem.asButton(ID_DISCARD_INTERFACE_STYLE,
+                    YumiLocale.getString(R.string.YumiDiscardInterfaceSelection)));
+        }
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiStyleInfo)));
 
         if (selectedStyle != currentStyle) {
@@ -336,18 +364,44 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         return UItem.asRadio(id, YumiLocale.getString(titleRes)).setChecked(checked);
     }
 
-    /** Comparable miniature home, conversation, profile and navigation samples for each variant. */
-    private View createVariantPreview(Context context, InterfaceStyle current, InterfaceStyle selected) {
+    private static int previewCardHeight(Context context) {
+        float scale = context.getResources().getConfiguration().fontScale;
+        return 252 + Math.round(Math.min(1.2f, Math.max(0f, scale - 1f)) * 100f);
+    }
+
+    /** Compare the same home screen in each variant before entering its full preview studio. */
+    private View createVariantPreview(Context context, InterfaceStyle current, InterfaceStyle selected, int height) {
+        if (previewCarousel != null && previewCarousel.isLaidOut() && previewCarousel.getChildCount() > 0) {
+            int oldX = previewCarousel.getScrollX();
+            previewScrollFromStart = previewCarousel.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                    ? maxPreviewScroll(previewCarousel) - oldX : oldX;
+        }
         HorizontalScrollView scroll = new HorizontalScrollView(context);
+        previewCarousel = scroll;
+        final int restoreFromStart = Math.max(0, previewScrollFromStart);
+        if (restoreFromStart > 0) {
+            scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft,
+                                           int oldTop, int oldRight, int oldBottom) {
+                    if (right <= left || scroll.getChildCount() == 0) return;
+                    scroll.removeOnLayoutChangeListener(this);
+                    final int max = maxPreviewScroll(scroll);
+                    final int offset = Math.min(max, restoreFromStart);
+                    scroll.scrollTo(scroll.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? max - offset : offset, 0);
+                }
+            });
+        }
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
         scroll.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), 0,
                 org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        scroll.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         scroll.addView(row, new HorizontalScrollView.LayoutParams(-2, -1));
         for (InterfaceStyle style : InterfaceStyle.values()) {
-            org.telegram.messenger.yumigram.style.StyleSpec spec = org.telegram.messenger.yumigram.style.StyleSpec.of(style);
+            StyleSpec spec = StyleSpec.of(style);
             UiVariantProfile previewProfile = UiStyleManager.profile(style);
             float profileTextScale = previewProfile.textScale.multiplier;
             float previewTextScale = spec.type.textScale * profileTextScale;
@@ -379,11 +433,13 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             previewMeta.setOrientation(LinearLayout.HORIZONTAL);
             previewMeta.setGravity(Gravity.CENTER_VERTICAL);
             TextView caption = new TextView(context);
-            String state = current == style
-                    ? "●  " + YumiLocale.getString(R.string.YumiStyleActive)
-                    : selected == style ? YumiLocale.getString(R.string.YumiStylePreviewSelected)
-                    : YumiLocale.getString(R.string.YumiStylePreview);
-            caption.setText(state);
+            InterfaceStyleSelection.Status status = styleSelection.status(style, current);
+            String state = YumiLocale.getString(switch (status) {
+                case ACTIVE -> R.string.YumiStyleActive;
+                case AWAITING_APPLY -> R.string.YumiStylePreviewSelected;
+                case PREVIEW -> R.string.YumiStylePreview;
+            });
+            caption.setText(status == InterfaceStyleSelection.Status.ACTIVE ? "●  " + state : state);
             caption.setTextSize(10.5f * previewTextScale);
             caption.setTextColor(secondary);
             previewMeta.addView(caption, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -406,139 +462,113 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 previewMeta.addView(statusChip, LayoutHelper.createLinear(-2, -2, Gravity.CENTER_VERTICAL));
             }
             card.addView(previewMeta, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 5));
-            card.setContentDescription(styleTitle(style) + ", " + caption.getText()
-                    + (developmentStatus.isEmpty() ? "" : ", " + developmentStatus));
+            card.setContentDescription(styleTitle(style) + ", " + state
+                    + (developmentStatus.isEmpty() ? "" : ", " + developmentStatus)
+                    + ". " + YumiLocale.getString(compactHomeDescription(spec.layout.chatList)));
             card.setFocusable(true);
             card.setClickable(true);
-            LinearLayout sample = new LinearLayout(context);
-            sample.setOrientation(LinearLayout.VERTICAL);
-            sample.setPadding(org.telegram.messenger.AndroidUtilities.dp(7), org.telegram.messenger.AndroidUtilities.dp(5),
-                    org.telegram.messenger.AndroidUtilities.dp(7), org.telegram.messenger.AndroidUtilities.dp(5));
-            sample.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
-                    getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE));
-            LinearLayout identity = new LinearLayout(context);
-            UiVariantProfile.ProfileHeaderStyle profileHeaderStyle = previewProfile.profileHeaderStyle;
-            boolean coverHeader = profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.COVER;
-            boolean compactHeader = profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.COMPACT;
-            boolean identityCardHeader = profileHeaderStyle == UiVariantProfile.ProfileHeaderStyle.IDENTITY;
-            identity.setOrientation(coverHeader ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-            identity.setGravity(coverHeader ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
-            if (identityCardHeader) {
-                identity.setPadding(org.telegram.messenger.AndroidUtilities.dp(7),
-                        org.telegram.messenger.AndroidUtilities.dp(5), org.telegram.messenger.AndroidUtilities.dp(7),
-                        org.telegram.messenger.AndroidUtilities.dp(5));
-                identity.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
-                        getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD));
-            }
-            TextView portrait = new TextView(context);
-            portrait.setText("A");
-            portrait.setTextSize((compactHeader ? 9 : 11) * previewTextScale);
-            portrait.setGravity(Gravity.CENTER);
-            portrait.setTextColor(text);
-            GradientDrawable portraitSurface = new GradientDrawable();
-            portraitSurface.setColor(colors.selection);
-            int portraitSize = compactHeader ? 27 : coverHeader ? 40 : 34;
-            portraitSurface.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(
-                    UiStyleManager.avatarRadius(style, portraitSize / 2)));
-            portrait.setBackground(portraitSurface);
-            identity.addView(portrait, LayoutHelper.createLinear(portraitSize, portraitSize,
-                    coverHeader ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL,
-                    0, 0, coverHeader ? 0 : 7, 0, coverHeader ? 4 : 0));
-            LinearLayout identityText = new LinearLayout(context);
-            identityText.setOrientation(LinearLayout.VERTICAL);
-            TextView profileName = new TextView(context);
-            profileName.setText(YumiLocale.getString(R.string.YumiStylePreviewProfileName));
-            profileName.setTextSize((compactHeader ? 10 : coverHeader ? 12 : 11) * previewTextScale);
-            profileName.setTextColor(text);
-            profileName.setSingleLine(true);
-            TextView profileStatus = new TextView(context);
-            profileStatus.setText(YumiLocale.getString(R.string.Online) + "  ·  "
-                    + YumiLocale.getString(R.string.Message) + "   "
-                    + YumiLocale.getString(R.string.Call));
-            profileStatus.setTextSize((compactHeader ? 8 : 9) * previewTextScale);
-            profileStatus.setTextColor(secondary);
-            profileStatus.setSingleLine(true);
-            identityText.addView(profileName, LayoutHelper.createLinear(-1, -2));
-            identityText.addView(profileStatus, LayoutHelper.createLinear(-1, -2));
-            if (coverHeader) {
-                identityText.setGravity(Gravity.CENTER_HORIZONTAL);
-                identity.addView(identityText, LayoutHelper.createLinear(-1, -2));
-            } else {
-                identity.addView(identityText, new LinearLayout.LayoutParams(0, -2, 1f));
-            }
-            sample.addView(identity, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 0, 5));
-            sample.addView(createPreviewConversationRow(context, style, colors,
-                    YumiLocale.getString(R.string.YumiStylePreviewProfileName),
-                    YumiLocale.getString(R.string.YumiStylePreviewChat), "M", false));
-            View divider = new View(context);
-            divider.setBackgroundColor(colors.outline);
-            sample.addView(divider, LayoutHelper.createLinear(-1, 1, 0, 4, 0, 4));
-            sample.addView(createPreviewConversationRow(context, style, colors,
-                    YumiLocale.getString(R.string.Settings),
-                    YumiLocale.getString(R.string.YumiStylePreviewMessage), "S", true));
+            card.setSelected(selected == style);
+            card.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            card.setAccessibilityDelegate(PREVIEW_BUTTON_ACCESSIBILITY);
 
-            TextView message = new TextView(context);
-            message.setText(YumiLocale.getString(R.string.YumiStylePreviewMessage));
-            message.setTextSize(11 * previewTextScale);
-            message.setTextColor(text);
-            message.setGravity(Gravity.CENTER_VERTICAL);
-            message.setPadding(org.telegram.messenger.AndroidUtilities.dp(8), org.telegram.messenger.AndroidUtilities.dp(4),
-                    org.telegram.messenger.AndroidUtilities.dp(8), org.telegram.messenger.AndroidUtilities.dp(4));
-            GradientDrawable bubble = org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
-                    getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MESSAGE);
-            bubble.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(UiStyleManager.bubbleRadius(style)));
-            message.setBackground(bubble);
-            sample.addView(message, LayoutHelper.createLinear(-2, -2, Gravity.END, 0, 5, 0, 0));
-            LinearLayout player = new LinearLayout(context);
-            player.setOrientation(LinearLayout.HORIZONTAL);
-            player.setGravity(Gravity.CENTER_VERTICAL);
-            player.setPadding(org.telegram.messenger.AndroidUtilities.dp(6),
-                    org.telegram.messenger.AndroidUtilities.dp(4),
-                    org.telegram.messenger.AndroidUtilities.dp(6),
-                    org.telegram.messenger.AndroidUtilities.dp(4));
-            player.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
-                    getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD));
-            int coverSize = Math.max(22, Math.min(30, Math.round(spec.player.coverSize * 0.58f)));
-            ImageView cover = new ImageView(context);
-            cover.setImageResource(R.drawable.yumi_music_note);
-            cover.setColorFilter(text);
-            cover.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            int coverInset = org.telegram.messenger.AndroidUtilities.dp(coverSize / 4);
-            cover.setPadding(coverInset, coverInset, coverInset, coverInset);
-            GradientDrawable coverShape = new GradientDrawable();
-            coverShape.setColor(colors.selection);
-            coverShape.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(
-                    Math.round(spec.player.coverRadius * coverSize / (float) Math.max(1, spec.player.coverSize))));
-            cover.setBackground(coverShape);
-            player.addView(cover, LayoutHelper.createLinear(coverSize, coverSize, 0, 0, 6, 0, 0));
-            LinearLayout trackCopy = new LinearLayout(context);
-            trackCopy.setOrientation(LinearLayout.VERTICAL);
-            TextView trackTitle = new TextView(context);
-            trackTitle.setText(YumiLocale.getString(R.string.Music));
-            trackTitle.setTextSize(10 * previewTextScale);
-            trackTitle.setTextColor(text);
-            trackTitle.setSingleLine(true);
-            TextView trackArtist = new TextView(context);
-            trackArtist.setText(YumiLocale.getString(R.string.YumiStylePreviewProfileName));
-            trackArtist.setTextSize(8 * previewTextScale);
-            trackArtist.setTextColor(secondary);
-            trackArtist.setSingleLine(true);
-            trackCopy.addView(trackTitle, LayoutHelper.createLinear(-1, -2));
-            trackCopy.addView(trackArtist, LayoutHelper.createLinear(-1, -2));
-            player.addView(trackCopy, new LinearLayout.LayoutParams(0, -2, 1f));
-            ImageView play = previewIcon(context, R.drawable.ic_action_play, accent);
-            player.addView(play, LayoutHelper.createLinear(22, 26));
-            sample.addView(player, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 0));
+            View sample = createCompactHomePreview(context, style, spec.layout.chatList, colors, previewTextScale);
             card.addView(sample, LayoutHelper.createLinear(-1, 0, 1f));
 
-            card.addView(createPreviewNavigation(context, style, previewTextScale, colors),
-                    LayoutHelper.createLinear(-1, style == InterfaceStyle.YUMI ? 38 : 34, 0, 6, 0, 0));
+            View previewNavigation = createPreviewNavigation(context, style, previewTextScale, colors);
+            int dockInset = spec.layout.navigation == InterfaceLayout.Navigation.FLOATING_BAR ? 10 : 0;
+            card.addView(previewNavigation, LayoutHelper.createLinear(-1, style == InterfaceStyle.YUMI ? 38 : 34,
+                    dockInset, 6, dockInset, 0));
+            // The card itself is the only actionable node; the miniature controls are illustrations.
+            for (int i = 0; i < card.getChildCount(); i++) {
+                card.getChildAt(i).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            }
             card.setOnClickListener(v -> {
                 showVariantPreviewStudio(context, style);
             });
-            row.addView(card, LayoutHelper.createLinear(214, 252, 0, 0, 8, 0));
+            LinearLayout.LayoutParams cardParams = LayoutHelper.createLinear(214, height);
+            cardParams.setMarginEnd(AndroidUtilities.dp(8));
+            row.addView(card, cardParams);
         }
         return scroll;
+    }
+
+    private static int maxPreviewScroll(HorizontalScrollView scroll) {
+        return Math.max(0, scroll.getChildAt(0).getWidth() + scroll.getPaddingLeft()
+                + scroll.getPaddingRight() - scroll.getWidth());
+    }
+
+    private static int compactHomeDescription(InterfaceLayout.ChatList layout) {
+        return switch (layout) {
+            case SPACES -> R.string.YumiStylePreviewStructureSpaces;
+            case STRUCTURED_ROWS -> R.string.YumiStylePreviewStructureStructured;
+            case FLOATING_SURFACE -> R.string.YumiStylePreviewStructureFloating;
+            case TELEGRAM_ROWS -> R.string.YumiStylePreviewStructureTelegram;
+        };
+    }
+
+    private View createCompactHomePreview(Context context, InterfaceStyle style, InterfaceLayout.ChatList layout,
+                                          ThemeRoles colors, float textScale) {
+        boolean spaces = layout == InterfaceLayout.ChatList.SPACES;
+        boolean floating = layout == InterfaceLayout.ChatList.FLOATING_SURFACE;
+        boolean structured = layout == InterfaceLayout.ChatList.STRUCTURED_ROWS;
+        LinearLayout sample = new LinearLayout(context);
+        sample.setOrientation(LinearLayout.VERTICAL);
+        sample.setPadding(AndroidUtilities.dp(7), AndroidUtilities.dp(5),
+                AndroidUtilities.dp(7), AndroidUtilities.dp(5));
+        sample.setBackground(StyleComponentFactory.createSurface(
+                getResourceProvider(), style, StyleComponentFactory.Surface.MODULE));
+
+        TextView heading = new TextView(context);
+        heading.setText(YumiLocale.getString(R.string.MainTabsChats));
+        heading.setTextColor(colors.primaryText);
+        heading.setTextSize((floating ? 15 : 13) * textScale);
+        heading.setSingleLine(true);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        heading.setGravity(floating ? Gravity.CENTER_HORIZONTAL : Gravity.START);
+        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        sample.addView(heading, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 4));
+
+        if (spaces || structured) {
+            // Yumi's first-level spaces appear as modules; MD3 keeps a single structured filter bar.
+            LinearLayout filters = new LinearLayout(context);
+            filters.setOrientation(LinearLayout.HORIZONTAL);
+            if (structured) {
+                filters.setBackground(StyleComponentFactory.createSurface(
+                        getResourceProvider(), style, StyleComponentFactory.Surface.INPUT));
+            }
+            int[] titles = {R.string.MainTabsChats, spaces ? R.string.NewsTitle : R.string.MainTabsContacts};
+            for (int n = 0; n < titles.length; n++) {
+                TextView filter = createPreviewChip(context, style, colors,
+                        YumiLocale.getString(titles[n]), n == 0, textScale);
+                filter.setSingleLine(true);
+                filter.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
+                params.setMarginEnd(AndroidUtilities.dp(spaces && n == 0 ? 4 : 0));
+                filters.addView(filter, params);
+            }
+            sample.addView(filters, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 5));
+        }
+
+        for (int n = 0; n < 2; n++) {
+            String name = YumiLocale.getString(n == 0 ? R.string.YumiStylePreviewProfileName : R.string.NewsTitle);
+            String copy = YumiLocale.getString(n == 0 ? R.string.YumiStylePreviewMessage : R.string.YumiStylePreviewChat);
+            View chat = createPreviewConversationRow(context, style, colors, name, copy, n == 0 ? "M" : "N", n == 0);
+            chat.setMinimumHeight(AndroidUtilities.dp(36));
+            if (spaces || floating) {
+                chat.setPadding(AndroidUtilities.dp(5), AndroidUtilities.dp(3),
+                        AndroidUtilities.dp(5), AndroidUtilities.dp(3));
+                chat.setBackground(StyleComponentFactory.createSurface(getResourceProvider(), style,
+                        spaces ? StyleComponentFactory.Surface.MODULE : StyleComponentFactory.Surface.CARD));
+            } else if (n > 0) {
+                View divider = new View(context);
+                divider.setBackgroundColor(Theme.multAlpha(colors.outline, structured ? .72f : .37f));
+                sample.addView(divider, LayoutHelper.createLinear(-1, 1, 0, 1, 0, 1));
+            }
+            int inset = floating ? 6 : 0;
+            sample.addView(chat, LayoutHelper.createLinear(-1, -2, inset, n == 0 ? 0 : floating ? 6 : spaces ? 4 : 0,
+                    inset, 0));
+        }
+        return sample;
     }
 
     private void showVariantPreviewStudio(Context context, InterfaceStyle style) {
@@ -642,20 +672,26 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         cancel.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
                 getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD));
         TextView select = new TextView(context);
-        select.setText(YumiLocale.getString(R.string.Select));
+        boolean previewingActive = style == UiStyleManager.getCurrent();
+        select.setText(YumiLocale.getString(previewingActive ? R.string.Done : R.string.YumiStageInterfaceSelection));
         select.setTextSize(15);
         select.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         select.setGravity(Gravity.CENTER);
         select.setTextColor(colors.primaryText);
         select.setBackground(org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
                 getResourceProvider(), style, org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.MODULE));
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0,
-                org.telegram.messenger.AndroidUtilities.dp(48), 1f);
+        for (TextView action : new TextView[]{cancel, select}) {
+            action.setMinHeight(AndroidUtilities.dp(48));
+            action.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(8),
+                    AndroidUtilities.dp(8), AndroidUtilities.dp(8));
+            action.setFocusable(true);
+            action.setAccessibilityDelegate(PREVIEW_BUTTON_ACCESSIBILITY);
+        }
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 1f);
         actionParams.setMargins(0, org.telegram.messenger.AndroidUtilities.dp(4),
                 org.telegram.messenger.AndroidUtilities.dp(6), org.telegram.messenger.AndroidUtilities.dp(8));
         actions.addView(cancel, actionParams);
-        LinearLayout.LayoutParams selectParams = new LinearLayout.LayoutParams(0,
-                org.telegram.messenger.AndroidUtilities.dp(48), 1f);
+        LinearLayout.LayoutParams selectParams = new LinearLayout.LayoutParams(0, -2, 1f);
         selectParams.setMargins(org.telegram.messenger.AndroidUtilities.dp(6),
                 org.telegram.messenger.AndroidUtilities.dp(4), 0,
                 org.telegram.messenger.AndroidUtilities.dp(8));
@@ -670,10 +706,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         BottomSheet sheet = builder.create();
         cancel.setOnClickListener(v -> sheet.dismiss());
         select.setOnClickListener(v -> {
-                    stagedStyle = style == UiStyleManager.getCurrent() ? null : style;
-                    updateList();
-                    sheet.dismiss();
-                });
+            if (!previewingActive) stageStyle(style);
+            sheet.dismiss();
+        });
         sheet.show();
     }
 
@@ -1173,59 +1208,6 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         }
     }
 
-    private View createSelectionPreviewMark(Context context, InterfaceStyle style, boolean selected) {
-        return new View(context) {
-            private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Path check = new android.graphics.Path();
-
-            @Override protected void onDraw(android.graphics.Canvas canvas) {
-                float cx = getWidth() / 2f;
-                float cy = getHeight() / 2f;
-                float radius = Math.min(getWidth(), getHeight()) * .42f;
-                int accent = UiStyleManager.theme(getResourceProvider()).accent;
-                int outline = UiStyleManager.theme(getResourceProvider()).outline;
-                if (style == InterfaceStyle.MD3_PIXEL) {
-                    paint.setStyle(android.graphics.Paint.Style.FILL);
-                    paint.setColor(selected ? accent : android.graphics.Color.TRANSPARENT);
-                    canvas.drawRoundRect(cx - radius, cy - radius, cx + radius, cy + radius,
-                            org.telegram.messenger.AndroidUtilities.dp(2), org.telegram.messenger.AndroidUtilities.dp(2), paint);
-                    paint.setStyle(android.graphics.Paint.Style.STROKE);
-                    paint.setStrokeWidth(org.telegram.messenger.AndroidUtilities.dp(1.5f));
-                    paint.setColor(selected ? accent : outline);
-                    canvas.drawRoundRect(cx - radius, cy - radius, cx + radius, cy + radius,
-                            org.telegram.messenger.AndroidUtilities.dp(2), org.telegram.messenger.AndroidUtilities.dp(2), paint);
-                    if (selected) {
-                        check.rewind();
-                        check.moveTo(cx - radius * .5f, cy);
-                        check.lineTo(cx - radius * .1f, cy + radius * .4f);
-                        check.lineTo(cx + radius * .58f, cy - radius * .45f);
-                        paint.setColor(android.graphics.Color.WHITE);
-                        paint.setStrokeWidth(org.telegram.messenger.AndroidUtilities.dp(1.5f));
-                        paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
-                        paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
-                        canvas.drawPath(check, paint);
-                    }
-                } else {
-                    paint.setStyle(android.graphics.Paint.Style.STROKE);
-                    paint.setStrokeWidth(org.telegram.messenger.AndroidUtilities.dp(style == InterfaceStyle.LIQUID_GLASS_IOS ? 1.5f : 1.7f));
-                    paint.setColor(selected ? accent : outline);
-                    canvas.drawCircle(cx, cy, radius, paint);
-                    if (selected) {
-                        paint.setStyle(android.graphics.Paint.Style.FILL);
-                        paint.setColor(style == InterfaceStyle.LIQUID_GLASS_IOS
-                                ? Theme.multAlpha(org.telegram.messenger.yumigram.style.ThemeRoles
-                                        .resolve(getResourceProvider()).selection, .72f) : accent);
-                        canvas.drawCircle(cx, cy, radius * .72f, paint);
-                        if (style == InterfaceStyle.YUMI) {
-                            paint.setColor(accent);
-                            canvas.drawCircle(cx, cy, radius * .34f, paint);
-                        }
-                    }
-                }
-            }
-        };
-    }
-
     private ImageView previewIcon(Context context, int drawable, int color) {
         ImageView icon = new ImageView(context);
         icon.setImageResource(drawable);
@@ -1548,10 +1530,13 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             showYumiSpaceNameDialog(filter);
             return;
         }
+        if (item.id == ID_DISCARD_INTERFACE_STYLE) {
+            if (styleSelection.discard()) updateList();
+            return;
+        }
         if (item.id == ID_APPLY_INTERFACE_STYLE) {
-            InterfaceStyle style = stagedStyle;
-            if (style != null && style != UiStyleManager.getCurrent()) {
-                stagedStyle = null;
+            InterfaceStyle style = styleSelection.takeForApply(UiStyleManager.getCurrent());
+            if (style != null) {
                 org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
                         R.string.YumiStyleTitle, YumiLocale.getString(styleTitleResource(UiStyleManager.getCurrent())),
                         YumiLocale.getString(styleTitleResource(style)));
@@ -1567,7 +1552,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         }
         if (item.id >= ID_PRESET_BASE && item.object instanceof UiStylePreset) {
             UiStylePreset preset = (UiStylePreset) item.object;
-            stagedStyle = null;
+            styleSelection.discard();
             InterfaceStyle beforeStyle = UiStyleManager.getCurrent();
             UiVariantProfile beforeProfile = YumiConfig.getUiVariantProfile(preset.variant);
             if (beforeStyle != preset.variant) {
@@ -1584,24 +1569,16 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         }
         switch (item.id) {
             case ID_STYLE_MD3:
-                stagedStyle = InterfaceStyle.MD3_PIXEL;
-                updateList();
-                animateStyleChange();
+                stageStyle(InterfaceStyle.MD3_PIXEL);
                 break;
             case ID_STYLE_GLASS:
-                stagedStyle = InterfaceStyle.LIQUID_GLASS_IOS;
-                updateList();
-                animateStyleChange();
+                stageStyle(InterfaceStyle.LIQUID_GLASS_IOS);
                 break;
             case ID_STYLE_YUMI:
-                stagedStyle = InterfaceStyle.YUMI;
-                updateList();
-                animateStyleChange();
+                stageStyle(InterfaceStyle.YUMI);
                 break;
             case ID_STYLE_STANDARD:
-                stagedStyle = InterfaceStyle.STANDARD_TELEGRAM;
-                updateList();
-                animateStyleChange();
+                stageStyle(InterfaceStyle.STANDARD_TELEGRAM);
                 break;
             case ID_DENSITY_COMPACT:
             case ID_DENSITY_COMFORTABLE:
@@ -1762,6 +1739,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     @Override
     public void onFragmentDestroy() {
+        styleSelection.discard();
+        previewCarousel = null;
         if (listView != null) listView.allowReorder(false);
         super.onFragmentDestroy();
     }
@@ -1893,6 +1872,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         for (MessagesController.DialogFilter filter : MessagesController.getInstance(currentAccount).getDialogFilters())
             if (filter.id == filterId && !filter.isDefault()) return true;
         return false;
+    }
+
+    private void stageStyle(InterfaceStyle style) {
+        if (styleSelection.stage(style, UiStyleManager.getCurrent())) updateList();
     }
 
     private void updateList() {

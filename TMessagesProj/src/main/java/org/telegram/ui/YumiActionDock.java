@@ -19,6 +19,7 @@ import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.TLObject;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -72,6 +73,7 @@ final class YumiActionDock {
         preferences = context.getSharedPreferences("yumi_dock_" + preferenceOwnerKey(account, owner), Context.MODE_PRIVATE);
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
+        content.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         content.setPadding(dp(12), dp(6), dp(12), dp(14));
         for (String key : preferences.getString("order", "").split(",")) {
             try {
@@ -179,6 +181,12 @@ final class YumiActionDock {
             for (Module m : Module.values()) if (!choices.contains(m)) choices.add(m);
             for (Module m : choices) {
                 LinearLayout line = row();
+                line.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout titleRow = new LinearLayout(context);
+                titleRow.setGravity(Gravity.CENTER_VERTICAL);
+                line.addView(titleRow, -1, -2);
+                LinearLayout reorderRow = new LinearLayout(context);
+                reorderRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
                 int index = modules.indexOf(m);
                 line.setOnDragListener((target, event) -> {
                     if (event.getAction() == DragEvent.ACTION_DRAG_STARTED)
@@ -196,18 +204,20 @@ final class YumiActionDock {
                         if (!(state instanceof Module)) return false;
                         int from = modules.indexOf((Module) state);
                         int to = modules.indexOf(m);
-                        if (from < 0 || to < 0 || from == to) return true;
-                        Module moved = modules.remove(from);
-                        if (from < to) to--;
-                        modules.add(Math.max(0, Math.min(to, modules.size())), moved);
-                        render();
+                        if (from < 0 || to < 0) return true;
+                        int destination = YumiDockOrder.insertionIndex(from, to, event.getY(), target.getHeight());
+                        if (destination != from) {
+                            modules.add(destination, modules.remove(from));
+                            render();
+                        }
                         return true;
                     }
                     return true;
                 });
                 TextView name = label(YumiLocale.getString(m.title), 15, Theme.key_windowBackgroundWhiteBlackText);
                 name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                add(line, name, 1);
+                name.setPaddingRelative(dp(8), dp(6), dp(8), dp(6));
+                titleRow.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
                 if (index >= 0) {
                     View.OnLongClickListener startDrag = v -> {
                         ClipData data = ClipData.newPlainText("yumi-module", m.name());
@@ -222,8 +232,9 @@ final class YumiActionDock {
                             + YumiLocale.getString(R.string.YumiDockDragToReorder));
                     ImageView dragHandle = moveButton(R.drawable.yumi_drag_handle,
                             R.string.YumiDockDragToReorder);
+                    dragHandle.setClickable(false);
                     dragHandle.setOnLongClickListener(startDrag);
-                    add(line, dragHandle, 0);
+                    addReorderControl(reorderRow, dragHandle, name.getText());
                 }
                 if (index > 0) {
                     ImageView up = moveButton(R.drawable.caption_arrow_up, R.string.YumiDockUp);
@@ -231,7 +242,7 @@ final class YumiActionDock {
                         java.util.Collections.swap(modules, index, index - 1);
                         render();
                     });
-                    add(line, up, 0);
+                    addReorderControl(reorderRow, up, name.getText());
                 }
                 if (index >= 0 && index < modules.size() - 1) {
                     ImageView down = moveButton(R.drawable.caption_arrow_down, R.string.YumiDockDown);
@@ -239,7 +250,7 @@ final class YumiActionDock {
                         java.util.Collections.swap(modules, index, index + 1);
                         render();
                     });
-                    add(line, down, 0);
+                    addReorderControl(reorderRow, down, name.getText());
                 }
                 android.widget.CheckBox check = new android.widget.CheckBox(context);
                 check.setMinWidth(dp(48));
@@ -251,7 +262,12 @@ final class YumiActionDock {
                     if (index < 0) modules.add(m); else modules.remove(m);
                     render();
                 });
-                add(line, check, 0);
+                LinearLayout.LayoutParams toggle = new LinearLayout.LayoutParams(dp(48), -2);
+                toggle.setMarginEnd(dp(4));
+                titleRow.addView(check, toggle);
+                if (reorderRow.getChildCount() > 0) {
+                    line.addView(reorderRow, -1, -2);
+                }
             }
             TextView reset = label(YumiLocale.getString(R.string.Reset), 15, Theme.key_windowBackgroundWhiteBlueText);
             reset.setOnClickListener(v -> {
@@ -305,6 +321,13 @@ final class YumiActionDock {
         }
         if (names.isEmpty()) for (Module module : Module.values()) names.add(YumiLocale.getString(module.title));
         return android.text.TextUtils.join(" · ", names);
+    }
+
+    private void addReorderControl(LinearLayout row, ImageView control, CharSequence moduleName) {
+        control.setContentDescription(control.getContentDescription() + ", " + moduleName);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
+        params.setMarginEnd(dp(4));
+        row.addView(control, params);
     }
 
     private ImageView moveButton(int drawable, int description) {

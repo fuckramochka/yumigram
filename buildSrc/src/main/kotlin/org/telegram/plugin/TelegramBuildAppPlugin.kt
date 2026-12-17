@@ -63,21 +63,22 @@ class TelegramBuildAppPlugin : Plugin<Project> {
             val task = project.tasks.register<TelegramStringsTask>(
                 "generate${suffix}TelegramStrings"
             ) {
+                // LocaleController reads the generated assets, not Android Resources directly.
                 stringsXml.from(
                     telegramModule.fileTree("src/main/res/values") {
-                        include("strings.xml", "plugin_strings.xml")
+                        include("strings.xml", "plugin_strings.xml", "yumigram_badges.xml")
                     },
                     project.fileTree("src/main/res/values") {
-                        include("strings.xml", "plugin_strings.xml")
+                        include("strings.xml", "plugin_strings.xml", "yumigram_badges.xml")
                     }
                 )
 
                 localizationFiles.from(
                     telegramModule.fileTree("src/main/res") {
-                        include("values-*/strings.xml", "values-*/plugin_strings.xml")
+                        include("values-*/strings.xml", "values-*/plugin_strings.xml", "values-*/yumigram_badges.xml")
                     },
                     project.fileTree("src/main/res") {
-                        include("values-*/strings.xml", "values-*/plugin_strings.xml")
+                        include("values-*/strings.xml", "values-*/plugin_strings.xml", "values-*/yumigram_badges.xml")
                     }
                 )
 

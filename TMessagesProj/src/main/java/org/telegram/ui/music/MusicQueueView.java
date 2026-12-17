@@ -53,16 +53,17 @@ final class MusicQueueView extends LinearLayout {
     private int currentIndex = -1;
     private int activeTitleColor;
     private boolean dragDirty;
+    private QueueGestureSnapshot<MessageObject> gesture;
+    private RecyclerView.ViewHolder gestureHolder;
+    private int gestureAction;
     private boolean playing;
     private float energy;
 
-    private MessageObject removedTrack;
-    private int removedIndex = -1;
+    private PendingQueueRemoval<MessageObject> pendingRemoval;
     private final Runnable hideUndo = this::hideUndoBar;
 
     private void hideUndoBar() {
-        removedTrack = null;
-        removedIndex = -1;
+        pendingRemoval = null;
         undoBar.setVisibility(GONE);
     }
 
@@ -148,12 +149,35 @@ final class MusicQueueView extends LinearLayout {
                 ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT) {
             @Override public int getMovementFlags(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder holder) {
                 int i = holder.getAdapterPosition();
-                return i < 0 || i >= items.size() || items.get(i) == current ? 0 : super.getMovementFlags(r, holder);
+                return current == null || i < 0 || i >= items.size() || items.get(i) == current ? 0 : super.getMovementFlags(r, holder);
+            }
+
+            @Override public void onSelectedChanged(RecyclerView.ViewHolder holder, int actionState) {
+                super.onSelectedChanged(holder, actionState);
+                if (holder == null || actionState == ItemTouchHelper.ACTION_STATE_IDLE) return;
+                boolean abandonedMove = dragDirty;
+                clearQueueGesture();
+                if (abandonedMove) {
+                    // The newer selection supersedes an older recovery animation.
+                    // Restore authoritative order before another gesture may edit it.
+                    post(() -> {
+                        if (gesture == null) refresh();
+                    });
+                    return;
+                }
+                int i = holder.getAdapterPosition();
+                if (i < 0 || i >= items.size() || current == null || items.get(i) == current) return;
+                gestureHolder = holder;
+                gestureAction = actionState;
+                gesture = new QueueGestureSnapshot<>(items, current, items.get(i));
             }
 
             @Override public boolean onMove(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder from, @NonNull RecyclerView.ViewHolder to) {
                 int a = from.getAdapterPosition(), b = to.getAdapterPosition();
-                if (a < 0 || b < 0 || a >= items.size() || b >= items.size() || current != media.getPlayingMessageObject()) {
+                if (from != gestureHolder || gestureAction != ItemTouchHelper.ACTION_STATE_DRAG
+                        || a < 0 || b < 0 || a >= items.size() || b >= items.size()
+                        || gesture == null || !gesture.targets(items.get(a))
+                        || !gesture.matches(media.getPlayingMessageObject(), media.musicQueue())) {
                     return false;
                 }
                 items.add(b, items.remove(a));
@@ -184,16 +208,31 @@ final class MusicQueueView extends LinearLayout {
 
             @Override public void clearView(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder holder) {
                 super.clearView(r, holder);
-                if (dragDirty && current == media.getPlayingMessageObject()) {
-                    dragDirty = false;
+                // A previous recovery animation can clear a different holder
+                // while another gesture is already active.
+                if (holder != gestureHolder || gestureAction != ItemTouchHelper.ACTION_STATE_DRAG) return;
+                boolean moved = dragDirty;
+                boolean canCommit = moved && gesture != null
+                        && gesture.matches(media.getPlayingMessageObject(), media.musicQueue());
+                clearQueueGesture();
+                if (canCommit) {
                     media.playMusicQueue(new ArrayList<>(items), current, true);
+                } else if (moved) {
+                    refresh();
                 }
             }
 
             @Override public void onSwiped(@NonNull RecyclerView.ViewHolder holder, int direction) {
                 int i = holder.getAdapterPosition();
-                if (i < 0 || i >= items.size() || current != media.getPlayingMessageObject() || items.get(i) == current) {
+                boolean selectedSwipe = holder == gestureHolder && gestureAction == ItemTouchHelper.ACTION_STATE_SWIPE;
+                boolean canRemove = selectedSwipe && gesture != null && i >= 0 && i < items.size()
+                        && items.get(i) != current && gesture.targets(items.get(i))
+                        && gesture.matches(media.getPlayingMessageObject(), media.musicQueue());
+                if (selectedSwipe) clearQueueGesture();
+                if (!canRemove) {
                     refresh();
+                    int reset = holder.getAdapterPosition();
+                    if (reset >= 0 && reset < items.size()) adapter.notifyItemChanged(reset);
                     return;
                 }
                 MessageObject removed = items.remove(i);
@@ -218,8 +257,7 @@ final class MusicQueueView extends LinearLayout {
 
     private void showUndo(MessageObject track, int index) {
         removeCallbacks(hideUndo);
-        removedTrack = track;
-        removedIndex = index;
+        pendingRemoval = new PendingQueueRemoval<>(items, index, track);
         undoLabel.setText(tr("Видалено: ", "Удалено: ", "Removed: ") + track.getMusicTitle());
         undoBar.setVisibility(VISIBLE);
         postDelayed(hideUndo, 3600);
@@ -227,19 +265,34 @@ final class MusicQueueView extends LinearLayout {
 
     private void undoRemove() {
         removeCallbacks(hideUndo);
-        undoBar.setVisibility(GONE);
-        if (removedTrack == null || current != media.getPlayingMessageObject()) {
-            removedTrack = null;
+        PendingQueueRemoval<MessageObject> undo = pendingRemoval;
+        hideUndoBar();
+        if (undo == null || current == null || current != media.getPlayingMessageObject()) return;
+        int target = undo.restore(items, media.musicQueue());
+        if (target < 0) {
+            refresh();
             return;
         }
-        int target = Math.max(0, Math.min(items.size(), removedIndex));
-        items.add(target, removedTrack);
         currentIndex = items.indexOf(current);
         media.playMusicQueue(new ArrayList<>(items), current, true);
         adapter.notifyItemInserted(target);
         updateSummary();
-        removedTrack = null;
-        removedIndex = -1;
+    }
+
+    private void clearQueueGesture() {
+        gesture = null;
+        gestureHolder = null;
+        gestureAction = ItemTouchHelper.ACTION_STATE_IDLE;
+        dragDirty = false;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        removeCallbacks(hideUndo);
+        hideUndoBar();
+        boolean moved = dragDirty;
+        clearQueueGesture();
+        if (moved) refresh();
+        super.onDetachedFromWindow();
     }
 
     int getItemCount() {
@@ -250,6 +303,19 @@ final class MusicQueueView extends LinearLayout {
         MessageObject previous = current;
         current = media.getPlayingMessageObject();
         ArrayList<MessageObject> nextItems = media.musicQueue();
+        if (pendingRemoval != null && !pendingRemoval.matches(nextItems)) {
+            removeCallbacks(hideUndo);
+            hideUndoBar();
+        }
+        if (gesture != null) {
+            if (!gesture.matches(current, nextItems)) {
+                clearQueueGesture();
+            } else if (dragDirty) {
+                // Unrelated playback notification: don't undo a valid
+                // optimistic move while the user's finger is still down.
+                return;
+            }
+        }
         int oldActive = currentIndex;
         int newActive = nextItems.indexOf(current);
 
@@ -259,10 +325,11 @@ final class MusicQueueView extends LinearLayout {
             @Override public int getNewListSize() { return nextItems.size(); }
             @Override public boolean areItemsTheSame(int o, int n) {
                 MessageObject a = oldItems.get(o), b = nextItems.get(n);
-                return a == b || (a.getId() == b.getId() && a.getDialogId() == b.getDialogId());
+                return a == b || QueueGestureSnapshot.sameTrack(a.currentAccount, a.getDialogId(), a.getId(),
+                        b.currentAccount, b.getDialogId(), b.getId());
             }
             @Override public boolean areContentsTheSame(int o, int n) {
-                return (o == oldActive) == (n == newActive) && areItemsTheSame(o, n);
+                return (o == oldActive) == (n == newActive) && oldItems.get(o) == nextItems.get(n);
             }
         }, false);
 

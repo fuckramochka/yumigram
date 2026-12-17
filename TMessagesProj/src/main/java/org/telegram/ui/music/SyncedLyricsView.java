@@ -98,15 +98,15 @@ final class SyncedLyricsView extends FrameLayout {
                 LrcParser.Line line = lines.get(i);
                 boolean timed = line.ms >= 0;
                 boolean isActive = i == active || !timed;
-                text.setText(line.text);
+                applyWordHighlight(text, line, i);
                 applyRowStyle(text, isActive, timed, false);
                 text.setOnClickListener(null);
                 if (timed) {
                     action(text, () -> {
-                        if (song == null) return;
+                        if (song == null || holder.getAdapterPosition() != i) return;
                         long targetMs = Math.max(0, line.ms - offsetMs);
-                        MediaController.getInstance().seekToProgressMs(song, targetMs);
-                        manualMode = false;
+                        if (!MediaController.getInstance().seekToProgressMs(song, targetMs)) return;
+                        setManualMode(false);
                         resume = 1;
                         update(targetMs);
                     });
@@ -121,6 +121,15 @@ final class SyncedLyricsView extends FrameLayout {
                     }
                     return false;
                 });
+            }
+
+            @Override public void onViewAttachedToWindow(@NonNull RecyclerView.ViewHolder holder) {
+                int i = holder.getAdapterPosition();
+                if (i == RecyclerView.NO_POSITION || i >= lines.size()) return;
+                LrcParser.Line line = lines.get(i);
+                TextView text = (TextView) holder.itemView;
+                applyWordHighlight(text, line, i);
+                applyRowStyle(text, i == active || line.ms < 0, line.ms >= 0, false);
             }
         });
 
@@ -228,6 +237,18 @@ final class SyncedLyricsView extends FrameLayout {
         }
     }
 
+    private void applyWordHighlight(TextView text, LrcParser.Line line, int row) {
+        int dimFrom = LyricsRowHighlight.dimFrom(line, row, active, lastWordEnd);
+        if (dimFrom < 0) {
+            text.setText(line.text);
+            return;
+        }
+        SpannableString span = new SpannableString(line.text);
+        span.setSpan(new ForegroundColorSpan(dimmedWordColor), dimFrom, line.text.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setText(span);
+    }
+
     private void updateVisibleRows(boolean withAnim) {
         int first = layout.findFirstVisibleItemPosition();
         int last = layout.findLastVisibleItemPosition();
@@ -243,6 +264,7 @@ final class SyncedLyricsView extends FrameLayout {
     }
 
     void display(MessageObject song, ArrayList<LrcParser.Line> timed, String plain, boolean instrumental) {
+        recycler.stopScroll();
         this.song = song;
         lines = new ArrayList<>(timed);
         boolean hasTimed = !lines.isEmpty() && lines.get(0).ms >= 0;
@@ -304,21 +326,11 @@ final class SyncedLyricsView extends FrameLayout {
         // Enhanced LRC word-by-word highlight
         if (active >= 0 && active < lines.size()) {
             LrcParser.Line cur = lines.get(active);
-            if (cur.words != null && !cur.words.isEmpty()) {
-                int end = LrcParser.activeWordEndIndex(cur, adjustedMs);
-                if (end != lastWordEnd) {
-                    lastWordEnd = end;
-                    RecyclerView.ViewHolder vh = recycler.findViewHolderForAdapterPosition(active);
-                    if (vh != null) {
-                        TextView tv = (TextView) vh.itemView;
-                        SpannableString span = new SpannableString(cur.text);
-                        if (end < cur.text.length()) {
-                            span.setSpan(new ForegroundColorSpan(dimmedWordColor),
-                                    Math.max(0, end), cur.text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        }
-                        tv.setText(span);
-                    }
-                }
+            int end = LrcParser.activeWordEndIndex(cur, adjustedMs);
+            if (end != lastWordEnd) {
+                lastWordEnd = end;
+                RecyclerView.ViewHolder vh = recycler.findViewHolderForAdapterPosition(active);
+                if (vh != null) applyWordHighlight((TextView) vh.itemView, cur, active);
             }
         }
 

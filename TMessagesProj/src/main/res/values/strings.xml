@@ -230,8 +230,15 @@
     <string name="YumiRenameSpace">Name for %1$s</string>
     <string name="YumiStyleActive">Currently active</string>
     <string name="YumiStylePreview">Tap to preview</string>
-    <string name="YumiStylePreviewSelected">Preview selected</string>
+    <string name="YumiStylePreviewStructureSpaces">Spaces above modular conversations and the Yumi dock.</string>
+    <string name="YumiStylePreviewStructureStructured">Structured, divided chat rows with tabs and labeled navigation.</string>
+    <string name="YumiStylePreviewStructureFloating">Inset floating conversations and floating navigation.</string>
+    <string name="YumiStylePreviewStructureTelegram">Classic Telegram chat rows and navigation.</string>
+    <string name="YumiStylePreviewSelected">Awaiting Apply</string>
     <string name="YumiStyleInDevelopment">In development</string>
+    <string name="YumiApplyNamedInterfaceStyle">Apply %1$s</string>
+    <string name="YumiDiscardInterfaceSelection">Discard selection</string>
+    <string name="YumiStageInterfaceSelection">Select for Apply</string>
     <string name="YumiApplyInterfaceStyle">Apply interface</string>
     <string name="YumiStyleApplyBeforeCustomizing">Apply this interface to customize its profile.</string>
     <string name="YumiStylePreviewChat">Mira · online</string>
@@ -6728,7 +6735,7 @@
     <string name="ChannelInviteViaLinkRestricted2">This user can\'t be invited</string>
     <string name="ChannelInviteViaLinkRestricted3">This users can\'t be invited</string>
     <string name="StoragePathFreeInternal">%1$s free, high speed</string>
-    <string name="StoragePathFreeExternal">%1$s free, slow speed</string>\
+    <string name="StoragePathFreeExternal">%1$s free, slow speed</string>
     <string name="StoragePathFreeValueExternal">%1$s free, slow speed %2$s</string>
     <string name="AccDescrLiteBatteryWhenBelow">enabled when below %s%%</string>
     <string name="AccDescrRateTranscriptionUp">Rate up</string>

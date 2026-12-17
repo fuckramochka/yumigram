@@ -1,0 +1,37 @@
+name: Yumigram host checks
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  host-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run offline player, profile and badge checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${JAVA_HOME_17_X64:-}" && -x "$JAVA_HOME_17_X64/bin/java" ]]; then
+            export JAVA_HOME="$JAVA_HOME_17_X64"
+            export PATH="$JAVA_HOME/bin:$PATH"
+          fi
+          junit_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$junit_dir"' EXIT
+          get_jar() {
+            local artifact="$1" path="$2" sha="$3"
+            curl --proto '=https' --fail --silent --show-error --retry 2 \
+              --output "$junit_dir/$artifact" "https://repo.maven.apache.org/maven2/$path"
+            printf '%s  %s\n' "$sha" "$junit_dir/$artifact" | sha256sum --check
+          }
+          get_jar junit.jar junit/junit/4.13.2/junit-4.13.2.jar 8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3
+          get_jar hamcrest.jar org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar 66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9
+          get_jar json.jar org/json/json/20240303/json-20240303.jar 3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed
+          HOST_JUNIT_CLASSPATH="$junit_dir/junit.jar:$junit_dir/hamcrest.jar:$junit_dir/json.jar" bash Tools/run_host_checks.sh

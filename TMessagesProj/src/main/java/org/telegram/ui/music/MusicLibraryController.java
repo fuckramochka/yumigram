@@ -62,6 +62,12 @@ public final class MusicLibraryController {
                 getInstance(m.currentAccount).prefs.getBoolean("online", true);
     }
 
+    boolean canRequestOnlineLyrics(MessageObject m) {
+        return LyricsRequestPolicy.permits(m.currentAccount == account,
+                () -> isCurrent(this),
+                () -> !DialogObject.isEncryptedDialog(m.getDialogId()) && prefs.getBoolean("online", true));
+    }
+
     static String key(MessageObject m) {
         return m.getDialogId() + ":" + m.getId() + ":" + m.getDocument().id;
     }
@@ -72,15 +78,25 @@ public final class MusicLibraryController {
                 && !MessagesController.getInstance(m.currentAccount).isPeerNoForwards(m.getDialogId());
     }
 
+    private static synchronized boolean isCurrent(MusicLibraryController library) {
+        int account = library.account;
+        return account >= 0 && account < INSTANCES.length
+                && MusicLibraryOwner.isCurrent(library.user, UserConfig.getInstance(account).getClientUserId(),
+                library, INSTANCES[account]);
+    }
+
     public static void played(MessageObject m, String album) {
-        if (!allowed(m)) return;
-        final int acc = m.currentAccount;
+        if (m == null || m.currentAccount < 0 || m.currentAccount >= INSTANCES.length || !allowed(m)) return;
+        // Capture the instance now, not just the reusable account slot. A
+        // delayed write for an old user must never load the new user's library.
+        final MusicLibraryController library = getInstance(m.currentAccount);
         final String trackKey = key(m);
         IO.execute(() -> {
-            MusicLibraryController library = getInstance(acc);
-            library.add("recent", m);
-            if (!TextUtils.isEmpty(album)) {
-                library.prefs.edit().putString("album/" + trackKey, album).apply();
+            synchronized (MusicLibraryController.class) {
+                if (!isCurrent(library) || !library.add("recent", m)) return;
+                if (!TextUtils.isEmpty(album)) {
+                    library.prefs.edit().putString("album/" + trackKey, album).apply();
+                }
             }
         });
     }
@@ -106,30 +122,21 @@ public final class MusicLibraryController {
     }
 
     boolean isFavorite(MessageObject song) {
-        if (song == null || song.getDocument() == null) return false;
-        if (ids("favorites").contains(key(song))) return true;
-        return user != 0 && YumiMusicLibrary.isFavorite(account, user, song.getDocument().id);
+        return song != null && song.currentAccount == account && song.getDocument() != null
+                && YumiMusicLibrary.isFavorite(account, user, song.getDocument().id);
     }
 
     boolean toggleFavorite(MessageObject song) {
-        if (!allowed(song)) return false;
-        boolean currentlyFav = isFavorite(song);
-        if (currentlyFav) {
-            remove("favorites", song);
-            if (user != 0 && song.getDocument() != null && YumiMusicLibrary.isFavorite(account, user, song.getDocument().id)) {
-                IO.execute(() -> YumiMusicLibrary.remove(account, user, song.getDocument().id));
-            }
-            return false;
-        } else {
-            add("favorites", song);
-            if (user != 0 && song.getDocument() != null && !YumiMusicLibrary.isFavorite(account, user, song.getDocument().id)) {
-                IO.execute(() -> YumiMusicLibrary.toggle(song));
-            }
-            return true;
-        }
+        if (!isCurrent(this) || !allowed(song) || account != song.currentAccount
+                || account != UserConfig.selectedAccount || song.getDocument().id <= 0) return false;
+        boolean desired = !isFavorite(song);
+        if (desired) messageCache.put(key(song), song);
+        YumiMusicLibrary.enqueueFavorite(song, user, desired, IO, () -> isCurrent(this));
+        return desired;
     }
 
     ArrayList<String> ids(String name) {
+        if ("favorites".equals(name)) return YumiMusicLibrary.favoriteMessageRefs(account, user);
         ArrayList<String> cached = idCache.get(name);
         if (cached != null) {
             return new ArrayList<>(cached);
@@ -227,40 +234,51 @@ public final class MusicLibraryController {
             } catch (NumberFormatException ignored) {}
         }
 
+        if (!isCurrent(this)) return;
+        final boolean favoritesOnly = "favorites".equals(name);
+        final boolean readLocalFavorites = (favoritesOnly || name == null)
+                && account == UserConfig.selectedAccount;
         if (missingByDialog.isEmpty()) {
-            // Instant RAM cache hit (<1ms) with quick async existence refresh only if needed
-            ArrayList<MessageObject> cachedResult = assembleOrdered(orderedRefs, "favorites".equals(name) || name == null);
-            callback.loaded(cachedResult);
+            if (readLocalFavorites) {
+                // Even a RAM hit can deserialize up to 100 separate local
+                // documents. Never do that disk work on the player UI thread.
+                MusicLibraryDelivery.collect(IO, AndroidUtilities::runOnUIThread,
+                        () -> isCurrent(this), () -> assembleOrdered(orderedRefs, true, favoritesOnly), callback::loaded);
+            } else {
+                callback.loaded(assembleOrdered(orderedRefs, false, favoritesOnly));
+            }
             return;
         }
 
-        // Single batched SQLite query inside Telegram's storageQueue (10x-50x faster than N CountDownLatch calls)
-        MessagesStorage.getInstance(account).getMessagesByDialogAndIds(missingByDialog, rawMap -> IO.execute(() -> {
-            if (user != UserConfig.getInstance(account).getClientUserId()) return;
-            FileLoader loader = FileLoader.getInstance(account);
-            for (Map.Entry<String, TLRPC.Message> entry : rawMap.entrySet()) {
-                String expectedRef = dialogMidToRef.get(entry.getKey());
-                TLRPC.Message raw = entry.getValue();
-                if (raw == null || expectedRef == null) continue;
-                MessageObject m = new MessageObject(account, raw, false, false);
-                if (!allowed(m) || !key(m).equals(expectedRef)) continue;
-                m.mediaExists = loader.getPathToMessage(raw).isFile()
-                        || (!TextUtils.isEmpty(raw.attachPath) && new java.io.File(raw.attachPath).isFile());
-                messageCache.put(expectedRef, m);
-            }
-            ArrayList<MessageObject> result = assembleOrdered(orderedRefs, "favorites".equals(name) || name == null);
-            AndroidUtilities.runOnUIThread(() -> {
-                if (user == UserConfig.getInstance(account).getClientUserId()) callback.loaded(result);
-            });
-        }));
+        // Batch the storage lookup rather than doing an SQLite request per row.
+        MessagesStorage.getInstance(account).getMessagesByDialogAndIds(missingByDialog, rawMap ->
+                MusicLibraryDelivery.collect(IO, AndroidUtilities::runOnUIThread, () -> isCurrent(this), () -> {
+                    FileLoader loader = FileLoader.getInstance(account);
+                    for (Map.Entry<String, TLRPC.Message> entry : rawMap.entrySet()) {
+                        String expectedRef = dialogMidToRef.get(entry.getKey());
+                        TLRPC.Message raw = entry.getValue();
+                        if (raw == null || expectedRef == null) continue;
+                        MessageObject m = new MessageObject(account, raw, false, false);
+                        if (!allowed(m) || !key(m).equals(expectedRef)) continue;
+                        m.mediaExists = loader.getPathToMessage(raw).isFile()
+                                || (!TextUtils.isEmpty(raw.attachPath) && new java.io.File(raw.attachPath).isFile());
+                        messageCache.put(expectedRef, m);
+                    }
+                    return assembleOrdered(orderedRefs, readLocalFavorites, favoritesOnly);
+                }, callback::loaded));
     }
 
-    private ArrayList<MessageObject> assembleOrdered(ArrayList<String> orderedRefs, boolean includeYumiFavorites) {
-        ArrayList<MessageObject> result = new ArrayList<>(orderedRefs.size());
+    private ArrayList<MessageObject> assembleOrdered(ArrayList<String> orderedRefs, boolean includeYumiFavorites,
+                                                      boolean favoritesOnly) {
+        List<String> refs = favoritesOnly ? ids("favorites") : orderedRefs;
+        ArrayList<MessageObject> result = new ArrayList<>(refs.size());
         HashSet<Long> seenDocs = new HashSet<>();
-        for (String ref : orderedRefs) {
+        for (String ref : refs) {
             MessageObject m = messageCache.get(ref);
             if (m != null && m.getDocument() != null) {
+                if (favoritesOnly && Boolean.FALSE.equals(YumiMusicLibrary.pendingFavorite(account, user, m.getDocument().id))) {
+                    continue;
+                }
                 seenDocs.add(m.getDocument().id);
                 result.add(m);
             }

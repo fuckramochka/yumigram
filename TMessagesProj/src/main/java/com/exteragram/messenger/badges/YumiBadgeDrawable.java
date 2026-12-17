@@ -3,6 +3,8 @@ package com.exteragram.messenger.badges;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import androidx.core.graphics.PathParser;
+import androidx.core.graphics.ColorUtils;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 
 /** Geometry is immutable and shared across every span, including recycled cells. */
@@ -27,6 +29,8 @@ public final class YumiBadgeDrawable extends Drawable {
     }
 
     private final Part[] parts;
+    private final int cutoutPlate;
+    private int lastPlateColor, lastForeground, readableCutout;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private PathMeasure measure;
     private Path segment;
@@ -36,6 +40,13 @@ public final class YumiBadgeDrawable extends Drawable {
     public YumiBadgeDrawable(int id) {
         int index = Math.max(0, Math.min(BadgePaths.MARKS.length - 1, id - 1));
         parts = BadgePaths.MARKS[index];
+        int opaqueFill = 0;
+        boolean hasWhiteInset = false;
+        for (Part part : parts) {
+            if (part.tint == Color.WHITE) hasWhiteInset = true;
+            else if (opaqueFill == 0 && part.width == 0) opaqueFill = part.tint;
+        }
+        cutoutPlate = hasWhiteInset ? opaqueFill : 0;
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
     }
@@ -50,11 +61,38 @@ public final class YumiBadgeDrawable extends Drawable {
         invalidateSelf();
     }
 
+    static int pigment(int base, int accent, boolean dark) {
+        int color = ColorUtils.blendARGB(base, accent, .18f);
+        return dark ? ColorUtils.blendARGB(color, Color.WHITE, .35f) : color;
+    }
+
+    static int highContrastInset(int plate, int foreground) {
+        // Paint replaces alpha below, so evaluate the opaque pigments that
+        // are actually displayed in the settled frame.
+        plate = ColorUtils.setAlphaComponent(plate, 255);
+        foreground = ColorUtils.setAlphaComponent(foreground, 255);
+        if (ColorUtils.calculateContrast(foreground, plate) >= 4.5) return foreground;
+        return ColorUtils.calculateContrast(Color.WHITE, plate) >= ColorUtils.calculateContrast(Color.BLACK, plate)
+                ? Color.WHITE : Color.BLACK;
+    }
+
     @Override public void draw(Canvas c) {
         Rect b = getBounds();
-        float scale = Math.min(b.width(), b.height()) / 24f;
+        int pixels = Math.min(b.width(), b.height());
+        if (pixels <= 0) return;
+        float scale = pixels / 24f;
         boolean dark = Theme.isCurrentThemeDark();
         int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
+        int insetColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+        if (cutoutPlate != 0 && pixels <= AndroidUtilities.dp(24)) {
+            int plateColor = pigment(cutoutPlate, accent, dark);
+            if (readableCutout == 0 || lastPlateColor != plateColor || lastForeground != insetColor) {
+                lastPlateColor = plateColor;
+                lastForeground = insetColor;
+                readableCutout = highContrastInset(plateColor, insetColor);
+            }
+            insetColor = readableCutout;
+        }
         c.save();
         c.translate(b.exactCenterX(), b.exactCenterY());
         float settle = millis <= 750 ? 1 : 1 + .038f * intensity * (float)Math.sin(Math.PI * (1000 - millis) / 250);
@@ -67,13 +105,7 @@ public final class YumiBadgeDrawable extends Drawable {
             c.save();
             c.translate(part.dx * drift, part.dy * drift);
             c.rotate(part.angle * drift, 12, 12);
-            int color = part.tint;
-            if (color != Color.WHITE) color = androidx.core.graphics.ColorUtils.blendARGB(color, accent, .18f);
-            if (part.tint == Color.WHITE) {
-                color = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-            } else if (dark) {
-                color = androidx.core.graphics.ColorUtils.blendARGB(color, Color.WHITE, .35f);
-            }
+            int color = part.tint == Color.WHITE ? insetColor : pigment(part.tint, accent, dark);
             paint.setColor(color);
             paint.setAlpha(Math.round(alpha * Math.min(1, t * 3)));
             if (t < 1) {

@@ -231,8 +231,15 @@
     <string name="YumiRenameSpace">Имя для «%1$s»</string>
     <string name="YumiStyleActive">Сейчас используется</string>
     <string name="YumiStylePreview">Нажмите для предпросмотра</string>
-    <string name="YumiStylePreviewSelected">Выбрано для предпросмотра</string>
+    <string name="YumiStylePreviewStructureSpaces">Пространства над карточками чатов и панель Yumi.</string>
+    <string name="YumiStylePreviewStructureStructured">Структурированный список чатов с разделителями, вкладками и подписями навигации.</string>
+    <string name="YumiStylePreviewStructureFloating">Плавающие карточки чатов с отступами и плавающая панель.</string>
+    <string name="YumiStylePreviewStructureTelegram">Классический список чатов и навигация Telegram.</string>
+    <string name="YumiStylePreviewSelected">Ожидает применения</string>
     <string name="YumiStyleInDevelopment">В разработке</string>
+    <string name="YumiApplyNamedInterfaceStyle">Применить: %1$s</string>
+    <string name="YumiDiscardInterfaceSelection">Сбросить выбор</string>
+    <string name="YumiStageInterfaceSelection">Выбрать для применения</string>
     <string name="YumiApplyInterfaceStyle">Применить интерфейс</string>
     <string name="YumiStyleApplyBeforeCustomizing">Примените интерфейс, чтобы настроить его профиль.</string>
     <string name="YumiStylePreviewChat">Мира · в сети</string>

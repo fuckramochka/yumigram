@@ -9,4 +9,7 @@
     <string name="YumiBadgeFull">Full animation</string>
     <string name="YumiBadgeMotionTitle">Badge animation</string>
     <string name="YumigramBadgeAboutAction">About badge</string>
+    <string name="YumigramBadgeInlineLabel">How it looks next to a name</string>
+    <string name="YumigramBadgeExampleName">Example name</string>
+    <string name="YumigramBadgeReplayAction">Replay badge animation</string>
 </resources>

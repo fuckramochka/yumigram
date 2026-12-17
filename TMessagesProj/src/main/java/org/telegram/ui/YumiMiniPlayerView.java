@@ -51,7 +51,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
     private boolean navigationVisible = true;
     private boolean reportedVisible;
     private boolean showingCover;
-    private MessageObject boundTrack;
+    private final MiniPlayerTrackAction<MessageObject> trackAction = new MiniPlayerTrackAction<>();
 
     YumiMiniPlayerView(Context context, MainTabsActivity host, VisibilityListener visibilityListener) {
         super(context);
@@ -167,12 +167,20 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
 
     private void openPlayer() {
         Context context = host.getParentActivity();
-        if (context != null && hasTrack) org.telegram.ui.music.YumiMusicPlayer.open(context, host.getResourceProvider()).show();
+        if (context == null) return;
+        if (!trackAction.canAct(currentTrack())) {
+            update();
+            return;
+        }
+        org.telegram.ui.music.YumiMusicPlayer.open(context, host.getResourceProvider()).show();
     }
 
     private void togglePlayback() {
         MessageObject track = currentTrack();
-        if (track == null) return;
+        if (!trackAction.canAct(track)) {
+            update();
+            return;
+        }
         MediaController controller = MediaController.getInstance();
         if (controller.isMessagePaused()) controller.playMessage(track);
         else controller.pauseMessage(track);
@@ -187,16 +195,17 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
     private void update() {
         MessageObject track = currentTrack();
         hasTrack = track != null;
+        boolean trackChanged = trackAction.bind(track);
+        if (trackChanged) progressView.cancelScrub();
         if (track != null) {
             CharSequence name = track.getMusicTitle();
             CharSequence author = track.getMusicAuthor();
             title.setText(android.text.TextUtils.isEmpty(name) ? YumiLocale.getString(R.string.YumiNowPlaying) : name);
             artist.setText(android.text.TextUtils.isEmpty(author) ? YumiLocale.getString(R.string.Music) : author);
-            progressView.setProgress(track.audioProgress);
-            if (boundTrack != track) {
-                boundTrack = track;
+            if (!progressView.dragging) progressView.setProgress(track.audioProgress);
+            if (trackChanged) {
                 if (track.getDocument() != null) {
-                    org.telegram.ui.music.ArtworkManager.bind(coverImage, track, true, color -> {});
+                    org.telegram.ui.music.ArtworkManager.bind(coverImage, track, true, null);
                 } else {
                     coverImage.setImageDrawable(null);
                 }
@@ -204,10 +213,11 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
             boolean paused = MediaController.getInstance().isMessagePaused();
             glyph.setPause(!paused, false);
             toggle.setContentDescription(YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
-            setContentDescription(title.getText() + ", " + artist.getText() + ", " +
-                    YumiLocale.getString(paused ? R.string.AccActionPlay : R.string.AccActionPause));
+            // The card opens the full player; only the dedicated button toggles playback.
+            setContentDescription(title.getText() + ", " + artist.getText());
         } else {
-            boundTrack = null;
+            setContentDescription(null);
+            toggle.setContentDescription(null);
             coverImage.setImageDrawable(null);
             setCover(null);
             progressView.setProgress(0f);
@@ -233,6 +243,7 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
 
     private void syncVisibility() {
         boolean visible = hasTrack && pageActive && navigationVisible;
+        if (!visible) progressView.cancelScrub();
         setVisibility(visible ? View.VISIBLE : View.GONE);
         if (reportedVisible != visible) {
             reportedVisible = visible;
@@ -247,17 +258,22 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
             center.addObserver(this, NotificationCenter.messagePlayingDidStart);
             center.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
             center.addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
+            center.addObserver(this, NotificationCenter.messagePlayingDidSeek);
+            center.addObserver(this, NotificationCenter.messagePlayingDidReset);
             registered = true;
         }
         update();
     }
 
     @Override protected void onDetachedFromWindow() {
+        progressView.cancelScrub();
         if (registered) {
             NotificationCenter center = NotificationCenter.getInstance(account);
             center.removeObserver(this, NotificationCenter.messagePlayingDidStart);
             center.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
             center.removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
+            center.removeObserver(this, NotificationCenter.messagePlayingDidSeek);
+            center.removeObserver(this, NotificationCenter.messagePlayingDidReset);
             registered = false;
         }
         super.onDetachedFromWindow();
@@ -265,11 +281,11 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
 
     @Override public void didReceivedNotification(int id, int notificationAccount, Object... args) {
         if (notificationAccount != account) return;
-        if (id == NotificationCenter.messagePlayingProgressDidChanged) {
+        if (id == NotificationCenter.messagePlayingProgressDidChanged || id == NotificationCenter.messagePlayingDidSeek) {
             MessageObject track = currentTrack();
-            if (track != null) {
+            if (trackAction.canAct(track)) {
                 if (!progressView.dragging) progressView.setProgress(track.audioProgress);
-            } else if (hasTrack) {
+            } else if (track != trackAction.boundTrack()) {
                 update();
             }
             return;
@@ -282,6 +298,8 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
         private float progress;
         private int trackColor, progressColor;
         private int describedDuration = -1;
+        private int describedPosition = -1;
+        private MessageObject describedTrack;
         private boolean dragging;
 
         PlaybackProgressView(Context context) {
@@ -298,14 +316,15 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
         }
 
         void setProgress(float value) {
+            if (!Float.isFinite(value)) return;
             float next = Math.max(0f, Math.min(1f, value));
             boolean progressChanged = progress != next;
             progress = next;
-            MessageObject track = currentTrack();
+            MessageObject track = trackAction.boundTrack();
             if (track != null) {
                 int duration = Math.max(0, (int) track.getDuration());
-                if (progressChanged || duration != describedDuration) {
-                    int current = Math.max(0, Math.min(duration, Math.round(duration * progress)));
+                int current = Math.max(0, Math.min(duration, Math.round(duration * progress)));
+                if (track != describedTrack || current != describedPosition || duration != describedDuration) {
                     String currentTime = org.telegram.messenger.LocaleController.formatPluralString("Minutes", current / 60)
                             + ' ' + org.telegram.messenger.LocaleController.formatPluralString("Seconds", current % 60);
                     String totalTime = org.telegram.messenger.LocaleController.formatPluralString("Minutes", duration / 60)
@@ -313,10 +332,14 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
                     String durationDescription = org.telegram.messenger.LocaleController.formatString(
                             "AccDescrPlayerDuration", R.string.AccDescrPlayerDuration, currentTime, totalTime);
                     setContentDescription(title.getText() + ", " + durationDescription);
+                    describedTrack = track;
+                    describedPosition = current;
                     describedDuration = duration;
                 }
             } else if (describedDuration != -1) {
                 setContentDescription(null);
+                describedTrack = null;
+                describedPosition = -1;
                 describedDuration = -1;
             }
             if (progressChanged) invalidate();
@@ -333,34 +356,58 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
             canvas.drawRoundRect(0, top, getWidth() * progress, top + lineHeight, radius, radius, paint);
         }
 
+        void cancelScrub() {
+            trackAction.cancelDrag();
+            if (!dragging) return;
+            dragging = false;
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        }
+
+        private void restorePlayingProgress() {
+            MessageObject track = currentTrack();
+            if (trackAction.canAct(track)) setProgress(track.audioProgress);
+            else update();
+        }
+
+        private boolean seekCurrent(MessageObject track, float requested) {
+            if (!trackAction.canAct(track) || track != currentTrack() || !Float.isFinite(requested)) return false;
+            float clamped = Math.max(0f, Math.min(1f, requested));
+            if (!MediaController.getInstance().seekToProgress(track, clamped)) return false;
+            if (trackAction.canAct(currentTrack())) setProgress(clamped);
+            return true;
+        }
+
         @Override public boolean onTouchEvent(android.view.MotionEvent event) {
             int action = event.getActionMasked();
             if (action == android.view.MotionEvent.ACTION_DOWN) {
+                if (!trackAction.startDrag(currentTrack())) {
+                    restorePlayingProgress();
+                    return false;
+                }
                 dragging = true;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 updateFromTouch(event.getX());
                 return true;
-            } else if (action == android.view.MotionEvent.ACTION_MOVE) {
-                updateFromTouch(event.getX());
-                return true;
-            } else if (action == android.view.MotionEvent.ACTION_UP) {
-                updateFromTouch(event.getX());
-                dragging = false;
-                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                MessageObject track = currentTrack();
-                if (track != null) {
-                    MediaController.getInstance().seekToProgress(track, progress);
+            } else if (action == android.view.MotionEvent.ACTION_MOVE && dragging) {
+                if (trackAction.canPreview(currentTrack())) updateFromTouch(event.getX());
+                else {
+                    cancelScrub();
+                    restorePlayingProgress();
                 }
-                performClick();
                 return true;
-            } else if (action == android.view.MotionEvent.ACTION_CANCEL) {
-                dragging = false;
-                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                MessageObject track = currentTrack();
-                if (track != null) setProgress(track.audioProgress);
+            } else if (action == android.view.MotionEvent.ACTION_UP && dragging) {
+                MessageObject target = trackAction.finishDrag(currentTrack());
+                if (target != null) updateFromTouch(event.getX());
+                cancelScrub();
+                if (!seekCurrent(target, progress)) restorePlayingProgress();
+                else performClick();
+                return true;
+            } else if (action == android.view.MotionEvent.ACTION_CANCEL && dragging) {
+                cancelScrub();
+                restorePlayingProgress();
                 return true;
             }
-            return super.onTouchEvent(event);
+            return false;
         }
 
         private void updateFromTouch(float x) {
@@ -378,15 +425,18 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
             info.setClassName("android.widget.SeekBar");
             info.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(
                     AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, 0f, 1f, progress));
+            if (Build.VERSION.SDK_INT >= 24 && trackAction.canAct(currentTrack())) {
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
+            }
         }
 
         @Override public boolean performAccessibilityAction(int action, Bundle arguments) {
             if (Build.VERSION.SDK_INT >= 24 && action == 16908349 /* ACTION_SET_PROGRESS */
                     && arguments != null) {
-                setProgress(arguments.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, progress));
-                MessageObject track = currentTrack();
-                if (track != null) MediaController.getInstance().seekToProgress(track, progress);
-                return true;
+                float requested = arguments.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN);
+                boolean accepted = seekCurrent(currentTrack(), requested);
+                if (!accepted) restorePlayingProgress();
+                return accepted;
             }
             return super.performAccessibilityAction(action, arguments);
         }

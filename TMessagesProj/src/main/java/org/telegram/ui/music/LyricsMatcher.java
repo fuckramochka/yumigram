@@ -31,6 +31,7 @@ public final class LyricsMatcher {
     public static int pickBestIndex(List<Candidate> candidates, String wantedTitle, String wantedArtist, double wantedDurationSec) {
         if (candidates == null || candidates.isEmpty()) return -1;
         String normTitle = normalize(LrcParser.cleanTrackQuery(wantedTitle));
+        if (normTitle.isEmpty()) return -1;
         String normArtist = normalize(LrcParser.cleanTrackQuery(wantedArtist));
 
         int bestIdx = -1;
@@ -46,15 +47,14 @@ public final class LyricsMatcher {
             }
 
             String ct = normalize(LrcParser.cleanTrackQuery(c.trackName));
+            if (ct.isEmpty()) continue;
             String ca = normalize(LrcParser.cleanTrackQuery(c.artistName));
 
             double score = 0.0;
-            if (!normTitle.isEmpty()) {
-                if (ct.equals(normTitle)) score += 50.0;
-                else if (ct.contains(normTitle) || normTitle.contains(ct)) score += 30.0;
-                else continue;
-            }
-            if (!normArtist.isEmpty()) {
+            if (ct.equals(normTitle)) score += 50.0;
+            else if (ct.contains(normTitle) || normTitle.contains(ct)) score += 30.0;
+            else continue;
+            if (!normArtist.isEmpty() && !ca.isEmpty()) {
                 if (ca.equals(normArtist)) score += 40.0;
                 else if (ca.contains(normArtist) || normArtist.contains(ca)) score += 22.0;
             }

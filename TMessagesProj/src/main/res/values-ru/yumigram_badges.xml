@@ -9,4 +9,7 @@
     <string name="YumiBadgeFull">Полная анимация</string>
     <string name="YumiBadgeMotionTitle">Анимация бейджей</string>
     <string name="YumigramBadgeAboutAction">О бейдже</string>
+    <string name="YumigramBadgeInlineLabel">Как выглядит рядом с именем</string>
+    <string name="YumigramBadgeExampleName">Пример имени</string>
+    <string name="YumigramBadgeReplayAction">Повторить анимацию бейджа</string>
 </resources>

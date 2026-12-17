@@ -2957,20 +2957,15 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         o.addIf(canFavorite, R.drawable.outline_saved_24,
                 org.telegram.messenger.yumigram.util.YumiLocale.getString(isYumiFavorite
                         ? R.string.YumiMusicFavoritesRemove : R.string.YumiMusicFavoritesAdd), () -> {
-                    boolean changed = org.telegram.messenger.yumigram.player.YumiMusicLibrary.toggle(messageObject);
                     o.dismiss();
-                    if (!changed) {
+                    org.telegram.messenger.yumigram.player.YumiMusicLibrary.setFavorite(
+                            messageObject, favoriteOwner, !isYumiFavorite, changed -> {
+                        int result = !changed ? R.string.YumiMusicFavoritesSaveFailed
+                                : isYumiFavorite ? R.string.YumiMusicFavoritesRemoved : R.string.YumiMusicFavoritesAdded;
                         android.widget.Toast.makeText(parentActivity,
-                                org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiMusicFavoritesSaveFailed),
-                                android.widget.Toast.LENGTH_LONG).show();
-                    } else {
-                        int message = org.telegram.messenger.yumigram.player.YumiMusicLibrary.isFavorite(
-                                messageObject.currentAccount, favoriteOwner, favoriteDocumentId)
-                                ? R.string.YumiMusicFavoritesAdded : R.string.YumiMusicFavoritesRemoved;
-                        android.widget.Toast.makeText(parentActivity,
-                                org.telegram.messenger.yumigram.util.YumiLocale.getString(message),
-                                android.widget.Toast.LENGTH_SHORT).show();
-                    }
+                                org.telegram.messenger.yumigram.util.YumiLocale.getString(result),
+                                changed ? android.widget.Toast.LENGTH_SHORT : android.widget.Toast.LENGTH_LONG).show();
+                    });
                 });
         boolean yumiPlayerInterface = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent() !=
                 org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;

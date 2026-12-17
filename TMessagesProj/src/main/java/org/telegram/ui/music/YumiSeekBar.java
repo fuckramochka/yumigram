@@ -23,6 +23,12 @@ final class YumiSeekBar extends View {
         void onScrub(float progress, float precisionScale);
         void onFinishScrub(float progress);
         default void onCancelScrub() {}
+        default boolean canSeek() { return true; }
+        default boolean onAccessibilitySeek(float progress) {
+            onStartScrub();
+            onFinishScrub(progress);
+            return true;
+        }
     }
 
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -38,7 +44,7 @@ final class YumiSeekBar extends View {
     private float progress;
     private float bufferedProgress;
     private float expandFraction;
-    private boolean dragging;
+    private final SeekBarInput input = new SeekBarInput();
     private boolean buffering;
     private float lastTouchX;
     private float startTouchY;
@@ -63,14 +69,16 @@ final class YumiSeekBar extends View {
     }
 
     void setProgress(float value) {
-        float clamped = Math.max(0f, Math.min(1f, value));
+        float clamped = SeekBarInput.target(value);
+        if (Float.isNaN(clamped)) return;
         if (Math.abs(progress - clamped) < 0.0002f) return;
         progress = clamped;
         invalidate();
     }
 
     void setBufferedProgress(float value) {
-        float clamped = Math.max(0f, Math.min(1f, value));
+        float clamped = SeekBarInput.target(value);
+        if (Float.isNaN(clamped)) return;
         if (Math.abs(bufferedProgress - clamped) < 0.003f) return;
         bufferedProgress = clamped;
         invalidate();
@@ -87,7 +95,7 @@ final class YumiSeekBar extends View {
     }
 
     boolean isDragging() {
-        return dragging;
+        return input.pointer() != SeekBarInput.NO_POINTER;
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
@@ -102,8 +110,8 @@ final class YumiSeekBar extends View {
     }
 
     void cancelScrub() {
-        if (!dragging) return;
-        dragging = false;
+        if (!isDragging()) return;
+        input.cancel();
         progress = startProgress;
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
         if (listener != null) listener.onCancelScrub();
@@ -113,16 +121,22 @@ final class YumiSeekBar extends View {
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         int w = getWidth();
-        if (w <= 0) return false;
+        if (w <= 0) {
+            cancelScrub();
+            return false;
+        }
         switch (action) {
             case MotionEvent.ACTION_DOWN:
-                dragging = true;
+                if (listener == null || !listener.canSeek()) return false;
+                cancelScrub();
+                int downIndex = event.getActionIndex();
+                input.begin(event.getPointerId(downIndex));
                 startProgress = progress;
-                lastTouchX = event.getX();
-                startTouchY = event.getY();
+                lastTouchX = event.getX(downIndex);
+                startTouchY = event.getY(downIndex);
                 lastPrecision = 1f;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                progress = Math.max(0f, Math.min(1f, event.getX() / w));
+                progress = Math.max(0f, Math.min(1f, lastTouchX / w));
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 if (listener != null) {
                     listener.onStartScrub();
@@ -130,31 +144,46 @@ final class YumiSeekBar extends View {
                 }
                 invalidate();
                 return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                return isDragging();
+            case MotionEvent.ACTION_POINTER_UP:
+                if (!isDragging()) return false;
+                if (input.isOwner(event.getPointerId(event.getActionIndex()))) cancelScrub();
+                return true;
             case MotionEvent.ACTION_MOVE:
-                if (!dragging) return false;
-                float dy = Math.abs(event.getY() - startTouchY);
+                if (!isDragging()) return false;
+                int pointerIndex = event.findPointerIndex(input.pointer());
+                if (pointerIndex < 0) {
+                    cancelScrub();
+                    return true;
+                }
+                float dy = Math.abs(event.getY(pointerIndex) - startTouchY);
                 float precision = dy > dp(90) ? 0.25f : (dy > dp(45) ? 0.5f : 1f);
                 if (precision != lastPrecision) {
                     lastPrecision = precision;
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 }
                 if (precision == 1f) {
-                    progress = Math.max(0f, Math.min(1f, event.getX() / w));
+                    progress = Math.max(0f, Math.min(1f, event.getX(pointerIndex) / w));
                 } else {
-                    float dx = event.getX() - lastTouchX;
+                    float dx = event.getX(pointerIndex) - lastTouchX;
                     progress = Math.max(0f, Math.min(1f, progress + (dx / w) * precision));
                 }
-                lastTouchX = event.getX();
+                lastTouchX = event.getX(pointerIndex);
                 if (listener != null) listener.onScrub(progress, precision);
                 invalidate();
                 return true;
             case MotionEvent.ACTION_CANCEL:
-                if (!dragging) return false;
+                if (!isDragging()) return false;
                 cancelScrub();
                 return true;
             case MotionEvent.ACTION_UP:
-                if (!dragging) return false;
-                dragging = false;
+                if (!isDragging()) return false;
+                if (!input.isOwner(event.getPointerId(event.getActionIndex()))) {
+                    cancelScrub();
+                    return true;
+                }
+                input.cancel();
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 if (listener != null) listener.onFinishScrub(progress);
                 performClick();
@@ -174,7 +203,7 @@ final class YumiSeekBar extends View {
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        float targetExpand = dragging ? 1f : 0f;
+        float targetExpand = isDragging() ? 1f : 0f;
         boolean needsNextFrame = false;
         if (Math.abs(expandFraction - targetExpand) > 0.008f) {
             expandFraction += (targetExpand - expandFraction) * 0.26f;
@@ -233,21 +262,37 @@ final class YumiSeekBar extends View {
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
         info.setClassName("android.widget.SeekBar");
+        if (listener == null || !listener.canSeek() || !isEnabled()) return;
         info.setRangeInfo(AccessibilityNodeInfo.RangeInfo.obtain(
                 AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, 0f, 1f, progress));
+        if (Build.VERSION.SDK_INT >= 24) {
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
+        }
+        if (progress < 1f) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+        if (progress > 0f) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+        info.setScrollable(true);
     }
 
     @Override public boolean performAccessibilityAction(int action, Bundle arguments) {
-        if (Build.VERSION.SDK_INT >= 24 && action == 16908349 /* ACTION_SET_PROGRESS */ && arguments != null) {
-            float v = Math.max(0f, Math.min(1f, arguments.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, progress)));
-            progress = v;
-            invalidate();
-            if (listener != null) {
-                listener.onStartScrub();
-                listener.onFinishScrub(v);
-            }
-            return true;
+        boolean set = Build.VERSION.SDK_INT >= 24
+                && action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId();
+        boolean forward = action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+        if (!set && !forward && action != AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
+            return super.performAccessibilityAction(action, arguments);
         }
-        return super.performAccessibilityAction(action, arguments);
+        if (!isEnabled() || listener == null || !listener.canSeek() || isDragging()) return false;
+        float requested = set
+                ? SeekBarInput.target(arguments == null ? Float.NaN
+                        : arguments.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN))
+                : SeekBarInput.step(progress, forward);
+        if (Float.isNaN(requested) || (!set && requested == progress)) return false;
+        if (!listener.onAccessibilitySeek(requested)) return false;
+        setProgress(requested);
+        return true;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        cancelScrub();
+        super.onDetachedFromWindow();
     }
 }

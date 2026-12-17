@@ -468,13 +468,16 @@ public class YumiPlayerController {
                 track.getDialogId(), track.getId(), track.eventId, source);
     }
 
+    private static EndOfTrackTimer.Track liveTrackKey(MessageObject track) {
+        return trackKey(track, MediaController.getInstance().getLocalMusicSource(track));
+    }
+
     public static boolean canSleepAfterCurrentTrack(MessageObject track) {
-        return trackKey(track, MediaController.getInstance().getLocalMusicSource(track)) != null;
+        return EndOfTrackTimer.readLocalSource(() -> liveTrackKey(track)) != null;
     }
 
     public static synchronized boolean startSleepAfterCurrentTrack(MessageObject selectedTrack) {
-        EndOfTrackTimer.Track key = trackKey(selectedTrack,
-                MediaController.getInstance().getLocalMusicSource(selectedTrack));
+        EndOfTrackTimer.Track key = EndOfTrackTimer.readLocalSource(() -> liveTrackKey(selectedTrack));
         // A stale sheet or a source without a reliable end callback must not
         // replace a valid ordinary (minutes-based) sleep timer.
         if (key == null) return false;
@@ -488,7 +491,7 @@ public class YumiPlayerController {
         if (!endOfTrackTimer.isArmed()) return false;
         MediaController media = MediaController.getInstance();
         MessageObject track = media.getPlayingMessageObject();
-        return endOfTrackTimer.matches(trackKey(track, media.getLocalMusicSource(track)));
+        return endOfTrackTimer.matches(EndOfTrackTimer.readLocalSource(() -> liveTrackKey(track)));
     }
 
     /** Called on decoder teardown or when handing playback off to an external source. */
@@ -496,9 +499,10 @@ public class YumiPlayerController {
         if (endOfTrackTimer.clear()) notifyControls();
     }
 
-    public static synchronized boolean consumeSleepAfterCurrentTrack(MessageObject track, long source) {
-        if (!endOfTrackTimer.complete(trackKey(track, source))) return false;
-        notifyControls();
-        return true;
+    public static synchronized boolean consumeSleepAfterCurrentTrack(MessageObject track) {
+        if (!endOfTrackTimer.isArmed()) return false;
+        boolean shouldPause = endOfTrackTimer.completeLiveSource(() -> liveTrackKey(track));
+        if (!endOfTrackTimer.isArmed()) notifyControls();
+        return shouldPause;
     }
 }

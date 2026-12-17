@@ -6267,19 +6267,32 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private UserBadgeSpan yumigramAuthorBadge;
     private final UserBadgeSpan.Tap yumigramBadgeTap = new UserBadgeSpan.Tap();
 
+    private boolean hasVisibleYumigramAuthorBadge() {
+        return drawNameLayout && nameLayout != null && yumigramBadgeTap.isDrawn(yumigramAuthorBadge)
+                && hasBadgeAuthor(currentUser, currentMessageObject)
+                && yumigramAuthorBadge.isCurrentFor(currentUser.id);
+    }
+
+    private static boolean hasBadgeAuthor(TLRPC.User user, MessageObject message) {
+        return user != null && user.id > 0 && !UserObject.isDeleted(user) && !UserObject.isAnonymous(user)
+                && !UserObject.isReplyUser(user) && !UserObject.isService(user.id)
+                && user.id != UserObject.VERIFY && user.id != UserObject.OAUTH
+                && message != null && message.messageOwner != null
+                && !(message.messageOwner instanceof TLRPC.TL_messageService);
+    }
+
     CharSequence getYumigramBadgeAccessibilityTitle() {
-        return currentUser == null || yumigramAuthorBadge == null || !yumigramAuthorBadge.isCurrentFor(currentUser.id)
-                ? null : yumigramAuthorBadge.accessibleTitle();
+        return hasVisibleYumigramAuthorBadge() ? yumigramAuthorBadge.accessibleTitle() : null;
     }
 
     void addYumigramBadgeAccessibilityAction(AccessibilityNodeInfo info) {
-        if (currentUser != null && yumigramAuthorBadge != null) {
+        if (hasVisibleYumigramAuthorBadge()) {
             yumigramAuthorBadge.addAccessibilityAction(info, currentUser.id);
         }
     }
 
     boolean performYumigramBadgeAccessibilityAction(int action) {
-        return currentUser != null && yumigramAuthorBadge != null
+        return hasVisibleYumigramAuthorBadge()
                 && yumigramAuthorBadge.performBadgeAccessibilityAction(this, currentUser.id, action);
     }
 
@@ -16200,7 +16213,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (adminString != null) {
                 nameWidth -= dp(8);
             }
-            yumigramAuthorBadge = currentUser == null ? null : UserBadgeSpan.forUser(this, currentUser.id);
+            yumigramAuthorBadge = hasBadgeAuthor(currentUser, currentMessageObject) ? UserBadgeSpan.forUser(this, currentUser.id) : null;
             int badgeWidth = yumigramAuthorBadge == null ? 0 : yumigramAuthorBadge.width(Theme.chat_namePaint) + dp(4);
             nameStringFinal = TextUtils.ellipsize(nameStringFinal, Theme.chat_namePaint,
                     Math.max(0, nameWidth + additionalWidth - (viaBot ? viaWidth : 0) - badgeWidth),
@@ -19697,7 +19710,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             Theme.chat_namePaint.setAlpha((int) (oldAlpha * nameAlpha));
             nameLayout.draw(canvas);
             yumigramBadgeTap.clear();
-            if (yumigramAuthorBadge != null) {
+            if (nameAlpha > 0 && yumigramAuthorBadge != null) {
                 float badgeX = nameLayout.getLineRight(0) + dp(currentNameStatus == null ? 4 : 26);
                 float badgeY = nameLayout.getLineBaseline(0) + (Theme.chat_namePaint.ascent() + Theme.chat_namePaint.descent()) / 2;
                 if (nx + badgeX + yumigramAuthorBadge.width(Theme.chat_namePaint) <= getWidth() - dp(4)) {

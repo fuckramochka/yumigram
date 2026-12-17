@@ -120,6 +120,12 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
         return null;
     }
 
+    private static boolean isBadgeActionNode(int virtualViewId) {
+        // On Android N+ the author is a ProfileSpan on the real message node.
+        // Only the pre-N path adds the separate PROFILE virtual child.
+        return virtualViewId == (Build.VERSION.SDK_INT < Build.VERSION_CODES.N ? PROFILE : HOST_VIEW_ID);
+    }
+
     @Override
     public AccessibilityNodeInfo createAccessibilityNodeInfo(int virtualViewId) {
         int[] pos = {0, 0};
@@ -127,6 +133,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
         if (virtualViewId == HOST_VIEW_ID) {
             AccessibilityNodeInfo info = AccessibilityNodeInfo.obtain(cell);
             cell.onInitializeAccessibilityNodeInfo(info);
+            if (isBadgeActionNode(virtualViewId)) cell.addYumigramBadgeAccessibilityAction(info);
             final boolean unread = cell.currentMessageObject != null && cell.currentMessageObject.isOut() && !cell.currentMessageObject.scheduled && cell.currentMessageObject.isUnread();
             final boolean contentUnread = cell.currentMessageObject != null && cell.currentMessageObject.isContentUnread();
             final long fileSize = cell.currentMessageObject != null ? cell.currentMessageObject.loadedFileSize : 0;
@@ -537,7 +544,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
                 String content = UserObject.getUserName(cell.currentUser);
                 CharSequence badgeTitle = cell.getYumigramBadgeAccessibilityTitle();
                 if (!TextUtils.isEmpty(badgeTitle)) content += ", " + badgeTitle;
-                cell.addYumigramBadgeAccessibilityAction(info);
+                if (isBadgeActionNode(virtualViewId)) cell.addYumigramBadgeAccessibilityAction(info);
                 info.setText(content);
                 rect.set((int) cell.nameX, (int) cell.nameY, (int) (cell.nameX + cell.nameWidth), (int) (cell.nameY + (cell.nameLayout != null ? cell.nameLayout.getHeight() : 10)));
                 info.setBoundsInParent(rect);
@@ -905,7 +912,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
     @Override
     public boolean performAction(int virtualViewId, int action, Bundle arguments) {
         if (UserBadgeSpan.isBadgeAccessibilityAction(action)) {
-            return virtualViewId == PROFILE && cell.performYumigramBadgeAccessibilityAction(action);
+            return isBadgeActionNode(virtualViewId) && cell.performYumigramBadgeAccessibilityAction(action);
         }
         if (virtualViewId == HOST_VIEW_ID) {
             cell.performAccessibilityAction(action, arguments);

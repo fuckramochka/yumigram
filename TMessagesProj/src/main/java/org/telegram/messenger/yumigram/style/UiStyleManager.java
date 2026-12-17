@@ -399,6 +399,11 @@ public final class UiStyleManager {
         GlassEngine.getCurrentGlassSettings();
     }
 
+    /** The profile header and its stock actions are constructed together in createView. */
+    public static void onUserProfileLayoutChanged() {
+        rebuildViews();
+    }
+
     private static void rebuildViews() {
         // Keep the fragment stack, drafts, and a live voice recording intact. The new profile is
         // persisted immediately; only view recreation waits for the recording's safe boundary.

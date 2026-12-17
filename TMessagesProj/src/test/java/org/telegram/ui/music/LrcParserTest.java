@@ -47,6 +47,26 @@ public class LrcParserTest {
         assertEquals(line.text.length(), LrcParser.activeWordEndIndex(line, 12000));
     }
 
+
+    @Test public void karaokeRepeatsAtTheLaterChorusInsteadOfHighlightingEveryWordAtOnce() {
+        ArrayList<LrcParser.Line> lines = LrcParser.parse("[00:10][01:10]<00:10>Hear <00:10.8>me");
+        assertSame(lines.get(0).words, lines.get(1).words);
+        assertEquals(70000, lines.get(1).wordTimeMs(0));
+        assertEquals(70800, lines.get(1).wordTimeMs(1));
+        assertEquals(5, LrcParser.activeWordEndIndex(lines.get(1), 70400));
+        assertEquals(7, LrcParser.activeWordEndIndex(lines.get(1), 70800));
+    }
+
+    @Test public void globalOffsetIsAppliedBeforeClampingEachRepeatedOccurrence() {
+        ArrayList<LrcParser.Line> lines = LrcParser.parse("[offset:+1000]\r[00:00.2][00:10.2]<00:00.2>One  <00:00.3>\r[00:12]Next");
+        assertEquals(3, lines.size());
+        assertEquals(0, lines.get(0).wordTimeMs(0));
+        assertEquals(9200, lines.get(1).wordTimeMs(0));
+        assertEquals(0, LrcParser.activeWordEndIndex(lines.get(1), 9199));
+        assertEquals(lines.get(1).text.length(), LrcParser.activeWordEndIndex(lines.get(1), 9200));
+        assertEquals("Next", lines.get(2).text);
+    }
+
     @Test public void preservesOrderOnIdenticalTimestamps() {
         ArrayList<LrcParser.Line> lines = LrcParser.parse("[00:12.00]Original line\n[00:12.00]Translated line");
         assertEquals(2, lines.size());

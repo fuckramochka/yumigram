@@ -18,7 +18,6 @@ import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import java.lang.ref.WeakReference;
 import androidx.recyclerview.widget.RecyclerView;
@@ -40,6 +39,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
     private int badgeAction;
     private final int badge;
     private final long userId;
+    private final boolean inlinePreview;
     private final YumiBadgeDrawable mark;
     private final WeakReference<View> host;
     private final Rect visibleBounds = new Rect();
@@ -95,11 +95,42 @@ public final class UserBadgeSpan extends ReplacementSpan {
         if (host == null || host.getContext() == null) return;
         badge = Math.max(1, Math.min(3, badge));
         String name = LocaleController.getString(TITLES[badge]);
+        LinearLayout content = new LinearLayout(host.getContext());
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+
         YumiBadgeAnimator preview = new YumiBadgeAnimator(host.getContext(), badge);
-        preview.setContentDescription(name);
+        preview.setContentDescription(LocaleController.getString(R.string.YumigramBadgeReplayAction));
         preview.setOnClickListener(v -> preview.replay());
+        content.addView(preview, new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(140)));
+
+        LinearLayout inline = new LinearLayout(host.getContext());
+        inline.setOrientation(LinearLayout.VERTICAL);
+        inline.setPaddingRelative(AndroidUtilities.dp(20), 0, AndroidUtilities.dp(20), AndroidUtilities.dp(12));
+        TextView label = new TextView(host.getContext());
+        label.setText(LocaleController.getString(R.string.YumigramBadgeInlineLabel));
+        label.setTextSize(13);
+        label.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+        label.setGravity(Gravity.START);
+        inline.addView(label, new LinearLayout.LayoutParams(-1, -2));
+
+        String exampleName = LocaleController.getString(R.string.YumigramBadgeExampleName);
+        TextView example = new TextView(host.getContext());
+        example.setTextSize(16);
+        example.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+        example.setGravity(Gravity.START);
+        example.setTextDirection(LocaleController.isRTL ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+        // Deliberately unassigned: preview the chosen mark and the same
+        // inline span metrics without making this sample a profile.
+        example.setText(withInlineMark(exampleName + "\u2060", new UserBadgeSpan(null, 0, badge)));
+        example.setContentDescription(exampleName);
+        LinearLayout.LayoutParams exampleParams = new LinearLayout.LayoutParams(-1, -2);
+        exampleParams.topMargin = AndroidUtilities.dp(4);
+        inline.addView(example, exampleParams);
+        content.addView(inline, new LinearLayout.LayoutParams(-1, -2));
+
         new AlertDialog.Builder(host.getContext()).setTitle(name)
-                .setView(preview, 140)
+                .setView(content)
                 .setMessage(LocaleController.getString(DESCRIPTIONS[badge]))
                 .setPositiveButton(LocaleController.getString(R.string.OK), null)
                 .show();
@@ -165,7 +196,8 @@ public final class UserBadgeSpan extends ReplacementSpan {
             choice.setId(100 + i);
             choice.setText(LocaleController.getString(MOTION[i]));
             choice.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
-            motionChoices.addView(choice, new RadioGroup.LayoutParams(-1, AndroidUtilities.dp(44)));
+            choice.setMinimumHeight(AndroidUtilities.dp(44));
+            motionChoices.addView(choice, new RadioGroup.LayoutParams(-1, -2));
         }
         motionChoices.check(100 + selected);
         int[] currentMotion = {selected};
@@ -183,11 +215,10 @@ public final class UserBadgeSpan extends ReplacementSpan {
             }
         });
         content.addView(motionChoices, new LinearLayout.LayoutParams(-1, -2));
-        ScrollView scroll = new ScrollView(host.getContext());
-        scroll.setFillViewport(true);
-        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        // Message dialogs already measure and scroll this content under the
+        // title and buttons; a nested fixed-height scroll view wastes space.
         new AlertDialog.Builder(host.getContext()).setTitle(LocaleController.getString(TITLES[0]))
-                .setView(scroll, AndroidUtilities.dp(420))
+                .setView(content)
                 .setPositiveButton(LocaleController.getString(R.string.OK), null)
                 .show();
     }
@@ -205,6 +236,10 @@ public final class UserBadgeSpan extends ReplacementSpan {
         public void clear() {
             target.setEmpty();
             drawnBadge = null;
+        }
+
+        public boolean isDrawn(UserBadgeSpan badge) {
+            return badge != null && drawnBadge == badge && !target.isEmpty();
         }
 
         public void draw(UserBadgeSpan badge, Canvas canvas, float x, float center, Paint paint) {
@@ -247,6 +282,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
 
     private UserBadgeSpan(View host, long userId, int badge) {
         this.userId = userId;
+        inlinePreview = host == null;
         this.badge = Math.max(1, Math.min(3, badge));
         this.host = new WeakReference<>(host);
         mark = new YumiBadgeDrawable(this.badge);
@@ -267,6 +303,10 @@ public final class UserBadgeSpan extends ReplacementSpan {
             if (remaining <= 0) return TextUtils.ellipsize(name, paint, width, TextUtils.TruncateAt.END);
             name = TextUtils.ellipsize(name, paint, remaining, TextUtils.TruncateAt.END);
         }
+        return withInlineMark(name, span);
+    }
+
+    private static CharSequence withInlineMark(CharSequence name, UserBadgeSpan span) {
         SpannableStringBuilder result = new SpannableStringBuilder(name);
         // U+FFFC gives ReplacementSpan one compact object slot without a text label.
         result.append('\uFFFC');
@@ -304,11 +344,13 @@ public final class UserBadgeSpan extends ReplacementSpan {
     @Override
     public void draw(Canvas canvas, CharSequence text, int from, int to, float x,
                      int top, int baseline, int bottom, Paint paint) {
-        drawAt(canvas, x + AndroidUtilities.dp(4), baseline + (paint.ascent() + paint.descent()) / 2, paint);
+        final boolean gapOnRight = inlinePreview && LocaleController.isRTL;
+        drawAt(canvas, x + (gapOnRight ? 0 : AndroidUtilities.dp(4)),
+                baseline + (paint.ascent() + paint.descent()) / 2, paint);
     }
 
     public void drawAt(Canvas canvas, float left, float centerY, Paint paint) {
-        startAnimationIfNeeded();
+        if (!inlinePreview) startAnimationIfNeeded();
         int height = height(paint);
         canvas.save();
         canvas.translate(left, centerY - height / 2f);
@@ -319,7 +361,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
 
     private void startAnimationIfNeeded() {
         View target = host.get();
-        if (animationStarted || target == null || !target.isAttachedToWindow() || !target.isShown()) return;
+        if (animationStarted || !canAnimateInWindow(target)) return;
         int motion = Math.max(0, Math.min(2, target.getContext()
                 .getSharedPreferences("yumigram_config", 0).getInt("badgeMotion", 2)));
         if (motion == 0 || UiStyleManager.isReducedMotionEnabled()) {
@@ -346,22 +388,24 @@ public final class UserBadgeSpan extends ReplacementSpan {
         timeline.setInterpolator(new android.view.animation.LinearInterpolator());
         timeline.addUpdateListener(animator -> {
             View current = host.get();
-            if (current == null || !current.isAttachedToWindow() || !current.isShown()
-                    || !isVisibleAndIdle(current)) {
+            if (!canAnimateInWindow(current) || !isVisibleAndIdle(current)
+                    || UiStyleManager.isReducedMotionEnabled()) {
                 animator.cancel();
                 mark.frame(1000, 0);
-                return;
-            }
-            if (motion == 0 || UiStyleManager.isReducedMotionEnabled()) {
-                animator.cancel();
-                mark.frame(1000, 0);
-                current.invalidate();
+                if (current != null && current.isAttachedToWindow()) current.invalidate();
                 return;
             }
             mark.frame((int) animator.getAnimatedValue(), motion / 2f);
             current.invalidate();
         });
         timeline.start();
+    }
+
+    // A View can remain drawn and measured beneath an activity/dialog that
+    // owns the window focus. Do not spend a one-shot animation behind it.
+    private static boolean canAnimateInWindow(View target) {
+        return target != null && target.isAttachedToWindow() && target.isShown()
+                && target.getWindowVisibility() == View.VISIBLE && target.hasWindowFocus();
     }
 
     private boolean isVisibleAndIdle(View target) {

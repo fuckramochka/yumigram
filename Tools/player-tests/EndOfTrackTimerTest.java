@@ -22,7 +22,20 @@ public final class EndOfTrackTimerTest {
         require(timer.arm(a) && timer.clear(), "explicit track teardown cancels targeting");
         require(!timer.matches(b) && !timer.complete(a), "quick A→B→A changes cannot resurrect old alarms");
         require(timer.arm(a) && !timer.arm(null) && timer.complete(a), "failed arm leaves a valid pending target alone");
-        System.out.println("EndOfTrackTimerTest: 17 checks passed");
+        require(!timer.completeLiveSource(() -> { throw new AssertionError("idle timer touched Cast"); }),
+                "normal autoplay with no pending end timer does not consult optional Cast");
+        require(timer.arm(a) && !timer.completeLiveSource(() -> {
+            throw new IllegalStateException("Cast initialization failed");
+        }) && !timer.isArmed(), "optional runtime failure cannot pause or block queue continuation");
+        require(timer.arm(a) && !timer.completeLiveSource(() -> {
+            throw new NoClassDefFoundError("optional Cast library missing");
+        }) && !timer.isArmed(), "missing optional linkage cannot stop the potential remote stream");
+        require(EndOfTrackTimer.readLocalSource(() -> {
+            throw new IllegalStateException("Cast status unavailable");
+        }) == null, "unknown source cannot arm or replace an existing minute timer");
+        require(timer.arm(a) && timer.completeLiveSource(() -> a) && !timer.isArmed(),
+                "healthy local decoder still honors end-of-track");
+        System.out.println("EndOfTrackTimerTest: 22 checks passed");
     }
 
     private static EndOfTrackTimer.Track track(int account, long owner, long dialog, int message, long event, long decoder) {

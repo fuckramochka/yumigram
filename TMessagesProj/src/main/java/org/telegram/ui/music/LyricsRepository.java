@@ -80,19 +80,6 @@ final class LyricsRepository {
         if (old != null) old.cancel();
     }
 
-    void prefetch(MusicLibraryController lib, MessageObject m, String album) {
-        if (lib == null || m == null || m.getDocument() == null || !MusicLibraryController.online(m)) return;
-        String key = cacheKey(lib, m);
-        if (MEMORY_CACHE.get(key) != null) return;
-        Long missUntil = NEGATIVE_CACHE.get(key);
-        if (missUntil != null && SystemClock.elapsedRealtime() < missUntil) return;
-        NETWORK.execute(() -> {
-            try {
-                resolve(lib, m, null, album, false);
-            } catch (Exception ignored) {}
-        });
-    }
-
     void load(MusicLibraryController lib, MessageObject m, String embedded, String album, Callback callback) {
         cancel();
         if (lib == null || m == null || m.getDocument() == null) return;
@@ -104,7 +91,7 @@ final class LyricsRepository {
         }
         int request = generation;
         pending = NETWORK.submit(() -> {
-            LyricsData data = resolve(lib, m, embedded, album, true);
+            LyricsData data = resolve(lib, m, embedded, album);
             AndroidUtilities.runOnUIThread(() -> {
                 if (generation == request) {
                     callback.show(new ArrayList<>(data.lines), data.plain, data.instrumental);
@@ -113,7 +100,7 @@ final class LyricsRepository {
         });
     }
 
-    private LyricsData resolve(MusicLibraryController lib, MessageObject m, String embedded, String album, boolean trackCall) {
+    private LyricsData resolve(MusicLibraryController lib, MessageObject m, String embedded, String album) {
         String key = cacheKey(lib, m);
         ArrayList<LrcParser.Line> lines = LrcParser.parse(embedded);
         File own = file(lib, m, ".lrc");
@@ -140,12 +127,14 @@ final class LyricsRepository {
                 }
                 Long missUntil = NEGATIVE_CACHE.get(key);
                 boolean skipNetwork = missUntil != null && SystemClock.elapsedRealtime() < missUntil;
-                if (result == null && !skipNetwork && MusicLibraryController.online(m) && !Thread.currentThread().isInterrupted()) {
-                    result = lookup(m, album, trackCall);
-                    if (result != null && !Thread.currentThread().isInterrupted()) {
+                if (result == null && !skipNetwork && lib.canRequestOnlineLyrics(m) && !Thread.currentThread().isInterrupted()) {
+                    result = lookup(lib, m, album);
+                    if (Thread.currentThread().isInterrupted() || !lib.canRequestOnlineLyrics(m)) {
+                        result = null;
+                    } else if (result != null) {
                         NEGATIVE_CACHE.remove(key);
                         writeAtomicJson(cache, result);
-                    } else if (!Thread.currentThread().isInterrupted() && System.currentTimeMillis() >= retryAt) {
+                    } else if (System.currentTimeMillis() >= retryAt) {
                         NEGATIVE_CACHE.put(key, SystemClock.elapsedRealtime() + NEGATIVE_CACHE_TTL_MS);
                     }
                 }
@@ -180,7 +169,7 @@ final class LyricsRepository {
         } catch (IOException ignored) {}
     }
 
-    private JSONObject lookup(MessageObject m, String album, boolean trackCall) throws Exception {
+    private JSONObject lookup(MusicLibraryController lib, MessageObject m, String album) throws Exception {
         String rawArtist = m.getMusicAuthor(false);
         String rawTitle = m.getMusicTitle(false);
         String artist = LrcParser.cleanTrackQuery(rawArtist);
@@ -197,7 +186,7 @@ final class LyricsRepository {
                     .appendQueryParameter("track_name", title)
                     .appendQueryParameter("duration", Long.toString(Math.round(duration)));
             if (!TextUtils.isEmpty(album)) uri.appendQueryParameter("album_name", album);
-            String body = executeGet(uri.build().toString(), trackCall);
+            String body = executeGet(lib, m, uri.build().toString());
             if (body != null) return new JSONObject(body);
         }
 
@@ -207,7 +196,7 @@ final class LyricsRepository {
         String query = TextUtils.isEmpty(artist) ? title : (artist + " " + title);
         Uri.Builder searchUri = Uri.parse("https://lrclib.net/api/search").buildUpon()
                 .appendQueryParameter("q", query);
-        String searchBody = executeGet(searchUri.build().toString(), trackCall);
+        String searchBody = executeGet(lib, m, searchUri.build().toString());
         if (searchBody == null) return null;
 
         JSONArray array = new JSONArray(searchBody);
@@ -229,30 +218,33 @@ final class LyricsRepository {
         return best >= 0 ? array.optJSONObject(best) : null;
     }
 
-    private String executeGet(String url, boolean trackCall) throws IOException {
+    private String executeGet(MusicLibraryController lib, MessageObject m, String url) throws IOException {
         Request request = new Request.Builder()
                 .url(url)
                 .header("User-Agent", "YumiMusic/2.0 (https://github.com/fuckramochka/yumigram)")
                 .build();
         Call call = HTTP.newCall(request);
-        if (trackCall) activeCall = call;
-        try (Response response = call.execute()) {
-            int status = response.code();
-            if (status == 429 || status == 503) {
-                String retry = response.header("Retry-After");
-                int sec = 60;
-                if (retry != null) {
-                    try { sec = Math.max(1, Integer.parseInt(retry.trim())); } catch (NumberFormatException ignored) {}
+        activeCall = call;
+        try {
+            if (Thread.currentThread().isInterrupted() || !lib.canRequestOnlineLyrics(m)) return null;
+            try (Response response = call.execute()) {
+                int status = response.code();
+                if (status == 429 || status == 503) {
+                    String retry = response.header("Retry-After");
+                    int sec = 60;
+                    if (retry != null) {
+                        try { sec = Math.max(1, Integer.parseInt(retry.trim())); } catch (NumberFormatException ignored) {}
+                    }
+                    retryAt = System.currentTimeMillis() + sec * 1000L;
+                    return null;
                 }
-                retryAt = System.currentTimeMillis() + sec * 1000L;
-                return null;
+                if (status != 200) return null;
+                ResponseBody body = response.body();
+                if (body == null) return null;
+                return read(body.byteStream());
             }
-            if (status != 200) return null;
-            ResponseBody body = response.body();
-            if (body == null) return null;
-            return read(body.byteStream());
         } finally {
-            if (trackCall && activeCall == call) activeCall = null;
+            if (activeCall == call) activeCall = null;
         }
     }
 }

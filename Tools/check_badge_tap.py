@@ -14,6 +14,7 @@ public class BadgeTapCheck {
     static class RectF {
         float l, t, r, b;
         void setEmpty(){ set(0,0,0,0); }
+        boolean isEmpty(){return l>=r||t>=b;}
         void set(float l,float t,float r,float b){this.l=l;this.t=t;this.r=r;this.b=b;}
         boolean contains(float x,float y){return x>=l&&x<r&&y>=t&&y<b;}
     }

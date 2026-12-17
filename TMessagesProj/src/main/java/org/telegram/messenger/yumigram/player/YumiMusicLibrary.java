@@ -1,5 +1,7 @@
 package org.telegram.messenger.yumigram.player;
 
+import android.content.SharedPreferences;
+import android.text.TextUtils;
 import android.util.AtomicFile;
 
 import org.telegram.messenger.ApplicationLoader;
@@ -9,6 +11,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
 
@@ -21,11 +24,17 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** Account-local favorites. Only audio document metadata is stored, never message text. */
 public final class YumiMusicLibrary {
+    private static final String REFERENCES = "favorites";
     private static final int MAX_TRACKS = 100;
     private static final int MAX_DOCUMENT_BYTES = 128 * 1024;
+    private static final FavoriteWriteQueue favoriteWrites = new FavoriteWriteQueue();
     private static final Set<Runnable> listeners = new HashSet<>();
 
     private YumiMusicLibrary() {}
@@ -56,9 +65,14 @@ public final class YumiMusicLibrary {
     }
 
     private static File directory(int account, long owner) {
+        return account == UserConfig.selectedAccount ? ownerDirectory(account, owner) : null;
+    }
+
+    // Previously accepted writes may finish for the same owner after switching
+    // the foreground account, but cannot touch a reused account slot.
+    private static File ownerDirectory(int account, long owner) {
         if (ApplicationLoader.applicationContext == null || account < 0
                 || account >= UserConfig.MAX_ACCOUNT_COUNT || owner == 0
-                || account != UserConfig.selectedAccount
                 || UserConfig.getInstance(account).getClientUserId() != owner) return null;
         return new File(new File(ApplicationLoader.applicationContext.getFilesDir(), "yumi_music_favorites"),
                 Long.toString(owner));
@@ -72,27 +86,122 @@ public final class YumiMusicLibrary {
         return new File(directory, "order.txt");
     }
 
-    public static boolean isFavorite(int account, long owner, long documentId) {
-        File directory = directory(account, owner);
-        return directory != null && documentId > 0 && file(directory, documentId).isFile();
+    private static SharedPreferences referencePrefs(int account, long owner) {
+        return ApplicationLoader.applicationContext.getSharedPreferences("yumi_music_" + account + "_" + owner, 0);
     }
 
-    /** Adds or removes a playable track; protected and secret messages are rejected. */
-    public static boolean toggle(MessageObject message) {
-        if (message == null || !message.isMusic() || message.messageOwner == null
-                || message.messageOwner.noforwards || DialogObject.isEncryptedDialog(message.getDialogId())) return false;
-        int account = message.currentAccount;
-        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || account != UserConfig.selectedAccount) return false;
-        // Some protected groups and channels apply no-forward at peer level while
-        // the individual message flag is unset. Do not make those tracks
-        // available from the cross-chat favorites queue.
-        if (MessagesController.getInstance(account).isPeerNoForwards(message.getDialogId())) return false;
-        long owner = UserConfig.getInstance(account).getClientUserId();
+    private static ArrayList<String> readReferences(SharedPreferences prefs) {
+        String saved = prefs.getString(REFERENCES, "");
+        ArrayList<String> refs = new ArrayList<>();
+        if (saved != null && !saved.isEmpty()) refs.addAll(Arrays.asList(saved.split(",")));
+        return refs;
+    }
+
+    /** The message-reference index is shared with both players; there is no per-player favorite cache. */
+    public static ArrayList<String> favoriteMessageRefs(int account, long owner) {
+        if (ownerDirectory(account, owner) == null) return new ArrayList<>();
+        return readReferences(referencePrefs(account, owner));
+    }
+
+    public static Boolean pendingFavorite(int account, long owner, long documentId) {
+        return directory(account, owner) == null || documentId <= 0 ? null
+                : favoriteWrites.pending(new FavoriteWriteQueue.Key(owner, documentId));
+    }
+
+    public static boolean isFavorite(int account, long owner, long documentId) {
         File directory = directory(account, owner);
+        if (directory == null || documentId <= 0) return false;
+        Boolean pending = favoriteWrites.pending(new FavoriteWriteQueue.Key(owner, documentId));
+        if (pending != null) return pending;
+        return file(directory, documentId).isFile()
+                || FavoriteReferences.contains(favoriteMessageRefs(account, owner), documentId);
+    }
+
+    /** The stock audio sheet applies the displayed intent off the UI thread. */
+    public static void setFavorite(MessageObject message, long owner, boolean desired, Consumer<Boolean> completion) {
+        enqueueFavorite(message, owner, desired, YumiMusicLibrary::postLibraryIo, () -> true, completion);
+    }
+
+    private static void postLibraryIo(Runnable job) {
+        if (!Utilities.globalQueue.postRunnable(job)) {
+            throw new RejectedExecutionException("Yumi favorites IO queue did not accept the write");
+        }
+    }
+
+    /** Registers the intent before queuing disk I/O so another tap sees the latest request. */
+    public static void enqueueFavorite(MessageObject message, long owner, boolean desired,
+                                       Executor executor, BooleanSupplier currentLibrary) {
+        enqueueFavorite(message, owner, desired, executor, currentLibrary, null);
+    }
+
+    private static void enqueueFavorite(MessageObject message, long owner, boolean desired, Executor executor,
+                                        BooleanSupplier currentLibrary, Consumer<Boolean> completion) {
+        TLRPC.Document document = eligibleDocument(message);
+        if (document == null || directory(message.currentAccount, owner) == null) {
+            if (completion != null) AndroidUtilities.runOnUIThread(() -> completion.accept(false));
+            return;
+        }
+        int account = message.currentAccount;
+        String reference = referenceFor(message, document.id);
+        favoriteWrites.enqueue(executor, new FavoriteWriteQueue.Key(owner, document.id), desired,
+                () -> currentLibrary.getAsBoolean() && ownerDirectory(account, owner) != null,
+                () -> {
+                    if (desired) {
+                        TLRPC.Document latest = eligibleDocument(message);
+                        if (latest == null || latest.id != document.id) return false;
+                    }
+                    return persistFavorite(account, owner, document.id, document, reference, desired);
+                }, result -> deliverResult(account, owner, document.id, desired, result, completion));
+    }
+
+    private static void deliverResult(int account, long owner, long documentId, boolean desired,
+                                      FavoriteWriteQueue.Result result, Consumer<Boolean> completion) {
+        if (result == FavoriteWriteQueue.Result.SUPERSEDED) return;
+        notifyChanged();
+        if (completion == null) return;
+        AndroidUtilities.runOnUIThread(() -> {
+            if (directory(account, owner) == null) return;
+            Boolean pending = pendingFavorite(account, owner, documentId);
+            if (pending != null && pending != desired) return;
+            completion.accept(result == FavoriteWriteQueue.Result.APPLIED);
+        });
+    }
+
+    private static TLRPC.Document eligibleDocument(MessageObject message) {
+        if (message == null || !message.isMusic() || message.messageOwner == null
+                || message.messageOwner.noforwards || DialogObject.isEncryptedDialog(message.getDialogId())) return null;
+        int account = message.currentAccount;
+        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) return null;
+        if (MessagesController.getInstance(account).isPeerNoForwards(message.getDialogId())) return null;
         TLRPC.Document document = message.getDocument();
-        if (directory == null || document == null || document.id <= 0) return false;
+        return document != null && document.id > 0 ? document : null;
+    }
+
+    private static String referenceFor(MessageObject message, long documentId) {
+        return message.getId() > 0 && !message.scheduled
+                ? message.getDialogId() + ":" + message.getId() + ":" + documentId : null;
+    }
+
+    private static boolean persistFavorite(int account, long owner, long documentId, TLRPC.Document document,
+                                           String reference, boolean desired) {
+        try {
+            File directory = ownerDirectory(account, owner);
+            if (directory == null) return false;
+            boolean persisted = desired ? document != null && addFile(directory, document) : removeFile(directory, documentId);
+            if (!persisted || ownerDirectory(account, owner) == null) return false;
+            SharedPreferences prefs = referencePrefs(account, owner);
+            ArrayList<String> before = readReferences(prefs);
+            ArrayList<String> next = FavoriteReferences.withDesired(before, documentId, desired, reference);
+            return next.equals(before) || prefs.edit().putString(REFERENCES, TextUtils.join(",", next)).commit();
+        } catch (RuntimeException error) {
+            org.telegram.messenger.FileLog.e("Yumi music favorite state could not be stored", error);
+            return false;
+        }
+    }
+
+    private static boolean addFile(File directory, TLRPC.Document document) {
         File target = file(directory, document.id);
-        if (target.isFile()) return remove(account, owner, document.id);
+        if (target.isFile()) return true;
         File[] current = directory.listFiles((dir, name) -> name.endsWith(".tl"));
         if ((current == null ? 0 : current.length) >= MAX_TRACKS) return false;
         SerializedData data = new SerializedData(document.getObjectSize());
@@ -107,8 +216,7 @@ public final class YumiMusicLibrary {
                 output = atomic.startWrite();
                 output.write(bytes);
                 atomic.finishWrite(output);
-                notifyChanged();
-                return true;
+                return target.isFile() && target.length() == bytes.length;
             } catch (Exception error) {
                 if (output != null) atomic.failWrite(output);
                 org.telegram.messenger.FileLog.e("Yumi music favorite could not be saved", error);
@@ -123,15 +231,24 @@ public final class YumiMusicLibrary {
     }
 
     public static boolean remove(int account, long owner, long documentId) {
-        File directory = directory(account, owner);
-        if (directory == null || documentId <= 0) return false;
+        if (directory(account, owner) == null || documentId <= 0) return false;
+        favoriteWrites.enqueue(YumiMusicLibrary::postLibraryIo, new FavoriteWriteQueue.Key(owner, documentId), false,
+                () -> ownerDirectory(account, owner) != null,
+                () -> persistFavorite(account, owner, documentId, null, null, false),
+                result -> deliverResult(account, owner, documentId, false, result, null));
+        return true;
+    }
+
+    private static boolean removeFile(File directory, long documentId) {
         File target = file(directory, documentId);
-        if (!target.exists()) return true;
         try {
             new AtomicFile(target).delete();
-            ArrayList<TLRPC.Document> remaining = load(account, owner);
-            saveDocumentOrder(account, owner, remaining);
-            notifyChanged();
+            if (target.exists()) return false;
+            if (orderFile(directory).isFile()) {
+                ArrayList<Long> ids = new ArrayList<>(readSavedOrder(directory).keySet());
+                ids.remove(Long.valueOf(documentId));
+                saveIds(directory, ids);
+            }
             return true;
         } catch (RuntimeException error) {
             org.telegram.messenger.FileLog.e("Yumi music favorite could not be removed", error);
@@ -151,8 +268,13 @@ public final class YumiMusicLibrary {
     }
 
     private static boolean saveIds(int account, long owner, ArrayList<Long> ids) {
-        File directory = directory(account, owner);
-        if (directory == null) return false;
+        return favoriteWrites.withDisk(() -> {
+            File directory = directory(account, owner);
+            return directory != null && saveIds(directory, ids);
+        });
+    }
+
+    private static boolean saveIds(File directory, ArrayList<Long> ids) {
         ids.removeIf(id -> id == null || id <= 0 || !file(directory, id).isFile());
         File target = orderFile(directory);
         AtomicFile atomic = new AtomicFile(target);
@@ -181,14 +303,8 @@ public final class YumiMusicLibrary {
         return saveIds(account, owner, ids);
     }
 
-    /** Loads valid documents newest-first and prunes malformed metadata files. */
-    public static ArrayList<TLRPC.Document> load(int account, long owner) {
-        ArrayList<TLRPC.Document> result = new ArrayList<>();
-        File directory = directory(account, owner);
-        if (directory == null || !directory.isDirectory()) return result;
-        File[] files = directory.listFiles((dir, name) -> name.endsWith(".tl"));
-        if (files == null) return result;
-        HashMap<Long, Integer> savedOrder = new HashMap<>();
+    private static java.util.LinkedHashMap<Long, Integer> readSavedOrder(File directory) {
+        java.util.LinkedHashMap<Long, Integer> savedOrder = new java.util.LinkedHashMap<>();
         File savedOrderFile = orderFile(directory);
         if (savedOrderFile.isFile() && savedOrderFile.length() <= MAX_TRACKS * 24L) {
             try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
@@ -205,6 +321,21 @@ public final class YumiMusicLibrary {
                 org.telegram.messenger.FileLog.e("Yumi music favorite order could not be read", error);
             }
         }
+        return savedOrder;
+    }
+
+    /** Loads valid documents newest-first and prunes malformed metadata files. */
+    public static ArrayList<TLRPC.Document> load(int account, long owner) {
+        return favoriteWrites.withDisk(() -> loadFromDisk(account, owner));
+    }
+
+    private static ArrayList<TLRPC.Document> loadFromDisk(int account, long owner) {
+        ArrayList<TLRPC.Document> result = new ArrayList<>();
+        File directory = directory(account, owner);
+        if (directory == null || !directory.isDirectory()) return result;
+        File[] files = directory.listFiles((dir, name) -> name.endsWith(".tl"));
+        if (files == null) return result;
+        HashMap<Long, Integer> savedOrder = readSavedOrder(directory);
         Arrays.sort(files, (left, right) -> {
             long leftId = parseDocumentId(left.getName()), rightId = parseDocumentId(right.getName());
             Integer leftOrder = savedOrder.get(leftId), rightOrder = savedOrder.get(rightId);
@@ -258,6 +389,7 @@ public final class YumiMusicLibrary {
         if (directory(account, owner) == null) return result;
         long dialog = owner;
         for (TLRPC.Document document : load(account, owner)) {
+            if (!isFavorite(account, owner, document.id)) continue;
             TLRPC.TL_message message = new TLRPC.TL_message();
             message.id = SharedConfig.getLastLocalId();
             message.date = (int) (System.currentTimeMillis() / 1000L);
