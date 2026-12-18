@@ -178,6 +178,21 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (pickerSmokeKeystore != null && variant.name == "afatDebug") {
             variant.packaging.jniLibs.pickFirsts.add("lib/arm64-v8a/libc++_shared.so")
+
+            // Fixture 1.2.0 brings Narcissus 1.0.1 through ClassGraph/JVM Driver.
+            // These are desktop JAR resources, not Android JNI libraries. Do not
+            // package them in the disposable runner; keep all APK guards intact.
+            def runner = variant.deviceTests[com.android.build.api.variant.DeviceTestBuilder.ANDROID_TEST_TYPE]
+            if (runner == null) {
+                throw new GradleException("Missing the isolated picker AndroidTest runner")
+            }
+            runner.packaging.resources.excludes.addAll([
+                "/lib/libnarcissus-linux-32.so",
+                "/lib/libnarcissus-linux-64.so",
+                "/lib/libnarcissus-macos-64.dylib",
+                "/lib/libnarcissus-win-32.dll",
+                "/lib/libnarcissus-win-64.dll",
+            ])
         }
     }
 }
