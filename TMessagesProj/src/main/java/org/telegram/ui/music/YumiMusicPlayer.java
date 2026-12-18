@@ -110,7 +110,7 @@ public final class YumiMusicPlayer extends Dialog implements
     private PlayPauseDrawable playGlyph;
     private YumiSeekBar seek;
 
-    private FrameLayout dockContainer;
+    private YumiMusicDockLayout dockContainer;
     private View dockSlidingPill;
     private YumiMusicDockTab lyricsTab, libraryTab, queueTab, audioTab;
     private int dockPillRequest;
@@ -502,31 +502,27 @@ public final class YumiMusicPlayer extends Dialog implements
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
 
         // Floating Liquid-Glass Bottom Dock with Spring-Sliding Active Pill
-        dockContainer = new FrameLayout(c);
-        dockContainer.setPadding(dp(4), dp(4), dp(4), dp(4));
+        dockContainer = new YumiMusicDockLayout(c, dp(4), dp(42), dp(72));
         dockContainer.setBackground(glassPill(
                 ColorUtils.setAlphaComponent(ink, dark ? 24 : 18),
                 ColorUtils.setAlphaComponent(ink, dark ? 34 : 24), 25));
 
-        dockSlidingPill = new View(c);
+        dockSlidingPill = dockContainer.getIndicator();
         dockSlidingPill.setBackground(glassPill(
                 ColorUtils.setAlphaComponent(ink, dark ? 44 : 28),
                 ColorUtils.setAlphaComponent(ink, dark ? 52 : 34), 21));
         dockSlidingPill.setAlpha(0f);
-        dockContainer.addView(dockSlidingPill, new FrameLayout.LayoutParams(dp(72), -1, Gravity.START | Gravity.CENTER_VERTICAL));
 
-        LinearLayout dockRow = row(c);
         lyricsTab = dockTab(c, VectorIcon.LYRICS_BUBBLE, tr("Текст", "Текст", "Lyrics"), () -> mode(1));
         libraryTab = dockTab(c, VectorIcon.LIBRARY_NOTES, tr("Музика", "Музыка", "Library"), this::library);
         queueTab = dockTab(c, VectorIcon.QUEUE_LIST, tr("Черга", "Очередь", "Queue"), () -> mode(2));
         audioTab = dockTab(c, VectorIcon.AUDIO_OUTPUT, tr("Аудіо", "Аудио", "Audio"), this::devices);
-        weight(dockRow, lyricsTab);
-        weight(dockRow, libraryTab);
-        weight(dockRow, queueTab);
-        weight(dockRow, audioTab);
-        dockContainer.addView(dockRow, new FrameLayout.LayoutParams(-1, -1));
+        dockContainer.addTab(lyricsTab);
+        dockContainer.addTab(libraryTab);
+        dockContainer.addTab(queueTab);
+        dockContainer.addTab(audioTab);
 
-        LinearLayout.LayoutParams dockLp = new LinearLayout.LayoutParams(-1, dp(50));
+        LinearLayout.LayoutParams dockLp = new LinearLayout.LayoutParams(-1, -2);
         dockLp.topMargin = dp(4);
         body.addView(dockContainer, dockLp);
 

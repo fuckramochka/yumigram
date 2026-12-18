@@ -28,6 +28,6 @@ java -Xmx128m -cp "$temp" org.telegram.ui.music.LrcParserPropertyTest
 java "$root/Tools/player-tests/PlayerJavacParse.java" \
     "$root/TMessagesProj/src/main/java/org/telegram/messenger/"{MediaController,FileLoader}.java \
     "$root/TMessagesProj/src/main/java/org/telegram/messenger/yumigram/player/"{YumiPlayerController,YumiMusicLibrary}.java \
-    "$root/TMessagesProj/src/main/java/org/telegram/ui/music/"{YumiMusicPlayer,YumiMusicDockTab,YumiSeekBar,MusicLibraryController,LyricsRepository,SyncedLyricsView}.java \
+    "$root/TMessagesProj/src/main/java/org/telegram/ui/music/"{YumiMusicPlayer,YumiMusicDockTab,YumiMusicDockLayout,YumiSeekBar,MusicLibraryController,LyricsRepository,SyncedLyricsView}.java \
     "$root/TMessagesProj/src/main/java/org/telegram/ui/YumiMiniPlayerView.java"
 bash "$root/Tools/player-tests/run-queue-accessibility.sh"

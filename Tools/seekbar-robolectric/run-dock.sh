@@ -16,6 +16,8 @@ for archive in "$YUMI_ROBO_DEPS"/*.aar "$YUMI_ANDROIDX_CORE_AAR"; do
 done
 cp="$YUMI_ROBO_DEPS/*:$work/aar/*:$YUMI_ANDROID_JAR"
 "${JAVAC:-javac}" --release 17 -cp "$cp" -d "$work/classes" \
-    "$player/YumiMusicDockTab.java" "$here/YumiMusicDockTabRobolectricTest.java"
+    "$player/YumiMusicDockTab.java" "$player/YumiMusicDockLayout.java" \
+    "$here/YumiMusicDockTabRobolectricTest.java" "$here/YumiMusicDockLayoutRobolectricTest.java"
 "${JAVA:-java}" -Xmx600m -Drobolectric.offline=true -Drobolectric.dependency.dir="$YUMI_ROBO_FRAMEWORKS" \
-    -cp "$work/classes:$cp" org.junit.runner.JUnitCore org.telegram.ui.music.YumiMusicDockTabRobolectricTest
+    -cp "$work/classes:$cp" org.junit.runner.JUnitCore \
+    org.telegram.ui.music.YumiMusicDockTabRobolectricTest org.telegram.ui.music.YumiMusicDockLayoutRobolectricTest

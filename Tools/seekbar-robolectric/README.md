@@ -98,3 +98,5 @@ Run `bash Tools/seekbar-robolectric/run-dock.sh` with the same offline
 dependencies to exercise the real player dock views on API 30: their named
 button role, independent keyboard/accessibility activation, one selected panel,
 and stable caption dimensions under large text in dark and light themes.
+The same command exercises the expanding dock at 320 by 360 dp, including its
+non-sizing indicator and the measured height of all captions at 200% text.
