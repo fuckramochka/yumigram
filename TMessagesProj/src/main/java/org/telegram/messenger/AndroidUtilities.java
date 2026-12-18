@@ -4294,6 +4294,10 @@ public class AndroidUtilities {
         if (document == null) {
             return;
         }
+        if (org.telegram.messenger.yumigram.media.LocalSvgBytes.isSvg(message.getDocumentName(), document.mime_type)) {
+            org.telegram.messenger.yumigram.media.LocalSvgDocumentPreview.show(message, activity, parentFragment);
+            return;
+        }
         File f = null;
         String fileName = message.messageOwner.media != null ? FileLoader.getAttachFileName(document) : "";
         if (message.messageOwner.attachPath != null && message.messageOwner.attachPath.length() != 0) {
