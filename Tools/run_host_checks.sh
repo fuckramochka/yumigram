@@ -13,6 +13,7 @@ python3 Tools/profile-tests/check_profile_audio_lifecycle.py
 python3 Tools/standard-tests/check_swipe_rebuild.py
 python3 Tools/standard-tests/check_compose_fab_rebuild.py
 python3 Tools/standard-tests/check_folder_recreation.py
+bash Tools/standard-tests/run_studio_swipe.sh
 sh Tools/artwork-tests/run.sh
 python3 Tools/check_badge_tap.py
 python3 Tools/check_badge_row_visibility.py

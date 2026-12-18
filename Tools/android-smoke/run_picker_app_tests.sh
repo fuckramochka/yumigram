@@ -171,7 +171,8 @@ export ANDROID_ADB_SERVER_PORT="$chosen_adb_port"
 source "$repo/Tools/android-smoke/private_adb.sh"
 private_adb_start "$adb" "$chosen_adb_port" "$tmp/adb.log"
 serial="emulator-$emu_port"
-device() { "$adb" -H 127.0.0.1 -P "$chosen_adb_port" -s "$serial" "$@"; }
+device_timeout=8
+device() { timeout "$device_timeout" "$adb" -H 127.0.0.1 -P "$chosen_adb_port" -s "$serial" "$@"; }
 picker_exec_emulator "$emulation" "$emulator" -avd "$avd" -port "$emu_port" -no-window -no-audio -no-boot-anim \
     -no-snapshot -wipe-data "${acceleration[@]}" >"$tmp/emulator.log" 2>&1 &
 emu_pid=$!
@@ -199,24 +200,21 @@ if [[ $x86 == true ]]; then
         exit 1
     }
 fi
-device shell cmd connectivity airplane-mode enable >/dev/null
-device shell svc wifi disable
-device shell svc data disable
-offline=false
-for i in {1..15}; do
-    if [[ $(device shell settings get global airplane_mode_on | tr -d '\r') == 1 ]]; then
-        ipv4=$(device shell ip -4 route show table all)
-        ipv6=$(device shell ip -6 route show table all)
-        if ! grep -Eq '^default[[:space:]]' <<<"$ipv4"$'\n'"$ipv6"; then offline=true; break; fi
-    fi
-    sleep 1
-done
-[[ $offline == true ]] || { echo "Guest still appears online. No install attempted." >&2; exit 1; }
+# Both runners enforce the same fail-closed radio and routing evidence.
+source "$repo/Tools/android-smoke/standalone_offline.sh"
+isolation_mode=never
+if [[ $x86 == true ]]; then isolation_mode=qemu-api30-eth0; fi
+stage="verify isolated guest"
+if ! standalone_require_offline 30 "$isolation_mode"; then
+    printf 'Guest offline verification failed (%s). No install attempted.\n' "$stage" >&2
+    exit 1
+fi
 for pkg in "$target" "$runner"; do
     [[ -z $(device shell pm path "$pkg") ]] || {
         echo "Test package already exists on guest; refusing to replace it." >&2; exit 1;
     }
 done
+device_timeout=120
 device install "$target_apk"
 device install "$runner_apk"
 component="$runner/androidx.test.runner.AndroidJUnitRunner"

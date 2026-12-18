@@ -89,7 +89,7 @@ device shell 'test -r /system/lib64/libndk_translation.so'
 
 source "$repo/Tools/android-smoke/standalone_offline.sh"
 stage="guest network not proven offline"
-standalone_require_offline
+standalone_require_offline 30 qemu-api30-eth0
 stage="signed-out package cold-start check"
 if ! YUMIGRAM_DISPOSABLE_EMULATOR=1 YUMI_LOCAL_ADB_PORT="$chosen_adb_port" ADB="$adb" AAPT2="$aapt2" \
         bash "$repo/Tools/android-smoke/run.sh" "$serial" "$apk" "$tmp/result" >"$tmp/smoke.log" 2>&1; then

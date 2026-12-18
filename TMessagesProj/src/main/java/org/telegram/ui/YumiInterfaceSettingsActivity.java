@@ -711,6 +711,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                     @Override
                     public boolean onFling(android.view.MotionEvent start, android.view.MotionEvent end,
                                            float velocityX, float velocityY) {
+                        if (start == null || end == null) return false;
                         float distanceX = end.getX() - start.getX();
                         float distanceY = end.getY() - start.getY();
                         if (Math.abs(distanceX) < org.telegram.messenger.AndroidUtilities.dp(56)
@@ -718,8 +719,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                                 || Math.abs(velocityX) < org.telegram.messenger.AndroidUtilities.dp(280)) {
                             return false;
                         }
-                        int nextPage = selectedPage[0] + (distanceX < 0 ? 1 : -1);
-                        if (nextPage < 0 || nextPage >= tabViews.length) return false;
+                        boolean rtl = tabs.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+                        int nextPage = StudioSwipeDirection.nextPage(selectedPage[0], tabViews.length, distanceX, rtl);
+                        if (nextPage < 0) return false;
                         showStudioPage(context, pageHost, tabsScroll, tabViews, selectedPage, nextPage, style, colors);
                         return true;
                     }
