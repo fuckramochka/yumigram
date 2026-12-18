@@ -5,6 +5,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/standalone_offline.sh"
 mode=offline
 commands=0
 unplug_calls=0
+dummy_calls=0
 sleep() { :; }
 device() {
     case "$*" in
@@ -17,6 +18,15 @@ device() {
             if [[ $mode == null ]]; then echo null; else echo 0; fi ;;
         'shell ip -4 route show table all')
             if [[ $mode == read_error ]]; then return 3; fi
+            if [[ $mode == dummy* ]]; then
+                if (( unplug_calls == 0 )); then echo 'default via 10.0.2.2 dev eth0'; fi
+                if (( dummy_calls == 0 )) || [[ $mode == dummy_retained ]]; then
+                    if [[ $mode == dummy_gateway ]]; then
+                        echo 'default via 192.0.2.1 dev dummy0 table 1003'
+                    else echo 'default dev dummy0 table 1003 scope link'; fi
+                fi
+                return 0
+            fi
             if [[ $mode == unplug || $mode == plugged || $mode == production || $mode == tcp || $mode == privilege || $mode == wrong_uid || $mode == command_failed || $mode == route_returned ]] &&
                 (( unplug_calls == 0 )); then
                 echo 'default via 10.0.2.2 dev eth0 proto dhcp table 1019'
@@ -24,7 +34,13 @@ device() {
                 echo 'default via 10.0.2.2 dev wlan0 table 1019'
             fi ;;
         'shell ip -6 route show table all')
-            if [[ $mode == default ]]; then echo 'default dev wlan0 table 100'; fi ;;
+            if [[ $mode == default ]]; then echo 'default dev wlan0 table 100'; fi
+            if [[ $mode == dummy* ]] &&
+                { (( dummy_calls == 0 )) || [[ $mode == dummy_retained ]]; }; then
+                if [[ $mode == dummy_other_table ]]; then
+                    echo 'default dev dummy0 table 1004 metric 1024 pref medium'
+                else echo 'default dev dummy0 table 1003 metric 1024 pref medium'; fi
+            fi ;;
         'shell ip -4 route get 10.0.2.2'|'shell ip -4 route get 1.1.1.1'|'shell ip -6 route get 2606:4700:4700::1111')
             if [[ $mode == transport ]]; then echo 'adb: No route to host' >&2; return 1; fi
             if [[ $mode == alias && $5 == get && $6 == 10.0.2.2 ]]; then echo '10.0.2.2 dev eth0'; return 0; fi
@@ -43,6 +59,12 @@ device() {
         'shell /system/xbin/su 0 /system/bin/ip link set dev eth0 down')
             if [[ $mode == command_failed ]]; then return 1; fi
             unplug_calls=$((unplug_calls + 1));;
+        'shell /system/bin/ip -d link show dev dummy0')
+            if [[ $mode == dummy_wrong_index ]]; then echo '5: dummy0: <BROADCAST,NOARP,UP>'
+            else echo '3: dummy0: <BROADCAST,NOARP,UP>'; fi
+            if [[ $mode == dummy_link_fake ]]; then echo '    veth'; else echo '    dummy'; fi ;;
+        'shell /system/xbin/su 0 /system/bin/ip link set dev dummy0 down')
+            dummy_calls=$((dummy_calls + 1));;
         'shell svc wifi disable'|'shell svc data disable') ;;
         *) printf 'Unexpected fixture command: %s\n' "$*" >&2; return 99 ;;
     esac
@@ -84,5 +106,16 @@ raw=$'default via 192.0.2.49 dev eth0 table 123\n  unicast default via 2001:db8:
 [[ $(qa_guest_route_summary $'unreachable default dev lo\n192.0.2.0/24 dev eth0') == 0 ]]
 mode=route_returned unplug_calls=0
 ! standalone_require_offline 2 qemu-api30-eth0
-[[ $isolation_detail == 'IPv4=1/wifi; IPv6=0; eth0-down=yes' ]]
+[[ $isolation_detail == 'IPv4=1/wifi; IPv6=0; eth0-down=yes; dummy-down=no' ]]
 echo 'Disposable Android isolation: 15 offline/route/privilege fixtures and 4 sanitized route assertions passed.'
+
+mode=dummy unplug_calls=0 dummy_calls=0
+standalone_require_offline 3 qemu-api30-eth0
+[[ $unplug_calls == 1 && $dummy_calls == 1 ]]
+for mode in dummy_gateway dummy_other_table dummy_link_fake dummy_wrong_index dummy_retained; do
+    unplug_calls=0 dummy_calls=0
+    ! standalone_require_offline 3 qemu-api30-eth0
+    if [[ $mode == dummy_retained ]]; then [[ $dummy_calls == 1 ]]
+    else [[ $dummy_calls == 0 ]]; fi
+done
+echo "Verified netd sentinel: 6 fixtures (disappears, gateway, mismatched table, fake link, index, retained)"

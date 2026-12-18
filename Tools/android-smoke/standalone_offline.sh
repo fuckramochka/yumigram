@@ -15,6 +15,7 @@ qa_guest_route_summary() {
                 found = 1
                 name = $(i + 1)
                 if (name == "eth0") eth0 = 1
+                else if (name == "dummy0") dummy = 1
                 else if (name ~ /^(eth[1-9][0-9]*|en[[:alnum:]_]+)$/) ethernet = 1
                 else if (name ~ /^wlan[0-9]+$/) wifi = 1
                 else if (name ~ /^(rmnet|radio)[[:alnum:]_]*$/) cellular = 1
@@ -25,6 +26,7 @@ qa_guest_route_summary() {
         END {
             printf "%d", count
             if (eth0) printf "/eth0"
+            if (dummy) printf "/netd-dummy-name"
             if (ethernet) printf "/other-ethernet"
             if (wifi) printf "/wifi"
             if (cellular) printf "/cellular"
@@ -33,10 +35,9 @@ qa_guest_route_summary() {
     ' <<<"$1"
 }
 
-qa_guest_unplug_emulated_ethernet() {
+qa_guest_check_debug_privilege() {
     local value
-    # The only mutable interface is the stock x86_64 API 30 Google APIs guest's
-    # virtual Ethernet. ADB remains on the emulator's separate host loopback.
+    # Keep ADB itself unprivileged on the emulator's separate host loopback.
     stage="verify disposable API 30 debug guest and unprivileged ADB"
     value=$(device shell id -u 2>/dev/null) && [[ "${value//$'\r'/}" == 2000 ]] || return 1
     value=$(device shell getprop ro.kernel.qemu 2>/dev/null) || return 1
@@ -52,9 +53,59 @@ qa_guest_unplug_emulated_ethernet() {
     # Keep ADB itself unprivileged: elevate only two short single commands.
     stage="check per-command debug guest privilege"
     value=$(device shell /system/xbin/su 0 /system/bin/id -u 2>/dev/null) &&
-        [[ "${value//$'\r'/}" == 0 ]] || return 1
+        [[ "${value//$'\r'/}" == 0 ]]
+}
+
+qa_guest_unplug_emulated_ethernet() {
+    local value
+    qa_guest_check_debug_privilege || return 1
     stage="unplug disposable virtual Ethernet"
     device shell /system/xbin/su 0 /system/bin/ip link set dev eth0 down >/dev/null 2>&1 || return 1
+    stage="confirm guest ADB remains unprivileged"
+    value=$(device shell id -u 2>/dev/null) && [[ "${value//$'\r'/}" == 2000 ]]
+}
+
+# The API 30 netd sentinel is recognized only if each address family has
+# exactly one default, via dummy0 with no gateway/multipath, in the same
+# dedicated table. A second default or any unexpected attribute fails closed.
+qa_guest_dummy_route_table() {
+    awk '
+        $1 == "default" || ($1 == "unicast" && $2 == "default") {
+            n++
+            at = $1 == "unicast" ? 3 : 2
+            dev = table = ""
+            for (i = at; i < NF; i += 2) {
+                if ($i == "dev" && dev == "") dev = $(i+1)
+                else if ($i == "table" && table == "") table = $(i+1)
+                else if ($i == "scope" && $(i+1) == "link") {}
+                else if ($i == "proto" && $(i+1) ~ /^(static|boot)$/) {}
+                else if ($i == "metric" && $(i+1) ~ /^[0-9]+$/) {}
+                else if ($i == "pref" && $(i+1) == "medium") {}
+                else bad = 1
+            }
+            if (i != NF + 1 || dev != "dummy0" ||
+                (table != "dummy0" && table !~ /^[1-9][0-9][0-9][0-9]+$/)) bad = 1
+        }
+        END { if (n == 1 && !bad) print table; else exit 1 }
+    ' <<<"$1"
+}
+
+qa_guest_quiesce_netd_dummy() {
+    local value table="$1" index
+    qa_guest_check_debug_privilege || return 1
+    stage="confirm API 30 netd sentinel kernel interface"
+    value=$(device shell /system/bin/ip -d link show dev dummy0 2>/dev/null) || return 1
+    value=${value//$'\r'/}
+    index=$(sed -nE 's/^([1-9][0-9]{0,5}): dummy0: <.*/\1/p' <<<"$value")
+    [[ $index =~ ^[1-9][0-9]{0,5}$ ]] &&
+        grep -Eq '^[[:blank:]]+dummy([[:blank:]]|$)' <<<"$value" || return 1
+    # netd per-interface route table = kernel ifindex + 1000. iproute2 may
+    # format that same table as dummy0 using the guest's rt_tables alias.
+    [[ $table == dummy0 || $table == "$((index + 1000))" ]] || return 1
+    stage="quiesce disposable netd dummy link"
+    # Never delete routes or use ADB root. If down does not remove both
+    # defaults, the unchanged all-tables and route-get gates still reject.
+    device shell /system/xbin/su 0 /system/bin/ip link set dev dummy0 down >/dev/null 2>&1 || return 1
     stage="confirm guest ADB remains unprivileged"
     value=$(device shell id -u 2>/dev/null) && [[ "${value//$'\r'/}" == 2000 ]]
 }
@@ -91,15 +142,23 @@ standalone_offline_attempt() {
     stage="read guest IPv4 and IPv6 default route tables"
     ipv4=$(device shell ip -4 route show table all 2>/dev/null) &&
         ipv6=$(device shell ip -6 route show table all 2>/dev/null) || return 1
+    local table4 table6
+    ipv4=${ipv4//$'\r'/}; ipv6=${ipv6//$'\r'/}
     local tables="$ipv4"$'\n'"$ipv6"
     if qa_guest_has_default_route "$tables"; then
         stage="default route remains in the disposable guest"
-        isolation_detail="IPv4=$(qa_guest_route_summary "$ipv4"); IPv6=$(qa_guest_route_summary "$ipv6"); eth0-down=$unplugged"
+        isolation_detail="IPv4=$(qa_guest_route_summary "$ipv4"); IPv6=$(qa_guest_route_summary "$ipv6"); eth0-down=$unplugged; dummy-down=$dummy_down"
         if [[ $allow_unplug == qemu-api30-eth0 && $unplugged == no ]] &&
            grep -Eq '^[[:space:]]*((unicast )?default)([[:space:]]+[^[:space:]]+)*[[:space:]]+dev[[:space:]]+eth0([[:space:]]|$)' <<<"$tables"; then
             qa_guest_unplug_emulated_ethernet || return 2
             unplugged=yes
             stage="waiting for the guest Ethernet route to disappear"
+        elif [[ $allow_unplug == qemu-api30-eth0 && $unplugged == yes && $dummy_down == no ]] &&
+            table4=$(qa_guest_dummy_route_table "$ipv4") &&
+            table6=$(qa_guest_dummy_route_table "$ipv6") && [[ $table4 == "$table6" ]]; then
+            qa_guest_quiesce_netd_dummy "$table4" || return 2
+            dummy_down=yes
+            stage="waiting for verified dummy defaults to disappear"
         fi
         # Observe both clean route tables in a subsequent read; never pass on
         # command exit alone or when a different default route is retained.
@@ -114,7 +173,7 @@ standalone_offline_attempt() {
 }
 
 standalone_require_offline() {
-    local attempt retries=${1:-30} allow_unplug=${2:-never} unplugged=no deadline=$((SECONDS + 90))
+    local attempt retries=${1:-30} allow_unplug=${2:-never} unplugged=no dummy_down=no deadline=$((SECONDS + 90))
     isolation_detail=
     for ((attempt = 1; attempt <= retries && SECONDS < deadline; ++attempt)); do
         if standalone_offline_attempt; then
