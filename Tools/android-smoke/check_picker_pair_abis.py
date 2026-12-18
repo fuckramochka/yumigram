@@ -7,7 +7,7 @@ from zipfile import ZipFile
 ABI_ELF = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86": (1, 3), "x86_64": (2, 62)}
 
 
-def inventory(apk):
+def inventory(apk, role):
     libraries = {}
     seen = set()
     with ZipFile(apk) as archive:
@@ -16,7 +16,13 @@ def inventory(apk):
             if not name.startswith("lib/") or entry.is_dir():
                 continue
             if not name.endswith(".so"):
-                raise ValueError("unexpected non-library entry in APK native directory")
+                entry_name = ascii(name[:160]).replace(":", "\\x3a").replace("%", "\\x25") + (" (truncated)" if len(name) > 160 else "")
+                mode = (entry.external_attr >> 16) & 0xffff
+                raise ValueError(
+                    f"unexpected non-library entry in APK native directory: "
+                    f"role={role}; entry={entry_name}; zip_origin={entry.create_system}; "
+                    f"unix_mode={mode:#07o}; size={entry.file_size}"
+                )
             parts = PurePosixPath(name).parts
             if (len(parts) != 3 or not re.fullmatch(r"lib/[a-z0-9_-]+/[A-Za-z0-9_.+-]+\.so", name)
                     or parts[1] not in ABI_ELF or name in seen):
@@ -34,8 +40,8 @@ def inventory(apk):
 
 
 def verify(target, runner, guest=None):
-    target_libs = inventory(target)
-    runner_libs = inventory(runner)
+    target_libs = inventory(target, "target")
+    runner_libs = inventory(runner, "runner")
     for role, payload in (("target", target_libs), ("runner", runner_libs)):
         print(f"{role} native libraries: " + (
             "; ".join(f"{abi}: {', '.join(sorted(libs))}" for abi, libs in sorted(payload.items()))

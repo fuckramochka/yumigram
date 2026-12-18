@@ -1,7 +1,7 @@
 import io
 import unittest
 from contextlib import redirect_stdout
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 from check_picker_pair_abis import ABI_ELF, verify
 
@@ -44,6 +44,25 @@ class VerifyPickerPair(unittest.TestCase):
     def test_target_contract_is_independent(self):
         with self.assertRaisesRegex(ValueError, "target must"):
             self.check(apk(), apk("arm64-v8a"), {"arm64-v8a"})
+
+    def test_non_library_remains_rejected_with_safe_role_diagnostic(self):
+        for role in ("target", "runner"):
+            for name in ("lib/arm64-v8a/debug-helper", "lib/arm64-v8a/bad\n\x1b::%" + "z" * 180):
+                with self.subTest(role=role, name=name):
+                    target, runner = apk("arm64-v8a"), apk()
+                    with ZipFile(target if role == "target" else runner, "a") as archive:
+                        entry = ZipInfo(name)
+                        entry.create_system = 3
+                        entry.external_attr = 0o100755 << 16
+                        archive.writestr(entry, b"do-not-print-this")
+                    with self.assertRaisesRegex(ValueError, f"unexpected non-library.*role={role}") as error:
+                        self.check(target, runner, {"arm64-v8a"})
+                    message = str(error.exception)
+                    self.assertIn(ascii(name[:160]).replace(":", "\\x3a").replace("%", "\\x25"), message)
+                    self.assertIn("unix_mode=0o100755", message)
+                    self.assertIn("size=17", message)
+                    self.assertNotIn("do-not-print-this", message)
+                    self.assertTrue(message.isascii() and message.isprintable())
 
 
 if __name__ == "__main__":
