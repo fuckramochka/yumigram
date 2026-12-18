@@ -1,0 +1,109 @@
+package org.telegram.ui.music;
+
+import android.app.Activity;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+import androidx.dynamicanimation.animation.DynamicAnimation;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.LooperMode;
+
+import java.time.Duration;
+
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 30, manifest = Config.NONE)
+@LooperMode(LooperMode.Mode.PAUSED)
+public class YumiDockMotionRobolectricTest {
+    private static final class Replay {
+        final FrameLayout dockContainer;
+        final View dockSlidingPill;
+        final YumiMusicDockTab lyricsTab, libraryTab, queueTab, audioTab;
+        final boolean animate = true;
+        int mode, dockPillRequest;
+
+        /* SPRING_FIELD */
+        /* PRODUCTION */
+
+        Replay(Activity activity) {
+            dockContainer = new FrameLayout(activity) {
+                @Override public boolean post(Runnable work) {
+                    // Reproduce the reachable ordering: the geometry callbacks
+                    // have run while the frame clock has not yet ticked.
+                    work.run();
+                    return true;
+                }
+            };
+            dockSlidingPill = new View(activity);
+            dockContainer.addView(dockSlidingPill, new FrameLayout.LayoutParams(66, 42));
+            lyricsTab = tab(activity, 0);
+            libraryTab = tab(activity, 66);
+            queueTab = tab(activity, 132);
+            audioTab = tab(activity, 198);
+            activity.setContentView(dockContainer);
+            dockContainer.measure(View.MeasureSpec.makeMeasureSpec(264, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(42, View.MeasureSpec.EXACTLY));
+            dockContainer.layout(0, 0, 264, 42);
+        }
+
+        private YumiMusicDockTab tab(Activity activity, int left) {
+            var tab = new YumiMusicDockTab(activity, new TextView(activity), 0xff181622, null, 20, 2);
+            FrameLayout.LayoutParams placement = new FrameLayout.LayoutParams(66, 42);
+            placement.leftMargin = left;
+            dockContainer.addView(tab, placement);
+            return tab;
+        }
+
+        void show(int next, boolean animated) {
+            mode = next;
+            updateDockPill(animated);
+        }
+    }
+
+    @Test
+    public void oldSpringDoesNotPullReopenedLyricsBackToQueue() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            var replay = new Replay(controller.get());
+            var looper = Shadows.shadowOf(Looper.getMainLooper());
+            replay.show(1, false);
+            replay.show(2, true);
+            assertEquals("Queue's first frame has not run", 0f, replay.dockSlidingPill.getTranslationX(), 0.01f);
+            replay.show(0, true);
+            replay.show(1, true);
+            looper.idleFor(Duration.ofMillis(120));
+            assertTrue("Lyrics panel is selected", replay.lyricsTab.isSelected());
+            assertFalse(replay.queueTab.isSelected());
+            assertEquals("Old Queue spring moved the reopened Lyrics pill",
+                    0f, replay.dockSlidingPill.getTranslationX(), 0.01f);
+            looper.idleFor(Duration.ofMillis(400));
+            assertEquals(0f, replay.dockSlidingPill.getTranslationX(), 0.01f);
+        }
+    }
+
+    @Test
+    public void currentQueueTransitionStillAnimatesToItsOwnPosition() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            var replay = new Replay(controller.get());
+            var looper = Shadows.shadowOf(Looper.getMainLooper());
+            replay.show(1, false);
+            replay.show(2, true);
+            looper.idleFor(Duration.ofMillis(1200));
+            assertTrue(replay.queueTab.isSelected());
+            assertEquals(132f, replay.dockSlidingPill.getTranslationX(), 0.01f);
+            replay.show(1, false);
+            assertEquals(0f, replay.dockSlidingPill.getTranslationX(), 0.01f);
+            looper.idleFor(Duration.ofMillis(400));
+            assertEquals(0f, replay.dockSlidingPill.getTranslationX(), 0.01f);
+        }
+    }
+}

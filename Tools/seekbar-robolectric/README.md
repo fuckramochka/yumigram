@@ -105,3 +105,10 @@ Run `bash Tools/seekbar-robolectric/run-settings.sh` with the same offline
 framework dependencies to measure the existing avatar shape choice in the
 production Settings radio cell at 320 dp, in EN/RU/UK and app LTR/RTL. Theme
 colors and radio decoration are stubs; the text layout and strings are real.
+
+The rapid panel-toggle regression exercises the production indicator method
+with the real AndroidX animation implementation. Set
+`YUMI_ANDROIDX_SPRING_AAR` to the project-pinned
+`androidx.dynamicanimation:dynamicanimation:1.0.0` AAR and
+`YUMI_ANDROIDX_COLLECTION_JAR` to `androidx.collection:collection:1.0.0`, then run
+`bash Tools/seekbar-robolectric/run-dock-motion.sh` with the dependencies above.

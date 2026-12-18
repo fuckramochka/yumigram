@@ -114,6 +114,7 @@ public final class YumiMusicPlayer extends Dialog implements
     private View dockSlidingPill;
     private YumiMusicDockTab lyricsTab, libraryTab, queueTab, audioTab;
     private int dockPillRequest;
+    private SpringAnimation dockPillSpring;
     private AudioManager audio;
     private int mode;
     private long lastSleepChipUpdateMs;
@@ -918,6 +919,11 @@ public final class YumiMusicPlayer extends Dialog implements
 
     private void updateDockPill(boolean withAnim) {
         final int request = ++dockPillRequest;
+        // The request token protects posted work, not a spring already writing translationX.
+        if (dockPillSpring != null) {
+            dockPillSpring.cancel();
+            dockPillSpring = null;
+        }
         lyricsTab.setPanelSelected(mode == 1);
         queueTab.setPanelSelected(mode == 2);
         lyricsTab.setAlpha(mode == 1 ? 1f : 0.68f);
@@ -947,6 +953,7 @@ public final class YumiMusicPlayer extends Dialog implements
             if (withAnim && animate && dockSlidingPill.getAlpha() > 0.1f) {
                 SpringAnimation sx = new SpringAnimation(dockSlidingPill, DynamicAnimation.TRANSLATION_X, destX);
                 sx.getSpring().setStiffness(340f).setDampingRatio(0.76f);
+                dockPillSpring = sx;
                 sx.start();
             } else {
                 dockSlidingPill.setTranslationX(destX);
@@ -1255,6 +1262,11 @@ public final class YumiMusicPlayer extends Dialog implements
     }
 
     @Override protected void onStop() {
+        dockPillRequest++;
+        if (dockPillSpring != null) {
+            dockPillSpring.cancel();
+            dockPillSpring = null;
+        }
         localMarkGeneration++;
         seek.cancelScrub();
         scrubGesture.cancel();
