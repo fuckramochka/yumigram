@@ -60,6 +60,9 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "$sdk" --install 'emulator' 'platform-tools' 'build-tools;36.0.0' 'system-images;android-30;google_apis;x86_64' < /dev/null
 
+      - name: Check disposable guest isolation before native APK assembly
+        run: bash Tools/android-smoke/run_standalone_ci.sh --isolation-only
+
       - name: Build local Android SDK/NDK container
         shell: bash
         run: |

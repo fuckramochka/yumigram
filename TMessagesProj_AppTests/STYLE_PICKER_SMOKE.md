@@ -68,6 +68,20 @@ The `Picker Android smoke (manual)` workflow is a separate manual operator
 entry point using the x86_64 image with KVM on `ubuntu-latest`. It does not
 trigger automatically or upload APKs.
 
+## Hosted isolation preflight
+
+The master-only opt-in workflow checks the same disposable API 30 / KVM
+image before the Docker toolchain and test APK build. This first gate
+does not read, sign, install or start an APK. It catches route-isolation
+failures before native compilation. If it passes, the actual APK test
+still boots a new disposable guest and independently checks its identity,
+ARM bridge, radios and routing before installing. Standalone cold start
+retains its separate original-APK signer and foreground checks.
+
+Failure summaries contain only a fixed predicate, safe per-family route
+categories and whether the one-time Ethernet action completed. Never
+interpret a preflight pass as an APK launch or a rendered View test.
+
 ## Manual APK pair and run
 
 Use the existing test module on an isolated emulator/profile with no Telegram

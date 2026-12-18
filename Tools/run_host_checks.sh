@@ -36,5 +36,6 @@ PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_picker_native_runtime
 bash Tools/android-smoke/test_picker_operator_guards.sh
 bash Tools/android-smoke/test_private_adb.sh
 bash Tools/android-smoke/test_standalone_offline.sh
+PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_offline_preflight.py
 python3 Tools/check_apk_badge_localization.py --self-test
 bash Tools/run_host_junit.sh

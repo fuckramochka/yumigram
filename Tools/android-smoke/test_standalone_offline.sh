@@ -78,4 +78,11 @@ check_failure command_failed 'unplug disposable virtual Ethernet' qemu-api30-eth
 check_failure route_returned 'default route remains in the disposable guest' qemu-api30-eth0 1
 check_failure alias 'check guest emulator-host alias route'
 check_failure transport 'check guest emulator-host alias route'
-echo 'Disposable Android isolation: 15 offline/route/privilege fixtures passed.'
+raw=$'default via 192.0.2.49 dev eth0 table 123\n  unicast default via 2001:db8::face dev wlan1 table 18\ndefault dev private-device'
+[[ $(qa_guest_route_summary "$raw") == 3/eth0/wifi/other ]]
+[[ $(qa_guest_route_summary $'default dev eth9\ndefault dev rmnet_data0') == 2/other-ethernet/cellular ]]
+[[ $(qa_guest_route_summary $'unreachable default dev lo\n192.0.2.0/24 dev eth0') == 0 ]]
+mode=route_returned unplug_calls=0
+! standalone_require_offline 2 qemu-api30-eth0
+[[ $isolation_detail == 'IPv4=1/wifi; IPv6=0; eth0-down=yes' ]]
+echo 'Disposable Android isolation: 15 offline/route/privilege fixtures and 4 sanitized route assertions passed.'

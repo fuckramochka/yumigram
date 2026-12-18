@@ -6,7 +6,17 @@ umask 077
     echo "Run only in the gated standalone hosted workflow." >&2; exit 2;
 }
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
-apk=$(python3 "$repo/Tools/android-smoke/verify_standalone_artifact.py" "$1")
+probe=false
+label="Standalone API 30 / KVM cold start"
+if [[ $1 == --isolation-only ]]; then
+    [[ ${GITHUB_WORKFLOW:-} == 'Android interface smoke (opt-in)' && ${GITHUB_REF:-} == refs/heads/master ]] || {
+        echo "Isolation-only preflight is restricted to the master interface workflow." >&2; exit 2;
+    }
+    probe=true
+    label="API 30 / KVM offline preflight (no APK)"
+else
+    apk=$(python3 "$repo/Tools/android-smoke/verify_standalone_artifact.py" "$1")
+fi
 sdk=${ANDROID_HOME:?Missing runner Android SDK}
 image='system-images;android-30;google_apis;x86_64'
 adb="$sdk/platform-tools/adb"
@@ -15,13 +25,19 @@ avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
 aapt2="$sdk/build-tools/36.0.0/aapt2"
 apksigner="$sdk/build-tools/36.0.0/apksigner"
 [[ $(uname -sm) == 'Linux x86_64' && -r /dev/kvm && -w /dev/kvm ]] || { echo "Usable KVM required." >&2; exit 1; }
-for tool in "$adb" "$avdmanager" "$emulator" "$aapt2" "$apksigner"; do test -x "$tool"; done
+for tool in "$adb" "$avdmanager" "$emulator"; do test -x "$tool"; done
 "$emulator" -accel-check
-# Verify the original CI signature; do not re-sign. Compare the public signer pin.
-signer=$(LC_ALL=C "$apksigner" verify --print-certs "$apk" |
-    awk '/^Signer #[0-9]+ certificate SHA-256 digest: / {print $NF}')
-expected_signer=$(cat "$repo/Tools/android-smoke/standalone-public-signer.sha256")
-[[ "$expected_signer" =~ ^[a-f0-9]{64}$ && "$signer" == "$expected_signer" ]] || { echo "Unexpected APK signer." >&2; exit 1; }
+if [[ $probe == false ]]; then
+    test -x "$aapt2"
+    test -x "$apksigner"
+    # Verify the original CI signature; do not re-sign. Compare its public signer pin.
+    signer=$(LC_ALL=C "$apksigner" verify --print-certs "$apk" |
+        awk '/^Signer #[0-9]+ certificate SHA-256 digest: / {print $NF}')
+    expected_signer=$(cat "$repo/Tools/android-smoke/standalone-public-signer.sha256")
+    [[ "$expected_signer" =~ ^[a-f0-9]{64}$ && "$signer" == "$expected_signer" ]] || {
+        echo "Unexpected APK signer." >&2; exit 1;
+    }
+fi
 
 tmp=$(mktemp -d "${RUNNER_TEMP:?}/standalone-android.XXXXXXXX")
 stage="AVD provisioning"
@@ -37,9 +53,10 @@ cleanup() {
     # Report only controlled labels; raw provisioning, guest and app logs stay private.
     if (( result != 0 )); then
         status="FAIL ($stage; exit $result)"
-        printf 'Standalone Android smoke: %s\n' "$status" >&2
+        if [[ -n ${isolation_detail:-} ]]; then status="$status; $isolation_detail"; fi
+        printf '%s: %s\n' "$label" "$status" >&2
     fi
-    printf 'Standalone API 30 / KVM cold start: %s\n' "$status" >>"$GITHUB_STEP_SUMMARY"
+    printf '%s: %s\n' "$label" "$status" >>"$GITHUB_STEP_SUMMARY"
     exit "$result"
 }
 trap cleanup EXIT
@@ -90,6 +107,11 @@ device shell 'test -r /system/lib64/libndk_translation.so'
 source "$repo/Tools/android-smoke/standalone_offline.sh"
 stage="guest network not proven offline"
 standalone_require_offline 30 qemu-api30-eth0
+if [[ $probe == true ]]; then
+    status="PASS (guest identity, ARM bridge, radio flags and routes; no APK)"
+    exit 0
+fi
+isolation_detail=
 stage="signed-out package cold-start check"
 if ! YUMIGRAM_DISPOSABLE_EMULATOR=1 YUMI_LOCAL_ADB_PORT="$chosen_adb_port" ADB="$adb" AAPT2="$aapt2" \
         bash "$repo/Tools/android-smoke/run.sh" "$serial" "$apk" "$tmp/result" >"$tmp/smoke.log" 2>&1; then

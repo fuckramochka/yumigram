@@ -206,7 +206,8 @@ isolation_mode=never
 if [[ $x86 == true ]]; then isolation_mode=qemu-api30-eth0; fi
 stage="verify isolated guest"
 if ! standalone_require_offline 30 "$isolation_mode"; then
-    printf 'Guest offline verification failed (%s). No install attempted.\n' "$stage" >&2
+    printf 'Guest offline verification failed (%s%s). No install attempted.\n' \
+        "$stage" "${isolation_detail:+; $isolation_detail}" >&2
     exit 1
 fi
 for pkg in "$target" "$runner"; do
