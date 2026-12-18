@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="YumiRemoveLocalCacheCopy">Удалить копию из кеша</string>
+    <string name="YumiRemoveLocalCacheCopyExplain">Удалится только файл из кеша приложения. Сообщение и экспортированные копии останутся.</string>
+    <string name="YumiLocalCacheCopyRemoved">Копия удалена из кеша</string>
+    <string name="YumiLocalCacheCopyUnavailable">Копия уже недоступна или сейчас используется.</string>
+</resources>

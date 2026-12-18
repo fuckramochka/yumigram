@@ -4415,6 +4415,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return Integer.toUnsignedLong(playerNum);
     }
 
+    /** A local voice or music decoder, never a cast or video route. */
+    public boolean hasLocalAudioMarkSource(MessageObject track) {
+        return track != null && track == playingMessageObject && (track.isMusic() || track.isVoice())
+                && audioPlayer != null && !downloadingCurrentMessage && !CastSync.isActive()
+                && !ChromecastController.getInstance().isCasting();
+    }
+
     public long getCurrentPosition() {
         if (playingMessageObject == null) return -1;
         return getProgressMs(playingMessageObject);

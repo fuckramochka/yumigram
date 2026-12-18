@@ -10,7 +10,10 @@ package org.telegram.ui.Cells;
 
 import com.exteragram.messenger.badges.UserBadgeSpan;
 import com.exteragram.messenger.badges.UserBadges;
+import org.telegram.messenger.yumigram.style.InterfaceStyle;
+import org.telegram.messenger.yumigram.style.StickerDisplayBounds;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
+import org.telegram.messenger.yumigram.style.UiVariantProfile;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
@@ -3450,6 +3453,276 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return result;
     }
 
+    private MessageObject markGeometryMessage, markMediaTimeMessage;
+    private final android.graphics.RectF markMediaTimeBounds = new android.graphics.RectF();
+    private MessageObject markGestureMessage;
+    private int markPointer = -1;
+    private float markDownX, markDownY, markY;
+    private long markDownTime;
+    private boolean markHoldingTime, markHoldHandled;
+    private int markRenderedCount;
+    private long markTappedMillis = -1;
+    private final float[] renderedMarkX = new float[8];
+    private final long[] renderedMarkMillis = new long[8];
+    private MessageObject markCacheMessage;
+    private long markCacheOwner, markCacheDocument, markCacheDialog;
+    private int markCacheAccount, markCacheId;
+    private long markCacheEpoch, markCacheRevision = -1;
+    private long[] markCacheMillis;
+    private final android.graphics.Paint markPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final Runnable saveAudioMark = () -> {
+        MessageObject message = markGestureMessage;
+        if (!markHoldingTime || message == null || message != currentMessageObject || !isAttachedToWindow()
+                || !canUseAudioMark(message) || animationRunning
+                || (delegate != null && !delegate.canPerformActions())
+                || AndroidUtilities.isAccessibilityScreenReaderEnabled()
+                || org.telegram.ui.CastSync.isActive()) return;
+        if (enqueueLocalAudioMark(message)) markHoldHandled = true;
+    };
+
+    private boolean enqueueLocalAudioMark(MessageObject message) {
+        MessageObject playing = audioMarkPlayingMessage(message);
+        if (playing == null) return false;
+        final int account = message.currentAccount, id = message.getId();
+        final long dialog = message.getDialogId(), document = message.getDocument().id;
+        final long owner = UserConfig.getInstance(account).getClientUserId();
+        final long millis = MediaController.getInstance().getProgressMs(playing);
+        if (owner <= 0 || millis < 0) return false;
+        Utilities.globalQueue.postRunnable(() -> {
+            if (owner <= 0 || UserConfig.getInstance(account).getClientUserId() != owner
+                    || !org.telegram.messenger.yumigram.player.LocalAudioMarks.put(account, owner, dialog, id, document, millis)) return;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!isAttachedToWindow() || currentMessageObject != message
+                        || UserConfig.getInstance(account).getClientUserId() != owner) return;
+                markCacheRevision = -1;
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                invalidate();
+            });
+        });
+        return true;
+    }
+
+    private static final int[] ACC_LOCAL_AUDIO_SEEK = {
+            R.id.acc_action_local_audio_mark_1, R.id.acc_action_local_audio_mark_2,
+            R.id.acc_action_local_audio_mark_3, R.id.acc_action_local_audio_mark_4,
+            R.id.acc_action_local_audio_mark_5, R.id.acc_action_local_audio_mark_6,
+            R.id.acc_action_local_audio_mark_7, R.id.acc_action_local_audio_mark_8
+    };
+    private MessageObject audioMarkAccessibilityMessage;
+    private long[] audioMarkAccessibilityPositions;
+    private long audioMarkAccessibilityOwner;
+
+    static boolean isLocalAudioMarkAccessibilityAction(int action) {
+        if (action == R.id.acc_action_save_local_audio_mark) return true;
+        for (int id : ACC_LOCAL_AUDIO_SEEK) if (action == id) return true;
+        return false;
+    }
+
+    private MessageObject accessibilityAudioMarkPlaying() {
+        MessageObject message = currentMessageObject;
+        if (!isAttachedToWindow() || animationRunning || !canUseAudioMark(message)
+                || (delegate != null && !delegate.canPerformActions()) || org.telegram.ui.CastSync.isActive()) return null;
+        MessageObject playing = audioMarkPlayingMessage(message);
+        return playing != null && MediaController.getInstance().getProgressMs(playing) >= 0 ? playing : null;
+    }
+
+    void addLocalAudioMarkAccessibilityActions(AccessibilityNodeInfo info) {
+        audioMarkAccessibilityMessage = currentMessageObject;
+        audioMarkAccessibilityPositions = null;
+        if (accessibilityAudioMarkPlaying() == null) return;
+        MessageObject message = currentMessageObject;
+        audioMarkAccessibilityOwner = UserConfig.getInstance(message.currentAccount).getClientUserId();
+        if (audioMarkAccessibilityOwner <= 0) return;
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.acc_action_save_local_audio_mark,
+                LocaleController.getString(R.string.AccSaveLocalAudioMark)));
+        if (markCacheMessage != message || markCacheOwner != audioMarkAccessibilityOwner
+                || markCacheRevision != org.telegram.messenger.yumigram.player.LocalAudioMarks.revision()) return;
+        audioMarkAccessibilityPositions = markCacheMillis;
+        if (audioMarkAccessibilityPositions == null) return;
+        long duration = MediaController.getInstance().getDuration();
+        for (int i = 0; i < Math.min(ACC_LOCAL_AUDIO_SEEK.length, audioMarkAccessibilityPositions.length); i++) {
+            long position = audioMarkAccessibilityPositions[i];
+            if (duration <= 0 || position > duration) continue;
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(ACC_LOCAL_AUDIO_SEEK[i],
+                    LocaleController.formatString(R.string.AccSeekLocalAudioMark,
+                            AndroidUtilities.formatDuration((int) (position / 1000), false))));
+        }
+    }
+
+    boolean performLocalAudioMarkAccessibilityAction(int action) {
+        MessageObject playing = accessibilityAudioMarkPlaying();
+        MessageObject message = currentMessageObject;
+        if (playing == null || message != audioMarkAccessibilityMessage || audioMarkAccessibilityOwner <= 0
+                || UserConfig.getInstance(message.currentAccount).getClientUserId() != audioMarkAccessibilityOwner) return false;
+        if (action == R.id.acc_action_save_local_audio_mark) return enqueueLocalAudioMark(message);
+        if (audioMarkAccessibilityPositions == null || markCacheMillis != audioMarkAccessibilityPositions
+                || markCacheRevision != org.telegram.messenger.yumigram.player.LocalAudioMarks.revision()) return false;
+        for (int i = 0; i < Math.min(ACC_LOCAL_AUDIO_SEEK.length, audioMarkAccessibilityPositions.length); i++) {
+            if (action != ACC_LOCAL_AUDIO_SEEK[i]) continue;
+            long position = audioMarkAccessibilityPositions[i];
+            MediaController media = MediaController.getInstance();
+            return media.getDuration() > 0 && position <= media.getDuration() && media.seekToProgressMs(playing, position);
+        }
+        return false;
+    }
+
+    private boolean canUseAudioMark(MessageObject message) {
+        return message != null && message.getId() > 0 && message.eventId == 0 && message.getDocument() != null
+                && message.getDocument().id != 0 && message.getDuration() > 0 && !message.isVoiceOnce()
+                && !message.isSecretMedia() && !message.isEphemeral()
+                && !org.telegram.messenger.DialogObject.isEncryptedDialog(message.getDialogId())
+                && !message.preview && !message.isImportedForward()
+                && (documentAttachType == DOCUMENT_ATTACH_TYPE_AUDIO || documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC);
+    }
+
+    private MessageObject audioMarkPlayingMessage(MessageObject message) {
+        MediaController media = MediaController.getInstance();
+        MessageObject playing = media.getPlayingMessageObject();
+        return media.isPlayingMessage(message) && media.hasLocalAudioMarkSource(playing)
+                && playing.getDocument() != null && playing.getDocument().id == message.getDocument().id ? playing : null;
+    }
+
+    private boolean checkAudioMarkGesture(MotionEvent event) {
+        final int action = event.getActionMasked();
+        final float x = getEventX(event), y = getEventY(event);
+        if (action == MotionEvent.ACTION_DOWN) {
+            removeCallbacks(saveAudioMark);
+            markGestureMessage = currentMessageObject;
+            markPointer = event.getPointerId(0);
+            markDownTime = event.getDownTime();
+            markDownX = x;
+            markDownY = y;
+            markHoldHandled = false;
+            markHoldingTime = false;
+            markTappedMillis = -1;
+            if (markGeometryMessage == currentMessageObject && canUseAudioMark(currentMessageObject)
+                    && audioMarkPlayingMessage(currentMessageObject) != null && !org.telegram.ui.CastSync.isActive()) {
+                markTappedMillis = renderedMarkAt(x, y);
+                markHoldingTime = markMediaTimeMessage == currentMessageObject
+                        && !transitionParams.animateBackgroundBoundsInner && markMediaTimeBounds.contains(x, y);
+                if (markHoldingTime) {
+                    postDelayed(saveAudioMark, android.view.ViewConfiguration.getLongPressTimeout());
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (markGestureMessage != currentMessageObject || markGeometryMessage != currentMessageObject
+                || markDownTime != event.getDownTime()) return false;
+        boolean timestamp = markHoldingTime || markHoldHandled;
+        int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        boolean moved = Math.abs(x - markDownX) > slop || Math.abs(y - markDownY) > slop;
+        if (moved || action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_CANCEL) {
+            removeCallbacks(saveAudioMark);
+            markTappedMillis = -1;
+            if (timestamp) {
+                markHoldingTime = false;
+                markHoldHandled = true; // Do not turn this timestamp stream into a play tap.
+            }
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            removeCallbacks(saveAudioMark);
+            long tapped = markTappedMillis;
+            MessageObject playing = action == MotionEvent.ACTION_UP && tapped >= 0
+                    && event.getPointerId(0) == markPointer && renderedMarkAt(x, y) == tapped
+                    && canUseAudioMark(currentMessageObject) ? audioMarkPlayingMessage(currentMessageObject) : null;
+            markGestureMessage = null;
+            markHoldingTime = markHoldHandled = false;
+            markTappedMillis = -1;
+            MediaController media = MediaController.getInstance();
+            long duration = media.getDuration();
+            if (playing != null && duration > 0 && tapped <= duration
+                    && media.getProgressMs(playing) >= 0 && !org.telegram.ui.CastSync.isActive()) {
+                if (useSeekBarWaveform) seekBarWaveform.onTouch(MotionEvent.ACTION_CANCEL, 0, 0);
+                else seekBar.onTouch(MotionEvent.ACTION_CANCEL, 0, 0);
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                media.seekToProgressMs(playing, tapped);
+                return true;
+            }
+        }
+        return timestamp;
+    }
+
+    private long renderedMarkAt(float x, float y) {
+        if (Math.abs(y - markY) > dp(8)) return -1;
+        float best = dp(7);
+        long target = -1;
+        for (int i = 0; i < markRenderedCount; i++) {
+            float delta = Math.abs(x - renderedMarkX[i]);
+            if (delta <= best) {
+                target = renderedMarkMillis[i];
+                best = delta;
+            }
+        }
+        return target;
+    }
+
+    void setLocalAudioMarkTimeBounds(float x, float y) {
+        if (durationLayout == null || durationLayout.getLineCount() == 0) {
+            markMediaTimeMessage = null;
+            return;
+        }
+        markMediaTimeMessage = currentMessageObject;
+        markMediaTimeBounds.set(x + durationLayout.getLineLeft(0), y,
+                x + durationLayout.getLineRight(0), y + durationLayout.getHeight());
+    }
+
+    private void drawLocalAudioMark(Canvas canvas, float x, float y) {
+        MessageObject message = currentMessageObject;
+        markGeometryMessage = message;
+        markRenderedCount = 0;
+        if (!canUseAudioMark(message) || transitionParams.animateBackgroundBoundsInner) return;
+        int account = message.currentAccount, id = message.getId();
+        long owner = UserConfig.getInstance(account).getClientUserId();
+        long document = message.getDocument().id, dialog = message.getDialogId();
+        long revision = org.telegram.messenger.yumigram.player.LocalAudioMarks.revision();
+        boolean newBinding = markCacheMessage != message || markCacheAccount != account || markCacheOwner != owner
+                || markCacheId != id || markCacheDocument != document || markCacheDialog != dialog;
+        if (newBinding || revision != markCacheRevision) {
+            markCacheMessage = message;
+            markCacheAccount = account;
+            markCacheOwner = owner;
+            markCacheId = id;
+            markCacheDocument = document;
+            markCacheDialog = dialog;
+            if (newBinding) markCacheMillis = null;
+            markCacheRevision = revision;
+            long epoch = ++markCacheEpoch;
+            Utilities.globalQueue.postRunnable(() -> {
+                if (owner <= 0 || UserConfig.getInstance(account).getClientUserId() != owner) return;
+                long[] positions = org.telegram.messenger.yumigram.player.LocalAudioMarks.get(account, owner, dialog, id, document);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (markCacheEpoch != epoch || currentMessageObject != message
+                            || UserConfig.getInstance(account).getClientUserId() != owner) return;
+                    markCacheMillis = positions;
+                    invalidate();
+                });
+            });
+        }
+        if (markCacheMillis == null || markCacheMillis.length == 0) return;
+        int width;
+        if (useSeekBarWaveform) {
+            width = backgroundWidth - dp(92 + (hasLinkPreview ? 10 : 0))
+                    - (int) (dp(34) * getUseTranscribeButtonProgress()) - dp(hasLinkPreview ? 10 : 0);
+        } else {
+            width = seekBar.getWidth();
+            x += dp(24) / 2;
+        }
+        if (width <= 0) return;
+        long duration = audioMarkPlayingMessage(message) != null ? MediaController.getInstance().getDuration() : 0;
+        if (duration <= 0) duration = Math.round(message.getDuration() * 1000d); // Drawing only.
+        if (duration <= 0) return;
+        markY = y + dp(15);
+        markPaint.setColor(getThemedColor(message.isOutOwner() ? Theme.key_chat_outTimeText : Theme.key_chat_inTimeText));
+        for (long millis : markCacheMillis) {
+            if (markRenderedCount >= renderedMarkX.length) break;
+            float center = x + width * (float) Math.min(1d, (double) millis / duration);
+            renderedMarkX[markRenderedCount] = center;
+            renderedMarkMillis[markRenderedCount++] = millis;
+            canvas.drawRoundRect(center - dp(1), markY - dp(6), center + dp(1), markY + dp(6), dp(1), dp(1), markPaint);
+        }
+    }
+
     private boolean checkAudioMotionEvent(MotionEvent event) {
         if (documentAttachType != DOCUMENT_ATTACH_TYPE_AUDIO && documentAttachType != DOCUMENT_ATTACH_TYPE_MUSIC && (documentAttachType != DOCUMENT_ATTACH_TYPE_ROUND || documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND && currentMessageObject != null && !currentMessageObject.isVoiceTranscriptionOpen())) {
             return false;
@@ -4392,6 +4665,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         if (checkTextSelection(event)) {
+            return true;
+        }
+        if (!AndroidUtilities.isAccessibilityScreenReaderEnabled() && checkAudioMarkGesture(event)) {
             return true;
         }
 
@@ -5843,6 +6119,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        removeCallbacks(saveAudioMark);
+        markGestureMessage = markGeometryMessage = markMediaTimeMessage = markCacheMessage = audioMarkAccessibilityMessage = null;
+        audioMarkAccessibilityPositions = null;
+        markCacheEpoch++;
+
 
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -9055,6 +9336,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     } else {
                         maxHeight = maxWidth = (int) (Math.min(getParentWidth(), AndroidUtilities.displaySize.y) * 0.5f);
                     }
+                    boolean standaloneSticker = !messageObject.preview && !messageObject.isAnimatedEmoji()
+                            && !messageObject.isDice() && (messageObject.type == MessageObject.TYPE_STICKER
+                            || messageObject.type == MessageObject.TYPE_ANIMATED_STICKER);
+                    boolean compactDensity = UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM
+                            && UiStyleManager.profile().density == UiVariantProfile.Density.COMPACT;
+                    maxWidth = StickerDisplayBounds.maxSide(maxWidth, compactDensity, standaloneSticker);
+                    maxHeight = StickerDisplayBounds.maxSide((int) maxHeight, compactDensity, standaloneSticker);
                     String filter;
                     if (messageObject.isAnimatedEmoji() || messageObject.isDice()) {
                         float zoom = MessagesController.getInstance(currentAccount).config.animatedEmojisZoom.get();
@@ -13206,6 +13494,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
             }
             canvas.restore();
+            drawLocalAudioMark(canvas, useSeekBarWaveform ? seekBarX + dp(13) - seekBarWaveformTranslateX : seekBarX,
+                    seekBarY + yoffset);
 
             float transcribeAlpha = getUseTranscribeButtonProgress();
             float playingRoundAlpha = 0;

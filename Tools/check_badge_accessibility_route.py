@@ -51,6 +51,10 @@ public class RouteCheck {
         static boolean isReplyUser(TLRPC.User u){return u.id==1271266957;}
         static boolean isService(long id){return id==777000;}
     }
+    static final boolean AUDIO_ROUTED = LOCAL_AUDIO_AVAILABLE;
+    static final class ChatMessageCell {
+        static boolean isLocalAudioMarkAccessibilityAction(int action){return action==81;}
+    }
     static final class UserBadgeSpan {
         static boolean isBadgeAccessibilityAction(int action){return action==42;}
         long id=31;
@@ -68,7 +72,13 @@ public class RouteCheck {
     Tap yumigramBadgeTap=new Tap();
     boolean drawNameLayout=true;
     Object nameLayout=new Object();
-    int opened=0;
+    int opened=0, sought=0;
+    boolean canSeek=true;
+    boolean performLocalAudioMarkAccessibilityAction(int action){
+        if(!canSeek||action!=81)return false;
+        sought++;
+        return true;
+    }
     ROUTING
     AUTHOR
     BINDING
@@ -95,6 +105,13 @@ public class RouteCheck {
         require(view.advertise(PROFILE)&&view.perform(PROFILE,42),"legacy route preserved");
         Build.VERSION.SDK_INT=34;
         require(!view.perform(HOST_VIEW_ID,16),"ordinary click not claimed by the badge");
+        if(AUDIO_ROUTED){
+            require(view.perform(HOST_VIEW_ID,81),"local audio action routed on the real host");
+            require(!view.perform(PROFILE,81),"local audio action cannot route through author node");
+            view.canSeek=false;
+            require(!view.perform(HOST_VIEW_ID,81),"host forwards the action outcome, not unconditional success");
+            require(view.sought==1,"only the approved host action reached the audio route");
+        }
         for(long id:new long[]{0,2666000,777000,489000,489001,1271266957}){
             view.currentUser.id=id;
             view.yumigramAuthorBadge.id=id;
@@ -120,5 +137,6 @@ public class RouteCheck {
 with tempfile.TemporaryDirectory() as tmp:
     test = Path(tmp) / "RouteCheck.java"
     text = harness.replace("ROUTING", routing).replace("AUTHOR", author).replace("BINDING", binding).replace("DISPATCH", dispatch)
+    text = text.replace("LOCAL_AUDIO_AVAILABLE", str("isLocalAudioMarkAccessibilityAction" in dispatch).lower())
     test.write_text(text)
     subprocess.run(["java", str(test)], check=True)

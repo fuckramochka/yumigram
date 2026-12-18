@@ -100,6 +100,9 @@ public final class YumiMusicPlayer extends Dialog implements
 
     private LinearLayout metaRow;
     private TextView title, artist, elapsed, remaining;
+    private long[] localMarks = new long[0];
+    private long localMarkGeneration;
+    private long localMarkDuration = -1;
     private LinearLayout timesRow;
     private TextView qualityChip, speedChip, eqChip, sleepChip, scrubHint;
     private ImageView favorite, moreBtn, play, shuffle, repeat;
@@ -355,6 +358,18 @@ public final class YumiMusicPlayer extends Dialog implements
                 clearScrubHint();
                 commitSeek(scrubGesture.finish(song, media.getPlayingMessageObject()), progress);
             }
+            @Override public void onFinishLocalMark(long millis, float fraction) {
+                clearScrubHint();
+                if (!seekLocalMark(scrubGesture.finish(song, media.getPlayingMessageObject()), millis)) {
+                    restoreScrubPosition();
+                }
+            }
+            @Override public boolean canSeekLocalMark(long millis) {
+                return isLocalMarkAvailable(song, millis);
+            }
+            @Override public boolean onAccessibilityLocalMark(long millis) {
+                return !seek.isDragging() && seekLocalMark(song, millis);
+            }
             @Override public boolean canSeek() {
                 return TrackSeekGesture.isCurrent(song, song, media.getPlayingMessageObject())
                         && song.getDuration() > 0;
@@ -375,6 +390,26 @@ public final class YumiMusicPlayer extends Dialog implements
         body.addView(timesRow, -1, dp(18));
         elapsed = tabularLabel(c, "0:00", 12, ColorUtils.setAlphaComponent(ink, 165));
         elapsed.setTypeface(Typeface.DEFAULT_BOLD);
+        elapsed.setOnLongClickListener(v -> markElapsed());
+        elapsed.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.removeAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK);
+                long current = isEligibleLocalTrack(song) ? media.getProgressMs(song) : -1;
+                boolean available = !seek.isDragging() && isLocalMarkAvailable(song, current);
+                info.setLongClickable(available);
+                if (available) {
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                            android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK,
+                            org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.AccSaveLocalAudioMark)));
+                }
+            }
+
+            @Override public boolean performAccessibilityAction(View host, int action, android.os.Bundle args) {
+                if (action == android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK) return markElapsed();
+                return super.performAccessibilityAction(host, action, args);
+            }
+        });
         timesRow.addView(elapsed, -2, -2);
 
         scrubHint = label(c, "", 11, ColorUtils.setAlphaComponent(ink, 210));
@@ -591,6 +626,83 @@ public final class YumiMusicPlayer extends Dialog implements
     private void clearScrubHint() {
         scrubHint.setVisibility(View.INVISIBLE);
         if (animate) timesRow.animate().translationY(0f).setDuration(180).start();
+    }
+
+    private boolean isEligibleLocalTrack(MessageObject target) {
+        return UserConfig.selectedAccount == selectedAccountAtOpen
+                && TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())
+                && target.currentAccount == selectedAccountAtOpen
+                && target.getId() > 0 && target.getDocument() != null && target.getDocument().id > 0
+                && !target.preview && !target.isImportedForward()
+                && !org.telegram.messenger.DialogObject.isEncryptedDialog(target.getDialogId())
+                && !target.isSecretMedia() && !target.isEphemeral() && !target.isVoiceOnce() && !target.isRoundOnce();
+    }
+
+    private boolean isLocalMarkAvailable(MessageObject target, long millis) {
+        if (millis < 0 || !isShowing() || !isEligibleLocalTrack(target)
+                || media.getLocalMusicSource(target) == 0) return false;
+        long duration = media.getDuration();
+        return duration > 0 && millis <= duration;
+    }
+
+    private boolean seekLocalMark(MessageObject target, long millis) {
+        if (!isLocalMarkAvailable(target, millis) || !media.seekToProgressMs(target, millis)
+                || !TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())) return false;
+        positionClock.anchor(millis, SystemClock.uptimeMillis());
+        updateTimestamps(millis, true);
+        if (mode == 1) lyrics.update(millis);
+        return true;
+    }
+
+    private boolean markElapsed() {
+        MessageObject target = song;
+        if (!isShowing() || seek.isDragging() || !isEligibleLocalTrack(target)) return false;
+        long current = media.getProgressMs(target);
+        if (!isLocalMarkAvailable(target, current)) return false;
+        queueLocalMarks(target, current);
+        return true;
+    }
+
+    private void loadLocalMark(MessageObject target) {
+        localMarks = new long[0];
+        localMarkDuration = -1;
+        seek.setLocalMarks(new float[0], new long[0]);
+        queueLocalMarks(target, -1);
+    }
+
+    private void queueLocalMarks(MessageObject target, long current) {
+        long generation = ++localMarkGeneration;
+        if (target == null || target.getDocument() == null || target.isSecretMedia()
+                || org.telegram.messenger.DialogObject.isEncryptedDialog(target.getDialogId())) return;
+        int account = target.currentAccount, id = target.getId();
+        long owner = UserConfig.getInstance(account).getClientUserId();
+        long dialog = target.getDialogId(), document = target.getDocument().id;
+        if (owner <= 0) return;
+        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+            if (current >= 0) org.telegram.messenger.yumigram.player.LocalAudioMarks.put(
+                    account, owner, dialog, id, document, current);
+            long[] values = org.telegram.messenger.yumigram.player.LocalAudioMarks.get(
+                    account, owner, dialog, id, document);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!isShowing() || generation != localMarkGeneration || !isEligibleLocalTrack(target)
+                        || UserConfig.selectedAccount != selectedAccountAtOpen
+                        || owner != UserConfig.getInstance(account).getClientUserId()) return;
+                localMarks = values;
+                localMarkDuration = -1;
+                refreshLocalMark(media.getDuration());
+            });
+        });
+    }
+
+    private void refreshLocalMark(long duration) {
+        if (localMarkDuration == duration) return;
+        localMarkDuration = duration;
+        float[] marks = new float[localMarks.length];
+        int count = 0;
+        if (duration > 0) for (long value : localMarks) {
+            if (value <= duration) marks[count++] = (float) (value / (double) duration);
+        }
+        seek.setLocalMarks(java.util.Arrays.copyOf(marks, count), java.util.Arrays.copyOf(localMarks, count));
     }
 
     private boolean commitSeek(MessageObject target, float progress) {
@@ -946,6 +1058,8 @@ public final class YumiMusicPlayer extends Dialog implements
         }
         repository.cancel();
         song = current;
+        loadLocalMark(song);
+        refreshLocalMark(media.getDuration());
         positionClock.reset(SystemClock.uptimeMillis());
         info = media.getAudioInfo();
         lyricsRequested = false;
@@ -1051,6 +1165,7 @@ public final class YumiMusicPlayer extends Dialog implements
 
     private void syncPositionFromPlayer(boolean forceTime) {
         if (!TrackSeekGesture.isCurrent(song, song, media.getPlayingMessageObject())) return;
+        refreshLocalMark(media.getDuration());
         long pos = positionClock.anchor(media.getProgressMs(song), SystemClock.uptimeMillis());
         seek.setBuffering(media.isAudioBuffering() || media.isDownloadingCurrentMessage());
         if (!seek.isDragging()) {
@@ -1087,6 +1202,7 @@ public final class YumiMusicPlayer extends Dialog implements
         if (now != song) bind(now);
         long uptime = SystemClock.uptimeMillis();
         boolean buffering = media.isAudioBuffering() || media.isDownloadingCurrentMessage();
+        refreshLocalMark(media.getDuration());
         long maxMs = displayedDurationMs();
         long interpolatedMs = positionClock.frame(uptime, !buffering && !media.isMessagePaused(),
                 media.getPlaybackSpeed(true), () -> media.getProgressMs(now));
@@ -1111,6 +1227,7 @@ public final class YumiMusicPlayer extends Dialog implements
         // before it attaches, then start the frame loop only once it is showing.
         if (UserConfig.selectedAccount != selectedAccountAtOpen) return;
         super.show();
+        loadLocalMark(song);
         syncFrameTicker();
     }
 
@@ -1147,6 +1264,7 @@ public final class YumiMusicPlayer extends Dialog implements
     }
 
     @Override protected void onStop() {
+        localMarkGeneration++;
         seek.cancelScrub();
         scrubGesture.cancel();
         frameRunning = false;

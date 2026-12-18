@@ -253,7 +253,10 @@ class ChatMessageAudio {
         }
 
         canvas.save();
-        canvas.translate(tx + cell.timeAudioX, dp(57) + cell.namesOffset + cell.getMediaOffsetY());
+        float durationX = tx + cell.timeAudioX;
+        float durationY = dp(57) + cell.namesOffset + cell.getMediaOffsetY();
+        cell.setLocalAudioMarkTimeBounds(durationX, durationY);
+        canvas.translate(durationX, durationY);
         cell.durationLayout.draw(canvas);
         canvas.restore();
 
@@ -369,7 +372,10 @@ class ChatMessageAudio {
 
     void drawVoiceDuration(Canvas canvas, int timeAudioX, float yoffset) {
         canvas.save();
-        canvas.translate(timeAudioX, dp(44) + cell.namesOffset + cell.getMediaOffsetY() + yoffset);
+        float durationX = timeAudioX;
+        float durationY = dp(44) + cell.namesOffset + cell.getMediaOffsetY() + yoffset;
+        cell.setLocalAudioMarkTimeBounds(durationX, durationY);
+        canvas.translate(durationX, durationY);
         cell.durationLayout.draw(canvas);
         canvas.restore();
 

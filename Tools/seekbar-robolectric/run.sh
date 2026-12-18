@@ -16,6 +16,16 @@ for archive in "$YUMI_ROBO_DEPS"/*.aar "$YUMI_ANDROIDX_CORE_AAR"; do
     unzip -p "$archive" classes.jar > "$work/aar/$name.jar"
 done
 cp="$YUMI_ROBO_DEPS/*:$work/aar/*:$YUMI_ANDROID_JAR"
+if [[ ${1:-} == --storage-marks ]]; then
+    [[ $# == 1 ]]
+    "${JAVAC:-javac}" -J-Xmx350m --release 17 -cp "$cp" -d "$work/classes" \
+        "$root/Tools/seekbar-robolectric/mark-stubs/"*.java \
+        "$root/TMessagesProj/src/main/java/org/telegram/messenger/yumigram/player/LocalAudioMarks.java" \
+        "$root/Tools/seekbar-robolectric/LocalAudioMarksStorageTest.java"
+    "${JAVA:-java}" -Xmx600m -Drobolectric.offline=true -Drobolectric.dependency.dir="$YUMI_ROBO_FRAMEWORKS" \
+        -cp "$work/classes:$cp" org.junit.runner.JUnitCore LocalAudioMarksStorageTest
+    exit
+fi
 if [[ ${1:-} == --hold ]]; then
     shift
     player="$base/YumiMusicPlayer.java"
@@ -59,15 +69,28 @@ if [[ ${1:-} == --dialog ]]; then
 fi
 cat > "$work/AndroidUtilities.java" <<'JAVA'
 package org.telegram.messenger;
-// Only dp(float) is used by YumiSeekBar; this matches production rounding.
+// Display density and test-only time labels; production locales are built separately.
 public final class AndroidUtilities {
     public static float density = 1;
     public static int dp(float value) {
         if (value == 0) return 0;
         return (int) Math.ceil(density * value);
     }
+    public static String formatDuration(int seconds, boolean ignored) {
+        return String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+    }
 }
 JAVA
+resource_stubs=("$root/Tools/seekbar-robolectric/mark-stubs/R.java" "$root/Tools/seekbar-robolectric/mark-stubs/LocaleController.java")
+if [[ ${1:-} == --mark-gesture && $# == 1 ]]; then
+    "${JAVAC:-javac}" -J-Xmx350m --release 17 -cp "$cp" -d "$work/classes" \
+        "${resource_stubs[@]}" "$work/AndroidUtilities.java" "$base/SeekBarInput.java" "$base/YumiSeekBar.java" \
+        "$root/Tools/seekbar-robolectric/YumiPlayerMarkSeekRobolectricTest.java" \
+        "$root/Tools/seekbar-robolectric/MarkAccessibilityTest.java"
+    "${JAVA:-java}" -Xmx600m -Drobolectric.offline=true -Drobolectric.dependency.dir="$YUMI_ROBO_FRAMEWORKS" \
+        -cp "$work/classes:$cp" org.junit.runner.JUnitCore org.telegram.ui.music.YumiPlayerMarkSeekRobolectricTest org.telegram.ui.music.MarkAccessibilityTest
+    exit
+fi
 if [[ $# == 1 ]]; then
     git -C "$root" show "$1:TMessagesProj/src/main/java/org/telegram/ui/music/YumiSeekBar.java" > "$work/YumiSeekBar.java"
     seekbar="$work/YumiSeekBar.java"
@@ -78,7 +101,7 @@ else
     exit 2
 fi
 "${JAVAC:-javac}" -J-Xmx350m --release 17 -cp "$cp" -d "$work/classes" \
-    "$work/AndroidUtilities.java" "$base/SeekBarInput.java" "$seekbar" \
+    "${resource_stubs[@]}" "$work/AndroidUtilities.java" "$base/SeekBarInput.java" "$seekbar" \
     "$root/TMessagesProj_AppTests/src/androidTest/java/org/telegram/ui/YumiSeekBarInputTest.java" \
     "$root/Tools/seekbar-robolectric/YumiSeekBarRobolectricTest.java"
 "${JAVA:-java}" -Xmx600m -Drobolectric.offline=true -Drobolectric.dependency.dir="$YUMI_ROBO_FRAMEWORKS" \

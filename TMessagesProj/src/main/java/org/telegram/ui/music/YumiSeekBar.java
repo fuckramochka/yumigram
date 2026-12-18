@@ -8,6 +8,8 @@ import android.os.SystemClock;
 import android.view.*;
 import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.core.graphics.ColorUtils;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 /**
@@ -22,14 +24,28 @@ final class YumiSeekBar extends View {
         void onStartScrub();
         void onScrub(float progress, float precisionScale);
         void onFinishScrub(float progress);
+        default void onFinishLocalMark(long millis, float fraction) { onFinishScrub(fraction); }
         default void onCancelScrub() {}
         default boolean canSeek() { return true; }
+        default boolean canSeekLocalMark(long millis) { return false; }
+        default boolean onAccessibilityLocalMark(long millis) { return false; }
         default boolean onAccessibilitySeek(float progress) {
             onStartScrub();
             onFinishScrub(progress);
             return true;
         }
     }
+
+    private static final int[] LOCAL_MARK_ACTIONS = {
+        R.id.acc_action_local_audio_mark_1,
+        R.id.acc_action_local_audio_mark_2,
+        R.id.acc_action_local_audio_mark_3,
+        R.id.acc_action_local_audio_mark_4,
+        R.id.acc_action_local_audio_mark_5,
+        R.id.acc_action_local_audio_mark_6,
+        R.id.acc_action_local_audio_mark_7,
+        R.id.acc_action_local_audio_mark_8
+    };
 
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bufferPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -42,6 +58,38 @@ final class YumiSeekBar extends View {
 
     private Listener listener;
     private float progress;
+    private float[] localMarks = new float[0];
+    private int targetMark;
+    private long[] localMarkTimes = new long[0];
+    private long[] advertisedLocalMarkTimes;
+    private boolean tapOnMark;
+    private float downX;
+    private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    void setLocalMarks(float[] fractions, long[] millis) {
+        localMarks = fractions;
+        localMarkTimes = millis;
+        advertisedLocalMarkTimes = null;
+        tapOnMark = false;
+        invalidate();
+    }
+
+    private float markX(float fraction, int width) {
+        return Math.max(dp(2), Math.min(width - dp(2), fraction * width));
+    }
+
+    private int nearestMark(float x, int width) {
+        int chosen = -1;
+        float distance = dp(8);
+        for (int i = 0; i < localMarks.length; i++) {
+            float dx = Math.abs(x - markX(localMarks[i], width));
+            if (dx <= distance) {
+                distance = dx;
+                chosen = i;
+            }
+        }
+        return chosen;
+    }
     private float bufferedProgress;
     private float expandFraction;
     private final SeekBarInput input = new SeekBarInput();
@@ -134,6 +182,9 @@ final class YumiSeekBar extends View {
                 startProgress = progress;
                 lastTouchX = event.getX(downIndex);
                 startTouchY = event.getY(downIndex);
+                downX = lastTouchX;
+                targetMark = nearestMark(downX, w);
+                tapOnMark = targetMark >= 0;
                 lastPrecision = 1f;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 progress = Math.max(0f, Math.min(1f, lastTouchX / w));
@@ -158,6 +209,7 @@ final class YumiSeekBar extends View {
                     return true;
                 }
                 float dy = Math.abs(event.getY(pointerIndex) - startTouchY);
+                if (dy > dp(8) || Math.abs(event.getX(pointerIndex) - downX) > dp(8)) tapOnMark = false;
                 float precision = dy > dp(90) ? 0.25f : (dy > dp(45) ? 0.5f : 1f);
                 if (precision != lastPrecision) {
                     lastPrecision = precision;
@@ -185,7 +237,14 @@ final class YumiSeekBar extends View {
                 }
                 input.cancel();
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-                if (listener != null) listener.onFinishScrub(progress);
+                boolean onMark = tapOnMark && targetMark >= 0 && targetMark < localMarks.length
+                        && Math.abs(event.getX() - downX) <= dp(8) && Math.abs(event.getY() - startTouchY) <= dp(8);
+                if (onMark) progress = localMarks[targetMark];
+                tapOnMark = false;
+                if (listener != null) {
+                    if (onMark) listener.onFinishLocalMark(localMarkTimes[targetMark], progress);
+                    else listener.onFinishScrub(progress);
+                }
                 performClick();
                 invalidate();
                 return true;
@@ -254,6 +313,12 @@ final class YumiSeekBar extends View {
             canvas.drawRoundRect(rect, radius, radius, progressPaint);
         }
 
+        for (float mark : localMarks) {
+            markPaint.setColor(dark ? 0xFF161622 : 0xFFF9F8FF);
+            canvas.drawCircle(markX(mark, w), h * .5f, dp(4), markPaint);
+            markPaint.setColor(ink);
+            canvas.drawCircle(markX(mark, w), h * .5f, dp(2), markPaint);
+        }
         if (needsNextFrame && isAttachedToWindow() && getVisibility() == VISIBLE) {
             postInvalidateOnAnimation();
         }
@@ -267,6 +332,18 @@ final class YumiSeekBar extends View {
                 AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, 0f, 1f, progress));
         if (Build.VERSION.SDK_INT >= 24) {
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
+        }
+        advertisedLocalMarkTimes = null;
+        if (!isDragging()) {
+            advertisedLocalMarkTimes = localMarkTimes;
+            for (int i = 0; i < Math.min(localMarkTimes.length, LOCAL_MARK_ACTIONS.length); i++) {
+                long millis = localMarkTimes[i];
+                if (!listener.canSeekLocalMark(millis)) continue;
+                String stamp = org.telegram.messenger.AndroidUtilities.formatDuration(
+                        (int) Math.min(Integer.MAX_VALUE, millis / 1000L), false);
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(LOCAL_MARK_ACTIONS[i],
+                        LocaleController.formatString(R.string.AccSeekLocalAudioMark, stamp)));
+            }
         }
         if (progress < 1f) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
         if (progress > 0f) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
@@ -285,6 +362,14 @@ final class YumiSeekBar extends View {
     }
 
     @Override public boolean performAccessibilityAction(int action, Bundle arguments) {
+        for (int i = 0; i < LOCAL_MARK_ACTIONS.length; i++) {
+            if (action == LOCAL_MARK_ACTIONS[i]) {
+                return isEnabled() && !isDragging() && listener != null
+                        && advertisedLocalMarkTimes == localMarkTimes && i < localMarkTimes.length
+                        && listener.canSeekLocalMark(localMarkTimes[i])
+                        && listener.onAccessibilityLocalMark(localMarkTimes[i]);
+            }
+        }
         boolean set = Build.VERSION.SDK_INT >= 24
                 && action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId();
         boolean forward = action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
@@ -307,6 +392,7 @@ final class YumiSeekBar extends View {
     }
 
     @Override protected void onDetachedFromWindow() {
+        advertisedLocalMarkTimes = null;
         cancelScrub();
         super.onDetachedFromWindow();
     }

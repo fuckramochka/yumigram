@@ -439,6 +439,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
 
             if ((cell.currentMessageObject.isVoice() || cell.currentMessageObject.isRoundVideo() || cell.currentMessageObject.isMusic()) && MediaController.getInstance().isPlayingMessage(cell.currentMessageObject)) {
                 cell.seekBarAccessibilityDelegate.onInitializeAccessibilityNodeInfoInternal(info);
+                cell.addLocalAudioMarkAccessibilityActions(info);
             }
 
             if (cell.useTranscribeButton && cell.transcribeButton != null) {
@@ -911,6 +912,9 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
 
     @Override
     public boolean performAction(int virtualViewId, int action, Bundle arguments) {
+        if (ChatMessageCell.isLocalAudioMarkAccessibilityAction(action)) {
+            return virtualViewId == HOST_VIEW_ID && cell.performLocalAudioMarkAccessibilityAction(action);
+        }
         if (UserBadgeSpan.isBadgeAccessibilityAction(action)) {
             return isBadgeActionNode(virtualViewId) && cell.performYumigramBadgeAccessibilityAction(action);
         }

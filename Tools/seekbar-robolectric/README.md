@@ -77,3 +77,19 @@ the brief hint and generation guards, track replacement, and dialog dismissal.
 `bash ./run.sh --hold 3a606568` is a deliberate red baseline: the View reports
 the accessibility action consumed, but the playhead is unchanged. Neither
 replay tests a real audio decoder or a physical TalkBack session.
+
+## Device-only audio position marks
+
+With the same dependencies, run `bash ./run.sh --storage-marks` and
+`bash ./run.sh --mark-gesture`. The first runs AtomicFile with the Android API 30
+runtime and substitutes only application context/account configuration; it
+checks owner isolation, exclusion from backup and bounded marks. The second
+dispatches taps, a drag and cancellation on the production seekbar and asserts
+exact mark milliseconds in both layout directions. Neither exercises the full
+player, chat touch ownership, a real decoder, Cast or a signed-in account.
+
+The mark-gesture replay also checks the accessibility actions on the real
+seekbar View: only action-eligible marks are listed, the selected action sends
+exact milliseconds, and an action issued after the mark set changes is rejected
+until a fresh node snapshot is built. Fake labels/IDs are test resource stubs.
+The in-chat controls and TalkBack service still require an installed app check.

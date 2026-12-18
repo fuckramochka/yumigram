@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="YumiRemoveLocalCacheCopy">Remove cached copy</string>
+    <string name="YumiRemoveLocalCacheCopyExplain">Only the app\'s cached file will be removed. The message and exported copies will stay.</string>
+    <string name="YumiLocalCacheCopyRemoved">Cached copy removed</string>
+    <string name="YumiLocalCacheCopyUnavailable">The cached copy is no longer available or is in use.</string>
+</resources>

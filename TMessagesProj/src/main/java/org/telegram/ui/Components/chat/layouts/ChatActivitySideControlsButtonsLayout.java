@@ -66,6 +66,7 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
     private final ButtonHolder[] buttonHolders = new ButtonHolder[BUTTONS_COUNT];
     private final ButtonPendingState[] pendingStates = new ButtonPendingState[BUTTONS_COUNT];
 
+    private boolean pageDownReturnsToReadingPosition;
     private ButtonOnClickListener onClickListener;
     private ButtonOnLongClickListener onLongClickListener;
 
@@ -133,6 +134,19 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
         if (holder != null) {
             holder.button.showLoading(loading, animated);
         }
+    }
+
+    public void setPageDownReturnsToReadingPosition(boolean value) {
+        if (pageDownReturnsToReadingPosition == value) return;
+        pageDownReturnsToReadingPosition = value;
+        ButtonHolder holder = buttonHolders[BUTTON_PAGE_DOWN];
+        if (holder != null) holder.button.setContentDescription(getButtonDescription(BUTTON_PAGE_DOWN));
+    }
+
+    private String getButtonDescription(int buttonId) {
+        return buttonId == BUTTON_PAGE_DOWN && pageDownReturnsToReadingPosition
+                ? LocaleController.getString(R.string.YumiReturnToReadingPosition)
+                : buttonDescriptions[buttonId];
     }
 
     public boolean isButtonVisible(final int buttonId) {
@@ -240,7 +254,7 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
             button.setPivotX(dp(size / 2f));
             button.setPivotY(dp(size / 2f + 8));
             button.setVisibility(GONE);
-            button.setContentDescription(buttonDescriptions[buttonId]);
+            button.setContentDescription(getButtonDescription(buttonId));
             button.setOnClickListener(v -> {
                 if (onClickListener != null) {
                     onClickListener.onClick(buttonId, v);

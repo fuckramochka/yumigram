@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="AccSaveLocalAudioMark">Save audio position</string>
+    <string name="AccSeekLocalAudioMark">Jump to audio mark at %1$s</string>
+    <item type="id" name="acc_action_save_local_audio_mark" />
+    <item type="id" name="acc_action_local_audio_mark_1" />
+    <item type="id" name="acc_action_local_audio_mark_2" />
+    <item type="id" name="acc_action_local_audio_mark_3" />
+    <item type="id" name="acc_action_local_audio_mark_4" />
+    <item type="id" name="acc_action_local_audio_mark_5" />
+    <item type="id" name="acc_action_local_audio_mark_6" />
+    <item type="id" name="acc_action_local_audio_mark_7" />
+    <item type="id" name="acc_action_local_audio_mark_8" />
+</resources>

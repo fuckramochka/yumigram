@@ -1277,6 +1277,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_REPLY = 8;
     public final static int OPTION_ADD_TO_STICKERS_OR_MASKS = 9;
     private static final int OPTION_YUMI_MUSIC = 72001;
+    private static final int OPTION_YUMI_REMOVE_LOCAL_CACHE = 72002;
     public final static int OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC = 10;
     public final static int OPTION_ADD_TO_GIFS = 11;
     public final static int OPTION_EDIT = 12;
@@ -11537,6 +11538,9 @@ public class ChatActivity extends BaseFragment implements
     private void clearPinnedReadingAnchor() {
         pinnedReadingAnchor = null;
         loadingPinnedReadingAnchor = null;
+        if (sideControlsButtonsLayout != null) {
+            sideControlsButtonsLayout.setPageDownReturnsToReadingPosition(false);
+        }
     }
 
     private void jumpFromPinnedStrip(int target, int nextPinned) {
@@ -18515,8 +18519,12 @@ public class ChatActivity extends BaseFragment implements
         if (sideControlsButtonsLayout == null) {
             return;
         }
-        boolean show = (canShowPagedownButton || pinnedReadingAnchor != null
-                && pinnedReadingAnchor.belongsTo(currentAccount, getUserConfig().getClientUserId(), dialog_id, getTopicId()) && !searching) && !hasTextSelection() && !chatActivityEnterView.isRecordingAudioVideo() && !isInsideContainer && (!searching || getMediaDataController().searchResultMessages.isEmpty());
+        boolean returnsToReadingPosition = pinnedReadingAnchor != null && !searching
+                && pinnedReadingAnchor.belongsTo(currentAccount, getUserConfig().getClientUserId(), dialog_id, getTopicId());
+        sideControlsButtonsLayout.setPageDownReturnsToReadingPosition(returnsToReadingPosition);
+        boolean show = (canShowPagedownButton || returnsToReadingPosition) && !hasTextSelection()
+                && !chatActivityEnterView.isRecordingAudioVideo() && !isInsideContainer
+                && (!searching || getMediaDataController().searchResultMessages.isEmpty());
         if (show) {
             if (animated && (openAnimationStartTime == 0 || SystemClock.elapsedRealtime() < openAnimationStartTime + 150)) {
                 animated = false;
@@ -35327,6 +35335,47 @@ public class ChatActivity extends BaseFragment implements
         MediaController.saveFile(path, getParentActivity(), messageObject.isVideo() ? 1 : 0, null, null);
     }
 
+    private File privateCacheCopyForMessage(MessageObject message) {
+        if (message == null || currentEncryptedChat != null || message.currentAccount != currentAccount
+                || message.getId() <= 0 || !message.isSent() || message.isEphemeral() || message.isSecretMedia()
+                || message.isVoiceOnce() || message.isRoundOnce() || message.isSponsored()
+                || message.hasRevealedExtendedMedia() || message.messageOwner == null
+                || !TextUtils.isEmpty(message.messageOwner.attachPath)) return null;
+        TLRPC.MessageMedia media = MessageObject.getMedia(message);
+        if (!(media instanceof TLRPC.TL_messageMediaDocument) && !(media instanceof TLRPC.TL_messageMediaPhoto)) return null;
+        TLRPC.Document document = message.getDocument();
+        if (document != null && !TextUtils.isEmpty(document.localPath)) return null;
+        File cachePath = getFileLoader().getPathToMessage(message.messageOwner, true, true);
+        return getFileLoader().findPrivateCachedAttachment(cachePath.getName());
+    }
+
+    private void confirmRemovePrivateCacheCopy(MessageObject item) {
+        File cache = privateCacheCopyForMessage(item);
+        if (cache == null || getParentActivity() == null) return;
+        final long owner = getUserConfig().getClientUserId();
+        if (owner <= 0) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), themeDelegate);
+        builder.setTitle(getString(R.string.YumiRemoveLocalCacheCopy));
+        builder.setMessage(getString(R.string.YumiRemoveLocalCacheCopyExplain));
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        builder.setPositiveButton(getString(R.string.YumiRemoveLocalCacheCopy), (d, which) -> {
+            if (owner != getUserConfig().getClientUserId()) return;
+            getFileLoader().removePrivateCachedAttachment(cache, owner, removed -> {
+                if (getParentActivity() == null || isFinishing() || owner != getUserConfig().getClientUserId()) return;
+                if (removed) {
+                    item.checkMediaExistance();
+                    updateVisibleRows();
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.done,
+                            getString(R.string.YumiLocalCacheCopyRemoved)).show();
+                } else {
+                    BulletinFactory.of(this).createErrorBulletin(
+                            getString(R.string.YumiLocalCacheCopyUnavailable)).show();
+                }
+            });
+        });
+        showDialog(builder.create());
+    }
+
     private void processSelectedOption(int option) {
         if (selectedObject == null || getParentActivity() == null) {
             return;
@@ -35674,6 +35723,9 @@ public class ChatActivity extends BaseFragment implements
             }
             case OPTION_YUMI_MUSIC:
                 org.telegram.ui.music.MusicLibraryDialog.add(getParentActivity(), selectedObject);
+                break;
+            case OPTION_YUMI_REMOVE_LOCAL_CACHE:
+                confirmRemovePrivateCacheCopy(selectedObject);
                 break;
             case OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC: {
                 if (Build.VERSION.SDK_INT >= 23 && (Build.VERSION.SDK_INT <= 28 || BuildVars.NO_SCOPED_STORAGE) && getParentActivity().checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
@@ -48608,6 +48660,14 @@ public class ChatActivity extends BaseFragment implements
                 options.add(OPTION_DELETE);
                 icons.add(deleteIconRes);
             }
+        }
+
+        if (chatMode == MODE_DEFAULT && selectedObjectGroup == null && privateCacheCopyForMessage(selectedObject) != null) {
+            int beforeDelete = options.indexOf(OPTION_DELETE);
+            int index = beforeDelete >= 0 ? beforeDelete : options.size();
+            items.add(index, getString(R.string.YumiRemoveLocalCacheCopy));
+            options.add(index, OPTION_YUMI_REMOVE_LOCAL_CACHE);
+            icons.add(index, R.drawable.msg_clearcache);
         }
 
         if (getMessagesController().config.walletAvailable.get() &&

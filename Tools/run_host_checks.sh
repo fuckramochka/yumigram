@@ -7,6 +7,7 @@ cd "$root"
 java -version
 bash Tools/player-tests/run.sh
 bash Tools/player-tests/run-library.sh
+bash Tools/player-tests/run-private-cache.sh
 sh Tools/profile-tests/run.sh
 python3 Tools/profile-tests/check_profile_toggle.py
 python3 Tools/profile-tests/check_profile_audio_lifecycle.py
@@ -15,6 +16,7 @@ python3 Tools/standard-tests/check_compose_fab_rebuild.py
 python3 Tools/standard-tests/check_folder_recreation.py
 python3 Tools/standard-tests/check_pinned_return.py
 bash Tools/standard-tests/run_studio_swipe.sh
+bash Tools/standard-tests/run_compact_sticker.sh
 sh Tools/artwork-tests/run.sh
 python3 Tools/check_badge_tap.py
 python3 Tools/check_badge_row_visibility.py

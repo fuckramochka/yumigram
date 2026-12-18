@@ -9,12 +9,21 @@ source = (root / "TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java"
 anchor = re.search(r"    private record PinnedReadingAnchor.*?\n    }", source, re.S)[0]
 for guard in (
     "if (returnFromPinnedStrip(inCaseLoading)) return;",
+    "sideControlsButtonsLayout.setPageDownReturnsToReadingPosition(returnsToReadingPosition);",
+    "sideControlsButtonsLayout.setPageDownReturnsToReadingPosition(false);",
     "if (!navigatingPinnedStrip) clearPinnedReadingAnchor();",
     "if (pinnedReadingAnchor == null && chatListView",
     "anchor.messageDialog() == dialog_id ? 0 : 1",
     "chatScrollHelperCallback.bottom = restoreReadingOffset, !restoreReadingOffset",
 ):
     assert guard in source, guard
+layout = (root / "TMessagesProj/src/main/java/org/telegram/ui/Components/chat/layouts/ChatActivitySideControlsButtonsLayout.java").read_text()
+for guard in (
+    "buttonId == BUTTON_PAGE_DOWN && pageDownReturnsToReadingPosition",
+    "LocaleController.getString(R.string.YumiReturnToReadingPosition)",
+    "button.setContentDescription(getButtonDescription(buttonId));",
+):
+    assert guard in layout, guard
 with tempfile.TemporaryDirectory() as dest:
     fixture = Path(dest, "PinnedFixture.java")
     fixture.write_text("class PinnedFixture {\n" + anchor + """
@@ -28,4 +37,4 @@ with tempfile.TemporaryDirectory() as dest:
     }
     """)
     subprocess.run(["java", str(fixture)], check=True)
-print("Pinned return: 8 identity/offset assertions and 5 production routing checks passed")
+print("Pinned return: 8 identity/offset assertions and 10 routing/label checks passed")

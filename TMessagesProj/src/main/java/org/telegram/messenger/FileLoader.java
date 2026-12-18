@@ -1741,6 +1741,49 @@ public class FileLoader extends BaseController {
         return "";
     }
 
+    public File findPrivateCachedAttachment(String attachName) {
+        if (ApplicationLoader.applicationContext == null) return null;
+        try {
+            File[] external = ApplicationLoader.applicationContext.getExternalCacheDirs();
+            File[] roots = new File[(external != null ? external.length : 0) + 1];
+            roots[0] = ApplicationLoader.applicationContext.getCacheDir();
+            if (external != null) System.arraycopy(external, 0, roots, 1, external.length);
+            return org.telegram.messenger.yumigram.storage.PrivateAttachmentCache.find(
+                    checkDirectory(MEDIA_DIR_CACHE), attachName, roots);
+        } catch (SecurityException ignored) {
+            return null;
+        }
+    }
+
+    /** Serialized with active downloads; remove one plain, re-downloadable cache file only. */
+    public void removePrivateCachedAttachment(File approvedCopy, long expectedOwner, Utilities.Callback<Boolean> callback) {
+        fileLoaderQueue.postRunnable(() -> {
+            boolean removed = false;
+            if (approvedCopy != null && expectedOwner > 0
+                    && getUserConfig().getClientUserId() == expectedOwner) {
+                String name = approvedCopy.getName();
+                boolean busy = false;
+                for (FileLoader loader : Instance) {
+                    if (loader != null && (loader.isLoadingFile(name) || loader.loadOperationPaths.containsKey(name))) {
+                        busy = true;
+                        break;
+                    }
+                }
+                MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+                if (!busy && (playing == null || !name.equals(playing.getFileName()))
+                        && approvedCopy.equals(findPrivateCachedAttachment(name))) {
+                    try {
+                        removed = approvedCopy.delete();
+                    } catch (SecurityException ignored) {
+                        // Never use broader permissions or delete a fallback file.
+                    }
+                }
+            }
+            final boolean success = removed;
+            AndroidUtilities.runOnUIThread(() -> callback.run(success));
+        });
+    }
+
     public void deleteFiles(final ArrayList<File> files, final int type) {
         if (files == null || files.isEmpty()) {
             return;

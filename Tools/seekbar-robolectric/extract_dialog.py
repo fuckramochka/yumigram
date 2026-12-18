@@ -71,6 +71,7 @@ final class ProductionDialogSlice extends Dialog implements Choreographer.FrameC
     }
     final int selectedAccountAtOpen;
     final Object song = new Object();
+    private void loadLocalMark(Object current) {} // Covered in the separate mark storage/touch replay.
     boolean paused, frameRunning, showingDuringStart;
     int frames;
     ProductionDialogSlice(Activity activity) {
