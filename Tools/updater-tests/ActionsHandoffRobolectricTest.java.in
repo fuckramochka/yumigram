@@ -1,0 +1,182 @@
+package org.telegram.messenger.yumigram.update;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowPackageManager;
+import org.robolectric.shadows.ShadowSigningInfo;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+
+import static org.junit.Assert.*;
+
+/** Actual launcher method against a shadow PackageManager and intercepted Activity intents. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 30, manifest = Config.NONE)
+public class ActionsHandoffRobolectricTest {
+    public static class ProbeActivity extends Activity {
+        Intent requested;
+        boolean noHandler;
+        @Override public void startActivity(Intent intent) {
+            if (noHandler) throw new ActivityNotFoundException();
+            requested = intent;
+        }
+    }
+
+    private static final class ApplicationLoader {
+        static String packageName;
+        static String getApplicationId() { return packageName; }
+    }
+
+    private static final class FileLog {
+        static void e(String message) {}
+        static void e(String tag, Exception failure) {}
+    }
+
+    private static final class FileProvider {
+        static Uri getUriForFile(Activity activity, String authority, File file) {
+            assertEquals(activity.getPackageName() + ".provider", authority);
+            assertTrue(file.isFile());
+            return Uri.parse("content://" + authority + "/internal_cache/mock.apk");
+        }
+    }
+
+    private static final class Installer {
+        private static final String TAG = "UpdaterFixture";
+        /* PRODUCTION_INSTALLER */
+    }
+
+    @Test
+    public void verifiedActionsMayReplaceEqualVersionButReleaseCannot() throws Exception {
+        try (Probe probe = new Probe()) {
+            probe.archive(7371, probe.activity.getPackageName(), 26, 3);
+            Installer.installApk(probe.activity, probe.file);
+            assertNull("Equal-code stable release must not open an installer", probe.activity.requested);
+            assertEquals(Installer.InstallResult.INSTALLER_OPENED, probe.actions(() -> true));
+            Intent requested = probe.activity.requested;
+            assertEquals(Intent.ACTION_VIEW, requested.getAction());
+            assertEquals("application/vnd.android.package-archive", requested.getType());
+            assertEquals("content", requested.getData().getScheme());
+            assertEquals(probe.activity.getPackageName() + ".provider", requested.getData().getAuthority());
+            assertTrue((requested.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
+            assertEquals(0, requested.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            probe.activity.requested = null;
+            probe.archive(7372, probe.activity.getPackageName(), 26, 3);
+            Installer.installApk(probe.activity, probe.file);
+            assertEquals(Intent.ACTION_VIEW, probe.activity.requested.getAction());
+        }
+    }
+
+    @Test
+    public void permissionHandoffCanBeRetriedAndDoesNotReportInstallation() throws Exception {
+        try (Probe probe = new Probe()) {
+            probe.archive(7371, probe.activity.getPackageName(), 26, 3);
+            probe.packages.setCanRequestPackageInstalls(false);
+            assertEquals(Installer.InstallResult.PERMISSION_SETTINGS_OPENED, probe.actions(() -> true));
+            assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, probe.activity.requested.getAction());
+            assertEquals("package:" + probe.activity.getPackageName(), probe.activity.requested.getDataString());
+            assertEquals(0, probe.activity.requested.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            probe.packages.setCanRequestPackageInstalls(true);
+            assertEquals(Installer.InstallResult.INSTALLER_OPENED, probe.actions(() -> true));
+            assertEquals(Intent.ACTION_VIEW, probe.activity.requested.getAction());
+        }
+    }
+
+    @Test
+    public void incompatibleForeignUnsignedOrOlderPackagesNeverDispatch() throws Exception {
+        try (Probe probe = new Probe()) {
+            probe.archive(7370, probe.activity.getPackageName(), 26, 3);
+            assertEquals(Installer.InstallResult.VERSION_NOT_ALLOWED, probe.actions(() -> true));
+            probe.archive(7371, "org.synthetic.unrelated", 26, 3);
+            assertEquals(Installer.InstallResult.APK_INVALID, probe.actions(() -> true));
+            probe.archive(7371, probe.activity.getPackageName(), 31, 3);
+            assertEquals(Installer.InstallResult.APK_INVALID, probe.actions(() -> true));
+            probe.archive(7371, probe.activity.getPackageName(), 26, 7);
+            assertEquals(Installer.InstallResult.APK_INVALID, probe.actions(() -> true));
+            probe.archive(7371, probe.activity.getPackageName(), 26, -1);
+            assertEquals(Installer.InstallResult.APK_INVALID, probe.actions(() -> true));
+            assertNull(probe.activity.requested);
+        }
+    }
+
+    @Test
+    public void staleGuardAndUnresolvableInstallerEndWithoutASecondLaunch() throws Exception {
+        try (Probe probe = new Probe()) {
+            probe.archive(7371, probe.activity.getPackageName(), 26, 3);
+            AtomicInteger calls = new AtomicInteger();
+            assertEquals(Installer.InstallResult.NOT_AVAILABLE, probe.actions(() -> calls.getAndIncrement() == 0));
+            assertEquals(2, calls.get());
+            assertNull(probe.activity.requested);
+            probe.activity.noHandler = true;
+            assertEquals(Installer.InstallResult.NOT_AVAILABLE, probe.actions(() -> true));
+            assertNull(probe.activity.requested);
+            Files.delete(probe.file.toPath());
+            assertEquals(Installer.InstallResult.APK_CHANGED, probe.actions(() -> true));
+        }
+    }
+
+    private static PackageInfo metadata(long version, String pkg, int minSdk, int signer) {
+        PackageInfo result = new PackageInfo();
+        result.packageName = pkg;
+        result.setLongVersionCode(version);
+        result.applicationInfo = new ApplicationInfo();
+        result.applicationInfo.packageName = pkg;
+        result.applicationInfo.minSdkVersion = minSdk;
+        if (signer >= 0) {
+            result.signingInfo = new SigningInfo();
+            ShadowSigningInfo signing = Shadow.extract(result.signingInfo);
+            signing.setSignatures(new Signature[]{new Signature(new byte[]{(byte) signer})});
+        }
+        return result;
+    }
+
+    private static final class Probe implements AutoCloseable {
+        final ActivityController<ProbeActivity> controller = Robolectric.buildActivity(ProbeActivity.class).setup();
+        final ProbeActivity activity = controller.get();
+        final ShadowPackageManager packages = Shadows.shadowOf(activity.getPackageManager());
+        final File file = Files.createTempFile("yumi-handoff-fixture-", ".apk").toFile();
+
+        Probe() throws Exception {
+            ApplicationLoader.packageName = activity.getPackageName();
+            packages.installPackage(metadata(7371, activity.getPackageName(), 26, 3));
+            packages.setCanRequestPackageInstalls(true);
+        }
+
+        void archive(long version, String appId, int minSdk, int signer) {
+            packages.setPackageArchiveInfo(file.getAbsolutePath(), metadata(version, appId, minSdk, signer));
+        }
+
+        Installer.InstallResult actions(BooleanSupplier current) {
+            // Trusted-artifact binding and digest are covered by the pure production/flow checks.
+            return Installer.launchInstaller(activity, file, true, current);
+        }
+
+        @Override public void close() throws IOException {
+            Files.deleteIfExists(file.toPath());
+            controller.close();
+        }
+    }
+}

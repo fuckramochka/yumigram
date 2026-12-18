@@ -24,21 +24,23 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.security.MessageDigest;
+import java.lang.ref.WeakReference;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
  * Developer update channel: installs an APK from the latest successful GitHub Actions
@@ -173,10 +175,41 @@ public class YumiDevUpdateManager {
         void onError(String error);
     }
 
+    /** Only the completed, signature-checked Actions download can create this capability. */
+    public static final class VerifiedArtifact {
+        private final File apk;
+        private final long size;
+        private final long lastModified;
+        private final String digest;
+
+        private VerifiedArtifact(File apk, long size, String digest) {
+            this.apk = apk;
+            this.size = size;
+            this.lastModified = apk.lastModified();
+            this.digest = digest;
+        }
+
+        public boolean isAvailable() {
+            try {
+                return apk.isFile() && apk.length() == size && apk.lastModified() == lastModified;
+            } catch (SecurityException ignored) {
+                return false;
+            }
+        }
+
+        File apkFile() {
+            return apk;
+        }
+    }
+
     public interface DownloadCallback {
         void onProgress(int percent, long downloaded, long total);
-        void onSuccess(File apk);
+        void onSuccess(VerifiedArtifact apk);
         void onError(String error);
+    }
+
+    public interface InstallCallback {
+        void onResult(YumiUpdateManager.InstallResult result);
     }
 
     private static String readAll(HttpURLConnection conn) throws Exception {
@@ -332,8 +365,8 @@ public class YumiDevUpdateManager {
                     throw new Exception("Could not create dev update cache directory");
                 }
                 zipFile = new File(dir, "artifact-" + run.id + ".zip");
-                apkFile = new File(dir, "Yumigram-" + run.sha + ".apk");
-                clearStaleArtifactArchives(dir, zipFile);
+                clearStaleArtifactWork(dir, zipFile);
+                apkFile = File.createTempFile("artifact-stage-", ".apk", dir);
 
                 conn = open(new URL(downloadUrl), token);
                 conn = follow(conn, token, 5);
@@ -425,7 +458,7 @@ public class YumiDevUpdateManager {
                     throw new Exception("No APK inside the Actions artifact");
                 }
                 String expectedDigest = checksums.get(apkEntryName);
-                if (expectedDigest == null || !expectedDigest.equalsIgnoreCase(sha256(apkFile))) {
+                if (!YumiUpdateApkChecks.matchesSha256(apkFile, extractedBytes, expectedDigest)) {
                     throw new Exception("Developer APK SHA-256 verification failed");
                 }
 
@@ -444,11 +477,14 @@ public class YumiDevUpdateManager {
                 if (!YumiUpdateManager.hasMatchingSigner(installedInfo, info)) {
                     throw new Exception("Downloaded APK signer does not match the installed app");
                 }
-                if (packageVersionCode(info) < packageVersionCode(installedInfo)) {
+                if (!YumiUpdateApkChecks.permitsVersion(packageVersionCode(info), packageVersionCode(installedInfo), true)) {
                     throw new Exception("Developer APK would downgrade the installed version");
                 }
 
-                final File result = apkFile;
+                File published = YumiUpdateApkChecks.publishActionsApk(
+                        apkFile, dir, run.sha, expectedDigest, extractedBytes);
+                apkFile = null;
+                final VerifiedArtifact result = new VerifiedArtifact(published, extractedBytes, expectedDigest);
                 if (callback != null) AndroidUtilities.runOnUIThread(() -> callback.onSuccess(result));
             } catch (Exception e) {
                 if (zipFile != null) zipFile.delete();
@@ -465,21 +501,47 @@ public class YumiDevUpdateManager {
         });
     }
 
-    public static void install(Activity activity, File apk) {
-        YumiUpdateManager.installApk(activity, apk);
+    /**
+     * Recheck even on retry. The launch guard is queried on the main thread
+     * immediately before dispatch; returning from Settings never installs by itself.
+     */
+    public static void install(Activity activity, VerifiedArtifact artifact,
+                               BooleanSupplier stillCurrent, InstallCallback callback) {
+        if (stillCurrent == null || callback == null) return;
+        WeakReference<Activity> owner = new WeakReference<>(activity);
+        queue.postRunnable(() -> {
+            boolean matches = false;
+            try {
+                matches = artifact != null && artifact.isAvailable() && YumiUpdateApkChecks.matchesSha256(
+                        artifact.apk, artifact.size, artifact.digest) && artifact.isAvailable();
+            } catch (java.io.IOException | SecurityException ignored) {
+                // Don't surface file/HTTP details; the screen offers a fresh download.
+            }
+            final boolean verified = matches;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!stillCurrent.getAsBoolean()) return;
+                if (!verified) {
+                    callback.onResult(YumiUpdateManager.InstallResult.APK_CHANGED);
+                    return;
+                }
+                callback.onResult(YumiUpdateManager.installVerifiedActionsApk(
+                        owner.get(), artifact, stillCurrent));
+            });
+        });
     }
 
     private static long packageVersionCode(PackageInfo info) {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? info.getLongVersionCode() : info.versionCode;
     }
 
-    /** Remove ZIPs left behind when a previous process died during an Actions download. */
-    private static void clearStaleArtifactArchives(File directory, File currentArchive) {
-        File[] archives = directory.listFiles((parent, name) ->
-                name.startsWith("artifact-") && name.endsWith(".zip"));
-        if (archives == null) return;
-        for (File archive : archives) {
-            if (!archive.equals(currentArchive) && archive.isFile()) archive.delete();
+    /** Remove abandoned work files from this private queue, not published APKs. */
+    private static void clearStaleArtifactWork(File directory, File currentArchive) {
+        File[] work = directory.listFiles((parent, name) ->
+                (name.startsWith("artifact-") && name.endsWith(".zip"))
+                        || (name.startsWith("artifact-stage-") && name.endsWith(".apk")));
+        if (work == null) return;
+        for (File file : work) {
+            if (!file.equals(currentArchive) && file.isFile()) file.delete();
         }
     }
 
@@ -510,17 +572,5 @@ public class YumiDevUpdateManager {
             if (bytes > limit) throw new Exception("Actions artifact expands beyond the size limit");
         }
         return bytes;
-    }
-
-    private static String sha256(File file) throws Exception {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        byte[] buffer = new byte[65536];
-        try (InputStream input = new java.io.FileInputStream(file)) {
-            int count;
-            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
-        }
-        StringBuilder result = new StringBuilder(64);
-        for (byte value : digest.digest()) result.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
-        return result.toString();
     }
 }

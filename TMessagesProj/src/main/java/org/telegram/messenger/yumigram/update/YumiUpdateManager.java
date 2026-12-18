@@ -34,6 +34,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.function.BooleanSupplier;
 
 /**
  * High-performance, reliable Auto-Update Manager for Yumigram (Юмиграм).
@@ -675,59 +676,88 @@ public class YumiUpdateManager {
                 .equals(new java.util.HashSet<>(java.util.Arrays.asList(downloadedSignatures)));
     }
 
-    private static boolean isNewerPackageVersion(PackageInfo downloaded, PackageInfo installed) {
-        if (downloaded == null || installed == null) return false;
-        long downloadedVersion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                ? downloaded.getLongVersionCode() : downloaded.versionCode;
-        long installedVersion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                ? installed.getLongVersionCode() : installed.versionCode;
-        return downloadedVersion > installedVersion;
+    private static long packageVersionCode(PackageInfo info) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? info.getLongVersionCode() : info.versionCode;
     }
 
-    /**
-     * Prompts the user to install the downloaded APK using Android's system package installer.
-     */
-    public static void installApk(Activity activity, File apkFile) {
-        if (activity == null || apkFile == null || !apkFile.exists()) {
-            return;
-        }
+    private static boolean isNewerPackageVersion(PackageInfo downloaded, PackageInfo installed) {
+        return downloaded != null && installed != null
+                && YumiUpdateApkChecks.permitsVersion(packageVersionCode(downloaded), packageVersionCode(installed), false);
+    }
 
+    /** These are Android handoff outcomes, never a claim that installation completed. */
+    public enum InstallResult {
+        INSTALLER_OPENED, PERMISSION_SETTINGS_OPENED,
+        APK_INVALID, APK_CHANGED, VERSION_NOT_ALLOWED, NOT_AVAILABLE
+    }
+
+    /** The release channel keeps its strictly newer version requirement. */
+    public static void installApk(Activity activity, File apkFile) {
+        launchInstaller(activity, apkFile, false, () -> true);
+    }
+
+    static InstallResult installVerifiedActionsApk(Activity activity, YumiDevUpdateManager.VerifiedArtifact artifact,
+                                                   BooleanSupplier stillCurrent) {
+        if (artifact == null || !artifact.isAvailable()) return InstallResult.APK_CHANGED;
+        return launchInstaller(activity, artifact.apkFile(), true, stillCurrent);
+    }
+
+    private static boolean canHandoff(Activity activity, boolean verifiedActions, BooleanSupplier stillCurrent) {
+        return activity != null && (!verifiedActions || (!activity.isFinishing() && !activity.isDestroyed()
+                && stillCurrent.getAsBoolean()));
+    }
+
+    private static InstallResult launchInstaller(Activity activity, File apkFile, boolean verifiedActions,
+                                                 BooleanSupplier stillCurrent) {
+        if (apkFile == null) return InstallResult.APK_CHANGED;
         try {
+            if (!apkFile.exists()) return InstallResult.APK_CHANGED;
+            if (!canHandoff(activity, verifiedActions, stillCurrent)) return InstallResult.NOT_AVAILABLE;
             String packageName = ApplicationLoader.getApplicationId();
             PackageManager packageManager = activity.getPackageManager();
             int signingFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                     ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
             PackageInfo downloadedPackage = packageManager.getPackageArchiveInfo(apkFile.getAbsolutePath(), signingFlags);
             PackageInfo installedPackage = packageManager.getPackageInfo(packageName, signingFlags);
-            if (downloadedPackage == null || downloadedPackage.applicationInfo == null
+            if (downloadedPackage == null || downloadedPackage.applicationInfo == null || installedPackage == null
                     || !packageName.equals(downloadedPackage.packageName)
                     || downloadedPackage.applicationInfo.minSdkVersion > Build.VERSION.SDK_INT
-                    || !isNewerPackageVersion(downloadedPackage, installedPackage)
                     || !hasMatchingSigner(installedPackage, downloadedPackage)) {
-                throw new java.io.IOException("APK validation failed before installation");
+                return rejectedApk(verifiedActions, InstallResult.APK_INVALID);
+            }
+            // Separate CI commits can share versionCode. Only an already verified Actions
+            // artifact may match it; no source can install a lower version.
+            if (!YumiUpdateApkChecks.permitsVersion(
+                    packageVersionCode(downloadedPackage), packageVersionCode(installedPackage), verifiedActions)) {
+                return rejectedApk(verifiedActions, InstallResult.VERSION_NOT_ALLOWED);
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.getPackageManager().canRequestPackageInstalls()) {
-                final Intent permissionIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + ApplicationLoader.getApplicationId()));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                Intent permissionIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + packageName));
                 permissionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (!canHandoff(activity, verifiedActions, stillCurrent)) return InstallResult.NOT_AVAILABLE;
                 activity.startActivity(permissionIntent);
-                return;
+                return InstallResult.PERMISSION_SETTINGS_OPENED;
             }
 
-            Uri contentUri = FileProvider.getUriForFile(
-                    activity,
-                    ApplicationLoader.getApplicationId() + ".provider",
-                    apkFile
-            );
-
+            Uri contentUri = FileProvider.getUriForFile(activity, packageName + ".provider", apkFile);
             Intent installIntent = new Intent(Intent.ACTION_VIEW);
             installIntent.setDataAndType(contentUri, "application/vnd.android.package-archive");
             installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (!canHandoff(activity, verifiedActions, stillCurrent)) return InstallResult.NOT_AVAILABLE;
             activity.startActivity(installIntent);
+            return InstallResult.INSTALLER_OPENED;
         } catch (Exception e) {
-            FileLog.e(TAG, e);
+            if (verifiedActions) FileLog.e(TAG + ": Android installer handoff failed");
+            else FileLog.e(TAG, e);
+            return InstallResult.NOT_AVAILABLE;
         }
+    }
+
+    private static InstallResult rejectedApk(boolean verifiedActions, InstallResult result) {
+        if (!verifiedActions) FileLog.e(TAG, new java.io.IOException("APK validation failed before installation"));
+        return result;
     }
 }

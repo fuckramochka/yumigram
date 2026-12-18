@@ -1,0 +1,108 @@
+import java.lang.ref.WeakReference;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+class android {
+    static class os {
+        static class SystemClock {
+            static long now;
+            static long uptimeMillis() { return now; }
+        }
+    }
+}
+
+class R {
+    static class string {
+        static final int YumiActionsInstallUnavailable = 1, YumiActionsInstallRecheck = 2,
+                YumiActionsInstallOlder = 3, YumiUpdateInstallPermission = 4;
+    }
+}
+
+class AndroidUtilities {
+    static Runnable pending;
+    static void runOnUIThread(Runnable task, long delay) {
+        if (delay != 15_000L) throw new AssertionError("Missing bounded timeout");
+        pending = task;
+    }
+    static void cancelRunOnUIThread(Runnable task) {
+        if (pending == task) pending = null;
+    }
+}
+
+class YumiUpdateManager {
+    enum InstallResult { INSTALLER_OPENED, PERMISSION_SETTINGS_OPENED, APK_INVALID,
+        APK_CHANGED, VERSION_NOT_ALLOWED, NOT_AVAILABLE }
+}
+
+class YumiDevUpdateManager {
+    static class VerifiedArtifact {}
+    static int requests;
+    static BooleanSupplier current;
+    static Consumer<YumiUpdateManager.InstallResult> callback;
+    static void install(Object activity, VerifiedArtifact apk, BooleanSupplier canLaunch,
+                        Consumer<YumiUpdateManager.InstallResult> result) {
+        requests++;
+        current = canLaunch;
+        callback = result;
+    }
+}
+
+/** Runs the real attempt/result methods against a deterministic fake handoff. */
+public class InstallUiFixture {
+    /* FIELDS */
+    boolean active = true;
+    boolean canUpdateDownloadUi() { return active; }
+    Object getParentActivity() { return this; }
+    void updateList() {}
+    /* METHODS */
+
+    public static void main(String[] args) {
+        InstallUiFixture ui = new InstallUiFixture();
+        var artifact = new YumiDevUpdateManager.VerifiedArtifact();
+        ui.devApk = artifact;
+        ui.startDeveloperInstall(artifact);
+        ui.startDeveloperInstall(artifact);
+        check(YumiDevUpdateManager.requests == 1, "duplicate tap");
+        var expired = YumiDevUpdateManager.current;
+        var lastCallback = YumiDevUpdateManager.callback;
+        check(expired.getAsBoolean(), "current attempt");
+        android.os.SystemClock.now = 15_000L;
+        check(!expired.getAsBoolean(), "no handoff even before the scheduled timeout runs");
+        lastCallback.accept(YumiUpdateManager.InstallResult.APK_CHANGED);
+        check(ui.devApk == artifact, "expired callback changed the current artifact");
+        AndroidUtilities.pending.run();
+        check(ui.devInstallNotice == R.string.YumiActionsInstallUnavailable && ui.devApk == artifact,
+                "timeout shows retry with the same verified artifact");
+        ui.startDeveloperInstall(artifact);
+        check(YumiDevUpdateManager.current.getAsBoolean(), "retry starts a fresh attempt");
+        lastCallback.accept(YumiUpdateManager.InstallResult.VERSION_NOT_ALLOWED);
+        check(ui.devApk == artifact, "previous attempt changed the new attempt");
+        YumiDevUpdateManager.callback.accept(YumiUpdateManager.InstallResult.PERMISSION_SETTINGS_OPENED);
+        check(ui.devInstallTimeout == null && ui.devApk == artifact
+                && ui.devInstallNotice == R.string.YumiUpdateInstallPermission, "permission settings stays retryable");
+        ui.startDeveloperInstall(artifact);
+        ui.active = false;
+        ui.cancelDeveloperInstall();
+        check(!YumiDevUpdateManager.current.getAsBoolean(), "leaving screen prevents late intent");
+        YumiDevUpdateManager.callback.accept(YumiUpdateManager.InstallResult.APK_INVALID);
+        check(ui.devApk == artifact, "hidden activity ignored old callback");
+        ui.active = true;
+        for (var result : YumiUpdateManager.InstallResult.values()) {
+            ui.devApk = artifact;
+            ui.startDeveloperInstall(artifact);
+            YumiDevUpdateManager.callback.accept(result);
+            boolean discard = result == YumiUpdateManager.InstallResult.APK_INVALID
+                    || result == YumiUpdateManager.InstallResult.APK_CHANGED
+                    || result == YumiUpdateManager.InstallResult.VERSION_NOT_ALLOWED;
+            check((ui.devApk == null) == discard && ui.devInstallTimeout == null,
+                    "correct retained/cleared artifact for " + result);
+            check((ui.devInstallNotice == 0) == (result == YumiUpdateManager.InstallResult.INSTALLER_OPENED),
+                    "informative bounded status for " + result);
+        }
+        System.out.println("Actions install UI: all six outcomes, timeout, retry, cancel and stale callbacks passed");
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}

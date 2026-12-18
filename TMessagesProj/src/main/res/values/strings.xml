@@ -12457,6 +12457,9 @@
     <string name="YumiActionsSecure">Grant read access to Actions. Android Keystore protects the token on this device. Save an empty value to remove it.</string>
     <string name="YumiActionsLookup">Checking successful builds…</string>
     <string name="YumiActionsInstalling">Installing…</string>
+    <string name="YumiActionsInstallUnavailable">Could not open the Android installer. Tap Install to try again.</string>
+    <string name="YumiActionsInstallRecheck">The APK did not pass verification. Download the build again.</string>
+    <string name="YumiActionsInstallOlder">This build is older than the installed app. Download a newer build.</string>
     <string name="YumiActionsNoBuilds">No successful developer build with an APK was found in the latest 100 runs.</string>
     <string name="YumiUpdateSeconds">s</string>
     <string name="YumiOn">On</string>

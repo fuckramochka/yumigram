@@ -699,6 +699,9 @@
     <string name="YumiActionsSecure">Надайте доступ на читання Actions. Android Keystore захищає токен на цьому пристрої. Щоб видалити його, збережіть порожнє поле.</string>
     <string name="YumiActionsLookup">Перевірка успішних збірок…</string>
     <string name="YumiActionsInstalling">Встановлення…</string>
+    <string name="YumiActionsInstallUnavailable">Не вдалося відкрити інсталятор Android. Натисніть «Встановити» ще раз.</string>
+    <string name="YumiActionsInstallRecheck">APK не пройшов перевірку. Завантажте збірку заново.</string>
+    <string name="YumiActionsInstallOlder">Ця збірка старіша за встановлену. Завантажте новішу збірку.</string>
     <string name="YumiActionsNoBuilds">В останніх 100 запусках не знайдено успішної збірки розробників з APK.</string>
     <string name="YumiUpdateSeconds">с</string>
     <string name="YumiOn">Увімк.</string>
