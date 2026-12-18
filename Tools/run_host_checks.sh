@@ -14,6 +14,7 @@ bash Tools/profile-tests/profile-tab-disk-store.sh
 bash Tools/profile-tests/profile-tab-persistence.sh
 python3 Tools/profile-tests/check_profile_toggle.py
 python3 Tools/profile-tests/check_profile_audio_lifecycle.py
+python3 Tools/profile-tests/check_profile_deep_link.py
 python3 Tools/standard-tests/check_swipe_rebuild.py
 python3 Tools/standard-tests/check_compose_fab_rebuild.py
 python3 Tools/standard-tests/check_folder_recreation.py

@@ -624,7 +624,7 @@ public class LinkManager {
                 f.whenFullyVisible(() -> {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (f.sharedMediaLayout != null) {
-                            f.sharedMediaLayout.scrollToPage(SharedMediaLayout.TAB_GIFTS);
+                            f.sharedMediaLayout.scrollToPage(SharedMediaLayout.TAB_STORIES);
                             f.scrollToSharedMedia();
                         }
                     }, 200);
