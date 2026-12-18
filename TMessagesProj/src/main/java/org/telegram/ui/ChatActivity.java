@@ -7083,6 +7083,10 @@ public class ChatActivity extends BaseFragment implements
                         wasManualScroll = true;
                         scrollingChatListView = true;
                     } else if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                        if (pinnedReadingAnchor != null || loadingPinnedReadingAnchor != null) {
+                            clearPinnedReadingAnchor();
+                            updatePagedownButtonVisibility(true);
+                        }
                         pollHintCell = null;
                         wasManualScroll = true;
                         scrollingFloatingDate = true;
@@ -11519,6 +11523,84 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean forceScrollToMessageBottom;
+    private record PinnedReadingAnchor(int account, long owner, long dialog, long topic, long messageDialog, int id, int offset) {
+        boolean belongsTo(int account, long owner, long dialog, long topic) {
+            return this.owner > 0 && this.owner == owner && this.account == account
+                    && this.dialog == dialog && this.topic == topic;
+        }
+    }
+
+    private PinnedReadingAnchor pinnedReadingAnchor;
+    private PinnedReadingAnchor loadingPinnedReadingAnchor;
+    private boolean navigatingPinnedStrip;
+
+    private void clearPinnedReadingAnchor() {
+        pinnedReadingAnchor = null;
+        loadingPinnedReadingAnchor = null;
+    }
+
+    private void jumpFromPinnedStrip(int target, int nextPinned) {
+        if (target == 0 || waitingForGetDifference || getParentActivity() == null
+                || getNotificationCenter().isAnimationInProgress()) {
+            scrollToMessageId(target, 0, true, 0, true, nextPinned);
+            return;
+        }
+        if (pinnedReadingAnchor == null && chatListView != null && chatLayoutManager != null
+                && chatAdapter != null && !chatAdapter.isFiltered && !searching) {
+            int end = chatLayoutManager.findLastVisibleItemPosition();
+            for (int i = Math.max(chatAdapter.messagesStartRow, chatLayoutManager.findFirstVisibleItemPosition());
+                    i <= end && i < chatAdapter.messagesEndRow; i++) {
+                if (i < 0 || i - chatAdapter.messagesStartRow >= chatAdapter.getMessages().size()) break;
+                MessageObject message = chatAdapter.getMessages().get(i - chatAdapter.messagesStartRow);
+                View child = chatLayoutManager.findViewByPosition(i);
+                if (message.getId() <= 0 || message.isSponsored() || child == null
+                        || message.getDialogId() != dialog_id && message.getDialogId() != mergeDialogId) continue;
+                if (message.getDialogId() == dialog_id && message.getId() == target) break;
+                int offset = chatListView.getHeight() - chatListView.getPaddingBottom()
+                        - chatLayoutManager.getDecoratedBottom(child);
+                pinnedReadingAnchor = new PinnedReadingAnchor(currentAccount, getUserConfig().getClientUserId(), dialog_id, getTopicId(),
+                        message.getDialogId(), message.getId(), offset);
+                break;
+            }
+        }
+        navigatingPinnedStrip = true;
+        try {
+            scrollToMessageId(target, 0, true, 0, true, nextPinned);
+        } finally {
+            navigatingPinnedStrip = false;
+        }
+        if (pinnedReadingAnchor != null) updatePagedownButtonVisibility(true);
+    }
+
+    private boolean returnFromPinnedStrip(Runnable inCaseLoading) {
+        PinnedReadingAnchor anchor = pinnedReadingAnchor;
+        clearPinnedReadingAnchor();
+        if (anchor == null || !anchor.belongsTo(currentAccount, getUserConfig().getClientUserId(), dialog_id, getTopicId())
+                || searching || chatAdapter == null || chatAdapter.isFiltered || chatLayoutManager == null) return false;
+        java.util.List<MessageObject> visibleMessages = chatAdapter.getMessages();
+        for (int i = 0; i < visibleMessages.size(); i++) {
+            MessageObject message = visibleMessages.get(i);
+            if (message.getId() == anchor.id() && message.getDialogId() == anchor.messageDialog()) {
+                removeSelectedMessageHighlight();
+                chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + i, anchor.offset(), true);
+                updatePagedownButtonVisibility(true);
+                return true;
+            }
+        }
+        if (waitingForGetDifference || getParentActivity() == null || getNotificationCenter().isAnimationInProgress()) return false;
+        navigatingPinnedStrip = true;
+        try {
+            scrollToMessageId(anchor.id(), 0, false, anchor.messageDialog() == dialog_id ? 0 : 1,
+                    true, 0, null, () -> {
+                        loadingPinnedReadingAnchor = anchor;
+                        inCaseLoading.run();
+                    });
+        } finally {
+            navigatingPinnedStrip = false;
+        }
+        return true;
+    }
+
 
     public void onPageDownClicked() {
         wasManualScroll = true;
@@ -11526,6 +11608,7 @@ public class ChatActivity extends BaseFragment implements
         final Runnable inCaseLoading = () -> {
             sideControlsButtonsLayout.setButtonLoading(ChatActivitySideControlsButtonsLayout.BUTTON_PAGE_DOWN, true, true);
         };
+        if (returnFromPinnedStrip(inCaseLoading)) return;
         if (createUnreadMessageAfterId != 0) {
             scrollToMessageId(createUnreadMessageAfterId, 0, false, returnToLoadIndex, true, 0, null, inCaseLoading);
         } else if (returnToMessageId > 0) {
@@ -12331,7 +12414,7 @@ public class ChatActivity extends BaseFragment implements
         pinnedMessageView.setOnClickListener(v -> {
             wasManualScroll = true;
             if (isThreadChat() && !isTopic) {
-                scrollToMessageId((int) threadMessageId, 0, true, 0, true, 0);
+                jumpFromPinnedStrip((int) threadMessageId, 0);
             } else if (currentPinnedMessageId != 0) {
                 int currentPinned = currentPinnedMessageId;
 
@@ -12349,7 +12432,7 @@ public class ChatActivity extends BaseFragment implements
                 if (!forceScrollToFirst) {
                     forceNextPinnedMessageId = -forceNextPinnedMessageId;
                 }
-                scrollToMessageId(currentPinned, 0, true, 0, true, forceNextPinnedMessageId);
+                jumpFromPinnedStrip(currentPinned, forceNextPinnedMessageId);
                 updateMessagesVisiblePart(false);
             }
         });
@@ -18218,6 +18301,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public void scrollToMessageId(int id, int fromMessageId, boolean select, int loadIndex, boolean forceScroll, int forcePinnedMessageId, Integer taskId, byte[] pollOptionId, Runnable inCaseLoading) {
+        if (!navigatingPinnedStrip) clearPinnedReadingAnchor();
         if (waitingForGetDifference) {
             return;
         }
@@ -18431,7 +18515,8 @@ public class ChatActivity extends BaseFragment implements
         if (sideControlsButtonsLayout == null) {
             return;
         }
-        boolean show = canShowPagedownButton && !hasTextSelection() && !chatActivityEnterView.isRecordingAudioVideo() && !isInsideContainer && (!searching || getMediaDataController().searchResultMessages.isEmpty());
+        boolean show = (canShowPagedownButton || pinnedReadingAnchor != null
+                && pinnedReadingAnchor.belongsTo(currentAccount, getUserConfig().getClientUserId(), dialog_id, getTopicId()) && !searching) && !hasTextSelection() && !chatActivityEnterView.isRecordingAudioVideo() && !isInsideContainer && (!searching || getMediaDataController().searchResultMessages.isEmpty());
         if (show) {
             if (animated && (openAnimationStartTime == 0 || SystemClock.elapsedRealtime() < openAnimationStartTime + 150)) {
                 animated = false;
@@ -23244,6 +23329,8 @@ public class ChatActivity extends BaseFragment implements
         checkScrollForLoad(false);
 
         if (postponedScroll && !fakePostponedScroll) {
+            PinnedReadingAnchor readingAnchor = loadingPinnedReadingAnchor;
+            loadingPinnedReadingAnchor = null;
             if (!universalNotify && chatAdapter != null) {
                 chatAdapter.notifyDataSetChanged(true);
             }
@@ -23292,12 +23379,16 @@ public class ChatActivity extends BaseFragment implements
                             removeSelectedMessageHighlight();
                         }
 
-                        int yOffset = getScrollOffsetForMessage(object);
+                        boolean restoreReadingOffset = readingAnchor != null
+                                && readingAnchor.belongsTo(currentAccount, getUserConfig().getClientUserId(), dialog_id, getTopicId())
+                                && readingAnchor.id() == object.getId()
+                                && readingAnchor.messageDialog() == object.getDialogId();
+                        int yOffset = restoreReadingOffset ? readingAnchor.offset() : getScrollOffsetForMessage(object);
                         chatScrollHelperCallback.scrollTo = object;
-                        chatScrollHelperCallback.lastBottom = false;
+                        chatScrollHelperCallback.lastBottom = restoreReadingOffset;
                         chatScrollHelperCallback.lastItemOffset = yOffset;
                         chatScrollHelperCallback.lastPadding = (int) chatListViewPaddingTop;
-                        chatScrollHelper.scrollToPosition(chatScrollHelperCallback.position = chatAdapter.messagesStartRow + k, chatScrollHelperCallback.offset = yOffset, chatScrollHelperCallback.bottom = false, true);
+                        chatScrollHelper.scrollToPosition(chatScrollHelperCallback.position = chatAdapter.messagesStartRow + k, chatScrollHelperCallback.offset = yOffset, chatScrollHelperCallback.bottom = restoreReadingOffset, !restoreReadingOffset);
                     }
                 }
             }
