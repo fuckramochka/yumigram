@@ -30,6 +30,7 @@ python3 Tools/check_badge_preview.py
 python3 Tools/check_queue_gestures.py
 python3 Tools/check_host_modules.py
 python3 Tools/check_resource_text.py
+python3 Tools/check_interface_settings_hierarchy.py
 bash Tools/svg-tests/run.sh
 python3 Tools/check_yumi_localization.py
 sh Tools/glass-tests/run.sh

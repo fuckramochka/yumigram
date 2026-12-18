@@ -222,6 +222,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         } else if (currentStyle != InterfaceStyle.STANDARD_TELEGRAM) {
             UiVariantProfile profile = UiStyleManager.profile();
             items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiVariantCustomization)));
+            markSearchTarget(items, "reduced motion animation animations анимация анімація руху уменьшить движение зменшити рух");
+            items.add(UItem.asCheck(ID_REDUCED_MOTION, YumiLocale.getString(R.string.YumiReducedMotion)).setChecked(profile.reducedMotion));
             markSearchTarget(items, "density spacing compact comfortable spacious плотность отступы щільність відступи");
             items.add(radioStyle(ID_DENSITY_COMPACT, profile.density == UiVariantProfile.Density.COMPACT, R.string.YumiDensityCompact));
             items.add(radioStyle(ID_DENSITY_COMFORTABLE, profile.density == UiVariantProfile.Density.COMFORTABLE, R.string.YumiDensityComfortable));
@@ -234,8 +236,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                     profile.textScale == UiVariantProfile.TextScale.DEFAULT, R.string.YumiInterfaceTextSizeDefault));
             items.add(radioStyle(ID_TEXT_SCALE_LARGE,
                     profile.textScale == UiVariantProfile.TextScale.LARGE, R.string.YumiInterfaceTextSizeLarge));
-            markSearchTarget(items, "reduced motion animation animations анимация анімація руху уменьшить движение зменшити рух");
-            items.add(UItem.asCheck(ID_REDUCED_MOTION, YumiLocale.getString(R.string.YumiReducedMotion)).setChecked(profile.reducedMotion));
+            items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiAvatarShape)));
             markSearchTarget(items, "avatar shape avatar corners contact picture аватар форма аватара форма контакта");
             items.add(radioStyle(ID_AVATAR_DEFAULT,
                     profile.avatarShape == UiVariantProfile.AvatarShape.STYLE_DEFAULT, R.string.YumiAvatarStyleDefault));
