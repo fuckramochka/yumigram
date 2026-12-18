@@ -49,6 +49,10 @@ PY
 [[ ${#pair[@]} == 4 && ${pair[2]} == "${pair[0]}.test" ]] || {
     echo "Missing or mismatched AppTests APK metadata." >&2; exit 1;
 }
+aapt2="$sdk/build-tools/36.0.0/aapt2"
+[[ -x $aapt2 ]] || { echo "Missing installed build-tools aapt2." >&2; exit 2; }
+python3 Tools/android-smoke/check_picker_pair_abis.py "${pair[1]}" "${pair[3]}"
+python3 Tools/android-smoke/check_picker_pair_manifests.py "$aapt2" "${pair[1]}" "${pair[3]}" "${pair[0]}"
 python3 Tools/android-smoke/check_picker_native_runtime.py "${pair[1]}"
 cp -- "${pair[1]}" "$output/target.apk"
 cp -- "${pair[3]}" "$output/runner.apk"

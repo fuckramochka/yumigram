@@ -87,6 +87,24 @@ class Preflight(unittest.TestCase):
             summary = work / "summary"
             return p, summary.read_text() if summary.exists() else ""
 
+    def test_workflow_probes_guest_before_fetching_native_dependencies(self):
+        workflow = (TOOLS.parents[1] / ".github/workflows/picker-android-smoke.yml").read_text()
+        probe_checkout = workflow.index("name: Checkout only the exact preflight sources")
+        kvm = workflow.index("name: Require Linux KVM")
+        early_space = workflow.index("name: Check free workspace before provisioning the emulator")
+        preflight = workflow.index("name: Check disposable guest isolation before native APK assembly")
+        native_checkout = workflow.index("name: Checkout exact build sources and recursive pinned submodules")
+        pins = workflow.index("picker_check_sources checkout")
+        build = workflow.index("name: Build local Android SDK/NDK container")
+        self.assertEqual(sorted((probe_checkout, kvm, early_space, preflight, native_checkout, pins, build)),
+                         [probe_checkout, kvm, early_space, preflight, native_checkout, pins, build])
+        self.assertNotIn("submodules:", workflow[probe_checkout:kvm])
+        self.assertNotIn("continue-on-error", workflow[preflight:native_checkout])
+        for checkout in (workflow[probe_checkout:kvm], workflow[native_checkout:pins]):
+            self.assertIn("ref: ${{ github.sha }}", checkout)
+            self.assertIn("persist-credentials: false", checkout)
+        self.assertIn("submodules: recursive", workflow[native_checkout:pins])
+
     def test_offline_no_apk(self):
         p, log = self.run_probe()
         self.assertEqual(p.returncode, 0, p.stderr)

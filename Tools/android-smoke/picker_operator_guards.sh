@@ -68,3 +68,11 @@ picker_exec_emulator() {
         exec env -u ANDROID_I_WANT_MY_TCG "$@"
     fi
 }
+
+# Use only the exact package's single reported primaryAbi, never a fallback.
+picker_confirm_arm_target_abi() {
+    local found
+    found=$(awk -F= '/^[[:space:]]+primaryCpuAbi=/ {print $2}' <<<"$1")
+    [[ $found == arm64-v8a ]] || return 1
+    printf '%s\n' "$found"
+}

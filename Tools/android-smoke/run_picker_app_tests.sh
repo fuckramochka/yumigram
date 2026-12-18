@@ -188,7 +188,8 @@ done
 [[ $(device emu avd name | head -1 | tr -d '\r') == "$avd" ]] || {
     echo "ADB returned a different AVD. No install attempted." >&2; exit 1;
 }
-[[ ,$(device shell getprop ro.product.cpu.abilist | tr -d '\r'), == *,arm64-v8a,* ]] || {
+guest_abis=$(device shell getprop ro.product.cpu.abilist | tr -d '\r')
+[[ $guest_abis =~ ^[a-zA-Z0-9,_-]+$ && ,$guest_abis, == *,arm64-v8a,* ]] || {
     echo "Guest does not advertise arm64-v8a." >&2; exit 1;
 }
 if [[ $x86 == true ]]; then
@@ -210,14 +211,28 @@ if ! standalone_require_offline 30 "$isolation_mode"; then
         "$stage" "${isolation_detail:+; $isolation_detail}" >&2
     exit 1
 fi
+printf 'Verified picker guest ABIs: %s\n' "$guest_abis"
+python3 Tools/android-smoke/check_picker_pair_abis.py "$target_apk" "$runner_apk" --guest-abis "$guest_abis"
 for pkg in "$target" "$runner"; do
     [[ -z $(device shell pm path "$pkg") ]] || {
         echo "Test package already exists on guest; refusing to replace it." >&2; exit 1;
     }
 done
 device_timeout=120
+printf 'Installing isolated picker target (%s)\n' "$target"
 device install "$target_apk"
-device install "$runner_apk"
+runner_abi_args=()
+if [[ $x86 == true ]]; then
+    # The test process instruments the actual installed ARM library target, not
+    # a separate host-ISA app. Select its verified ABI only on the pinned bridge.
+    target_package_state=$(device shell dumpsys package "$target" | tr -d '\r')
+    process_abi=$(picker_confirm_arm_target_abi "$target_package_state") || {
+        echo 'Installed picker target did not report primary arm64 ABI. Runner install not attempted.' >&2; exit 1;
+    }
+    runner_abi_args=(--abi "$process_abi")
+fi
+printf 'Installing isolated picker test runner (%s)\n' "$runner"
+device install "${runner_abi_args[@]}" "$runner_apk"
 component="$runner/androidx.test.runner.AndroidJUnitRunner"
 device shell pm list instrumentation | grep -Fq "instrumentation:$component (target=$target)"
 # An explicit allowlist avoids running the unrelated network/broadcast instrumentations.
@@ -225,7 +240,7 @@ device shell pm list instrumentation | grep -Fq "instrumentation:$component (tar
 native_views=org.telegram.ui.YumiStylePickerRenderingTest,org.telegram.ui.YumiDockHubAccessibilityTest,org.telegram.ui.YumiSeekBarInputTest,org.telegram.ui.YumiTabletRailLayoutTest,org.telegram.ui.YumiStyleStudioLayoutTest,com.exteragram.messenger.badges.UserBadgeNameLayoutTest
 timeout 10m "$adb" -H 127.0.0.1 -P "$chosen_adb_port" -s "$serial" shell am instrument -w -r \
     -e class "$native_views" "${capture_args[@]}" "$component" | tee "$tmp/result.txt"
-grep -Eq '^OK \(6 tests\)[[:space:]]*$' "$tmp/result.txt"
+grep -Eq '^OK \(7 tests\)[[:space:]]*$' "$tmp/result.txt"
 if [[ -n $render_dir ]]; then
     ADB="$adb" bash Tools/android-smoke/collect_picker_renders.sh \
         --loopback-guest "$chosen_adb_port" "$serial" "$target" "$render_dir"

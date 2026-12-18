@@ -106,6 +106,95 @@ public class YumiSeekBarInputTest {
         assertArrayEquals(new int[]{3, 2, 1, 3}, route);
     }
 
+    @Test
+    public void realSeekBarReplaysLocalMarksWithoutClaimingStockSeek() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        FutureTask<Void> checks = new FutureTask<>(() -> {
+            verifyLocalMarks(instrumentation.getTargetContext(), View.LAYOUT_DIRECTION_LTR);
+            verifyLocalMarks(instrumentation.getTargetContext(), View.LAYOUT_DIRECTION_RTL);
+            return null;
+        });
+        assumeTrue(Build.VERSION.SDK_INT >= 24);
+        instrumentation.runOnMainSync(checks);
+        checks.get();
+    }
+
+    static void verifyLocalMarks(Context context, int direction) throws Exception {
+        ClassLoader loader = context.getClassLoader();
+        Class<?> type = loader.loadClass("org.telegram.ui.music.YumiSeekBar");
+        Class<?> listenerType = loader.loadClass(type.getName() + "$Listener");
+        Constructor<?> constructor = type.getDeclaredConstructor(Context.class, int.class, boolean.class);
+        constructor.setAccessible(true);
+        View bar = (View) constructor.newInstance(context, 0xfffdfdfd, true);
+        bar.setLayoutDirection(direction);
+        bar.layout(0, 0, 320, 64);
+        long[] dispatched = {-1, -1}; // precise touch, precise accessibility
+        int[] ordinaryFinal = {0};
+        Object listener = Proxy.newProxyInstance(loader, new Class<?>[]{listenerType}, (proxy, method, args) -> {
+            switch (method.getName()) {
+                case "canSeek": return true;
+                case "canSeekLocalMark": return (Long) args[0] != 98004L;
+                case "onStartScrub":
+                case "onCancelScrub":
+                case "onScrub": return null;
+                case "onFinishScrub": ordinaryFinal[0]++; return null;
+                case "onFinishLocalMark": dispatched[0] = (Long) args[0]; return null;
+                case "onAccessibilityLocalMark": dispatched[1] = (Long) args[0]; return true;
+                default: throw new AssertionError(method);
+            }
+        });
+        Method setListener = type.getDeclaredMethod("setListener", listenerType);
+        setListener.setAccessible(true);
+        setListener.invoke(bar, listener);
+        Method setMarks = type.getDeclaredMethod("setLocalMarks", float[].class, long[].class);
+        setMarks.setAccessible(true);
+        setMarks.invoke(bar, new float[]{.25f, .75f}, new long[]{8123, 98004});
+
+        long down = SystemClock.uptimeMillis();
+        assertTrue(touch(bar, down, MotionEvent.ACTION_DOWN, new int[]{11}, 80));
+        assertTrue(touch(bar, down, MotionEvent.ACTION_UP, new int[]{11}, 80));
+        assertArrayEquals(new long[]{8123, -1}, dispatched);
+        assertEquals(0, ordinaryFinal[0]);
+        down = SystemClock.uptimeMillis();
+        assertTrue(touch(bar, down, MotionEvent.ACTION_DOWN, new int[]{11}, 80));
+        assertTrue(touch(bar, down, MotionEvent.ACTION_CANCEL, new int[]{11}, 80));
+        assertEquals(0, ordinaryFinal[0]);
+        assertEquals(8123, dispatched[0]);
+        down = SystemClock.uptimeMillis();
+        assertTrue(touch(bar, down, MotionEvent.ACTION_DOWN, new int[]{11}, 80));
+        assertTrue(touch(bar, down, MotionEvent.ACTION_MOVE, new int[]{11}, 180));
+        assertTrue(touch(bar, down, MotionEvent.ACTION_UP, new int[]{11}, 180));
+        assertEquals(1, ordinaryFinal[0]);
+        assertEquals(8123, dispatched[0]);
+
+        Class<?> ids = loader.loadClass("org.telegram.messenger.R$id");
+        int mark0 = ids.getField("acc_action_local_audio_mark_1").getInt(null);
+        int mark1 = ids.getField("acc_action_local_audio_mark_2").getInt(null);
+        assertTrue(hasAction(bar, mark0));
+        assertFalse(hasAction(bar, mark1));
+        assertTrue(bar.performAccessibilityAction(mark0, null));
+        assertEquals(8123, dispatched[1]);
+        assertFalse(bar.performAccessibilityAction(mark1, null));
+        setMarks.invoke(bar, new float[]{.25f}, new long[]{9157});
+        assertFalse(bar.performAccessibilityAction(mark0, null));
+        assertEquals(8123, dispatched[1]);
+        assertTrue(hasAction(bar, mark0));
+        assertTrue(bar.performAccessibilityAction(mark0, null));
+        assertEquals(9157, dispatched[1]);
+    }
+
+    private static boolean hasAction(View bar, int action) {
+        AccessibilityNodeInfo node = bar.createAccessibilityNodeInfo();
+        try {
+            for (AccessibilityNodeInfo.AccessibilityAction item : node.getActionList()) {
+                if (item.getId() == action) return true;
+            }
+            return false;
+        } finally {
+            node.recycle();
+        }
+    }
+
     private static boolean key(View bar, int code) {
         return bar.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
     }

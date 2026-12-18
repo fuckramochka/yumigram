@@ -88,4 +88,9 @@ fi
 grep -Fq 'Refusing to overwrite a mismatched' error
 [[ $(git -C "$checkout/tests/test262" rev-parse HEAD) == "$wrong" ]]
 
+[[ $(picker_confirm_arm_target_abi $'    primaryCpuAbi=arm64-v8a\n    secondaryCpuAbi=null') == arm64-v8a ]]
+! picker_confirm_arm_target_abi $'    primaryCpuAbi=x86_64\n    secondaryCpuAbi=arm64-v8a'
+! picker_confirm_arm_target_abi $'    primaryCpuAbi=arm64-v8a\n    primaryCpuAbi=x86_64'
+! picker_confirm_arm_target_abi $'    secondaryCpuAbi=arm64-v8a'
+echo 'Picker installed target ABI: exact arm64, host-only, ambiguous and missing cases passed'
 echo 'Picker operator guards passed (offline)'

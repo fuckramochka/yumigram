@@ -168,7 +168,7 @@ standalone_offline_attempt() {
             qa_guest_unplug_emulated_ethernet || return 2
             unplugged=yes
             stage="waiting for the guest Ethernet route to disappear"
-        elif [[ $allow_unplug == qemu-api30-eth0 && $unplugged == yes && $dummy_down == no ]] &&
+        elif [[ $allow_unplug == qemu-api30-eth0 && $dummy_down == no ]] &&
             table4=$(qa_guest_dummy_route_table "$ipv4") &&
             table6=$(qa_guest_dummy_route_table "$ipv6") && [[ $table4 == "$table6" ]]; then
             qa_guest_quiesce_netd_dummy "$table4" || return 2

@@ -86,9 +86,11 @@ if [[ ${1:-} == --mark-gesture && $# == 1 ]]; then
     "${JAVAC:-javac}" -J-Xmx350m --release 17 -cp "$cp" -d "$work/classes" \
         "${resource_stubs[@]}" "$work/AndroidUtilities.java" "$base/SeekBarInput.java" "$base/YumiSeekBar.java" \
         "$root/Tools/seekbar-robolectric/YumiPlayerMarkSeekRobolectricTest.java" \
-        "$root/Tools/seekbar-robolectric/MarkAccessibilityTest.java"
+        "$root/Tools/seekbar-robolectric/MarkAccessibilityTest.java" \
+        "$root/TMessagesProj_AppTests/src/androidTest/java/org/telegram/ui/YumiSeekBarInputTest.java" \
+        "$root/Tools/seekbar-robolectric/YumiNativeMarkInputReplayTest.java"
     "${JAVA:-java}" -Xmx600m -Drobolectric.offline=true -Drobolectric.dependency.dir="$YUMI_ROBO_FRAMEWORKS" \
-        -cp "$work/classes:$cp" org.junit.runner.JUnitCore org.telegram.ui.music.YumiPlayerMarkSeekRobolectricTest org.telegram.ui.music.MarkAccessibilityTest
+        -cp "$work/classes:$cp" org.junit.runner.JUnitCore org.telegram.ui.music.YumiPlayerMarkSeekRobolectricTest org.telegram.ui.music.MarkAccessibilityTest org.telegram.ui.YumiNativeMarkInputReplayTest
     exit
 fi
 if [[ $# == 1 ]]; then

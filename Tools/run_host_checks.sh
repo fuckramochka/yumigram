@@ -36,6 +36,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_capture.py
 PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_collect_renders.py
 PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_standalone_artifact.py
 PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_picker_native_runtime.py
+PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_picker_pair_abis.py
+PYTHONDONTWRITEBYTECODE=1 python3 Tools/android-smoke/test_picker_pair_manifests.py
 bash Tools/android-smoke/test_picker_operator_guards.sh
 bash Tools/android-smoke/test_private_adb.sh
 bash Tools/android-smoke/test_standalone_offline.sh

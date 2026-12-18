@@ -19,11 +19,12 @@ device() {
         'shell ip -4 route show table all')
             if [[ $mode == read_error ]]; then return 3; fi
             if [[ $mode == dummy* ]]; then
-                if (( unplug_calls == 0 )); then echo 'default via 10.0.2.2 dev eth0'; fi
+                if [[ $mode != dummy_first* ]] && (( unplug_calls == 0 )); then echo 'default via 10.0.2.2 dev eth0'; fi
                 if (( dummy_calls == 0 )) || [[ $mode == dummy_retained ]]; then
                     if [[ $mode == dummy_gateway ]]; then
                         echo 'default via 192.0.2.1 dev dummy0 table 1003'
                     else echo 'default dev dummy0 table 1003 scope link'; fi
+                    if [[ $mode == dummy_first_unknown ]]; then echo 'default dev en7 table 1007'; fi
                 fi
                 return 0
             fi
@@ -42,6 +43,7 @@ device() {
                 else echo 'default dev dummy0 table 1003 metric 1024 pref medium'; fi
             fi ;;
         'shell ip -4 route get 10.0.2.2'|'shell ip -4 route get 1.1.1.1'|'shell ip -6 route get 2606:4700:4700::1111')
+            if [[ $mode == dummy_first_route_get ]]; then echo 'reachable'; return 0; fi
             if [[ $mode == transport ]]; then echo 'adb: No route to host' >&2; return 1; fi
             if [[ $mode == alias && $5 == get && $6 == 10.0.2.2 ]]; then echo '10.0.2.2 dev eth0'; return 0; fi
             echo 'RTNETLINK answers: Network is unreachable' >&2; return 2 ;;
@@ -60,7 +62,9 @@ device() {
             if [[ $mode == command_failed ]]; then return 1; fi
             unplug_calls=$((unplug_calls + 1));;
         'shell /system/xbin/su 0 /system/bin/ip -d link show dev dummy0')
-            [[ $unplug_calls == 1 && $dummy_calls == 0 && $commands -ge 2 ]] || return 98
+            [[ $dummy_calls == 0 && $commands -ge 1 ]] || return 98
+            if [[ $mode == dummy_first* ]]; then [[ $unplug_calls == 0 ]] || return 98
+            else [[ $unplug_calls == 1 && $commands -ge 2 ]] || return 98; fi
             if [[ $mode == dummy_read_error ]]; then echo private-device-detail >&2; return 3; fi
             if [[ $mode == dummy_peer ]]; then printf '3: dummy0@if2: <BROADCAST>\n    dummy\n'; return 0; fi
             if [[ $mode == dummy_multi ]]; then printf '7: en0: <UP>\n    dummy\n'; fi
@@ -132,3 +136,20 @@ for mode in dummy_gateway dummy_other_table dummy_link_fake dummy_wrong_index du
     else [[ $dummy_calls == 0 ]]; fi
 done
 echo "Verified netd sentinel: 9 fixtures (disappears, gateway, mismatched table, veth, index, read failure, peer name, multiple devices, retained)"
+
+mode=dummy_first unplug_calls=0 dummy_calls=0
+standalone_require_offline 2 qemu-api30-eth0 || {
+    printf 'Dummy-only regression: %s (%s)\n' "$stage" "$isolation_detail" >&2
+    exit 1
+}
+[[ $unplug_calls == 0 && $dummy_calls == 1 ]]
+mode=dummy_first_route_get unplug_calls=0 dummy_calls=0
+! standalone_require_offline 2 qemu-api30-eth0
+[[ $unplug_calls == 0 && $dummy_calls == 1 && $stage == "check guest emulator-host alias route" ]]
+mode=dummy_first_unknown unplug_calls=0 dummy_calls=0
+! standalone_require_offline 2 qemu-api30-eth0
+[[ $unplug_calls == 0 && $dummy_calls == 0 && $stage == "default route remains in the disposable guest" ]]
+mode=dummy_first unplug_calls=0 dummy_calls=0
+! standalone_require_offline 2 never
+[[ $unplug_calls == 0 && $dummy_calls == 0 && $stage == "default route remains in the disposable guest" ]]
+echo "Dummy-only startup: 4 fixtures (successful isolation, reachable route-get, additional unknown default, unapproved mode)"
