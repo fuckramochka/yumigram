@@ -121,13 +121,15 @@ final class YumiMiniPlayerView extends FrameLayout implements NotificationCenter
         toggle.setBackground(toggleBackground);
         toggle.setFocusable(true);
         toggle.setOnClickListener(v -> togglePlayback());
-        row.addView(toggle, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        int toggleSize = dp(42);
+        row.addView(toggle, new LinearLayout.LayoutParams(toggleSize, toggleSize));
 
         progressView = new PlaybackProgressView(context);
         FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, dp(18), Gravity.BOTTOM);
-        progressParams.leftMargin = dp(12);
-        progressParams.rightMargin = dp(12);
+        // The progress hit area sits in front of the row; reserve the existing play button.
+        progressParams.setMarginStart(dp(12));
+        progressParams.setMarginEnd(dp(12) + toggleSize);
         progressParams.bottomMargin = dp(3);
         progressView.setColors(Theme.multAlpha(colors.accent, .18f), colors.accent);
         addView(progressView, progressParams);

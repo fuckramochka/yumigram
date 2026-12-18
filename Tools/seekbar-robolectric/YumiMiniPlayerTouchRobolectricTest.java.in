@@ -1,0 +1,100 @@
+package org.telegram.ui;
+
+import android.app.Activity;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 30, qualifiers = "mdpi", manifest = Config.NONE)
+public class YumiMiniPlayerTouchRobolectricTest {
+    @Test
+    public void lowerPlaybackTargetDoesNotSeekOnNarrowCards() {
+        verifyDirection(View.LAYOUT_DIRECTION_LTR);
+    }
+
+    @Test
+    public void lowerPlaybackTargetDoesNotSeekOnMirroredNarrowCards() {
+        verifyDirection(View.LAYOUT_DIRECTION_RTL);
+    }
+
+    private static void verifyDirection(int direction) {
+        boolean rtl = direction == View.LAYOUT_DIRECTION_RTL;
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = controller.get();
+            activity.getApplicationInfo().flags |= android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL;
+            FrameLayout card = new FrameLayout(activity);
+            card.setLayoutDirection(direction);
+            card.setPadding(10, 8, 10, 8);
+            LinearLayout row = new LinearLayout(activity);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            card.addView(row, new FrameLayout.LayoutParams(-1, -1));
+            row.addView(new View(activity), new LinearLayout.LayoutParams(42, 42));
+            row.addView(new View(activity), new LinearLayout.LayoutParams(0, 42, 1));
+            int[] play = {0}, seek = {0};
+            ImageView toggle = new ImageView(activity);
+            toggle.setOnClickListener(v -> play[0]++);
+            int toggleSize = 42;
+            row.addView(toggle, new LinearLayout.LayoutParams(toggleSize, toggleSize));
+            View progress = new View(activity);
+            progress.setOnTouchListener((v, event) -> {
+                if (event.getActionMasked() == MotionEvent.ACTION_UP) seek[0]++;
+                return true;
+            });
+            /* PRODUCTION_PROGRESS_BOUNDS */
+            card.addView(progress, progressParams);
+            activity.setContentView(card);
+            assertTrue(toggle.isAttachedToWindow());
+            for (int width : new int[]{292, 224}) {
+                card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(58, View.MeasureSpec.EXACTLY));
+                card.layout(0, 0, width, 58);
+                assertEquals(42, toggle.getWidth());
+                assertEquals(42, toggle.getHeight());
+                assertTrue(progress.getWidth() > 0);
+                play[0] = seek[0] = 0;
+                tap(card, row.getLeft() + toggle.getLeft() + 20, row.getTop() + toggle.getTop() + 29);
+                assertEquals("Lower play target should activate playback", 1, play[0]);
+                assertEquals(0, seek[0]);
+                assertEquals(direction, row.getLayoutDirection());
+                if (rtl) {
+                    assertTrue(progress.getLeft() >= row.getLeft() + toggle.getRight());
+                } else {
+                    assertTrue(progress.getRight() <= row.getLeft() + toggle.getLeft());
+                }
+                int seekX = rtl ? progress.getLeft() + 1 : progress.getRight() - 1;
+                tap(card, seekX, progress.getTop() + 5);
+                assertEquals(1, play[0]);
+                assertEquals(1, seek[0]);
+            }
+        }
+    }
+
+    private static int dp(int size) { return size; }
+
+    private static void tap(View target, int x, int y) {
+        long time = android.os.SystemClock.uptimeMillis();
+        for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+            MotionEvent event = MotionEvent.obtain(time, time, action, x, y, 0);
+            try {
+                target.dispatchTouchEvent(event);
+            } finally {
+                event.recycle();
+            }
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+}

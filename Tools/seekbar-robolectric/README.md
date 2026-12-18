@@ -112,3 +112,7 @@ with the real AndroidX animation implementation. Set
 `androidx.dynamicanimation:dynamicanimation:1.0.0` AAR and
 `YUMI_ANDROIDX_COLLECTION_JAR` to `androidx.collection:collection:1.0.0`, then run
 `bash Tools/seekbar-robolectric/run-dock-motion.sh` with the dependencies above.
+
+Run `bash Tools/seekbar-robolectric/run-mini-player-touch.sh` to replay touch
+dispatch at two compact card widths against the production mini-player bounds.
+This verifies isolated play and scrub targets, not a media session.
