@@ -100,3 +100,8 @@ button role, independent keyboard/accessibility activation, one selected panel,
 and stable caption dimensions under large text in dark and light themes.
 The same command exercises the expanding dock at 320 by 360 dp, including its
 non-sizing indicator and the measured height of all captions at 200% text.
+
+Run `bash Tools/seekbar-robolectric/run-settings.sh` with the same offline
+framework dependencies to measure the existing avatar shape choice in the
+production Settings radio cell at 320 dp, in EN/RU/UK and app LTR/RTL. Theme
+colors and radio decoration are stubs; the text layout and strings are real.

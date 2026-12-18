@@ -262,7 +262,7 @@
     <string name="YumiInterfaceTextSizeDefault">Default</string>
     <string name="YumiInterfaceTextSizeLarge">Large</string>
     <string name="YumiReducedMotion">Reduce interface motion</string>
-    <string name="YumiAvatarStyleDefault">Use this interface\'s avatar style</string>
+    <string name="YumiAvatarStyleDefault">Match this style</string>
     <string name="YumiAvatarShape">Avatar shape</string>
     <string name="YumiAvatarStyleCircle">Circular avatars</string>
     <string name="YumiAvatarStyleSoftSquare">Soft square avatars</string>

@@ -263,7 +263,7 @@
     <string name="YumiInterfaceTextSizeDefault">Звичайний</string>
     <string name="YumiInterfaceTextSizeLarge">Великий</string>
     <string name="YumiReducedMotion">Зменшити анімацію інтерфейсу</string>
-    <string name="YumiAvatarStyleDefault">Форма аватарів цього інтерфейсу</string>
+    <string name="YumiAvatarStyleDefault">Як у цьому стилі</string>
     <string name="YumiAvatarShape">Форма аватарів</string>
     <string name="YumiAvatarStyleCircle">Круглі аватари</string>
     <string name="YumiAvatarStyleSoftSquare">М’які квадратні аватари</string>
