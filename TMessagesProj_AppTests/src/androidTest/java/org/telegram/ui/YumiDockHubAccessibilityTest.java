@@ -20,17 +20,19 @@ public class YumiDockHubAccessibilityTest {
     @Test
     public void nativeHubExposesIndependentPrimaryAndLongClickActionsInBothDirections() throws Exception {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-        FutureTask<Void> checks = new FutureTask<>(() -> {
-            Context context = instrumentation.getTargetContext();
-            verifyHub(context, View.LAYOUT_DIRECTION_LTR);
-            verifyHub(context, View.LAYOUT_DIRECTION_RTL);
-            return null;
-        });
-        instrumentation.runOnMainSync(checks);
-        checks.get();
+        try (AttachedInterfaceTestHost host = AttachedInterfaceTestHost.launch(instrumentation)) {
+            FutureTask<Void> checks = new FutureTask<>(() -> {
+                Context context = instrumentation.getTargetContext();
+                verifyHub(context, host, View.LAYOUT_DIRECTION_LTR);
+                verifyHub(context, host, View.LAYOUT_DIRECTION_RTL);
+                return null;
+            });
+            instrumentation.runOnMainSync(checks);
+            checks.get();
+        }
     }
 
-    private static void verifyHub(Context context, int direction) throws Exception {
+    private static void verifyHub(Context context, AttachedInterfaceTestHost host, int direction) throws Exception {
         ClassLoader loader = context.getClassLoader();
         Class<?> compositionType = loader.loadClass("org.telegram.ui.HomeComposition");
         Class<?> styleType = loader.loadClass("org.telegram.messenger.yumigram.style.InterfaceStyle");
@@ -46,9 +48,10 @@ public class YumiDockHubAccessibilityTest {
         View hub = (View) createHub.invoke(composition, context,
                 (Runnable) () -> routed[0]++, (Runnable) () -> routed[1]++);
         hub.setLayoutDirection(direction);
+        host.attach(hub);
 
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, hub.getImportantForAccessibility());
-        // Detached views cannot prove window focus; requestFocus depends on system touch mode.
+        // Focusability is a contract; taking focus still depends on system touch mode.
         assertTrue("DPAD focus target", hub.isFocusable());
 
         AccessibilityNodeInfo node = hub.createAccessibilityNodeInfo();

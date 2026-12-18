@@ -41,14 +41,16 @@ public class YumiStylePickerRenderingTest {
             }
         }
         File captureDirectory = captures;
-        FutureTask<Void> assertion = new FutureTask<>(() -> {
-            verifyStatusContrast(target);
-            verify(target, 320, 2f, "MD3_PIXEL", captureDirectory);
-            verify(target, 412, 1f, "YUMI", captureDirectory);
-            return null;
-        });
-        instrumentation.runOnMainSync(assertion);
-        assertion.get();
+        try (AttachedInterfaceTestHost host = AttachedInterfaceTestHost.launch(instrumentation)) {
+            FutureTask<Void> assertion = new FutureTask<>(() -> {
+                verifyStatusContrast(target);
+                verify(target, 320, 2f, "MD3_PIXEL", captureDirectory, host);
+                verify(target, 412, 1f, "YUMI", captureDirectory, host);
+                return null;
+            });
+            instrumentation.runOnMainSync(assertion);
+            assertion.get();
+        }
     }
 
     private static void verifyStatusContrast(Context target) throws Exception {
@@ -72,7 +74,8 @@ public class YumiStylePickerRenderingTest {
         assertEquals(0xff112233, (int) withContrast.invoke(null, 0xff112233, 0xff111111, 0xffffffff, 4.5));
     }
 
-    private static void verify(Context target, int widthDp, float fontScale, String active, File captures) throws Exception {
+    private static void verify(Context target, int widthDp, float fontScale, String active,
+                               File captures, AttachedInterfaceTestHost host) throws Exception {
         Configuration config = new Configuration(target.getResources().getConfiguration());
         config.fontScale = fontScale;
         config.screenWidthDp = widthDp;
@@ -104,6 +107,7 @@ public class YumiStylePickerRenderingTest {
         create.setAccessible(true);
         HorizontalScrollView picker = (HorizontalScrollView) create.invoke(
                 pickerType.getConstructor().newInstance(), context, current, current, itemHeight);
+        host.attach(picker);
         picker.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(Math.round((itemHeight + 14) * density),
                         View.MeasureSpec.EXACTLY));
@@ -149,11 +153,14 @@ public class YumiStylePickerRenderingTest {
 
             boolean expectedSelected = key.equals(active);
             if (card.isSelected()) selected++;
+            assertTrue(key + " card was not attached to the test window", card.isAttachedToWindow());
             AccessibilityNodeInfo node = card.createAccessibilityNodeInfo();
             try {
                 assertEquals(key, "android.widget.Button", node.getClassName().toString());
                 assertEquals(key, expectedSelected, node.isSelected());
-                assertTrue(key, node.isClickable());
+                assertTrue(key + " accessibility node is not clickable", node.isClickable());
+                assertTrue(key + " accessibility click action is missing", node.getActionList().contains(
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK));
                 assertTrue(key, node.getContentDescription().toString().contains(title.getText()));
             } finally {
                 node.recycle();
