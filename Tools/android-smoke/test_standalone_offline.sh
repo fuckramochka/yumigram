@@ -59,7 +59,11 @@ device() {
         'shell /system/xbin/su 0 /system/bin/ip link set dev eth0 down')
             if [[ $mode == command_failed ]]; then return 1; fi
             unplug_calls=$((unplug_calls + 1));;
-        'shell /system/bin/ip -d link show dev dummy0')
+        'shell /system/xbin/su 0 /system/bin/ip -d link show dev dummy0')
+            [[ $unplug_calls == 1 && $dummy_calls == 0 && $commands -ge 2 ]] || return 98
+            if [[ $mode == dummy_read_error ]]; then echo private-device-detail >&2; return 3; fi
+            if [[ $mode == dummy_peer ]]; then printf '3: dummy0@if2: <BROADCAST>\n    dummy\n'; return 0; fi
+            if [[ $mode == dummy_multi ]]; then printf '7: en0: <UP>\n    dummy\n'; fi
             if [[ $mode == dummy_wrong_index ]]; then echo '5: dummy0: <BROADCAST,NOARP,UP>'
             else echo '3: dummy0: <BROADCAST,NOARP,UP>'; fi
             if [[ $mode == dummy_link_fake ]]; then echo '    veth'; else echo '    dummy'; fi ;;
@@ -112,10 +116,19 @@ echo 'Disposable Android isolation: 15 offline/route/privilege fixtures and 4 sa
 mode=dummy unplug_calls=0 dummy_calls=0
 standalone_require_offline 3 qemu-api30-eth0
 [[ $unplug_calls == 1 && $dummy_calls == 1 ]]
-for mode in dummy_gateway dummy_other_table dummy_link_fake dummy_wrong_index dummy_retained; do
+for mode in dummy_gateway dummy_other_table dummy_link_fake dummy_wrong_index dummy_read_error dummy_peer dummy_multi dummy_retained; do
     unplug_calls=0 dummy_calls=0
     ! standalone_require_offline 3 qemu-api30-eth0
+    case "$mode" in
+        dummy_link_fake|dummy_peer|dummy_multi)
+            [[ $stage == "unrecognized API 30 netd sentinel kernel interface evidence" ]];;
+        dummy_wrong_index)
+            [[ $stage == "API 30 netd sentinel route table and kernel ifindex mismatch" ]];;
+        dummy_read_error)
+            [[ $stage == "read API 30 netd sentinel kernel interface (scoped su)" ]]
+            [[ $isolation_detail != *private-device-detail* ]];;
+    esac
     if [[ $mode == dummy_retained ]]; then [[ $dummy_calls == 1 ]]
     else [[ $dummy_calls == 0 ]]; fi
 done
-echo "Verified netd sentinel: 6 fixtures (disappears, gateway, mismatched table, fake link, index, retained)"
+echo "Verified netd sentinel: 9 fixtures (disappears, gateway, mismatched table, veth, index, read failure, peer name, multiple devices, retained)"

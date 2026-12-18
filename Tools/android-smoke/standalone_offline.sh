@@ -50,7 +50,7 @@ qa_guest_check_debug_privilege() {
     value=$(device shell getprop ro.debuggable 2>/dev/null) && [[ "${value//$'\r'/}" == 1 ]] || return 1
 
     # The pinned Google APIs r16 image has shell-owned group permission for su.
-    # Keep ADB itself unprivileged: elevate only two short single commands.
+    # Keep ADB itself unprivileged: elevate only individually scoped commands.
     stage="check per-command debug guest privilege"
     value=$(device shell /system/xbin/su 0 /system/bin/id -u 2>/dev/null) &&
         [[ "${value//$'\r'/}" == 0 ]]
@@ -93,12 +93,27 @@ qa_guest_dummy_route_table() {
 qa_guest_quiesce_netd_dummy() {
     local value table="$1" index
     qa_guest_check_debug_privilege || return 1
-    stage="confirm API 30 netd sentinel kernel interface"
-    value=$(device shell /system/bin/ip -d link show dev dummy0 2>/dev/null) || return 1
+    stage="read API 30 netd sentinel kernel interface (scoped su)"
+    # Detailed rtnetlink metadata can be restricted to privileged callers.
+    # Use the same verified guest privilege as Ethernet changes, read only.
+    value=$(device shell /system/xbin/su 0 /system/bin/ip -d link show dev dummy0 2>/dev/null) || return 1
     value=${value//$'\r'/}
-    index=$(sed -nE 's/^([1-9][0-9]{0,5}): dummy0: <.*/\1/p' <<<"$value")
-    [[ $index =~ ^[1-9][0-9]{0,5}$ ]] &&
-        grep -Eq '^[[:blank:]]+dummy([[:blank:]]|$)' <<<"$value" || return 1
+    stage="unrecognized API 30 netd sentinel kernel interface evidence"
+    # Require one exact device header and a real indented link-kind detail.
+    # Reject peer forms (dummy0@ifN), multiple devices, and alternate kinds.
+    index=$(awk '
+        /^[0-9]+:/ {
+            headers++
+            if ($1 ~ /^[1-9][0-9]*:$/ && length($1) <= 7 && $2 == "dummy0:" && $3 ~ /^</) {
+                link_index = $1
+                sub(/:$/, "", link_index)
+            }
+        }
+        /^[[:blank:]]+dummy([[:blank:]]|$)/ { kind++ }
+        /^[[:blank:]]+(veth|bridge|tun|tap|macvlan|ipvlan)([[:blank:]]|$)/ { bad = 1 }
+        END { if (headers == 1 && link_index != "" && kind == 1 && !bad) print link_index; else exit 1 }
+    ' <<<"$value") || return 1
+    stage="API 30 netd sentinel route table and kernel ifindex mismatch"
     # netd per-interface route table = kernel ifindex + 1000. iproute2 may
     # format that same table as dummy0 using the guest's rt_tables alias.
     [[ $table == dummy0 || $table == "$((index + 1000))" ]] || return 1
