@@ -19,6 +19,7 @@ python3 Tools/standard-tests/check_swipe_rebuild.py
 python3 Tools/standard-tests/check_compose_fab_rebuild.py
 python3 Tools/standard-tests/check_folder_recreation.py
 python3 Tools/standard-tests/check_pinned_return.py
+python3 Tools/chat-tests/check_link_preview_dismissal.py
 bash Tools/standard-tests/run_studio_swipe.sh
 bash Tools/standard-tests/run_compact_sticker.sh
 sh Tools/artwork-tests/run.sh

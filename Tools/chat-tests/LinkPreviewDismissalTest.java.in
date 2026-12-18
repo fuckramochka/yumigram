@@ -1,0 +1,187 @@
+import java.util.ArrayDeque;
+import java.util.function.BiConsumer;
+import java.util.regex.Pattern;
+
+public class LinkPreviewDismissalTest {
+    static final String FIRST = "https://first.invalid/a", SECOND = "https://second.invalid/b";
+    static final class TLRPC {
+        static class WebPage {
+            String url, display_url;
+            WebPage(String url) { this.url = url; }
+        }
+        static final class TL_webPage extends WebPage { TL_webPage(String url) { super(url); } }
+        static final class TL_webPagePending extends WebPage { TL_webPagePending(String url) { super(url); } }
+    }
+    static final class TL_account {
+        static final class getWebPagePreview { String message; }
+    }
+    static final class ChatObject { static boolean canSendEmbed(Object ignored) { return true; } }
+    static final class MessagesController { }
+    static final class AndroidUtilities {
+        static final Pattern WEB_URL = Pattern.compile("https?://.*");
+        static final ArrayDeque<Runnable> ui = new ArrayDeque<>();
+        static void runOnUIThread(Runnable task) { ui.add(task); }
+        static void runOnUIThread(Runnable task, int delay) { ui.add(task); }
+        static void cancelRunOnUIThread(Runnable task) { ui.remove(task); }
+    }
+    static final class Utilities { static final Work searchQueue = new Work(); }
+    static final class Work {
+        final ArrayDeque<Runnable> tasks = new ArrayDeque<>();
+        void postRunnable(Runnable task) { tasks.add(task); }
+    }
+    static final class PreviewParams {
+        void updateLink(int a, TLRPC.WebPage w, CharSequence t, Object m, Object q, Object e) {}
+    }
+    static final class EnterView {
+        TLRPC.WebPage page;
+        boolean search = true;
+        void setWebPage(TLRPC.WebPage page, boolean search) { this.page = page; this.search = search; }
+        boolean isMessageWebPageSearchEnabled() { return search; }
+        boolean isEditingMessage() { return false; }
+        boolean isEditingCaption() { return false; }
+        CharSequence getFieldText() { return ""; }
+    }
+    record Request(String url, BiConsumer<Boolean, TLRPC.WebPage> done) {
+        void resolve() { done.accept(true, new TLRPC.TL_webPage(url)); }
+    }
+    final ArrayDeque<Request> network = new ArrayDeque<>();
+    final EnterView chatActivityEnterView = new EnterView();
+    final PreviewParams messagePreviewParams = new PreviewParams();
+    Object currentChat, currentEncryptedChat, replyingMessageObject, replyingQuote, editingMessageObject;
+    final Object threadMessageObject = new Object();
+    Runnable waitingForCharaterEnterRunnable;
+    TLRPC.WebPage foundWebPage;
+    String pendingLinkSearchString;
+    int currentAccount = 2, waitingForWebpageId;
+@@FIELD@@
+@@HELPER@@
+    void dismiss(boolean animate) {}
+    void editResetMediaManual() {}
+    void fallbackFieldPanel() {}
+    void checkEditLinkRemoved(CharSequence current) {}
+    MessagesController getMessagesController() { return new MessagesController(); }
+    void showFieldPanelForWebPage(boolean show, TLRPC.WebPage page, boolean cancel) {
+        if (show && page instanceof TLRPC.TL_webPage) chatActivityEnterView.setWebPage(page, true);
+    }
+    void requestLinkPreviewCached(TL_account.getWebPagePreview req, BiConsumer<Boolean, TLRPC.WebPage> done) {
+        network.add(new Request(req.message, done));
+    }
+
+    void inlineDismiss() {
+@@INLINE@@
+    }
+@@OPTIONS@@
+    void change(CharSequence text, boolean bigChange) {
+@@DEBOUNCE@@
+    }
+
+    void searchLinks(CharSequence text, boolean force) {
+@@PREFIX@@
+        Utilities.searchQueue.postRunnable(() -> {
+@@START_GUARD@@
+            // URL parsing isn't under test; feed a synthetic parsed URL to the real callback.
+@@END_GUARD@@
+            final TL_account.getWebPagePreview req = new TL_account.getWebPagePreview();
+            req.message = text.toString();
+@@CALLBACK@@
+        });
+    }
+
+    int auxiliaryEffects;
+    void postAuxiliary(int kind) {
+@@AUX_CAPTURE@@
+        switch (kind) {
+@@AUX_CASES@@
+            default -> throw new AssertionError("unknown queued UI effect");
+        }
+    }
+
+    static void require(boolean pass, String message) {
+        if (!pass) throw new AssertionError(message);
+    }
+    static void pumpUi() {
+        while (!AndroidUtilities.ui.isEmpty()) AndroidUtilities.ui.remove().run();
+    }
+    static void pumpWorker() {
+        while (!Utilities.searchQueue.tasks.isEmpty()) Utilities.searchQueue.tasks.remove().run();
+    }
+    static LinkPreviewDismissalTest withOldPreview() {
+        require(AndroidUtilities.ui.isEmpty() && Utilities.searchQueue.tasks.isEmpty(), "fixture not drained");
+        var chat = new LinkPreviewDismissalTest();
+        chat.foundWebPage = new TLRPC.TL_webPage(FIRST);
+        chat.chatActivityEnterView.setWebPage(chat.foundWebPage, true);
+        return chat;
+    }
+    void beginLookup() {
+        change(SECOND, false);
+        pumpUi();
+        pumpWorker();
+        require(network.size() == 1 && FIRST.equals(chatActivityEnterView.page.url), "old preview during lookup");
+    }
+    void remainedDismissed(String path) {
+        require(foundWebPage == null && chatActivityEnterView.page == null && !chatActivityEnterView.search,
+                path + " let dismissed preview revive");
+    }
+    void showFresh(String expected) {
+        require(foundWebPage != null && chatActivityEnterView.page == foundWebPage &&
+                expected.equals(foundWebPage.url) && chatActivityEnterView.search, "fresh preview must still work");
+    }
+    public static void main(String[] unused) {
+        var current = withOldPreview();
+        current.beginLookup();
+        current.network.remove().resolve();
+        pumpUi();
+        current.showFresh(SECOND);
+
+        var afterInline = withOldPreview();
+        afterInline.beginLookup();
+        afterInline.inlineDismiss();
+        afterInline.network.remove().resolve();
+        pumpUi();
+        afterInline.remainedDismissed("inline late response");
+
+        var afterOptions = withOldPreview();
+        afterOptions.beginLookup();
+        afterOptions.network.remove().resolve();
+        afterOptions.removeLink();
+        pumpUi();
+        afterOptions.remainedDismissed("option: response already in UI queue");
+
+        var delayed = withOldPreview();
+        delayed.change(SECOND, false);
+        // Simulate the timer already dequeued when the UI removal cancels it.
+        Runnable oldTimer = AndroidUtilities.ui.remove();
+        delayed.inlineDismiss();
+        oldTimer.run();
+        pumpWorker();
+        require(delayed.network.isEmpty(), "dismissal must invalidate queued typing debounce");
+        delayed.remainedDismissed("typing debounce");
+
+        var inWorker = withOldPreview();
+        inWorker.change(SECOND, false);
+        pumpUi();
+        inWorker.removeLink();
+        pumpWorker();
+        require(inWorker.network.isEmpty(), "dismissal must invalidate work queued before it");
+        inWorker.remainedDismissed("worker queue");
+
+        // Explicitly starting a fresh lookup uses the new generation, not a sticky disable flag.
+        afterInline.chatActivityEnterView.setWebPage(null, true);
+        afterInline.change(FIRST, true);
+        pumpWorker();
+        afterInline.network.remove().resolve();
+        pumpUi();
+        afterInline.showFresh(FIRST);
+        for (int kind = 0; kind < 3; kind++) {
+            var auxiliary = withOldPreview();
+            auxiliary.postAuxiliary(kind);
+            auxiliary.inlineDismiss();
+            pumpUi();
+            require(auxiliary.auxiliaryEffects == 0, "queued UI effect " + kind + " survived removal");
+            auxiliary.postAuxiliary(kind);
+            pumpUi();
+            require(auxiliary.auxiliaryEffects == 1, "current-generation UI effect " + kind + " should run");
+        }
+        System.out.println("PASS: 6 composer preview cases and 6 queued UI checks");
+    }
+}

@@ -8540,6 +8540,7 @@ public class ChatActivity extends BaseFragment implements
             } else if (fieldPanelShown == 3) {
                 openAnotherForward();
             } else if (fieldPanelShown == 4) {
+                invalidateDismissedLinkPreview();
                 foundWebPage = null;
                 if (messagePreviewParams != null) {
                     messagePreviewParams.updateLink(currentAccount, null, null, replyingMessageObject == threadMessageObject ? null : replyingMessageObject, replyingQuote, editingMessageObject);
@@ -11960,6 +11961,7 @@ public class ChatActivity extends BaseFragment implements
 
             @Override
             protected void removeLink() {
+                invalidateDismissedLinkPreview();
                 dismiss(true);
                 foundWebPage = null;
                 if (chatActivityEnterView != null) {
@@ -15145,6 +15147,17 @@ public class ChatActivity extends BaseFragment implements
     }
 
     int waitingForWebpageId;
+    // UI dismissal also invalidates lookups queued on the search worker.
+    private volatile int linkPreviewDismissalVersion;
+
+    private void invalidateDismissedLinkPreview() {
+        linkPreviewDismissalVersion++;
+        if (waitingForCharaterEnterRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(waitingForCharaterEnterRunnable);
+            waitingForCharaterEnterRunnable = null;
+        }
+    }
+
     private void cancelSearchLinks() {
         if (linkSearchRequestId != 0) {
             getConnectionsManager().cancelRequest(linkSearchRequestId, true);
@@ -15224,8 +15237,12 @@ public class ChatActivity extends BaseFragment implements
             fallbackFieldPanel();
             editResetMediaManual();
         }
+        final int dismissalVersion = linkPreviewDismissalVersion;
         final MessagesController messagesController = getMessagesController();
         Utilities.searchQueue.postRunnable(() -> {
+            if (dismissalVersion != linkPreviewDismissalVersion) {
+                return;
+            }
             boolean requestAnyway = false;
             if (linkSearchRequestId != 0) {
                 getConnectionsManager().cancelRequest(linkSearchRequestId, true);
@@ -15272,6 +15289,7 @@ public class ChatActivity extends BaseFragment implements
                 foundUrls = urls;
                 if (urls == null) {
                     AndroidUtilities.runOnUIThread(() -> {
+                        if (dismissalVersion != linkPreviewDismissalVersion) return;
                         foundWebPage = null;
                         fallbackFieldPanel();
                     });
@@ -15283,6 +15301,7 @@ public class ChatActivity extends BaseFragment implements
                 String text = charSequence.toString().toLowerCase();
                 if (charSequence.length() < 13 || !text.contains("http://") && !text.contains("https://")) {
                     AndroidUtilities.runOnUIThread(() -> {
+                        if (dismissalVersion != linkPreviewDismissalVersion) return;
                         foundWebPage = null;
                         fallbackFieldPanel();
                     });
@@ -15291,9 +15310,13 @@ public class ChatActivity extends BaseFragment implements
                 textToCheck = charSequence;
             }
             final String firstUrl = urls == null || urls.isEmpty() ? null : urls.get(0).toString();
+            if (dismissalVersion != linkPreviewDismissalVersion) {
+                return;
+            }
 
             if (currentEncryptedChat != null && messagesController.secretWebpagePreview == 2) {
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (dismissalVersion != linkPreviewDismissalVersion) return;
                     AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), themeDelegate);
                     builder.setTitle(LocaleController.getString(R.string.AppName));
                     builder.setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> {
@@ -15323,7 +15346,7 @@ public class ChatActivity extends BaseFragment implements
             }
             final int myId = ++waitingForWebpageId;
             requestLinkPreviewCached(req, (success, webpage) -> AndroidUtilities.runOnUIThread(() -> {
-                if (waitingForWebpageId != myId) {
+                if (waitingForWebpageId != myId || dismissalVersion != linkPreviewDismissalVersion) {
                     return;
                 }
                 if (success) {
