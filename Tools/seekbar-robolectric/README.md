@@ -93,3 +93,8 @@ seekbar View: only action-eligible marks are listed, the selected action sends
 exact milliseconds, and an action issued after the mark set changes is rejected
 until a fresh node snapshot is built. Fake labels/IDs are test resource stubs.
 The in-chat controls and TalkBack service still require an installed app check.
+
+Run `bash Tools/seekbar-robolectric/run-dock.sh` with the same offline
+dependencies to exercise the real player dock views on API 30: their named
+button role, independent keyboard/accessibility activation, one selected panel,
+and stable caption dimensions under large text in dark and light themes.

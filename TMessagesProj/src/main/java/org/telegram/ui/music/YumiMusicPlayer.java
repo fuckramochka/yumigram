@@ -112,7 +112,8 @@ public final class YumiMusicPlayer extends Dialog implements
 
     private FrameLayout dockContainer;
     private View dockSlidingPill;
-    private LinearLayout lyricsTab, libraryTab, queueTab, audioTab;
+    private YumiMusicDockTab lyricsTab, libraryTab, queueTab, audioTab;
+    private int dockPillRequest;
     private AudioManager audio;
     private int mode;
     private long lastSleepChipUpdateMs;
@@ -587,19 +588,9 @@ public final class YumiMusicPlayer extends Dialog implements
         return col;
     }
 
-    private LinearLayout dockTab(Context c, int iconKind, String tooltip, Runnable callback) {
-        LinearLayout tab = new LinearLayout(c);
-        tab.setOrientation(LinearLayout.VERTICAL);
-        tab.setGravity(Gravity.CENTER);
-        tab.setContentDescription(tooltip);
-        ImageView iv = new ImageView(c);
-        iv.setImageDrawable(new VectorIcon(iconKind, ColorUtils.setAlphaComponent(ink, 215)));
-        tab.addView(iv, dp(20), dp(20));
-        TextView label = label(c, tooltip, 10, ColorUtils.setAlphaComponent(ink, 195));
-        label.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
-        tlp.topMargin = dp(2);
-        tab.addView(label, tlp);
+    private YumiMusicDockTab dockTab(Context c, int iconKind, String tooltip, Runnable callback) {
+        YumiMusicDockTab tab = new YumiMusicDockTab(c, label(c, tooltip, 10, ink), ink,
+                new VectorIcon(iconKind, ColorUtils.setAlphaComponent(ink, 215)), dp(20), dp(2));
         action(tab, callback);
         attachSpringPress(tab, animate, 0.92f, false);
         return tab;
@@ -930,6 +921,9 @@ public final class YumiMusicPlayer extends Dialog implements
     }
 
     private void updateDockPill(boolean withAnim) {
+        final int request = ++dockPillRequest;
+        lyricsTab.setPanelSelected(mode == 1);
+        queueTab.setPanelSelected(mode == 2);
         lyricsTab.setAlpha(mode == 1 ? 1f : 0.68f);
         libraryTab.setAlpha(0.78f);
         queueTab.setAlpha(mode == 2 ? 1f : 0.68f);
@@ -945,6 +939,7 @@ public final class YumiMusicPlayer extends Dialog implements
             return;
         }
         dockContainer.post(() -> {
+            if (request != dockPillRequest) return;
             int w = target.getWidth();
             if (w <= 0) return;
             ViewGroup.LayoutParams lp = dockSlidingPill.getLayoutParams();
