@@ -32,6 +32,8 @@ abstract class YumiSettingsPage extends UniversalFragment {
                 position = locate(R.string.YumiAntiDelete);
             if (position < 0 && searchTitle == R.string.YumiSpotifyDynamicColor)
                 position = locate(R.string.YumiSpotifyPlayer);
+            if (position < 0 && this instanceof YumiInterfaceSettingsActivity)
+                position = locateId(YumiInterfaceSettingsActivity.searchFallbackItemId(searchItemId));
             if (position < 0 && this instanceof YumiAiSettingsActivity)
                 position = locateId(YumiAiSettingsActivity.searchFallbackItemId());
             if (position < 0 && this instanceof YumiPlayerSettingsActivity)

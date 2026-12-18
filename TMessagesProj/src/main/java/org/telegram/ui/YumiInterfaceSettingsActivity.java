@@ -122,6 +122,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         this.searchQuery = searchQuery == null ? "" : searchQuery.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
+    static int searchFallbackItemId(int id) {
+        return id == ID_TIKTOK_AUTO_CAPTION || id == ID_TIKTOK_CAROUSEL_AUDIO ? ID_TIKTOK_MEDIA : 0;
+    }
+
     static int searchItemIdForSetting(String key) {
         if (key == null) return 0;
         return switch (key) {
