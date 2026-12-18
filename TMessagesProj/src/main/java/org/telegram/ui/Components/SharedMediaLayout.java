@@ -4261,6 +4261,11 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
 
             @Override
+            public void onUserTabClick(int page) {
+                onUserProfileTabSelected(page);
+            }
+
+            @Override
             public void onSamePageSelected() {
                 scrollToTop();
             }
@@ -5749,7 +5754,15 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             duration = Math.max(150, Math.min(duration, 600));
 
             tabsAnimation.setDuration(duration);
+            final boolean releasedByUser = ev != null && ev.getActionMasked() == MotionEvent.ACTION_UP;
             tabsAnimation.addListener(new AnimatorListenerAdapter() {
+                private boolean canceled;
+
+                @Override
+                public void onAnimationCancel(Animator animator) {
+                    canceled = true;
+                }
+
                 @Override
                 public void onAnimationEnd(Animator animator) {
                     tabsAnimation = null;
@@ -5776,6 +5789,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         selectTabWithId(mediaPages[0].selectedType, 1.0f);
                         onSelectedTabChanged();
                         startStopVisibleGifs();
+                        if (releasedByUser && !canceled && scrollSlidingTextTabStrip.hasTab(mediaPages[0].selectedType)) {
+                            onUserProfileTabSelected(mediaPages[0].selectedType);
+                        }
                     }
                     tabsAnimationInProgress = false;
                     maybeStartTracking = false;
@@ -6713,6 +6729,14 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     private long giftsLastHash;
     private boolean wasReordering;
     private int firstTab = -1;
+    private boolean consideredRememberedProfileTab;
+
+    protected int getRememberedProfileTab() {
+        return -1;
+    }
+
+    protected void onUserProfileTabSelected(int tab) {}
+
     public void updateTabs(boolean animated) {
         if (scrollSlidingTextTabStrip == null) {
             return;
@@ -6943,6 +6967,13 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 if (!scrollSlidingTextTabStrip.hasTab(tab.first)) {
                     scrollSlidingTextTabStrip.addTextTab(tab.first, tab.second, idToView);
                 }
+            }
+        }
+        if (!consideredRememberedProfileTab) {
+            consideredRememberedProfileTab = true;
+            final int remembered = getRememberedProfileTab();
+            if (remembered >= 0 && scrollSlidingTextTabStrip.hasTab(remembered)) {
+                scrollSlidingTextTabStrip.setInitialTabId(remembered);
             }
         }
         int id = getSelectedTab();

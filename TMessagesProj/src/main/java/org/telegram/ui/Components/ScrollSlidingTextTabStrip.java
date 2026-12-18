@@ -58,6 +58,7 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
     public interface ScrollSlidingTabStripDelegate {
         void onPageSelected(int page, boolean forward);
         void onPageScrolled(float progress);
+        default void onUserTabClick(int page) {}
         default void onSamePageSelected() {
 
         }
@@ -554,7 +555,14 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
             tab.setTypeface(AndroidUtilities.bold());
             tab.setPadding(dp(16), 0, dp(16), 0);
             tab.setOnClickListener(v -> {
-                scrollTo(id, tabsContainer.indexOfChild(v), v);
+                if (!reordering && hasTab(id)) {
+                    scrollTo(id, tabsContainer.indexOfChild(v), v);
+                    if (delegate != null && getCurrentTabId() == id) {
+                        delegate.onUserTabClick(id);
+                    }
+                } else {
+                    scrollTo(id, tabsContainer.indexOfChild(v), v);
+                }
             });
             tab.setOnLongClickListener(v -> {
                 if (reordering) return false;

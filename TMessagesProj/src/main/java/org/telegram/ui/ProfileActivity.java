@@ -4154,8 +4154,29 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         } else if (users != null) {
             initialTab = SharedMediaLayout.TAB_GROUPUSERS;
         }
+        final boolean explicitTabEntry = openCommonChats || openGifts || openGiftsUpgradable
+                || openGiftsCollection > 0 || openSimilar || initialStoryAlbum >= 0
+                || arguments.getBoolean(ProfileTabMemory.EXPLICIT_SCROLL, false);
+        final long profileTabOwner = explicitTabEntry || topicId != 0 || saved || did == 0
+                ? 0 : getUserConfig().getClientUserId();
+        final int rememberedTab = profileTabOwner == 0 ? -1
+                : ProfileTabPreferences.initialTab(currentAccount, profileTabOwner, did);
         createHeaderBar(context);
         sharedMediaLayout = new SharedMediaLayout(context, did, sharedMediaPreloader, userInfo != null ? userInfo.common_chats_count : 0, sortedUsers, chatInfo, userInfo, initialTab, initialStoryAlbum, this, this, SharedMediaLayout.VIEW_TYPE_PROFILE_ACTIVITY, resourcesProvider, getBaseSimpleGlass().factory) {
+            @Override
+            protected int getRememberedProfileTab() {
+                return profileTabOwner > 0 && getUserConfig().getClientUserId() == profileTabOwner
+                        ? rememberedTab : -1;
+            }
+
+            @Override
+            protected void onUserProfileTabSelected(int tab) {
+                if (profileTabOwner > 0 && getUserConfig().getClientUserId() == profileTabOwner
+                        && sharedMediaLayout == this) {
+                    ProfileTabPreferences.choose(currentAccount, profileTabOwner, did, tab);
+                }
+            }
+
             @Override
             protected int processColor(int color) {
                 return dontApplyPeerColor(color, false);

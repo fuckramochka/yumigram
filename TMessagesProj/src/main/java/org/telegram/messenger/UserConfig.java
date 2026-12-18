@@ -460,6 +460,7 @@ public class UserConfig extends BaseController {
     }
 
     public void clearConfig() {
+        org.telegram.ui.ProfileTabPreferences.invalidate(currentAccount, getClientUserId());
         org.telegram.ui.music.MusicLibraryController.clear(currentAccount);
         getPreferences().edit().clear().apply();
 

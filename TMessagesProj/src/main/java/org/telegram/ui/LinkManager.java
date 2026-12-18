@@ -606,6 +606,9 @@ public class LinkManager {
             if ("gifts".equalsIgnoreCase(second)) {
                 args.putBoolean("open_gifts", true);
             }
+            if ("posts".equalsIgnoreCase(second)) {
+                args.putBoolean(ProfileTabMemory.EXPLICIT_SCROLL, true);
+            }
             final ProfileActivity f = new ProfileActivity(args);
             if ("gifts".equalsIgnoreCase(second)) {
                 f.whenFullyVisible(() -> {
