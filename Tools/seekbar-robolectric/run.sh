@@ -16,6 +16,30 @@ for archive in "$YUMI_ROBO_DEPS"/*.aar "$YUMI_ANDROIDX_CORE_AAR"; do
     unzip -p "$archive" classes.jar > "$work/aar/$name.jar"
 done
 cp="$YUMI_ROBO_DEPS/*:$work/aar/*:$YUMI_ANDROID_JAR"
+if [[ ${1:-} == --hold ]]; then
+    shift
+    player="$base/YumiMusicPlayer.java"
+    if [[ $# == 1 ]]; then
+        git -C "$root" show "$1:TMessagesProj/src/main/java/org/telegram/ui/music/YumiMusicPlayer.java" > "$work/YumiMusicPlayer.java"
+        player="$work/YumiMusicPlayer.java"
+    elif [[ $# != 0 ]]; then
+        echo 'Usage: run.sh --hold [git-revision-of-YumiMusicPlayer]' >&2
+        exit 2
+    fi
+    python3 - "$player" "$root/Tools/seekbar-robolectric/YumiPlayerHoldRobolectricTest.java" > "$work/YumiPlayerHoldRobolectricTest.java" <<'EXTRACT'
+import re
+import sys
+from pathlib import Path
+method = re.search(r"(?sm)^    private void attachHoldFastSeek.*?^    }", Path(sys.argv[1]).read_text())
+if method is None:
+    raise SystemExit("No production long-press seek method found")
+print(Path(sys.argv[2]).read_text().replace("    // @PRODUCTION_HOLD_SEEK@", method[0]))
+EXTRACT
+    "${JAVAC:-javac}" -J-Xmx350m --release 17 -cp "$cp" -d "$work/classes" "$work/YumiPlayerHoldRobolectricTest.java"
+    "${JAVA:-java}" -Xmx600m -Drobolectric.offline=true -Drobolectric.dependency.dir="$YUMI_ROBO_FRAMEWORKS" \
+        -cp "$work/classes:$cp" org.junit.runner.JUnitCore YumiPlayerHoldRobolectricTest
+    exit
+fi
 if [[ ${1:-} == --dialog ]]; then
     shift
     player="$base/YumiMusicPlayer.java"

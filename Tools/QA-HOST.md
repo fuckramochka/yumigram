@@ -20,7 +20,7 @@ exercise real pure Java code against synthetic inputs; others inspect Android
 wiring, not live activities. The retained-dialogs compose regression runs the
 production visibility and rebuild logic with surrogate buttons on the JVM. A separate retained-folder fixture checks owner identity, stable folder IDs and fallback when a folder disappears. The picker APK guard checks the arm64 shared C++ runtime in the actual isolated target before handing it to ADB; its fast archive/ELF fixtures do not execute JNI. The screenshot/ADB guard and APK-localization
 fixtures use synthetic data, no emulator, APK, production key or account.
-No standalone publisher or device/network tests are called.
+Standalone isolation fixtures exercise delayed system services, reject active default or specific routes, and distinguish guest-kernel failures from ADB transport failures. No standalone publisher or device/network tests are called.
 
 `check_host_modules.py` needs Python 3, OpenSSL, and a Java 17+ runtime with the
 `jdk.compiler` module. It writes only to a temporary directory. It executes

@@ -617,18 +617,25 @@ public final class YumiMusicPlayer extends Dialog implements
         }
     }
 
+    private long fastSeekGeneration;
+
     private void attachHoldFastSeek(View btn, long deltaMs) {
         btn.setOnLongClickListener(v -> {
             final MessageObject target = song;
             if (!TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())) return false;
+            final long generation = ++fastSeekGeneration;
+            final boolean held = v.isPressed();
             String hintText = deltaMs < 0 ? "−10s" : "+10s";
             Runnable task = new Runnable() {
+                private boolean first = true;
                 @Override public void run() {
-                    if (!v.isPressed() || !isShowing()
+                    if (generation != fastSeekGeneration) return;
+                    if ((!first && !v.isPressed()) || !isShowing()
                             || !TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())) {
                         scrubHint.setVisibility(View.INVISIBLE);
                         return;
                     }
+                    first = false;
                     long cur = media.getProgressMs(target);
                     if (cur < 0) {
                         restoreScrubPosition();
@@ -647,7 +654,13 @@ public final class YumiMusicPlayer extends Dialog implements
                     scrubHint.setText(hintText);
                     scrubHint.setVisibility(View.VISIBLE);
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    repeatSeekHandler.postDelayed(this, 340);
+                    if (held && v.isPressed()) {
+                        repeatSeekHandler.postDelayed(this, 340);
+                    } else {
+                        repeatSeekHandler.postDelayed(() -> {
+                            if (generation == fastSeekGeneration) scrubHint.setVisibility(View.INVISIBLE);
+                        }, 340);
+                    }
                 }
             };
             task.run();

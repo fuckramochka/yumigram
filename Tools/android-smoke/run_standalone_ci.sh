@@ -87,36 +87,9 @@ stage="guest ARM64 translation"
 [[ $(prop ro.dalvik.vm.native.bridge) == libndk_translation.so ]]
 device shell 'test -r /system/lib64/libndk_translation.so'
 
+source "$repo/Tools/android-smoke/standalone_offline.sh"
 stage="guest network not proven offline"
-device shell cmd connectivity airplane-mode enable >/dev/null
-device shell svc wifi disable
-device shell svc data disable
-# Route lookups do not send packets. Reject a still-routed emulator host
-# alias or public destination even if only a narrow route survived.
-no_route() {
-    local output
-    if output=$(device shell ip "$1" route get "$2" 2>&1); then
-        return 1
-    fi
-    grep -Eqi '(network is unreachable|no route to host)' <<<"$output"
-}
-
-offline=false
-for attempt in {1..15}; do
-    airplane=$(device shell settings get global airplane_mode_on | tr -d '\r')
-    wifi=$(device shell settings get global wifi_on | tr -d '\r')
-    mobile=$(device shell settings get global mobile_data | tr -d '\r')
-    ipv4=$(device shell ip -4 route show table all)
-    ipv6=$(device shell ip -6 route show table all)
-    if [[ "$airplane:$wifi:$mobile" == 1:0:0 ]] &&
-       ! grep -Eq '^((unicast )?default)([[:space:]]|$)' <<<"$ipv4"$'\n'"$ipv6" &&
-       no_route -4 10.0.2.2 && no_route -4 1.1.1.1 && no_route -6 2606:4700:4700::1111; then
-        offline=true
-        break
-    fi
-    sleep 1
-done
-[[ "$offline" == true ]]
+standalone_require_offline
 stage="signed-out package cold-start check"
 if ! YUMIGRAM_DISPOSABLE_EMULATOR=1 YUMI_LOCAL_ADB_PORT="$chosen_adb_port" ADB="$adb" AAPT2="$aapt2" \
         bash "$repo/Tools/android-smoke/run.sh" "$serial" "$apk" "$tmp/result" >"$tmp/smoke.log" 2>&1; then

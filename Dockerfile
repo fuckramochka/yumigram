@@ -34,7 +34,9 @@ ENV PATH=${PATH}:${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin
 
 RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" /home/gradle/.android && \
     cd /tmp && \
-    curl -fL "${ANDROID_SDK_URL}" -o commandlinetools.zip && \
+    curl -fL --http1.1 --retry 3 --retry-all-errors --retry-max-time 300 \
+        --connect-timeout 20 --max-time 180 --proto '=https' --proto-redir '=https' \
+        "${ANDROID_SDK_URL}" -o commandlinetools.zip && \
     unzip commandlinetools.zip && \
     mv cmdline-tools "${ANDROID_HOME}/cmdline-tools/latest" && \
     rm commandlinetools.zip

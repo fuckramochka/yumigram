@@ -67,3 +67,13 @@ Current code should report `OK (2 tests)`: first frame without a second
 play-state event, and paused-dialog closure with balanced registration,
 idempotent dismissal and no stale reopen. This does not exercise the full
 dialog hierarchy, production notification dispatch, or audio/decoder behavior.
+
+## Full-player long-press seek
+
+`bash ./run.sh --hold` compiles the production long-press method into a
+framework Dialog/View/Handler harness with a synthetic media controller.
+The replay checks ACTION_LONG_CLICK (exactly one step), physical hold repeats,
+the brief hint and generation guards, track replacement, and dialog dismissal.
+`bash ./run.sh --hold 3a606568` is a deliberate red baseline: the View reports
+the accessibility action consumed, but the playhead is unchanged. Neither
+replay tests a real audio decoder or a physical TalkBack session.
