@@ -61,4 +61,60 @@ public class YumiAvatarChoiceRobolectricTest {
         }
         assertTrue("Clipped settings captions: " + truncated, truncated.isEmpty());
     }
+
+    @Test
+    public void onlyOptInRadioRowsWrapLargeTextAndResetOnReuse() {
+        Context base = RuntimeEnvironment.getApplication();
+        Configuration config = new Configuration(base.getResources().getConfiguration());
+        config.fontScale = 2f;
+        Context context = base.createConfigurationContext(config);
+        boolean wasRtl = LocaleController.isRTL;
+        try {
+            for (boolean rtl : new boolean[]{false, true}) {
+                LocaleController.isRTL = rtl;
+                DialogRadioCell recycled = new DialogRadioCell(context);
+                recycled.setHorizontalPadding(21);
+                recycled.itemId = 101;
+                var label = (TextView) recycled.getChildAt(0);
+                View mark = recycled.getChildAt(2);
+                String extended = "Як у цьому стилі, використовуючи вигляд інтерфейсу";
+                for (int pass = 0; pass < 2; pass++) {
+                    recycled.setScalableText(true);
+                    recycled.setText(extended, true, true);
+                    measure(recycled);
+                    assertEquals(101, recycled.itemId);
+                    assertTrue(recycled.isChecked());
+                    assertEquals(38.4f, label.getTextSize(), 0.01f);
+                    assertTrue(label.getLineCount() >= 2);
+                    for (int line = 0; line < label.getLineCount(); line++) {
+                        assertEquals(0, label.getLayout().getEllipsisCount(line));
+                    }
+                    assertTrue(label.getLayout().getHeight() <= label.getHeight());
+                    assertTrue(recycled.getHeight() > 51);
+                    assertTrue(Math.abs(mark.getTop() + mark.getHeight() * .5f
+                            - recycled.getHeight() * .5f) <= 1f);
+                    assertEquals(rtl, mark.getLeft() < recycled.getWidth() / 2);
+
+                    recycled.setScalableText(false);
+                    recycled.setTextAndValue("Choice", "Value", false, true);
+                    measure(recycled);
+                    assertEquals(101, recycled.itemId);
+                    assertFalse(recycled.isChecked());
+                    assertEquals(16f, label.getTextSize(), 0.01f);
+                    assertEquals(1, label.getMaxLines());
+                    assertEquals(51, recycled.getHeight());
+                    assertEquals(15, mark.getTop());
+                    assertEquals(View.VISIBLE, recycled.getChildAt(1).getVisibility());
+                }
+            }
+        } finally {
+            LocaleController.isRTL = wasRtl;
+        }
+    }
+
+    private static void measure(View row) {
+        row.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        row.layout(0, 0, 320, row.getMeasuredHeight());
+    }
 }

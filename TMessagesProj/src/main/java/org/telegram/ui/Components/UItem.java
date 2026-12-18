@@ -32,6 +32,7 @@ public class UItem extends AdapterWithDiffUtils.Item {
     public View view;
     public int id;
     public boolean checked;
+    public boolean scalableRadio;
     public boolean collapsed;
     public boolean enabled = true;
     public boolean reordering;
@@ -344,6 +345,12 @@ public class UItem extends AdapterWithDiffUtils.Item {
         i.id = id;
         i.text = text;
         return i;
+    }
+
+    public static UItem asScalableRadio(int id, CharSequence text) {
+        UItem item = asRadio(id, text);
+        item.scalableRadio = true;
+        return item;
     }
 
     public static UItem asRadio(int id, CharSequence text, CharSequence value) {
@@ -869,7 +876,7 @@ public class UItem extends AdapterWithDiffUtils.Item {
     public boolean itemContentEquals(UItem item) {
         if (viewType == item.viewType) {
             if (id != item.id) return false;
-            if (enabled != item.enabled) return false;
+            if (enabled != item.enabled || scalableRadio != item.scalableRadio) return false;
             switch (viewType) {
                 case UniversalAdapter.VIEW_TYPE_SHADOW:
                     if (text == null && item.text == null)

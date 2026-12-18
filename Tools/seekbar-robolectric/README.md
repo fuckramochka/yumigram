@@ -116,3 +116,5 @@ with the real AndroidX animation implementation. Set
 Run `bash Tools/seekbar-robolectric/run-mini-player-touch.sh` to replay touch
 dispatch at two compact card widths against the production mini-player bounds.
 This verifies isolated play and scrub targets, not a media session.
+The settings suite also checks the real opt-in radio row at 200% text and
+its reset to the regular valued layout after reuse in both directions.

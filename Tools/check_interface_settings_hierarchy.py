@@ -34,4 +34,13 @@ for locale in ("values", "values-ru", "values-uk"):
     strings = ET.parse(app / "res" / locale / "strings.xml")
     label = strings.find("string[@name='YumiAvatarShape']")
     assert label is not None and label.text and label.text.strip(), locale
-print("PASS: custom-only settings groups, search anchors and EN/RU/UK heading")
+assert re.search(r"private static UItem radioStyle\([^)]*\) \{\s*return UItem\.asScalableRadio", text)
+component = app / "java/org/telegram/ui/Components"
+items = (component / "UItem.java").read_text()
+assert "public boolean scalableRadio;" in items
+assert "scalableRadio != item.scalableRadio" in items
+adapter = (component / "UniversalAdapter.java").read_text()
+assert re.search(r"DialogRadioCell radioCell = \(DialogRadioCell\) holder.itemView;\s*"
+                 r"radioCell.setScalableText\(item.scalableRadio && TextUtils.isEmpty\(item.textValue\)\);\s*"
+                 r"if \(radioCell.itemId == item.id\)", adapter)
+print("PASS: custom-only settings groups, search, localized headings and radio rebind reset")

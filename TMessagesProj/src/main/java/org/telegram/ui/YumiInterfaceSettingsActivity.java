@@ -367,7 +367,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     }
 
     private static UItem radioStyle(int id, boolean checked, int titleRes) {
-        return UItem.asRadio(id, YumiLocale.getString(titleRes)).setChecked(checked);
+        return UItem.asScalableRadio(id, YumiLocale.getString(titleRes)).setChecked(checked);
     }
 
     private static int previewCardHeight(Context context) {

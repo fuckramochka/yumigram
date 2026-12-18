@@ -23,6 +23,7 @@ import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.LayoutHelper;
@@ -38,6 +39,7 @@ public class DialogRadioCell extends FrameLayout {
     private TextView valueTextView;
     private RadioButton radioButton;
     private boolean needDivider;
+    private boolean scalableText;
     private int padding = 23;
 
     public DialogRadioCell(Context context) {
@@ -98,6 +100,16 @@ public class DialogRadioCell extends FrameLayout {
         }
     }
 
+    public void setScalableText(boolean scalableText) {
+        if (this.scalableText != scalableText) {
+            this.scalableText = scalableText;
+            textView.setSingleLine(!scalableText);
+            updateLayout();
+        }
+        textView.setTextSize(scalableText ? UiStyleManager.textSizeUnit() : TypedValue.COMPLEX_UNIT_DIP,
+                scalableText ? UiStyleManager.scaledTextSize(16) : 16);
+    }
+
     private void updateLayout() {
         textView.setLayoutParams(
             valueTextView.getVisibility() == View.VISIBLE ?
@@ -107,13 +119,28 @@ public class DialogRadioCell extends FrameLayout {
         radioButton.setLayoutParams(
             valueTextView.getVisibility() == View.VISIBLE ?
                 LayoutHelper.createFrame(22, 22, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 20, 15, 20, 0) :
-                LayoutHelper.createFrame(22, 22, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, 20, 15, 20, 0)
+                LayoutHelper.createFrame(22, 22, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) |
+                        (scalableText ? Gravity.CENTER_VERTICAL : Gravity.TOP), 20, scalableText ? 0 : 15, 20, 0)
         );
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(50) + (needDivider ? 1 : 0));
+        final int rowWidth = MeasureSpec.getSize(widthMeasureSpec);
+        final int dividerHeight = needDivider ? 1 : 0;
+        if (scalableText && valueTextView.getVisibility() == View.GONE) {
+            final int textWidth = MeasureSpec.makeMeasureSpec(
+                    Math.max(0, rowWidth - getPaddingLeft() - getPaddingRight() - dp(61 + padding)),
+                    MeasureSpec.EXACTLY);
+            textView.measure(textWidth, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            final int contentHeight = Math.max(dp(50), textView.getMeasuredHeight() + dp(12));
+            textView.measure(textWidth, MeasureSpec.makeMeasureSpec(contentHeight, MeasureSpec.EXACTLY));
+            final int radioSize = MeasureSpec.makeMeasureSpec(dp(22), MeasureSpec.EXACTLY);
+            radioButton.measure(radioSize, radioSize);
+            setMeasuredDimension(rowWidth, contentHeight + dividerHeight);
+            return;
+        }
+        setMeasuredDimension(rowWidth, dp(50) + dividerHeight);
 
         int availableWidth = getMeasuredWidth() - getPaddingLeft() - getPaddingRight() - dp(61 + padding + (valueTextView.getVisibility() == View.VISIBLE ? 12 : 0));
         radioButton.measure(MeasureSpec.makeMeasureSpec(dp(22), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(22), MeasureSpec.EXACTLY));

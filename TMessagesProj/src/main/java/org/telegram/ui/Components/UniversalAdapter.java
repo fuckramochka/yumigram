@@ -757,6 +757,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 break;
             case VIEW_TYPE_RADIO: {
                 DialogRadioCell radioCell = (DialogRadioCell) holder.itemView;
+                radioCell.setScalableText(item.scalableRadio && TextUtils.isEmpty(item.textValue));
                 if (radioCell.itemId == item.id) {
                     radioCell.setChecked(item.checked, true);
                     radioCell.setEnabled(item.enabled, true);
