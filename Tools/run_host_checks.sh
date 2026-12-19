@@ -36,6 +36,7 @@ python3 Tools/check_resource_text.py
 python3 Tools/check_interface_settings_hierarchy.py
 python3 Tools/check_interface_settings_search.py
 python3 Tools/check_interface_settings_history.py
+python3 Tools/check_settings_backup_preview.py
 bash Tools/svg-tests/run.sh
 bash Tools/updater-tests/run.sh
 python3 Tools/check_yumi_localization.py

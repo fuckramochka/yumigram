@@ -988,8 +988,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             changes.append(getString(R.string.YumiBackupDockWillUpdate)).append('\n');
         if (backup.hasSpaces && !YumiSettingsRegistry.spacesMatch(backup))
             changes.append(getString(R.string.YumiSpacesTitle)).append('\n');
-        if (backup.hasSpaces && !YumiSettingsRegistry.spaceOwnerMatchesCurrent(backup))
-            changes.append(getString(R.string.YumiBackupSpacesAccountMismatch)).append('\n');
+        final boolean spacesAccountMismatch = backup.hasSpaces && !YumiSettingsRegistry.spaceOwnerMatchesCurrent(backup);
         if (backup.hasRetention && backup.deletedRetentionDays != YumiConfig.getDeletedRetentionDays())
             changes.append(YumiLocale.formatString("YumiBackupRetentionWillUpdate", R.string.YumiBackupRetentionWillUpdate,
                     YumiConfig.getDeletedRetentionDays(), backup.deletedRetentionDays)).append('\n');
@@ -1002,11 +1001,16 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (backup.hasEqualizerCurve && !YumiSettingsRegistry.equalizerCurveMatches(backup))
             changes.append(getString(R.string.YumiBackupEqualizerWillUpdate)).append('\n');
         if (changes.length() == 0) {
+            String message = getString(R.string.YumiBackupNoChanges);
+            if (spacesAccountMismatch)
+                message += "\n\n" + getString(R.string.YumiBackupSpacesAccountMismatch);
             showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
-                    .setTitle(getString(R.string.YumiBackupPreview)).setMessage(getString(R.string.YumiBackupNoChanges))
+                    .setTitle(getString(R.string.YumiBackupPreview)).setMessage(message)
                     .setPositiveButton(getString(R.string.OK), null).create());
             return;
         }
+        if (spacesAccountMismatch)
+            changes.append(getString(R.string.YumiBackupSpacesAccountMismatch)).append('\n');
         showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
                 .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())
                 .setNegativeButton(getString(R.string.Cancel), null)
