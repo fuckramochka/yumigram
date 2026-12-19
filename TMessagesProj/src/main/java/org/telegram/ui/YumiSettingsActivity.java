@@ -838,7 +838,9 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 || title == R.string.YumiStyleShort || title == R.string.YumiStyleTitle
                 || title == R.string.YumiMenuInterface || title == R.string.YumiSpacesTitle
                 || title == R.string.YumiChatListDensity || title == R.string.YumiInterfaceTextSize
-                || title == R.string.YumiReducedMotion) {
+                || title == R.string.YumiReducedMotion
+                || (title == R.string.YumiAvatarShape
+                        && YumiInterfaceSettingsActivity.searchItemIdForHistoryTitle(title) != 0)) {
             openTarget("interface", title, "");
         } else if (title == R.string.YumiMusicShort || title == R.string.YumiEqPresets
                 || title == R.string.YumiSleepTimer) {

@@ -129,6 +129,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     static int searchItemIdForHistoryTitle(int title) {
         if (title == R.string.YumiChatListDensity) return ID_DENSITY_COMPACT;
         if (title == R.string.YumiInterfaceTextSize) return ID_TEXT_SCALE_COMPACT;
+        if (title == R.string.YumiAvatarShape && UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM)
+            return ID_AVATAR_DEFAULT;
         return 0;
     }
 
