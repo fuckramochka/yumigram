@@ -556,6 +556,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             default -> new YumiUpdateActivity();
         };
         page.searchTitle = title;
+        if (targetQuery.isEmpty() && page instanceof YumiInterfaceSettingsActivity)
+            page.searchItemId = YumiInterfaceSettingsActivity.searchItemIdForHistoryTitle(title);
         if (!targetKey.isEmpty() && page instanceof YumiGhostSettingsActivity)
             page.searchItemId = YumiGhostSettingsActivity.searchItemIdForSetting(targetKey);
         if (!android.text.TextUtils.isEmpty(targetQuery) && page instanceof YumiAiSettingsActivity)

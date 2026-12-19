@@ -126,6 +126,12 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         return id == ID_TIKTOK_AUTO_CAPTION || id == ID_TIKTOK_CAROUSEL_AUDIO ? ID_TIKTOK_MEDIA : 0;
     }
 
+    static int searchItemIdForHistoryTitle(int title) {
+        if (title == R.string.YumiChatListDensity) return ID_DENSITY_COMPACT;
+        if (title == R.string.YumiInterfaceTextSize) return ID_TEXT_SCALE_COMPACT;
+        return 0;
+    }
+
     static int searchItemIdForSetting(String key) {
         if (key == null) return 0;
         return switch (key) {
