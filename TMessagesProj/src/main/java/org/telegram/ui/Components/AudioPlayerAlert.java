@@ -1957,15 +1957,15 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
         } else if (id == NotificationCenter.fileLoaded) {
             String name = (String) args[0];
-            if (name.equals(currentFile)) {
+            if (account == currentAccount && name.equals(currentFile)) {
                 updateTitle(false);
-                currentAudioFinishedLoading = true;
             }
         } else if (id == NotificationCenter.fileLoadProgressChanged) {
             String name = (String) args[0];
-            if (name.equals(currentFile)) {
+            if (account == currentAccount && name.equals(currentFile)) {
                 MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
-                if (messageObject == null) {
+                if (messageObject == null || messageObject.currentAccount != currentAccount
+                        || !name.equals(FileLoader.getAttachFileName(messageObject.getDocument()))) {
                     return;
                 }
                 Long loadedSize = (Long) args[1];
@@ -2258,7 +2258,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         }
     }
 
-    private void checkIfMusicDownloaded(MessageObject messageObject) {
+    private File getMusicCacheFile(MessageObject messageObject) {
         File cacheFile = null;
         if (messageObject.messageOwner.attachPath != null && messageObject.messageOwner.attachPath.length() > 0) {
             cacheFile = new File(messageObject.messageOwner.attachPath);
@@ -2269,8 +2269,24 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         if (cacheFile == null) {
             cacheFile = FileLoader.getInstance(currentAccount).getPathToMessage(messageObject.messageOwner);
         }
+        return cacheFile;
+    }
+
+    private void updateBufferIdentity(MessageObject messageObject, boolean cached) {
+        String file = FileLoader.getAttachFileName(messageObject.getDocument());
+        if (!TextUtils.equals(currentFile, file) || currentAudioFinishedLoading && !cached) {
+            currentFile = file;
+            lastBufferedPositionCheck = 0;
+            seekBarBufferSpring.cancel();
+            seekBarBufferSpring.setStartValue(0);
+            seekBarView.setBufferedProgress(0);
+        }
+        currentAudioFinishedLoading = cached;
+    }
+
+    private void checkIfMusicDownloaded(MessageObject messageObject, boolean cached) {
         boolean canStream = SharedConfig.streamMedia && (int) messageObject.getDialogId() != 0 && messageObject.isMusic();
-        if (!cacheFile.exists() && !canStream) {
+        if (!cached && !canStream) {
             String fileName = messageObject.getFileName();
             DownloadController.getInstance(currentAccount).addLoadingFileObserver(fileName, this);
             Float progress = ImageLoader.getInstance().getFileProgress(fileName);
@@ -2333,7 +2349,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 optionsButton.setAdditionalYOffset(-dp(157 + 40));
             }
 
-            checkIfMusicDownloaded(messageObject);
+            boolean cached = getMusicCacheFile(messageObject).exists();
+            checkIfMusicDownloaded(messageObject, cached);
+            updateBufferIdentity(messageObject, cached);
             updateProgress(messageObject, !sameMessageObject);
             updateCover(messageObject, !sameMessageObject);
             org.telegram.messenger.yumigram.player.YumiSpotifyPlayer.applySpotifyStyle(
@@ -2386,12 +2404,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         }
         if (audioInfo != null && audioInfo.getCover() != null) {
             imageView.setImageBitmap(audioInfo.getCover());
-            currentFile = null;
-            currentAudioFinishedLoading = true;
         } else {
-            TLRPC.Document document = messageObject.getDocument();
-            currentFile = FileLoader.getAttachFileName(document);
-            currentAudioFinishedLoading = false;
             String artworkUrl = messageObject.getArtworkUrl(false);
             final ImageLocation thumbImageLocation = getArtworkThumbImageLocation(messageObject);
             if (!TextUtils.isEmpty(artworkUrl)) {
