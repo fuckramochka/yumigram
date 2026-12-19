@@ -978,7 +978,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     case MotionEvent.ACTION_UP:
                         AndroidUtilities.cancelRunOnUIThread(pressedRunnable);
                         AndroidUtilities.cancelRunOnUIThread(backSeek);
-                        if (rewindingState == 0 && event.getAction() == MotionEvent.ACTION_UP && (System.currentTimeMillis() - startTime < 300)) {
+                        if (rewindingState == 0 && event.getAction() == MotionEvent.ACTION_UP && (System.currentTimeMillis() - startTime < 300) && isPressed()) {
                             performClick();
                         }
                         if (pressedCount > 0) {

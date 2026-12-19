@@ -64,10 +64,14 @@ class TransportReplay {
         %PREV_CLICK%
         %NEXT_CLICK%
     }
-    void releasePrevious(MotionEvent event, int rewindingState, int elapsed) {
+    void releasePrevious(MotionEvent event, int rewindingState, int elapsed, boolean touchStillPressed) {
         long startTime = System.now;
         System.now += elapsed;
-        %PREV_RELEASE%
+        new Object() {
+            boolean isPressed() { return touchStillPressed; }
+            boolean performClick() { return prevButton.performClick(); }
+            void dispatch() { %PREV_RELEASE% }
+        }.dispatch();
     }
     void releaseNext(MotionEvent event, boolean pressed, boolean touchStillPressed) {
         new Object() {
@@ -90,7 +94,7 @@ class TransportReplay {
         var up = new MotionEvent(MotionEvent.ACTION_UP);
         var cancel = new MotionEvent(MotionEvent.ACTION_CANCEL);
 
-        fixture.releasePrevious(up, 0, 120);
+        fixture.releasePrevious(up, 0, 120, true);
         fixture.releaseNext(up, false, true);
         expect(media.previous == 1 && media.next == 1, "short touch must change exactly one track");
         expect(fixture.prevButton.animations == 1 && fixture.nextButton.animations == 1,
@@ -103,13 +107,14 @@ class TransportReplay {
                 fixture.prevButton.progress == 0 && fixture.nextButton.progress == 0,
                 "direct click resets and plays the existing animation");
 
-        fixture.releasePrevious(up, -1, 450);
-        fixture.releasePrevious(up, 0, 300);
-        fixture.releasePrevious(cancel, 0, 100);
+        fixture.releasePrevious(up, -1, 450, true);
+        fixture.releasePrevious(up, 0, 300, true);
+        fixture.releasePrevious(cancel, 0, 100, true);
+        fixture.releasePrevious(up, 0, 100, false);
         fixture.releaseNext(up, true, true);
         fixture.releaseNext(up, false, false);
         fixture.releaseNext(cancel, false, true);
-        expect(media.previous == 2 && media.next == 2, "hold, drag off Next, or cancel must not change tracks");
+        expect(media.previous == 2 && media.next == 2, "hold, drag off either transport, or cancel must not change tracks");
         java.lang.System.out.println("PASS: full-player direct click, short touch, animation and held/canceled release");
     }
 }
