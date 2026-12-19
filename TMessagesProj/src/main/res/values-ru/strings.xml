@@ -1217,4 +1217,6 @@
     <string name="YumiAiSmartReplyPermissionsRequired">Для умных ответов включите AI, «Чтение чатов» и «Умные ответы» в настройках.</string>
     <string name="YumiAiReadChatAccountUnavailable">Не удалось определить аккаунт для чтения чата.</string>
     <string name="YumiAiNoRecentIncomingText">Не нашла недавнее входящее текстовое сообщение для ответа.</string>
+    <string name="YumiClientEntryTitle">Юми</string>
+    <string name="YumiClientEntrySubtitle">Настройки клиента</string>
 </resources>

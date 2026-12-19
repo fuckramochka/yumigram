@@ -1242,4 +1242,6 @@
     <string name="YumiAiSmartReplyPermissionsRequired">Щоб отримувати варіанти відповідей, увімкни ШІ, «Читання чатів» і «Розумні відповіді» в налаштуваннях.</string>
     <string name="YumiAiReadChatAccountUnavailable">Не вдалося визначити обліковий запис для читання чату.</string>
     <string name="YumiAiNoRecentIncomingText">Не знайдено недавнього вхідного текстового повідомлення для відповіді.</string>
+    <string name="YumiClientEntryTitle">Юмі</string>
+    <string name="YumiClientEntrySubtitle">Налаштування клієнта</string>
 </resources>

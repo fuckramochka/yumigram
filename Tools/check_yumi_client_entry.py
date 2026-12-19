@@ -1,4 +1,5 @@
 """Keep the branded host row independent from navigation and the shared Settings factory."""
+from fnmatch import fnmatchcase
 from pathlib import Path
 import re
 import sys
@@ -62,19 +63,44 @@ labels = {
     "values-ru": ("Юми", "Настройки клиента"),
     "values-uk": ("Юмі", "Налаштування клієнта"),
 }
+# Standalone keeps only the zz Android resource locale; production translations
+# have to enter Telegram's ID map/dictionaries and be read by LocaleController.
+plugin = (root / "buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt").read_text()
+
+def module_inputs(method, suffix):
+    source = re.search(
+        rf'{method}\.from\(\s*telegramModule\.fileTree\("src/main/res{suffix}"\)\s*\{{\s*include\(([^)]*)\)',
+        plugin)
+    assert source is not None, f"cannot find Telegram string inputs: {method}"
+    return tuple(re.findall(r'"([^"]+)"', source[1]))
+
+default_inputs = module_inputs("stringsXml", "/values")
+translated_inputs = module_inputs("localizationFiles", "")
 for tag, (title, summary) in labels.items():
     folder = main / "res" / tag
     types = {"YumiClientEntryTitle": title, "YumiClientEntrySubtitle": summary}
     actual = {}
-    for p in folder.glob("*.xml"):
+    packaged = {}
+    for p in sorted(folder.glob("*.xml")):
+        if tag == "values":
+            selected = any(fnmatchcase(p.name, glob) for glob in default_inputs)
+        else:
+            selected = any(fnmatchcase(f"{tag}/{p.name}", glob) for glob in translated_inputs)
         for n in ET.parse(p).getroot().findall("string"):
             k = n.attrib.get("name")
             if k in types:
                 assert k not in actual, f"duplicate {tag}/{k}"
                 actual[k] = n.text
+                if selected:
+                    packaged[k] = n.text
     assert actual == types, f"wrong {tag} resource content"
+    assert packaged == types, f"{tag} labels are excluded from the generated localization assets"
+
+for target, key in (("text", "YumiClientEntryTitle"), ("subtext", "YumiClientEntrySubtitle")):
+    assert f"item.{target} = LocaleController.getString(R.string.{key});" in row, (
+        "host row bypasses the APK's packed locale resolver")
 
 adapter = (ui / "Components/UniversalRecyclerView.java").read_text()
 assert "UItem item = adapter.getItem(position);" in adapter
 assert "onClick.run(item, view, position, x, y);" in adapter
-print("PASS: exactly one host ID 99, unchanged canonical click and search, shared ID 23 unchanged, EN/RU/UK, native pointer vs keyboard/accessibility routes")
+print("PASS: exactly one host ID 99, unchanged canonical click and search, shared ID 23 unchanged, EN/RU/UK production locale inputs and runtime resolver, native pointer vs keyboard/accessibility routes")

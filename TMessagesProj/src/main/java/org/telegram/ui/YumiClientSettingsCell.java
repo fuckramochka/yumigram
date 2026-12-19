@@ -23,7 +23,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.style.StyleComponentFactory;
-import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -301,8 +300,8 @@ public final class YumiClientSettingsCell extends LinearLayout implements Theme.
         public static UItem createItem() {
             UItem item = UItem.ofFactory(Factory.class);
             item.id = ITEM_ID;
-            item.text = YumiLocale.getString(R.string.YumiClientEntryTitle);
-            item.subtext = YumiLocale.getString(R.string.YumiClientEntrySubtitle);
+            item.text = LocaleController.getString(R.string.YumiClientEntryTitle);
+            item.subtext = LocaleController.getString(R.string.YumiClientEntrySubtitle);
             return item;
         }
     }
