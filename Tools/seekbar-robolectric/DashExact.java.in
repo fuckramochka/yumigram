@@ -1,0 +1,74 @@
+import android.app.Activity;
+import android.content.*;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.view.*;
+import android.widget.*;
+import android.widget.LinearLayout.LayoutParams;
+import java.util.Locale;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.Config;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=30,manifest=Config.NONE,qualifiers="w320dp-h640dp-mdpi")
+public class DashExact {
+ static final int[][] PALETTE={{0xfffaf8fc,0xff201d24,0xff57515e,0xffa3233c,0xff523781},{0xff201d24,0xfff4edf7,0xffc4b9ca,0xffffacba,0xffd0b5ff}};
+ static final String[][] COPY={__HOME_STRINGS__};
+ static double linear(int i){double s=i/255.;return s<=.04045?s/12.92:Math.pow((s+.055)/1.055,2.4);}
+ static double l(int c){return .2126*linear(Color.red(c))+.7152*linear(Color.green(c))+.0722*linear(Color.blue(c));}
+ static double ratio(int a,int b){return (Math.max(l(a),l(b))+.05)/(Math.min(l(a),l(b))+.05);}
+ static GradientDrawable bg(int fill,int stroke){GradientDrawable b=new GradientDrawable();b.setColor(fill);b.setCornerRadius(12);if(stroke!=0)b.setStroke(2,stroke);return b;}
+ static class Row extends LinearLayout {
+  Row(Context c){super(c);}
+  @Override public CharSequence getAccessibilityClassName(){return Button.class.getName();}
+ }
+ static int dp(int x){return x;}
+ static class LocaleController {static boolean isRTL;}
+ static class Theme {static int multAlpha(int color,float alpha){return (color&0xffffff)|(Math.round(Color.alpha(color)*alpha)<<24);}}
+ __QUIET_METHODS__
+ @Test public void measureAndOperate(){
+  Activity a=Robolectric.buildActivity(Activity.class).setup().get(); int count=0;
+  for(int[] p:PALETTE){
+   for(int j=1;j<5;j++){double r=ratio(p[0],p[j]);assertTrue(r>=(j==4?3:4.5));System.out.printf(Locale.ROOT,"contrast %d %.2f%n",j,r);}
+   for(String[] labels:COPY)for(boolean rtl:new boolean[]{false,true})for(int type=0;type<2;type++){
+    Configuration cfg=new Configuration(a.getResources().getConfiguration());cfg.fontScale=2f;cfg.densityDpi=160;cfg.screenWidthDp=320;
+    cfg.setLayoutDirection(Locale.forLanguageTag(rtl?"ar":"en"));
+    Context c=a.createConfigurationContext(cfg);
+    Row row=new Row(c);row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);row.setPadding(24,8,24,8);row.setMinimumHeight(56);row.setGravity(Gravity.CENTER_VERTICAL);
+    paintQuietTarget(row,p[4],56);
+    ImageView logo=new ImageView(c); View trailing=new View(c);
+    LinearLayout info=new LinearLayout(c); info.setOrientation(1);
+    LinearLayout release=new LinearLayout(c);
+        __OLD_RELEASE_LAYOUT__
+    release.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),0);
+    release.layout(0,0,320,release.getMeasuredHeight());
+    assertEquals(40,logo.getWidth()); assertEquals(0,logo.getLeft());
+    release.removeAllViews();
+    for(int i=0;i<2;i++){TextView t=new TextView(c);t.setText(labels[type*2+i]);t.setTextSize(i==0?16:13);info.addView(t);}
+    LocaleController.isRTL=rtl;
+    addQuietHorizontal(row,logo,info,type==0?null:trailing);
+    row.setContentDescription(labels[type*2]+", "+labels[type*2+1]);row.setFocusableInTouchMode(true);int[] clicks={0};row.setOnClickListener(v->clicks[0]++);
+    a.setContentView(row);row.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),0);row.layout(0,0,320,row.getMeasuredHeight());
+    assertEquals(24,logo.getWidth());
+    assertEquals(rtl?272:24,logo.getLeft());
+    if(type==1) assertEquals(rtl?24:280,trailing.getLeft());
+    assertTrue(info.getWidth()>=200);
+    assertTrue(info.getChildAt(0) instanceof TextView);
+    assertTrue(((TextView)info.getChildAt(0)).getTextSize()>=30f);
+    assertTrue(row.getHeight()>=56); assertNull(row.getBackground());
+    StateListDrawable fg=(StateListDrawable)row.getForeground();
+    assertTrue(row.requestFocus()); assertTrue(row.hasFocus());
+    assertTrue(fg.getCurrent() instanceof GradientDrawable);
+    assertTrue(row.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,null));assertEquals(1,clicks[0]);
+    count++;
+   }
+  }
+  System.out.println("PASS "+count+" Android 11 component comparisons, exact Home labels; font drawing and whole application not measured");
+ }
+}
