@@ -7,6 +7,7 @@ cd "$root"
 java -version
 bash Tools/player-tests/run.sh
 python3 Tools/player-tests/check_full_player_buffer.py
+python3 Tools/player-tests/check_full_player_accessibility.py
 bash Tools/player-tests/run-library.sh
 bash Tools/player-tests/run-private-cache.sh
 sh Tools/profile-tests/run.sh

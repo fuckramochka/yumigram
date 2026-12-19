@@ -50,7 +50,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -980,9 +979,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                         AndroidUtilities.cancelRunOnUIThread(pressedRunnable);
                         AndroidUtilities.cancelRunOnUIThread(backSeek);
                         if (rewindingState == 0 && event.getAction() == MotionEvent.ACTION_UP && (System.currentTimeMillis() - startTime < 300)) {
-                            MediaController.getInstance().playPreviousMessage();
-                            prevButton.setProgress(0f);
-                            prevButton.playAnimation();
+                            performClick();
                         }
                         if (pressedCount > 0) {
                             lastUpdateTime = 0;
@@ -997,12 +994,6 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 }
                 return true;
             }
-
-            @Override
-            public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(info);
-                info.addAction(AccessibilityNodeInfo.ACTION_CLICK);
-            }
         };
         prevButton.setScaleType(ImageView.ScaleType.CENTER);
         prevButton.setAnimation(R.raw.player_prev, 20, 20);
@@ -1011,6 +1002,12 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         prevButton.setLayerColor("Rectangle 4", iconColor);
         ThemeBind.selectorBackground(prevButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(22)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
         bottomView.addView(prevButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
+        prevButton.setFocusable(true);
+        prevButton.setOnClickListener(v -> {
+            MediaController.getInstance().playPreviousMessage();
+            prevButton.setProgress(0f);
+            prevButton.playAnimation();
+        });
         prevButton.setContentDescription(LocaleController.getString(R.string.AccDescrPrevious));
 
         buttons[2] = playButton = new ImageView(context);
@@ -1095,9 +1092,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     case MotionEvent.ACTION_CANCEL:
                     case MotionEvent.ACTION_UP:
                         if (!pressed && event.getAction() == MotionEvent.ACTION_UP && isPressed()) {
-                            MediaController.getInstance().playNextMessage();
-                            nextButton.setProgress(0f);
-                            nextButton.playAnimation();
+                            performClick();
                         }
                         AndroidUtilities.cancelRunOnUIThread(pressedRunnable);
                         if (rewindingForwardPressedCount > 0) {
@@ -1115,13 +1110,6 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 }
                 return true;
             }
-
-            @Override
-            public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(info);
-                info.addAction(AccessibilityNodeInfo.ACTION_CLICK);
-            }
-
         };
         nextButton.setScaleType(ImageView.ScaleType.CENTER);
         nextButton.setAnimation(R.raw.player_prev, 20, 20);
@@ -1131,6 +1119,12 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         nextButton.setRotation(180f);
         ThemeBind.selectorBackground(nextButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(22)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
         bottomView.addView(nextButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
+        nextButton.setFocusable(true);
+        nextButton.setOnClickListener(v -> {
+            MediaController.getInstance().playNextMessage();
+            nextButton.setProgress(0f);
+            nextButton.playAnimation();
+        });
         nextButton.setContentDescription(LocaleController.getString(R.string.Next));
 
         buttons[4] = optionsButton = new ActionBarMenuItem(context, null, 0, iconColor, false, resourcesProvider);
