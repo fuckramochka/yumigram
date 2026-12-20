@@ -32,6 +32,12 @@ if len(sys.argv) > 2:
            baseline / "TMessagesProj/src/main/res/drawable/settings_features.xml").read_bytes()
 
 row = (ui / "YumiClientSettingsCell.java").read_text()
+factory = row.split("class Factory extends", 1)[1]
+assert re.search(
+    r"row\.setLayoutParams\(new RecyclerView\.LayoutParams\("
+    r"LayoutParams\.MATCH_PARENT,\s*LayoutParams\.WRAP_CONTENT\)\);\s*return row;",
+    factory,
+), "ID 99 must fill the vertical RecyclerView's width without fixing its height"
 for requirement in (
     "private static final int ITEM_ID = 99;",
     "setClickable(false);",
@@ -103,4 +109,4 @@ for target, key in (("text", "YumiClientEntryTitle"), ("subtext", "YumiClientEnt
 adapter = (ui / "Components/UniversalRecyclerView.java").read_text()
 assert "UItem item = adapter.getItem(position);" in adapter
 assert "onClick.run(item, view, position, x, y);" in adapter
-print("PASS: exactly one host ID 99, unchanged canonical click and search, shared ID 23 unchanged, EN/RU/UK production locale inputs and runtime resolver, native pointer vs keyboard/accessibility routes")
+print("PASS: exactly one host ID 99, unchanged canonical click and search, shared ID 23 unchanged, EN/RU/UK production locale inputs and runtime resolver, native pointer vs keyboard/accessibility routes, row fills host width")

@@ -278,7 +278,10 @@ public final class YumiClientSettingsCell extends LinearLayout implements Theme.
         @Override
         public YumiClientSettingsCell createView(Context context, RecyclerListView listView, int currentAccount,
                                                  int classGuid, Theme.ResourcesProvider resourcesProvider) {
-            return new YumiClientSettingsCell(context, resourcesProvider);
+            YumiClientSettingsCell row = new YumiClientSettingsCell(context, resourcesProvider);
+            // The vertical list's default width is WRAP_CONTENT, including its section backing.
+            row.setLayoutParams(new RecyclerView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            return row;
         }
 
         @Override
