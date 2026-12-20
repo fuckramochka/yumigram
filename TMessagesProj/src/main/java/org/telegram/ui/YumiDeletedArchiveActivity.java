@@ -19,15 +19,54 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.yumigram.storage.YumiStorage;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 
 public class YumiDeletedArchiveActivity extends UniversalFragment {
     private static final int ID_CLEAR = -1, ID_FILTER = -2, ID_PERIOD = -3;
+    private static final int ID_ALL_RECORDS = -4, ID_FIRST_CHAT = -5;
+    private final ArchiveScope archiveScope = new ArchiveScope();
+    private SimpleActionBarMenuItem archiveSearch;
+    private record ArchiveDestination(int account, long owner, Long dialogId) {}
+
+    static final class ArchiveScope {
+        private boolean showingEntries;
+        private Long dialogId;
+
+        boolean showingEntries() {
+            return showingEntries;
+        }
+
+        void openEntries(Long dialogId) {
+            this.dialogId = dialogId;
+            showingEntries = true;
+        }
+
+        void returnToChats() {
+            showingEntries = false;
+            dialogId = null;
+        }
+
+        Long dialogId() {
+            return dialogId;
+        }
+
+        boolean includes(long dialogId) {
+            return showingEntries && (this.dialogId == null || this.dialogId == dialogId);
+        }
+
+        boolean canClear(String query, int filter, int period) {
+            return showingEntries && dialogId == null && query.isEmpty() && filter == 0 && period == 0;
+        }
+    }
+
     private int filter;
     private int period;
     private long customStartSeconds, customEndSeconds;
@@ -206,8 +245,14 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         fragmentView = super.createView(context);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
-        simpleActionBar.createMenu().addItem(0,R.drawable.outline_header_search,resourceProvider)
-                .setIsSearchField(true).setActionBarMenuItemSearchListener(
+        archiveSearch = simpleActionBar.createMenu().addItem(0, R.drawable.outline_header_search, resourceProvider);
+        archiveSearch.setShown(archiveScope.showingEntries(), false);
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+            @Override public void onItemClick(int id) {
+                if (id == -1 && onBackPressed(true)) finishFragment();
+            }
+        });
+        archiveSearch.setIsSearchField(true).setActionBarMenuItemSearchListener(
                         new org.telegram.ui.ActionBar.ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                     @Override public void onSearchCollapse() { query = ""; listView.adapter.update(true); }
                     @Override public void onTextChanged(android.widget.EditText edit) {
@@ -225,6 +270,46 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
     }
 
     @Override
+    public boolean onBackPressed(boolean invoked) {
+        if (!super.onBackPressed(invoked)) return false;
+        if (simpleActionBar != null && simpleActionBar.hasBackAction()) {
+            if (invoked) simpleActionBar.onBackPressed();
+            return false;
+        }
+        if (!archiveScope.showingEntries()) return true;
+        if (invoked) {
+            returnToChats();
+            if (listView != null && listView.adapter != null) {
+                listView.adapter.update(true);
+                listView.scrollToPosition(0);
+            }
+        }
+        return false;
+    }
+
+    private void returnToChats() {
+        archiveScope.returnToChats();
+        if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()) simpleActionBar.closeSearchField();
+        if (archiveSearch != null) archiveSearch.setShown(false, false);
+        query = "";
+        filter = period = 0;
+        customStartSeconds = customEndSeconds = 0;
+    }
+
+    private void openEntries(Long dialogId) {
+        if (archiveSearch == null || listView == null || listView.adapter == null) return;
+        archiveScope.openEntries(dialogId);
+        archiveSearch.setShown(true, false);
+        listView.adapter.update(true);
+        listView.scrollToPosition(0);
+    }
+
+    private String archiveChatTitle(long dialogId) {
+        String title = DialogObject.getName(currentAccount, dialogId);
+        return TextUtils.isEmpty(title) ? LocaleController.getString(R.string.YumiArchiveUnnamedChat) : title;
+    }
+
+    @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         if (currentAccount != org.telegram.messenger.UserConfig.selectedAccount) {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSettingsAccountChanged)));
@@ -234,6 +319,30 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.Loading)));
             return;
         }
+        if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) {
+            items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSettingsAccountChanged)));
+            return;
+        }
+        if (!archiveScope.showingEntries()) {
+            UItem allRecords = UItem.asButton(ID_ALL_RECORDS, LocaleController.getString(R.string.YumiArchiveAllRecords));
+            allRecords.object = new ArchiveDestination(currentAccount, archiveOwner, null);
+            items.add(allRecords);
+            if (messages.isEmpty()) {
+                items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiDeletedArchiveEmpty)));
+            } else {
+                LinkedHashSet<Long> dialogs = new LinkedHashSet<>();
+                for (var message : messages) dialogs.add(message.dialogId);
+                int rowId = ID_FIRST_CHAT;
+                for (long dialogId : dialogs) {
+                    UItem row = UItem.asButton(rowId--, archiveChatTitle(dialogId));
+                    row.object = new ArchiveDestination(currentAccount, archiveOwner, dialogId);
+                    items.add(row);
+                }
+            }
+            return;
+        }
+        Long selectedChat = archiveScope.dialogId();
+        if (selectedChat != null) items.add(UItem.asHeader(archiveChatTitle(selectedChat)));
         if (messages.isEmpty()) {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiDeletedArchiveEmpty)));
             return;
@@ -245,9 +354,10 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         long bytes = 0;
         long cutoff = periodCutoffSeconds();
         long periodEnd = periodEndSeconds();
-        for (var message : messages) bytes += message.bytes;
         for (int i = 0; i < messages.size(); i++) {
             var message = messages.get(i);
+            if (!archiveScope.includes(message.dialogId)) continue;
+            bytes += message.bytes;
             if (filter != 0 && filter != message.kind) continue;
             if (cutoff > 0 && message.deletedDate < cutoff) continue;
             if (periodEnd > 0 && message.deletedDate >= periodEnd) continue;
@@ -262,7 +372,7 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
             int bodyPoints = body.codePointCount(0, body.length());
             if (bodyPoints > 120) body = body.substring(0, body.offsetByCodePoints(0, 117)) + "…";
             var group = grouped.computeIfAbsent(message.dialogId, k -> new ArrayList<>());
-            if (group.isEmpty()) group.add(UItem.asHeader(peer));
+            if (selectedChat == null && group.isEmpty()) group.add(UItem.asHeader(peer));
             String detail = deletedAt;
             if (message.bytes > 0) detail += " · " + AndroidUtilities.formatFileSize(message.bytes);
             if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
@@ -275,12 +385,30 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiArchiveSize) + " · " + AndroidUtilities.formatFileSize(bytes)));
         if (grouped.isEmpty()) items.add(UItem.asShadow(YumiLocale.getString(R.string.NoResult)));
         for (var group : grouped.values()) items.addAll(group);
-        if (query.isEmpty() && filter == 0 && period == 0)
+        if (archiveScope.canClear(query, filter, period))
             items.add(UItem.asButton(ID_CLEAR, R.drawable.msg_delete, YumiLocale.getString(R.string.YumiDeletedClearArchive)));
     }
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (item.id <= ID_ALL_RECORDS) {
+            if (archiveScope.showingEntries() || !(item.object instanceof ArchiveDestination destination)
+                    || destination.owner() != archiveOwner
+                    || !isArchiveOwnerCurrent(destination.account(), destination.owner())) return;
+            Long dialogId = destination.dialogId();
+            if (dialogId == null) {
+                if (item.id == ID_ALL_RECORDS) openEntries(null);
+            } else if (item.id <= ID_FIRST_CHAT) {
+                for (var message : messages) {
+                    if (message.dialogId == dialogId) {
+                        openEntries(dialogId);
+                        break;
+                    }
+                }
+            }
+            return;
+        }
+        if (!archiveScope.showingEntries()) return;
         if (item.id == ID_FILTER) {
             if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) { loadArchive(); return; }
             showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext()).setItems(filters(), (d,index) -> {
@@ -303,6 +431,8 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
             return;
         }
         if (item.id == ID_CLEAR) {
+            if (!archiveScope.canClear(query, filter, period)
+                    || !isArchiveOwnerCurrent(currentAccount, archiveOwner)) return;
             final int account = currentAccount;
             final long owner = archiveOwner;
             new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), getResourceProvider())
@@ -311,6 +441,7 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
                     .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                     .setPositiveButton(YumiLocale.getString(R.string.Clear), (dialog, which) -> {
                         if (!isArchiveOwnerCurrent(account, owner)) { loadArchive(); return; }
+                        if (!archiveScope.canClear(query, filter, period)) return;
                         getMessagesStorage().clearDeletedMessageArchive(this::loadArchive);
                     }).show();
             return;
@@ -319,6 +450,7 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         int index = item.id - 1;
         if (index < 0 || index >= messages.size()) return;
         YumiStorage.DeletedMessage message = messages.get(index);
+        if (!archiveScope.includes(message.dialogId)) return;
         Bundle args = new Bundle();
         if (DialogObject.isEncryptedDialog(message.dialogId)) args.putInt("enc_id", DialogObject.getEncryptedChatId(message.dialogId));
         else if (message.dialogId < 0) args.putLong("chat_id", -message.dialogId);
@@ -333,6 +465,7 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         if (index < 0 || index >= messages.size()) return false;
         if (!isArchiveOwnerCurrent(currentAccount, archiveOwner)) { loadArchive(); return true; }
         var selected = messages.get(index);
+        if (!archiveScope.includes(selected.dialogId)) return false;
         final int account = currentAccount;
         final long owner = archiveOwner;
         String preview = !selected.text.isEmpty() ? selected.text
@@ -362,6 +495,7 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
             return;
         }
         final long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (archiveOwner != owner) returnToChats();
         loading = true;
         messages.clear();
         archiveOwner = owner;
@@ -402,6 +536,7 @@ public class YumiDeletedArchiveActivity extends UniversalFragment {
         super.onResume();
         if (currentAccount != org.telegram.messenger.UserConfig.selectedAccount) {
             archiveLoadGeneration++;
+            returnToChats();
             archiveOwner = 0;
             messages.clear();
             loading = false;

@@ -40,6 +40,8 @@ python3 Tools/check_interface_settings_history.py
 python3 Tools/check_yumi_client_entry.py
 python3 Tools/check_dashboard_quiet_visual.py
 python3 Tools/check_ghost_presentation.py
+python3 Tools/check_archive_index_scope.py TMessagesProj/src/main/java/org/telegram/ui/YumiDeletedArchiveActivity.java
+python3 Tools/check_archive_index_wiring.py TMessagesProj/src/main/java/org/telegram/ui/YumiDeletedArchiveActivity.java
 python3 Tools/check_settings_backup_preview.py
 bash Tools/svg-tests/run.sh
 bash Tools/updater-tests/run.sh

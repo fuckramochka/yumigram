@@ -90,6 +90,8 @@
     <string name="YumiSaveDeletedMediaInfo">Зберігати фото, відео та файли на пристрої навіть після видалення відправником</string>
     <string name="YumiEnableAntiDeleteFirst">Спочатку ввімкніть збереження видалених повідомлень, щоб змінити цей параметр.</string>
     <string name="YumiDeletedArchive">Архів видалених повідомлень</string>
+    <string name="YumiArchiveAllRecords">Усі записи</string>
+    <string name="YumiArchiveUnnamedChat">Чат без назви</string>
     <string name="YumiArchivePeriod">Період</string>
     <string name="YumiArchivePeriodAll">За весь час</string>
     <string name="YumiArchivePeriodDay">За останні 24 години</string>

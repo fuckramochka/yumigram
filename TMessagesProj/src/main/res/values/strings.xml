@@ -89,6 +89,8 @@
     <string name="YumiSaveDeletedMediaInfo">Keep photos, videos, and files on disk even if deleted by sender</string>
     <string name="YumiEnableAntiDeleteFirst">Enable saving deleted messages first to change this option.</string>
     <string name="YumiDeletedArchive">Deleted messages archive</string>
+    <string name="YumiArchiveAllRecords">All records</string>
+    <string name="YumiArchiveUnnamedChat">Unnamed chat</string>
     <string name="YumiArchivePeriod">Date range</string>
     <string name="YumiArchivePeriodAll">All time</string>
     <string name="YumiArchivePeriodDay">Last 24 hours</string>
