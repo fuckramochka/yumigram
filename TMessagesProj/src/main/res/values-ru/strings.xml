@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="YumiGhostAdvancedShow">Показать дополнительные</string>
+    <string name="YumiGhostAdvancedHide">Свернуть раздел</string>
+    <string name="YumiGhostTimingLabel">Время действия</string>
+    <string name="YumiGhostScheduleLabel">Расписание</string>
+    <string name="YumiGhostAddExceptionLabel">Добавить исключение</string>
+    <string name="YumiGhostVoiceStatusLabel">Скрыть «прослушано»</string>
     <string name="NewMessageTitle">Новое сообщение</string>
     <string name="YumiFull">Полный</string>
     <string name="YumiReading">Только чтение</string>

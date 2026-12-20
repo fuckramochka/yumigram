@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="YumiGhostAdvancedShow">Показати додаткове</string>
+    <string name="YumiGhostAdvancedHide">Згорнути розділ</string>
+    <string name="YumiGhostTimingLabel">Час дії</string>
+    <string name="YumiGhostScheduleLabel">Розклад</string>
+    <string name="YumiGhostAddExceptionLabel">Додати виняток</string>
+    <string name="YumiGhostVoiceStatusLabel">Сховати «прослухано»</string>
     <string name="NewMessageTitle">Нове повідомлення</string>
     <string name="YumiFull">Повний</string>
     <string name="YumiReading">Лише читання</string>

@@ -43,10 +43,13 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
     private static final int ID_ALLOW_SECRET_SCREENSHOTS = 17;
     private static final int ID_GALLERY_STORAGE = 18;
     private static final int PHOTO = 41, VIDEO = 42, AUTO_ADD = 43, AUTO_REMOVE = 44;
-    private static final int PROFILE = 30, TIMER = 31, WEEK = 32, ADD = 33, REMOVE = 34;
+    private static final int PROFILE = 30, TIMER = 31, WEEK = 32, ADD = 33, REMOVE = 34, ADVANCED = 35;
     private final Runnable refreshTime = this::updateList;
     private final String searchQuery;
     private int searchTargetPosition = -1;
+    private boolean textSearchMatched;
+    private Boolean advancedExpanded;
+    private org.telegram.ui.Cells.TextInfoPrivacyCell advancedSummaryCell;
     private org.telegram.messenger.yumigram.YumiGallery.StorageStats galleryStats;
     private boolean galleryStatsLoading;
     private long galleryStatsOwner;
@@ -95,7 +98,9 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        advancedSummaryCell = null;
         settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
+        if (searchItemId == 0) searchItemId = advancedSearchIdForTitle(searchTitle);
         fragmentView = super.createView(context);
         refreshGalleryStats();
         listView.setSections();
@@ -123,8 +128,90 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
         return true;
     }
 
+    private static int advancedSearchIdForTitle(int title) {
+        if (title == R.string.YumiPrivacyProfile) return PROFILE;
+        if (title == R.string.YumiTemporary) return TIMER;
+        if (title == R.string.Schedule || title == R.string.YumiGhostScheduleLabel) return WEEK;
+        if (title == R.string.AddException || title == R.string.YumiGhostAddExceptionLabel
+                || title == R.string.YumiGhostExceptions) return ADD;
+        return 0;
+    }
+
+    private static boolean isAdvancedItem(int id) {
+        return id == PROFILE || id == TIMER || id == WEEK || id == ADD || id == REMOVE;
+    }
+
+    private void presentAdvancedRows(ArrayList<UItem> items, int profilePosition, int timerPosition,
+                                     int schedulePosition, String preset, String deadline,
+                                     String schedule, ArrayList<String> days) {
+        // Track the matched row by identity: the other options keep the original search precedence.
+        final UItem textualMatch = searchTargetPosition >= 0 && searchTargetPosition < items.size()
+                ? items.get(searchTargetPosition) : null;
+        if (advancedExpanded == null) {
+            advancedExpanded = isAdvancedItem(searchItemId) || textualMatch != null && isAdvancedItem(textualMatch.id);
+        }
+
+        final UItem profileRow = items.get(profilePosition);
+        final UItem timerRow = items.get(timerPosition);
+        final ArrayList<UItem> otherDetails = new ArrayList<>(items.subList(schedulePosition, items.size()));
+        items.subList(schedulePosition, items.size()).clear();
+        items.remove(timerPosition);
+        items.remove(profilePosition);
+        final boolean expanded = Boolean.TRUE.equals(advancedExpanded);
+        items.add(UItem.asButton(ADVANCED, LocaleController.getString(expanded
+                ? R.string.YumiGhostAdvancedHide : R.string.YumiGhostAdvancedShow)));
+        if (expanded) {
+            items.add(profileRow);
+            items.add(UItem.asHeader(LocaleController.getString(R.string.YumiGhostTimingLabel)));
+            items.add(timerRow);
+            items.addAll(otherDetails);
+        } else {
+            final ArrayList<String> summary = new ArrayList<>(4);
+            summary.add(YumiLocale.getString(R.string.YumiPrivacyProfile) + " · " + preset);
+            if (!deadline.isEmpty()) {
+                summary.add(YumiLocale.getString(R.string.YumiTemporary) + " · " + deadline);
+            }
+            if (!days.isEmpty()) {
+                summary.add(LocaleController.getString(R.string.YumiGhostScheduleLabel) + " · " + schedule
+                        + " · " + android.text.TextUtils.join(" · ", days));
+            }
+            int visibleExceptions = 0;
+            for (UItem row : otherDetails) {
+                if (row.id == REMOVE) visibleExceptions++;
+            }
+            if (visibleExceptions != 0) {
+                summary.add(YumiLocale.getString(R.string.YumiGhostExceptions) + " · " + visibleExceptions);
+            }
+            final CharSequence summaryText = android.text.TextUtils.join("\n", summary);
+            final Context context = getContext();
+            if (context == null) {
+                items.add(UItem.asShadow(summaryText));
+            } else {
+                if (advancedSummaryCell == null) {
+                    advancedSummaryCell = new org.telegram.ui.Cells.TextInfoPrivacyCell(context, getResourceProvider());
+                    advancedSummaryCell.setTextGravity(android.view.Gravity.START);
+                }
+                advancedSummaryCell.getTextView().setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f);
+                advancedSummaryCell.setText(summaryText);
+                items.add(UItem.asCustomShadow(advancedSummaryCell, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+        }
+        if (textualMatch != null) {
+            searchTargetPosition = -1;
+            for (int i = 0; i < items.size(); i++) {
+                if (items.get(i) == textualMatch) {
+                    searchTargetPosition = i;
+                    break;
+                }
+            }
+        }
+    }
+
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        // Assemble searchable rows in their existing order, then arrange the visible presentation.
+        textSearchMatched = false;
+        searchTargetPosition = -1;
         // --- 1. Master Ghost Mode ---
         YumiGhostController profile = YumiGhostController.forAccount(currentAccount);
         boolean ghostEnabled = profile.active();
@@ -133,10 +220,12 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
                 mask == YumiGhostController.READING ? R.string.YumiReading : R.string.YumiCustom);
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSectionGhost) + " · " +
                 (ghostEnabled ? Integer.bitCount(mask) : 0) + " / 5"));
+        final int profilePosition = items.size();
         addSearchable(items, UItem.asButton(PROFILE, YumiLocale.getString(R.string.YumiPrivacyProfile), name),
                 "profile privacy profile preset presets профиль приватности профіль приватності профіль пресет шаблон режим");
         String deadline = profile.until() > System.currentTimeMillis()
                 ? android.text.format.DateFormat.getTimeFormat(getContext()).format(new java.util.Date(profile.until())) : "";
+        final int timerPosition = items.size();
         addSearchable(items, UItem.asButton(TIMER, R.drawable.msg_contacts_time, YumiLocale.getString(R.string.YumiTemporary), deadline),
                 "temporary until timer timed duration временно временный таймер на время до тимчасово тимчасовий таймер час");
         addSearchable(items, UItem.asCheck(ID_GHOST_MODE, LocaleController.getString(R.string.YumiSectionGhost))
@@ -147,20 +236,25 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
         addSearchable(items, UItem.asCheck(ID_HIDE_READ, YumiLocale.getString(R.string.YumiHideRead)).setChecked(profile.has(YumiGhostController.READ)), "read receipts read status галочки прочтение прочитано galochki prochtenie не позначати прочитаним");
         addSearchable(items, UItem.asCheck(ID_HIDE_TYPING, YumiLocale.getString(R.string.YumiHideTyping)).setChecked(profile.has(YumiGhostController.TYPING)), "typing typing status печатает набор текста запись голоса pechataet набір тексту друкує");
         addSearchable(items, UItem.asCheck(ID_HIDE_STORIES_SEEN, YumiLocale.getString(R.string.YumiHideStoriesSeen)).setChecked(profile.has(YumiGhostController.STORY)), "stories story seen истории просмотр историй istorii перегляд історій");
-        addSearchable(items, UItem.asCheck(ID_HIDE_VOICE_LISTEN, YumiLocale.getString(R.string.YumiHideVoiceListen)).setChecked(profile.has(YumiGhostController.VOICE)), "voice listen audio video голосовые прослушивание аудио видео golosovye голосові прослуховування");
+        addSearchable(items, UItem.asCheck(ID_HIDE_VOICE_LISTEN, LocaleController.getString(R.string.YumiGhostVoiceStatusLabel))
+                        .setChecked(profile.has(YumiGhostController.VOICE)),
+                "voice listen audio video голосовые прослушивание аудио видео golosovye голосові прослуховування "
+                        + LocaleController.getString(R.string.YumiHideVoiceListen));
         addSearchable(items, UItem.asCheck(ID_STAY_OFFLINE, YumiLocale.getString(R.string.YumiStayOffline)).setChecked(profile.has(YumiGhostController.ONLINE)), "online offline status онлайн офлайн в сети не в сети vseti не в мережі");
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiGhostModeInfo)));
 
         String[] labels = weekdays();
         ArrayList<String> selectedDays = new ArrayList<>();
         for (int i = 0; i < 7; i++) if ((profile.days() & (1 << i)) != 0) selectedDays.add(labels[i]);
-        addSearchable(items, UItem.asButton(WEEK, YumiLocale.getString(R.string.Schedule),
-                selectedDays.isEmpty() ? YumiLocale.getString(R.string.YumiSleepTimerOff)
-                        : clock(profile.start()) + " – " + clock(profile.end())),
-                "schedule weekly weekdays days time расписание график по дням дни время розклад графік за днями дні час");
+        final int schedulePosition = items.size();
+        final String scheduleValue = selectedDays.isEmpty() ? YumiLocale.getString(R.string.YumiSleepTimerOff)
+                : clock(profile.start()) + " – " + clock(profile.end());
+        addSearchable(items, UItem.asButton(WEEK, LocaleController.getString(R.string.YumiGhostScheduleLabel), scheduleValue),
+                "schedule weekly weekdays days time расписание график по дням дни время розклад графік за днями дні час "
+                        + YumiLocale.getString(R.string.Schedule));
         if (!selectedDays.isEmpty()) items.add(UItem.asShadow(android.text.TextUtils.join(" · ", selectedDays)));
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiGhostExceptions)));
-        items.add(UItem.asButton(ADD, R.drawable.msg_add, YumiLocale.getString(R.string.AddException)));
+        items.add(UItem.asButton(ADD, R.drawable.msg_add, LocaleController.getString(R.string.YumiGhostAddExceptionLabel)));
         for (String value : profile.exceptions()) {
             long id;
             try { id = Long.parseLong(value); } catch (NumberFormatException ignored) { continue; }
@@ -171,6 +265,8 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
             items.add(row);
         }
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiExceptionInfo)));
+        presentAdvancedRows(items, profilePosition, timerPosition, schedulePosition, name, deadline,
+                scheduleValue, selectedDays);
 
         // --- 2. Anti-Delete ---
         boolean antiDeleteEnabled = YumiConfig.isAntiDeleteEnabled();
@@ -227,11 +323,12 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
     }
 
     private void addSearchable(ArrayList<UItem> items, UItem item, String terms) {
-        if (searchItemId == 0 && searchTargetPosition < 0 && !searchQuery.isEmpty()
+        if (searchItemId == 0 && !textSearchMatched && !searchQuery.isEmpty()
                 && org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(
                         searchQuery, terms + " " + (item.text == null ? "" : item.text.toString())
                                 + " " + YumiLocale.getString(R.string.YumiSectionGhost))) {
             searchTargetPosition = items.size();
+            textSearchMatched = true;
         }
         items.add(item);
     }
@@ -239,6 +336,11 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         if (!ensureSettingsAccountCurrent()) return;
+        if (item.id == ADVANCED) {
+            advancedExpanded = !Boolean.TRUE.equals(advancedExpanded);
+            updateList();
+            return;
+        }
         YumiGhostController profile = YumiGhostController.forAccount(currentAccount);
         switch (item.id) {
             case PROFILE:
@@ -291,7 +393,7 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
             case WEEK:
                 boolean[] days = new boolean[7];
                 for (int i = 0; i < 7; i++) days[i] = (profile.days() & (1 << i)) != 0;
-                new AlertDialog.Builder(getParentActivity()).setTitle(YumiLocale.getString(R.string.Schedule))
+                new AlertDialog.Builder(getParentActivity()).setTitle(LocaleController.getString(R.string.YumiGhostScheduleLabel))
                         .setMultiChoiceItems(weekdays(), days, (d, i, checked) -> days[i] = checked)
                         .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                         .setPositiveButton(YumiLocale.getString(R.string.Continue), (d, i) -> {

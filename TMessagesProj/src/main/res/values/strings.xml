@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="YumiGhostAdvancedShow">Show advanced options</string>
+    <string name="YumiGhostAdvancedHide">Collapse section</string>
+    <string name="YumiGhostTimingLabel">Timing</string>
+    <string name="YumiGhostScheduleLabel">Schedule</string>
+    <string name="YumiGhostAddExceptionLabel">Add exception</string>
+    <string name="YumiGhostVoiceStatusLabel">Hide playback status</string>
     <string name="YumiFull">Full</string>
     <string name="YumiReading">Reading only</string>
     <string name="YumiCustom">Custom</string>
