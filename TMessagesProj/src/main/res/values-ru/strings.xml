@@ -98,7 +98,7 @@
     <string name="YumiArchivePeriodCustom">Выбрать даты…</string>
     <string name="YumiArchiveStartDate">Начальная дата</string>
     <string name="YumiArchiveEndDate">Конечная дата</string>
-    <string name="YumiDeletedRetention">Хранить удалённые сообщения</string>
+    <string name="YumiDeletedRetention">Срок хранения</string>
     <string name="YumiDeletedRetentionInfo">Сообщения и сохранённые медиа будут автоматически удалены по истечении срока.</string>
     <string name="YumiRetentionDaysValue">%1$d дн.</string>
     <string name="YumiDeletedClearArchive">Очистить архив удалённых</string>

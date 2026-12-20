@@ -6,6 +6,7 @@ import android.app.TimePickerDialog;
 import android.os.Bundle;
 import java.util.Calendar;
 import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.yumigram.YumiGhostController;
 import android.view.View;
 
@@ -43,7 +44,6 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
     private static final int ID_GALLERY_STORAGE = 18;
     private static final int PHOTO = 41, VIDEO = 42, AUTO_ADD = 43, AUTO_REMOVE = 44;
     private static final int PROFILE = 30, TIMER = 31, WEEK = 32, ADD = 33, REMOVE = 34;
-    private GhostPreview preview;
     private final Runnable refreshTime = this::updateList;
     private final String searchQuery;
     private int searchTargetPosition = -1;
@@ -129,39 +129,6 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
         YumiGhostController profile = YumiGhostController.forAccount(currentAccount);
         boolean ghostEnabled = profile.active();
         int mask = profile.mask();
-        if (getContext() != null) {
-            if (preview == null) {
-                preview = new GhostPreview(getContext(), getResourceProvider());
-                preview.setFocusable(true);
-                preview.setClickable(true);
-                preview.setOnClickListener(v -> {
-                    if (!ensureSettingsAccountCurrent()) return;
-                    YumiGhostController selected = YumiGhostController.forAccount(currentAccount);
-                    selected.enable(!selected.active(), 0);
-                    updateList();
-                });
-            }
-            boolean previewChanged = preview.showProfile(mask, ghostEnabled);
-            ArrayList<String> hiddenActions = new ArrayList<>(5);
-            if (ghostEnabled) {
-                int[] bits = {YumiGhostController.READ, YumiGhostController.TYPING,
-                        YumiGhostController.STORY, YumiGhostController.VOICE, YumiGhostController.ONLINE};
-                int[] titles = {R.string.YumiHideRead, R.string.YumiHideTyping,
-                        R.string.YumiHideStoriesSeen, R.string.YumiHideVoiceListen, R.string.YumiStayOffline};
-                for (int i = 0; i < bits.length; i++) {
-                    if ((mask & bits[i]) != 0) hiddenActions.add(YumiLocale.getString(titles[i]));
-                }
-            }
-            String description = YumiLocale.getString(R.string.YumiGhostMode) + ", "
-                    + YumiLocale.getString(ghostEnabled ? R.string.YumiOn : R.string.YumiOff) + ", "
-                    + YumiLocale.formatString("YumiGhostTileHidden", R.string.YumiGhostTileHidden,
-                    ghostEnabled ? hiddenActions.size() : 0, 5);
-            if (!hiddenActions.isEmpty()) description += ": " + android.text.TextUtils.join(", ", hiddenActions);
-            preview.setContentDescription(description);
-            if (previewChanged) preview.sendAccessibilityEvent(
-                    android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
-            items.add(UItem.asCustom(preview, 132));
-        }
         String name = YumiLocale.getString(mask == YumiGhostController.FULL ? R.string.YumiFull :
                 mask == YumiGhostController.READING ? R.string.YumiReading : R.string.YumiCustom);
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSectionGhost) + " · " +
@@ -172,7 +139,10 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
                 ? android.text.format.DateFormat.getTimeFormat(getContext()).format(new java.util.Date(profile.until())) : "";
         addSearchable(items, UItem.asButton(TIMER, R.drawable.msg_contacts_time, YumiLocale.getString(R.string.YumiTemporary), deadline),
                 "temporary until timer timed duration временно временный таймер на время до тимчасово тимчасовий таймер час");
-        addSearchable(items, UItem.asCheck(ID_GHOST_MODE, YumiLocale.getString(R.string.YumiGhostMode)).setChecked(ghostEnabled), "ghost mode режим призрака режим привида невидимка приховати прихованість");
+        addSearchable(items, UItem.asCheck(ID_GHOST_MODE, LocaleController.getString(R.string.YumiSectionGhost))
+                        .setChecked(ghostEnabled),
+                "ghost mode режим призрака режим привида невидимка приховати прихованість " +
+                        YumiLocale.getString(R.string.YumiGhostMode));
 
         addSearchable(items, UItem.asCheck(ID_HIDE_READ, YumiLocale.getString(R.string.YumiHideRead)).setChecked(profile.has(YumiGhostController.READ)), "read receipts read status галочки прочтение прочитано galochki prochtenie не позначати прочитаним");
         addSearchable(items, UItem.asCheck(ID_HIDE_TYPING, YumiLocale.getString(R.string.YumiHideTyping)).setChecked(profile.has(YumiGhostController.TYPING)), "typing typing status печатает набор текста запись голоса pechataet набір тексту друкує");
@@ -205,7 +175,7 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
         // --- 2. Anti-Delete ---
         boolean antiDeleteEnabled = YumiConfig.isAntiDeleteEnabled();
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSectionAntiDelete)));
-        addSearchable(items, UItem.asCheck(ID_ANTI_DELETE, YumiLocale.getString(R.string.YumiAntiDelete)).setChecked(antiDeleteEnabled), "anti delete deleted messages антиудаление удаленные сообщения видалені повідомлення udalennye");
+        addSearchable(items, UItem.asCheck(ID_ANTI_DELETE, LocaleController.getString(R.string.YumiAntiDelete)).setChecked(antiDeleteEnabled), "anti delete deleted messages антиудаление удаленные сообщения видалені повідомлення udalennye");
         UItem saveDeletedMedia = UItem.asCheck(ID_SAVE_DELETED_MEDIA,
                 YumiLocale.getString(R.string.YumiSaveDeletedMedia))
                 .setChecked(YumiConfig.isSaveDeletedMediaEnabled())
@@ -213,7 +183,7 @@ public class YumiGhostSettingsActivity extends YumiSettingsPage {
         addSearchable(items, saveDeletedMedia,
                 "deleted media save удаленные медиа файлы видалені медіа зберігання");
         if (!antiDeleteEnabled) items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiEnableAntiDeleteFirst)));
-        addSearchable(items, UItem.asButton(ID_DELETED_RETENTION, YumiLocale.getString(R.string.YumiDeletedRetention), YumiConfig.getDeletedRetentionDays() + " " + YumiLocale.getString(R.string.YumiDays)), "retention storage срок хранения архив хранить сколько дней строк зберігання зберігати скільки днів термін");
+        addSearchable(items, UItem.asButton(ID_DELETED_RETENTION, LocaleController.getString(R.string.YumiDeletedRetention), YumiConfig.getDeletedRetentionDays() + " " + LocaleController.getString(R.string.YumiDays)), "retention storage срок хранения архив хранить сколько дней строк зберігання зберігати скільки днів термін");
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiDeletedRetentionInfo)));
         addSearchable(items, UItem.asButton(ID_DELETED_ARCHIVE, R.drawable.msg_delete, YumiLocale.getString(R.string.YumiDeletedArchive)), "deleted archive удаленные сообщения архив поиск");
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSaveDeletedMediaInfo)));

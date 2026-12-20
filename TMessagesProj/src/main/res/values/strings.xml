@@ -97,7 +97,7 @@
     <string name="YumiArchivePeriodCustom">Choose dates…</string>
     <string name="YumiArchiveStartDate">Start date</string>
     <string name="YumiArchiveEndDate">End date</string>
-    <string name="YumiDeletedRetention">Keep deleted messages</string>
+    <string name="YumiDeletedRetention">Retention period</string>
     <string name="YumiDeletedRetentionInfo">Messages and their saved media are removed automatically after this period.</string>
     <string name="YumiRetentionDaysValue">%1$d days</string>
     <string name="YumiDeletedClearArchive">Clear deleted archive</string>
