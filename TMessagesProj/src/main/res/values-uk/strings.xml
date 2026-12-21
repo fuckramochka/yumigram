@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="Settings">Налаштування</string>
+    <string name="Language">Мова</string>
+    <string name="Search">Пошук</string>
+    <string name="NotificationsAndSounds">Сповіщення та звуки</string>
+    <string name="PrivacySettings">Конфіденційність і безпека</string>
+    <string name="DataSettings">Дані та сховище</string>
+    <string name="ChatSettings">Налаштування чатів</string>
+    <string name="Devices">Пристрої</string>
+    <string name="Filters">Папки</string>
+    <string name="StickersName">Стікери</string>
+    <string name="PowerUsage">Споживання енергії</string>
     <string name="YumiGhostAdvancedShow">Показати додаткове</string>
     <string name="YumiGhostAdvancedHide">Згорнути розділ</string>
     <string name="YumiGhostTimingLabel">Час дії</string>

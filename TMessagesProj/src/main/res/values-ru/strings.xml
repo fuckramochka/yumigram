@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="Settings">Настройки</string>
+    <string name="Language">Язык</string>
+    <string name="Search">Поиск</string>
+    <string name="NotificationsAndSounds">Уведомления и звуки</string>
+    <string name="PrivacySettings">Конфиденциальность и безопасность</string>
+    <string name="DataSettings">Данные и память</string>
+    <string name="ChatSettings">Настройки чатов</string>
+    <string name="Devices">Устройства</string>
+    <string name="Filters">Папки</string>
+    <string name="StickersName">Стикеры</string>
+    <string name="PowerUsage">Энергопотребление</string>
     <string name="YumiGhostAdvancedShow">Показать дополнительные</string>
     <string name="YumiGhostAdvancedHide">Свернуть раздел</string>
     <string name="YumiGhostTimingLabel">Время действия</string>

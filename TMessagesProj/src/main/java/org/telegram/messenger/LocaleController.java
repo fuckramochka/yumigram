@@ -1313,11 +1313,38 @@ public class LocaleController {
         return applyLanguage(localeInfo, override, init, false, false, currentAccount, null);
     }
 
+    private boolean canApplyBundledLanguage(LocaleInfo info) {
+        if (BuildVars.USE_CLOUD_STRINGS || !info.isBuiltIn() || info.isLocal()
+                || info.isUnofficial() || getLanguageFromDict(info.shortName) != info) {
+            return false;
+        }
+        String code = info.shortName;
+        if (!"en".equals(code) && !"uk".equals(code) && !"ru".equals(code) && !"de".equals(code)) {
+            return false;
+        }
+        // Match the effective locale used by applyLanguage, not just the catalog label.
+        String effective = !TextUtils.isEmpty(info.pluralLangCode) ? info.pluralLangCode
+                : !TextUtils.isEmpty(info.baseLangCode) ? info.baseLangCode : code;
+        if (!code.equals(effective)) {
+            return false;
+        }
+        String asset = LocalizationUtils.getLocalizationAsset(new Locale(code));
+        if (!("localization_" + code + ".bin").equals(asset)) {
+            return false;
+        }
+        try (java.io.InputStream input = ApplicationLoader.applicationContext.getAssets().open(asset)) {
+            return input.read() != -1;
+        } catch (java.io.IOException e) {
+            return false;
+        }
+    }
+
     public int applyLanguage(final LocaleInfo localeInfo, boolean override, boolean init, boolean fromFile, boolean force, final int currentAccount, Runnable onDone) {
         if (localeInfo == null) {
             return 0;
         }
         int requestId = 0;
+        final boolean bundledOnly = canApplyBundledLanguage(localeInfo);
         boolean hasBase = localeInfo.hasBaseLang();
         File pathToFile = localeInfo.getPathToFile();
         File pathToBaseFile = localeInfo.getPathToBaseFile();
@@ -1340,7 +1367,8 @@ public class LocaleController {
             }
         }
         boolean isLoadingRemote = false;
-        if ((localeInfo.isRemote() || localeInfo.isUnofficial()) && (force || !pathToFile.exists() || hasBase && !pathToBaseFile.exists())) {
+        if (!bundledOnly && (localeInfo.isRemote() || localeInfo.isUnofficial())
+                && (force || !pathToFile.exists() || hasBase && !pathToBaseFile.exists())) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("reload locale because one of file doesn't exist " + pathToFile + " " + pathToBaseFile);
             }
@@ -1374,7 +1402,7 @@ public class LocaleController {
                 editor.putString("language", localeInfo.getKey());
                 editor.commit();
             }
-            if (pathToFile == null) {
+            if (bundledOnly || pathToFile == null) {
                 localizationExternal = Localization.EMPTY;
                 localizationExternalSize = 0;
             } else if (!fromFile) {
@@ -1413,12 +1441,12 @@ public class LocaleController {
             ApplicationLoader.applicationContext.getResources().updateConfiguration(config, ApplicationLoader.applicationContext.getResources().getDisplayMetrics());
             changingConfiguration = false;
             FileLog.d("applyLanguage: reloadLastFile=" + reloadLastFile + " force=" + force + " isLoadingRemote=" + isLoadingRemote);
-            if (init && !isLoadingRemote && (localeInfo.isRemote() || localeInfo.isUnofficial()) && (hasMalformedCopy(pathToFile) || hasBase && hasMalformedCopy(pathToBaseFile))) {
+            if (!bundledOnly && init && !isLoadingRemote && (localeInfo.isRemote() || localeInfo.isUnofficial()) && (hasMalformedCopy(pathToFile) || hasBase && hasMalformedCopy(pathToBaseFile))) {
                 // a previous parse error may have left the file with only part of the strings
                 FileLog.d("reload locale because it was malformed before " + pathToFile);
                 reloadLastFile = true;
             }
-            if (reloadLastFile || !isLoadingRemote && !force && shouldReinstallLangpack(localeInfo.shortName)) {
+            if (!bundledOnly && (reloadLastFile || !isLoadingRemote && !force && shouldReinstallLangpack(localeInfo.shortName))) {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("reload locale because one of file is corrupted " + pathToFile + " " + pathToBaseFile + " reloadLastFile=" + reloadLastFile + " isLoadingRemote=" + isLoadingRemote + " force=" + force);
                 }
