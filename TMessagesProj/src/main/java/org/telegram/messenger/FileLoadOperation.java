@@ -25,6 +25,7 @@ import java.io.FileInputStream;
 import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -61,8 +62,40 @@ public class FileLoadOperation {
     public boolean isStory;
     private boolean isVideoDocument;
 
+    private static final Runnable STREAMED_MANUAL_METADATA = () -> {};
+    private final AtomicReference<Runnable> manualMetadataObserver = new AtomicReference<>();
+
+    // Revocation is a UI-clear scheduling callback, never a transfer action.
+    boolean tryAttachManualMetadataObserver(Runnable revoked) {
+        return revoked != null && manualMetadataObserver.compareAndSet(null, revoked);
+    }
+
+    boolean hasManualMetadataObserver(Runnable revoked) {
+        return revoked != null && manualMetadataObserver.get() == revoked;
+    }
+
+    void detachManualMetadataObserver(Runnable revoked) {
+        if (revoked != null) {
+            manualMetadataObserver.compareAndSet(revoked, null);
+        }
+    }
+
+    private void revokeManualMetadataForStream() {
+        Runnable revoked = manualMetadataObserver.getAndSet(STREAMED_MANUAL_METADATA);
+        if (revoked != null && revoked != STREAMED_MANUAL_METADATA) {
+            try {
+                revoked.run();
+            } catch (RuntimeException e) {
+                FileLog.e(e);
+            }
+        }
+    }
+
     public volatile boolean caughtPremiumFloodWait;
     public void setStream(FileLoadOperationStream stream, boolean streamPriority, long streamOffset) {
+        if (stream != null) {
+            revokeManualMetadataForStream();
+        }
 //        FileLog.e("FileLoadOperation " + getFileName() + " setStream(" + stream + ")");
         this.stream = stream;
         this.streamOffset = streamOffset;
@@ -869,6 +902,9 @@ public class FileLoadOperation {
     }
 
     public boolean start(final FileLoadOperationStream stream, final long streamOffset, final boolean streamPriority) {
+        if (stream != null) {
+            revokeManualMetadataForStream();
+        }
         startTime = System.currentTimeMillis();
         updateParams();
         if (currentDownloadChunkSize == 0) {

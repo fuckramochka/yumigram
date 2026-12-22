@@ -2321,4 +2321,7 @@ Bildunterschrift: %4$s</string>
     <string name="YumiAiSmartReplyPermissionsRequired">Aktiviere die KI, den Lesezugriff auf Chats und smarte Antworten in den Einstellungen, um Antwortvorschläge zu erhalten.</string>
     <string name="YumiAiReadChatAccountUnavailable">Das Konto zum Lesen dieses Chats konnte nicht ermittelt werden.</string>
     <string name="YumiAiNoRecentIncomingText">Keine neue eingehende Textnachricht gefunden, auf die du antworten kannst.</string>
+    <string name="YumiDownloadDetails">Tempo und Restzeit beim Download</string>
+    <string name="YumiDownloadDetailsSpeed">%1$s/s</string>
+    <string name="YumiDownloadDetailsSpeedEta">%1$s · noch %2$s</string>
 </resources>

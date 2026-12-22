@@ -3429,7 +3429,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     if (drawVideoImageButton) {
                         didClickedImage();
                     } else {
-                        didPressButton(true, false);
+                        didPressButton(true, false, true);
                     }
                     invalidate();
                 } else if (miniButtonPressed == 1) {
@@ -3444,7 +3444,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         didClickedImage();
                     } else if (buttonState == 0) {
                         playSoundEffect(SoundEffectConstants.CLICK);
-                        didPressButton(true, false);
+                        didPressButton(true, false, true);
                     }
                     invalidate();
                 }
@@ -6119,6 +6119,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        clearManualDownloadDetails();
         removeCallbacks(saveAudioMark);
         markGestureMessage = markGeometryMessage = markMediaTimeMessage = markCacheMessage = audioMarkAccessibilityMessage = null;
         audioMarkAccessibilityPositions = null;
@@ -12245,6 +12246,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                  boolean topNear,
                                  boolean firstInChat,
                                  boolean lastInChatList) {
+        if (manualDetailsObserver != null && messageObject != currentMessageObject) clearManualDownloadDetails();
         if (attachedToWindow && !frozen) {
             setMessageContent(messageObject, groupedMessages, bottomNear, topNear, firstInChat, lastInChatList);
         } else {
@@ -13752,7 +13754,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (infoLayout != null) {
                     canvas.save();
                     canvas.translate(x, subtitleY);
-                    if (buttonState == 1 && loadingProgressLayout != null) {
+                    StaticLayout details = manualDetailsLayout;
+                    if (buttonState == 1 && details != null && android.os.SystemClock.elapsedRealtime() < manualDetailsExpiry
+                            && canObserveManualDocumentDetails(currentMessageObject, documentAttach)) {
+                        details.draw(canvas);
+                    } else if (buttonState == 1 && loadingProgressLayout != null) {
                         loadingProgressLayout.draw(canvas);
                     } else {
                         infoLayout.draw(canvas);
@@ -15415,7 +15421,128 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
     }
 
+    private boolean canObserveManualDocumentDetails(MessageObject message, TLRPC.Document document) {
+        return message != null && message == currentMessageObject
+                && document != null && document == documentAttach
+                && documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT
+                && FileLoader.getInstance(currentAccount).isManualDocumentDetailsAllowed(document, message);
+    }
+
+    private ManualDetails manualDetailsObserver;
+    private StaticLayout manualDetailsLayout;
+    private long manualDetailsExpiry;
+    private long manualDetailsRenderAt;
+    private final Runnable clearManualDetailsAtStall = () -> {
+        if (manualDetailsObserver != null && android.os.SystemClock.elapsedRealtime() >= manualDetailsExpiry) {
+            hideManualDownloadDetailsLabel();
+        }
+    };
+
+    private void hideManualDownloadDetailsLabel() {
+        manualDetailsLayout = null;
+        removeCallbacks(clearManualDetailsAtStall);
+        invalidate();
+    }
+
+    private void clearManualDownloadDetails() {
+        if (manualDetailsObserver != null) {
+            manualDetailsObserver.active = false;
+            manualDetailsObserver = null;
+            hideManualDownloadDetailsLabel();
+        }
+    }
+
+    private static final class ManualDetails implements FileLoader.ManualDocumentProgress {
+        private final java.lang.ref.WeakReference<ChatMessageCell> row;
+        private final MessageObject message;
+        private final TLRPC.Document document;
+        private final int account;
+        private final OrdinaryDownloadRate sampler = new OrdinaryDownloadRate();
+        private final long ticket;
+        private volatile boolean active = true;
+        private Object expectedOperation;
+
+        ManualDetails(ChatMessageCell cell, MessageObject message, TLRPC.Document document) {
+            row = new java.lang.ref.WeakReference<>(cell);
+            this.message = message;
+            this.document = document;
+            account = cell.currentAccount;
+            ticket = sampler.bind(account, "manual");
+        }
+
+        @Override public boolean isBound() { return active && row.get() != null; }
+
+        private ChatMessageCell current() {
+            ChatMessageCell cell = row.get();
+            if (!active || cell == null || cell.manualDetailsObserver != this) return null;
+            if (cell.currentAccount != account || !cell.attachedToWindow
+                    || !cell.canObserveManualDocumentDetails(message, document)) {
+                cell.clearManualDownloadDetails();
+                return null;
+            }
+            return cell;
+        }
+
+        @Override public void onAttach(Object operation) {
+            if (current() != null && expectedOperation == null) expectedOperation = operation;
+        }
+
+        @Override public void onProgress(Object operation, long bytes, long total, long elapsedMs) {
+            ChatMessageCell cell = current();
+            if (cell == null || operation == null || operation != expectedOperation) return;
+            sampler.sample(account, "manual", ticket, elapsedMs, bytes, total);
+            if (total > 0 && bytes >= total) { cell.clearManualDownloadDetails(); return; }
+            double speed = sampler.bytesPerSecond(elapsedMs);
+            if (speed <= 0) {
+                if (cell.manualDetailsLayout != null) cell.hideManualDownloadDetailsLabel();
+                return;
+            }
+            if (elapsedMs - cell.manualDetailsRenderAt < OrdinaryDownloadRate.MIN_MS) return;
+            cell.manualDetailsRenderAt = elapsedMs;
+            cell.manualDetailsExpiry = elapsedMs + OrdinaryDownloadRate.STALE_MS;
+            long delay = cell.manualDetailsExpiry - android.os.SystemClock.elapsedRealtime();
+            if (delay <= 0) {
+                cell.hideManualDownloadDetailsLabel();
+                return;
+            }
+            cell.removeCallbacks(cell.clearManualDetailsAtStall);
+            cell.postDelayed(cell.clearManualDetailsAtStall, delay);
+            cell.manualDetailsLayout = null;
+            StaticLayout original = cell.loadingProgressLayout != null ? cell.loadingProgressLayout : cell.infoLayout;
+            if (original != null) {
+                String rate = LocaleController.formatString(R.string.YumiDownloadDetailsSpeed, AndroidUtilities.formatFileSize((long) speed));
+                long eta = sampler.etaSeconds(elapsedMs);
+                String suffix = eta > 0 && eta <= Integer.MAX_VALUE
+                        ? LocaleController.formatString(R.string.YumiDownloadDetailsSpeedEta, rate, AndroidUtilities.formatDuration((int) eta, false))
+                        : rate;
+                String full = original.getText() + " · " + suffix;
+                int width = Math.min(Math.max(cell.infoWidth, cell.docTitleWidth), cell.backgroundWidth - AndroidUtilities.dp(90));
+                if (width > 0 && Theme.chat_infoPaint.measureText(full) <= width) {
+                    cell.manualDetailsLayout = new StaticLayout(full, Theme.chat_infoPaint, width,
+                            Layout.Alignment.ALIGN_NORMAL, 1.0f, 0, false);
+                }
+            }
+            cell.invalidate();
+        }
+
+        @Override public void onTerminal(Object operation) {
+            ChatMessageCell cell = current();
+            if (cell != null && operation != null && (expectedOperation == null || operation == expectedOperation)) {
+                cell.clearManualDownloadDetails();
+            }
+        }
+
+        @Override public void onUnavailable() {
+            ChatMessageCell cell = current();
+            if (cell != null) cell.clearManualDownloadDetails();
+        }
+    }
+
     void didPressButton(boolean animated, boolean video) {
+        didPressButton(animated, video, false);
+    }
+
+    private void didPressButton(boolean animated, boolean video, boolean manualDetails) {
         if (delegate != null && currentMessageObject.isSensitive() && currentMessageObject.hasMediaSpoilers() && !currentMessageObject.needDrawBluredPreview() && !currentMessageObject.isMediaSpoilersRevealed) {
             delegate.didPressRevealSensitiveContent(this);
             return;
@@ -15476,7 +15603,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     wouldBeInPip = true;
                     ChatMessageCell.this.invalidate();
                 } else if (currentMessageObject.type == MessageObject.TYPE_FILE) {
-                    FileLoader.getInstance(currentAccount).loadFile(documentAttach, currentMessageObject, FileLoader.PRIORITY_NORMAL_UP, 0);
+                    clearManualDownloadDetails();
+                    if (manualDetails && attachedToWindow && canObserveManualDocumentDetails(currentMessageObject, documentAttach)) {
+                        manualDetailsObserver = new ManualDetails(this, currentMessageObject, documentAttach);
+                        manualDetailsRenderAt = 0;
+                        FileLoader.getInstance(currentAccount).loadManualDocumentWithProgress(
+                                documentAttach, currentMessageObject, FileLoader.PRIORITY_NORMAL_UP, manualDetailsObserver);
+                    } else {
+                        FileLoader.getInstance(currentAccount).loadFile(documentAttach, currentMessageObject, FileLoader.PRIORITY_NORMAL_UP, 0);
+                    }
                     if (currentMessageObject.loadedFileSize > 0) {
                         createLoadingProgressLayout(documentAttach);
                     }
@@ -15526,6 +15661,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         delegate.didPressCancelSendButton(this);
                     }
                 } else {
+                    clearManualDownloadDetails();
                     currentMessageObject.loadingCancelled = true;
                     if (
                         documentAttachType == DOCUMENT_ATTACH_TYPE_GIF ||
@@ -23853,7 +23989,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (action == AccessibilityNodeInfo.ACTION_CLICK) {
             int icon = getIconForCurrentState();
             if (icon != MediaActionDrawable.ICON_NONE && icon != MediaActionDrawable.ICON_FILE) {
-                didPressButton(true, false);
+                didPressButton(true, false, true);
             } else if (currentMessageObject.type == MessageObject.TYPE_PHONE_CALL) {
                 delegate.didPressOther(this, otherX, otherY);
             } else {

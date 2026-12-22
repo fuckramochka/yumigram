@@ -80,6 +80,8 @@ public class DataSettingsActivity extends BaseFragment {
     private int storageNumRow;
     @Keep
     private int resetDownloadRow = -1;
+    private int ordinaryDownloadDetailsRow = -1;
+    private static final String ORDINARY_DOWNLOAD_DETAILS = "yumi_plain_document_download_details";
     private int mediaDownloadSection2Row;
     private int usageSectionRow;
     private int storageUsageRow;
@@ -168,6 +170,7 @@ public class DataSettingsActivity extends BaseFragment {
                 fullNotify = true;
             }
         }
+        ordinaryDownloadDetailsRow = rowCount++;
         mediaDownloadSection2Row = rowCount++;
 
         saveToGallerySectionRow = rowCount++;
@@ -556,6 +559,11 @@ public class DataSettingsActivity extends BaseFragment {
                 showDialog(builder.create());
             } else if (position == proxyRow) {
                 presentFragment(new ProxyListActivity());
+            } else if (position == ordinaryDownloadDetailsRow) {
+                SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+                boolean enabled = !preferences.getBoolean(ORDINARY_DOWNLOAD_DETAILS, false);
+                preferences.edit().putBoolean(ORDINARY_DOWNLOAD_DETAILS, enabled).apply();
+                ((TextCheckCell) view).setChecked(enabled);
             } else if (position == enableStreamRow) {
                 SharedConfig.toggleStreamMedia();
                 TextCheckCell textCheckCell = (TextCheckCell) view;
@@ -758,7 +766,10 @@ public class DataSettingsActivity extends BaseFragment {
                 }
                 case 3: {
                     TextCheckCell checkCell = (TextCheckCell) holder.itemView;
-                    if (position == enableStreamRow) {
+                    if (position == ordinaryDownloadDetailsRow) {
+                        checkCell.setTextAndCheck(LocaleController.getString(R.string.YumiDownloadDetails),
+                                MessagesController.getGlobalMainSettings().getBoolean(ORDINARY_DOWNLOAD_DETAILS, false), false);
+                    } else if (position == enableStreamRow) {
                         checkCell.setTextAndCheck(LocaleController.getString(R.string.EnableStreaming), SharedConfig.streamMedia, enableAllStreamRow != -1);
                     } else if (position == enableCacheStreamRow) {
                         //checkCell.setTextAndCheck(LocaleController.getString(R.string.CacheStreamFile), SharedConfig.saveStreamMedia, true);
@@ -898,7 +909,7 @@ public class DataSettingsActivity extends BaseFragment {
         }
 
         public boolean isRowEnabled(int position) {
-            return position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
+            return position == ordinaryDownloadDetailsRow || position == mobileRow || position == roamingRow || position == wifiRow || position == storageUsageRow || position == useLessDataForCallsRow || position == dataUsageRow || position == proxyRow || position == clearDraftsRow ||
                     position == enableCacheStreamRow || position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow || position == autoplayVideoRow || position == autoplayGifsRow ||
                     position == storageNumRow || position == saveToGalleryGroupsRow || position == saveToGalleryPeerRow || position == saveToGalleryChannelsRow || position == resetDownloadRow;
         }
@@ -945,7 +956,7 @@ public class DataSettingsActivity extends BaseFragment {
                 return 0;
             } else if (position == mediaDownloadSectionRow || position == streamSectionRow || position == callsSectionRow || position == usageSectionRow || position == proxySectionRow || position == autoplayHeaderRow || position == saveToGallerySectionRow) {
                 return 2;
-            } else if (position == enableCacheStreamRow || position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow || position == autoplayGifsRow || position == autoplayVideoRow) {
+            } else if (position == ordinaryDownloadDetailsRow || position == enableCacheStreamRow || position == enableStreamRow || position == enableAllStreamRow || position == enableMkvRow || position == autoplayGifsRow || position == autoplayVideoRow) {
                 return 3;
             } else if (position == enableAllStreamInfoRow) {
                 return 4;

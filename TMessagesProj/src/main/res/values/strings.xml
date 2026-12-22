@@ -13010,4 +13010,7 @@ Caption: %4$s</string>
     <string name="YumiAiNoRecentIncomingText">No recent incoming text message was found to reply to.</string>
     <string name="YumiClientEntryTitle">Yumi</string>
     <string name="YumiClientEntrySubtitle">Client settings</string>
+    <string name="YumiDownloadDetails">Download speed and ETA</string>
+    <string name="YumiDownloadDetailsSpeed">%1$s/s</string>
+    <string name="YumiDownloadDetailsSpeedEta">%1$s · %2$s left</string>
 </resources>

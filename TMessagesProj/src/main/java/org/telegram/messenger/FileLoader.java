@@ -814,6 +814,116 @@ public class FileLoader extends BaseController {
         loadFile(document, null, null, null, null, parentObject, null, 0, priority, cacheType);
     }
 
+    /** UI-only numbers for a single explicitly started ordinary document. */
+    public interface ManualDocumentProgress {
+        void onAttach(Object operation);
+        void onProgress(Object operation, long bytes, long total, long elapsedMs);
+        void onTerminal(Object operation);
+        void onUnavailable();
+        default boolean isBound() { return true; }
+    }
+
+    public void loadManualDocumentWithProgress(TLRPC.Document document, Object parentObject, int priority, ManualDocumentProgress observer) {
+        if (observer == null || !isManualDocumentDetailsAllowed(document, parentObject)) {
+            loadFile(document, parentObject, priority, 0);
+            if (observer != null) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (observer.isBound()) observer.onUnavailable();
+                });
+            }
+            return;
+        }
+        loadFile(document, null, null, null, null, parentObject, null, 0, priority, 0, observer);
+    }
+
+    public boolean isManualDocumentDetailsAllowed(TLRPC.Document document, Object parentObject) {
+        if (!MessagesController.getGlobalMainSettings().getBoolean("yumi_plain_document_download_details", false)
+                || document == null || document.key != null || !(parentObject instanceof MessageObject)) {
+            return false;
+        }
+        MessageObject message = (MessageObject) parentObject;
+        if (message.type != MessageObject.TYPE_FILE || message.messageOwner == null || message.getId() <= 0
+                || message.eventId != 0 || message.preview || document.id == 0 || message.getDocument() != document
+                || message.isSending() || message.isEditing() || message.isPaid()
+                || message.isSensitive() || message.isHiddenSensitive() || message.hasMediaSpoilers()
+                || message.isVoiceOnce() || message.isRoundOnce()
+                || message.isSecretMedia() || message.isEphemeral() || message.shouldEncryptPhotoOrVideo()
+                || message.isVideo() || message.isRoundVideo() || message.isMusic() || message.isVoice()
+                || message.isGif() || message.isAnyKindOfSticker()
+                || message.messageOwner.noforwards || message.messageOwner.fwd_from != null || message.messageOwner.ttl != 0
+                || message.messageOwner.media == null
+                || message.messageOwner.media.getClass() != TLRPC.TL_messageMediaDocument.class
+                || message.messageOwner.media.document != document || message.messageOwner.media.ttl_seconds != 0) {
+            return false;
+        }
+        long dialogId = message.getDialogId();
+        if (dialogId == 0 || DialogObject.isEncryptedDialog(dialogId)) {
+            return false;
+        }
+        MessagesController controller = MessagesController.getInstance(currentAccount);
+        if (dialogId > 0) {
+            TLRPC.User peer = controller.getUser(dialogId);
+            if (peer == null || peer.min || controller.getUserFull(dialogId) == null) return false;
+        } else {
+            TLRPC.Chat peer = controller.getChat(-dialogId);
+            if (peer == null || peer.min || peer.migrated_to != null) return false;
+        }
+        return !controller.isPeerNoForwards(dialogId);
+    }
+
+    /** Only allocated by the explicit opt-in path; never added to a filename map. */
+    private static final class ManualProgressLink {
+        private final ManualDocumentProgress observer;
+        private final Runnable revoke = this::unavailable;
+        private volatile boolean attached;
+        private long lastProgressAt = -1;
+
+        ManualProgressLink(ManualDocumentProgress observer) {
+            this.observer = observer;
+        }
+
+        void attach(FileLoadOperation operation) {
+            if (!observer.isBound() || !operation.tryAttachManualMetadataObserver(revoke)) return;
+            attached = true;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (canDeliver(operation)) observer.onAttach(operation);
+            });
+        }
+
+        boolean canDeliver(FileLoadOperation operation) {
+            if (!operation.hasManualMetadataObserver(revoke)) return false;
+            if (observer.isBound()) return true;
+            operation.detachManualMetadataObserver(revoke);
+            return false;
+        }
+
+        void progress(FileLoadOperation operation, long bytes, long total) {
+            if (!canDeliver(operation)) return;
+            long now = android.os.SystemClock.elapsedRealtime();
+            synchronized (this) {
+                if (lastProgressAt >= 0 && now - lastProgressAt < 750) return;
+                lastProgressAt = now;
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (canDeliver(operation)) observer.onProgress(operation, bytes, total, now);
+            });
+        }
+
+        void terminal(FileLoadOperation operation) {
+            if (!operation.hasManualMetadataObserver(revoke)) return;
+            operation.detachManualMetadataObserver(revoke);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (observer.isBound()) observer.onTerminal(operation);
+            });
+        }
+
+        void unavailable() {
+            AndroidUtilities.runOnUIThread(() -> {
+                if (observer.isBound()) observer.onUnavailable();
+            });
+        }
+    }
+
     public void loadFile(WebFile document, int priority, int cacheType) {
         loadFile(null, null, document, null, null, null, null, 0, priority, cacheType);
     }
@@ -827,6 +937,11 @@ public class FileLoader extends BaseController {
     }
 
     private FileLoadOperation loadFileInternal(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, Object parentObject, final String locationExt, final long locationSize, int priority, FileLoadOperationStream stream, final long streamOffset, boolean streamPriority, final int cacheType, boolean prefetchOnly) {
+        return loadFileInternal(document, secureDocument, webDocument, location, imageLocation, parentObject,
+                locationExt, locationSize, priority, stream, streamOffset, streamPriority, cacheType, prefetchOnly, null);
+    }
+
+    private FileLoadOperation loadFileInternal(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, Object parentObject, final String locationExt, final long locationSize, int priority, FileLoadOperationStream stream, final long streamOffset, boolean streamPriority, final int cacheType, boolean prefetchOnly, ManualProgressLink manualProgress) {
         String fileName;
         if (location != null) {
             fileName = getAttachFileName(location, locationExt);
@@ -1015,6 +1130,7 @@ public class FileLoader extends BaseController {
 
             @Override
             public void didFinishLoadingFile(FileLoadOperation operation, File finalFile) {
+                if (manualProgress != null) manualProgress.terminal(operation);
                 if (!operation.isPreloadVideoOperation() && operation.isPreloadFinished()) {
                     checkDownloadQueue(operation, operation.getQueue(), 0);
                     return;
@@ -1042,6 +1158,7 @@ public class FileLoader extends BaseController {
 
             @Override
             public void didFailedLoadingFile(FileLoadOperation operation, int reason) {
+                if (manualProgress != null) manualProgress.terminal(operation);
                 loadOperationPathsUI.remove(fileName);
                 checkDownloadQueue(operation, operation.getQueue());
                 if (delegate != null) {
@@ -1060,6 +1177,7 @@ public class FileLoader extends BaseController {
                 if (delegate != null) {
                     delegate.fileLoadProgressChanged(operation, fileName, uploadedSize, totalSize);
                 }
+                if (manualProgress != null) manualProgress.progress(operation, uploadedSize, totalSize);
             }
 
             @Override
@@ -1088,6 +1206,7 @@ public class FileLoader extends BaseController {
             operation.setStream(stream, streamPriority, streamOffset);
         }
 
+        if (stream == null && manualProgress != null) manualProgress.attach(operation);
         loaderQueue.add(operation);
         loaderQueue.checkLoadingOperations(operation.isStory && priority >= FileLoaderPriorityQueue.PRIORITY_VALUE_MAX);
 
@@ -1165,6 +1284,10 @@ public class FileLoader extends BaseController {
     }
 
     private void loadFile(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, final Object parentObject, final String locationExt, final long locationSize, final int priority, final int cacheType) {
+        loadFile(document, secureDocument, webDocument, location, imageLocation, parentObject, locationExt, locationSize, priority, cacheType, null);
+    }
+
+    private void loadFile(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, final Object parentObject, final String locationExt, final long locationSize, final int priority, final int cacheType, final ManualDocumentProgress observer) {
         String fileName;
         if (location != null) {
             fileName = getAttachFileName(location, locationExt);
@@ -1175,7 +1298,16 @@ public class FileLoader extends BaseController {
         } else {
             fileName = null;
         }
-        Runnable runnable = () -> loadFileInternal(document, secureDocument, webDocument, location, imageLocation, parentObject, locationExt, locationSize, priority, null, 0, false, cacheType, false);
+        Runnable runnable;
+        if (observer == null) {
+            runnable = () -> loadFileInternal(document, secureDocument, webDocument, location, imageLocation, parentObject, locationExt, locationSize, priority, null, 0, false, cacheType, false);
+        } else {
+            ManualProgressLink manualProgress = new ManualProgressLink(observer);
+            runnable = () -> {
+                loadFileInternal(document, secureDocument, webDocument, location, imageLocation, parentObject, locationExt, locationSize, priority, null, 0, false, cacheType, false, manualProgress);
+                if (!manualProgress.attached) manualProgress.unavailable();
+            };
+        }
         if (cacheType != 10 && !TextUtils.isEmpty(fileName) && !fileName.contains("" + Integer.MIN_VALUE)) {
             LoadOperationUIObject uiObject = new FileLoader.LoadOperationUIObject();
             uiObject.loadInternalRunnable = runnable;

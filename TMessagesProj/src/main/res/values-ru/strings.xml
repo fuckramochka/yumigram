@@ -1238,4 +1238,7 @@
     <string name="YumiAiNoRecentIncomingText">Не нашла недавнее входящее текстовое сообщение для ответа.</string>
     <string name="YumiClientEntryTitle">Юми</string>
     <string name="YumiClientEntrySubtitle">Настройки клиента</string>
+    <string name="YumiDownloadDetails">Скорость и время загрузки</string>
+    <string name="YumiDownloadDetailsSpeed">%1$s/с</string>
+    <string name="YumiDownloadDetailsSpeedEta">%1$s · осталось %2$s</string>
 </resources>
