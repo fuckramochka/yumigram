@@ -18,11 +18,9 @@ import java.util.UUID;
  * Yumigram (Юмиграм) central configuration and preferences manager.
  * Stores and manages settings for:
  * 1. Custom UI / Theming
- * 2. Ghost Mode & Anti-Delete
- * 3. View-Once (Secret) Media handling
- * 4. App Icons
- * 5. Built-in AI Assistant
- * 6. Enhanced Media Player
+ * 2. App Icons
+ * 3. Built-in AI Assistant
+ * 4. Enhanced Media Player
  */
 public class YumiConfig {
 
@@ -42,30 +40,11 @@ public class YumiConfig {
     public static final String KEY_UI_STYLE_BASELINE_PREFIX = "yumi_ui_style_baseline_";
     public static final String KEY_UI_STYLE_PRESETS = "yumi_ui_style_presets_v1";
 
-    // --- 2. Ghost Mode ---
-    public static final String KEY_GHOST_MODE = "yumi_ghost_mode";
-    public static final String KEY_HIDE_READ = "yumi_hide_read";
-    public static final String KEY_HIDE_TYPING = "yumi_hide_typing";
-    public static final String KEY_HIDE_STORIES_SEEN = "yumi_hide_stories_seen";
-    public static final String KEY_HIDE_VOICE_LISTEN = "yumi_hide_voice_listen";
-    public static final String KEY_STAY_OFFLINE = "yumi_stay_offline";
-
-    // --- 3. Anti-Delete ---
-    public static final String KEY_ANTI_DELETE = "yumi_anti_delete";
-    public static final String KEY_SAVE_DELETED_MEDIA = "yumi_save_deleted_media";
-    public static final String KEY_DELETED_RETENTION_DAYS = "yumi_deleted_retention_days";
-    public static final String KEY_SAVE_DELETED_STORIES = "yumi_save_deleted_stories";
-
-    // --- 4. View-Once (Secret) Media ---
-    public static final String KEY_SAVE_SECRET_MEDIA = "yumi_save_secret_media";
-
     // --- TikTok Native Media ---
     public static final String KEY_TIKTOK_MEDIA_ENABLED = "yumi_tiktok_media_enabled";
     public static final String KEY_TIKTOK_AUTO_CAPTION = "yumi_tiktok_auto_caption";
     public static final String KEY_TIKTOK_CAROUSEL_AUDIO = "yumi_tiktok_carousel_audio";
     public static final String KEY_TIKTOK_CUSTOM_RESOLVER = "yumi_tiktok_custom_resolver";
-    public static final String KEY_SEND_SECRET_MEDIA_READ = "yumi_send_secret_media_read";
-    public static final String KEY_ALLOW_SECRET_SCREENSHOTS = "yumi_allow_secret_screenshots";
 
     // --- 5. App Icons ---
     public static final String KEY_SELECTED_ICON = "yumi_selected_icon";
@@ -124,124 +103,6 @@ public class YumiConfig {
             }
         }
         return preferences;
-    }
-
-    // --- Ghost Mode Getters & Setters ---
-
-    public static boolean isGhostModeEnabled() { return YumiGhostController.selected().active(); }
-    public static void setGhostModeEnabled(boolean enabled) { YumiGhostController.selected().enable(enabled, 0); }
-
-    public static boolean isHideReadEnabled() { return YumiGhostController.selected().has(YumiGhostController.READ); }
-    public static void setHideReadEnabled(boolean enabled) { YumiGhostController.selected().set(YumiGhostController.READ, enabled); }
-
-    public static boolean isHideTypingEnabled() { return YumiGhostController.selected().has(YumiGhostController.TYPING); }
-    public static void setHideTypingEnabled(boolean enabled) { YumiGhostController.selected().set(YumiGhostController.TYPING, enabled); }
-
-    public static boolean isHideStoriesSeenEnabled() { return YumiGhostController.selected().has(YumiGhostController.STORY); }
-    public static void setHideStoriesSeenEnabled(boolean enabled) { YumiGhostController.selected().set(YumiGhostController.STORY, enabled); }
-
-    public static boolean isHideVoiceListenEnabled() { return YumiGhostController.selected().has(YumiGhostController.VOICE); }
-    public static void setHideVoiceListenEnabled(boolean enabled) { YumiGhostController.selected().set(YumiGhostController.VOICE, enabled); }
-
-    public static boolean isStayOfflineEnabled() { return YumiGhostController.selected().has(YumiGhostController.ONLINE); }
-    public static void setStayOfflineEnabled(boolean enabled) { YumiGhostController.selected().set(YumiGhostController.ONLINE, enabled); }
-
-    public static boolean isAntiDeleteEnabled() {
-        SharedPreferences p = getPrefs();
-        return p != null && p.getBoolean(KEY_ANTI_DELETE, false);
-    }
-
-    public static void setAntiDeleteEnabled(boolean enabled) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putBoolean(KEY_ANTI_DELETE, enabled).apply();
-        }
-    }
-
-    public static boolean isSaveDeletedMediaEnabled() {
-        SharedPreferences p = getPrefs();
-        return p != null && p.getBoolean(KEY_SAVE_DELETED_MEDIA, false);
-    }
-
-    public static void setSaveDeletedMediaEnabled(boolean enabled) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putBoolean(KEY_SAVE_DELETED_MEDIA, enabled).apply();
-        }
-    }
-
-    public static int getDeletedRetentionDays() {
-        SharedPreferences p = getPrefs();
-        return p == null ? 30 : p.getInt(KEY_DELETED_RETENTION_DAYS, 30);
-    }
-
-    public static void setDeletedRetentionDays(int days) {
-        SharedPreferences p = getPrefs();
-        if (p == null) return;
-        int normalized = Math.max(1, Math.min(days, 365));
-        if (p.getInt(KEY_DELETED_RETENTION_DAYS, 30) == normalized) return;
-        p.edit().putInt(KEY_DELETED_RETENTION_DAYS, normalized).apply();
-        cleanupDeletedArchiveForActiveAccounts();
-    }
-
-    public static void resetDeletedRetentionDays() {
-        SharedPreferences p = getPrefs();
-        if (p == null) return;
-        int previous = p.getInt(KEY_DELETED_RETENTION_DAYS, 30);
-        if (!p.contains(KEY_DELETED_RETENTION_DAYS)) return;
-        p.edit().remove(KEY_DELETED_RETENTION_DAYS).apply();
-        if (previous != 30) cleanupDeletedArchiveForActiveAccounts();
-    }
-
-    private static void cleanupDeletedArchiveForActiveAccounts() {
-        // Apply shorter retention as soon as the user changes it. Otherwise
-        // expired rows and their cached media could linger until the next
-        // archive visit or the periodic daily cleanup. Retention is global,
-        // while each logged-in Telegram account has its own storage database.
-        if (ApplicationLoader.applicationContext == null) return;
-        for (int account = 0; account < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; account++) {
-            if (org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() != 0) {
-                org.telegram.messenger.MessagesStorage.getInstance(account).cleanupDeletedMessageArchive();
-            }
-        }
-    }
-
-    // --- View-Once (Secret) Media Getters & Setters ---
-
-    public static boolean isSaveSecretMediaEnabled() {
-        SharedPreferences p = getPrefs();
-        return p != null && p.getBoolean(KEY_SAVE_SECRET_MEDIA, true);
-    }
-
-    public static void setSaveSecretMediaEnabled(boolean enabled) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putBoolean(KEY_SAVE_SECRET_MEDIA, enabled).apply();
-        }
-    }
-
-    public static boolean shouldSendSecretMediaRead() {
-        SharedPreferences p = getPrefs();
-        return p == null || p.getBoolean(KEY_SEND_SECRET_MEDIA_READ, true);
-    }
-
-    public static void setSendSecretMediaRead(boolean sendRead) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putBoolean(KEY_SEND_SECRET_MEDIA_READ, sendRead).apply();
-        }
-    }
-
-    public static boolean isAllowScreenshotsInSecretMedia() {
-        SharedPreferences p = getPrefs();
-        return p == null || p.getBoolean(KEY_ALLOW_SECRET_SCREENSHOTS, true);
-    }
-
-    public static void setAllowScreenshotsInSecretMedia(boolean allow) {
-        SharedPreferences p = getPrefs();
-        if (p != null) {
-            p.edit().putBoolean(KEY_ALLOW_SECRET_SCREENSHOTS, allow).apply();
-        }
     }
 
     // --- UI Getters & Setters ---

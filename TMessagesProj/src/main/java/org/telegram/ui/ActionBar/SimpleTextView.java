@@ -413,6 +413,11 @@ public class SimpleTextView extends View implements Drawable.Callback {
         return yumigramBadge == null ? 0 : dp(4) + yumigramBadge.width(textPaint);
     }
 
+    /** Exact width reserved by createLayout, including the badge gap. */
+    public int getYumigramBadgeReservedWidth() {
+        return yumigramBadgeWidth();
+    }
+
     protected boolean createLayout(int width) {
         resetYumigramBadgeGeometry();
         width = Math.max(0, width - yumigramBadgeWidth());

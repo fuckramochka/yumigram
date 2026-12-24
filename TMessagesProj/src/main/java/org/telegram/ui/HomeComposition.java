@@ -10,7 +10,6 @@ import android.animation.ValueAnimator;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 
@@ -226,7 +225,7 @@ final class HomeComposition {
         }
     }
 
-    View createHub(Context context, Runnable open, Runnable hold) {
+    View createHub(Context context, Runnable open) {
         View hub = new View(context) {
             private final Path mark = new Path();
             private float pressProgress;
@@ -299,24 +298,17 @@ final class HomeComposition {
                 org.telegram.messenger.R.string.YumiHubAccessibility));
         hub.setFocusable(true);
         hub.setClickable(true);
-        hub.setLongClickable(true);
         hub.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host,
                     android.view.accessibility.AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
                 info.setClassName(android.widget.Button.class.getName());
                 info.setClickable(true);
-                info.setLongClickable(true);
             }
         });
         hub.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         hub.setOnFocusChangeListener((view, focused) -> view.invalidate());
         hub.setOnClickListener(v -> open.run());
-        hub.setOnLongClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            hold.run();
-            return true;
-        });
         return hub;
     }
 }

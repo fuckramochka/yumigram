@@ -9136,13 +9136,26 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         private float patternsScale;
 
         public StarGiftDrawableIcon(View view, TL_stars.StarGift gift, int sizeDp, float patternsScale) {
-            super(view);
+            this(view, gift, sizeDp, patternsScale, -1);
+        }
+
+        public StarGiftDrawableIcon(View view, TL_stars.StarGift gift, int sizeDp, float patternsScale, int currentAccount) {
+            this(view, gift, sizeDp, patternsScale, currentAccount, true);
+        }
+
+        // Floating profile gifts have a shorter lifecycle than their shared parent View.
+        StarGiftDrawableIcon(View view, TL_stars.StarGift gift, int sizeDp, float patternsScale, int currentAccount, boolean autoAttach) {
+            super(view, autoAttach);
 
             this.starGift = gift;
             this.view = view;
             this.patternsScale = patternsScale;
             imageReceiver = new ImageReceiver(view);
             pattern = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(view, false, dp(sizeDp > 180 ? 24 : 18));
+            if (currentAccount >= 0) {
+                imageReceiver.setCurrentAccount(currentAccount);
+                pattern.setCurrentAccount(currentAccount);
+            }
             this.sizeDp = sizeDp;
 
             if (gift instanceof TL_stars.TL_starGift) {
@@ -9182,7 +9195,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             }
             paint.setShader(gradient);
 
-            if (view.isAttachedToWindow()) {
+            if (autoAttach && view.isAttachedToWindow()) {
                 onAttachedToWindow();
             }
         }
@@ -9390,6 +9403,12 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                     remaining = endTime - current;
                 }
                 countdownTimer.start(remaining);
+            }
+        }
+
+        void disposeDetachedProfileGiftModel() {
+            if (!imageReceiver.isAttachedToWindow()) {
+                imageReceiver.clearImage();
             }
         }
 

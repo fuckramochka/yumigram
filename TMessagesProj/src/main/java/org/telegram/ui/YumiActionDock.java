@@ -44,7 +44,6 @@ final class YumiActionDock {
         SEARCH(R.string.Search, R.drawable.outline_search_1_24),
         MUSIC(R.string.Music, R.drawable.yumi_category_player),
         COMPOSE(R.string.NewMessageTitle, R.drawable.filled_fab_compose_32),
-        PRIVACY(R.string.YumiSectionGhost, R.drawable.yumi_category_ghost),
         UPDATES(R.string.YumiMenuUpdate, R.drawable.yumi_category_update),
         SETTINGS(R.string.YumiSettings, R.drawable.yumi_category_interface);
 
@@ -75,13 +74,21 @@ final class YumiActionDock {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         content.setPadding(dp(12), dp(6), dp(12), dp(14));
-        for (String key : preferences.getString("order", "").split(",")) {
+        modules.addAll(effectiveModules(preferences.getString("order", "")));
+    }
+
+    private static ArrayList<Module> effectiveModules(String saved) {
+        ArrayList<Module> result = new ArrayList<>();
+        if (saved != null) for (String key : saved.split(",")) {
             try {
                 Module module = Module.valueOf(key);
-                if (!modules.contains(module)) modules.add(module);
-            } catch (IllegalArgumentException ignored) {}
+                if (!result.contains(module)) result.add(module);
+            } catch (IllegalArgumentException ignored) {
+                // Removed/unknown modules must not become another action.
+            }
         }
-        if (modules.isEmpty()) modules.addAll(Arrays.asList(Module.values()));
+        if (result.isEmpty()) result.addAll(Arrays.asList(Module.values()));
+        return result;
     }
 
     static boolean hasCustomPreferences(Context context, int account) {
@@ -90,7 +97,7 @@ final class YumiActionDock {
         String defaults = android.text.TextUtils.join(",", Arrays.asList(Module.values()));
         String saved = context.getSharedPreferences("yumi_dock_" + preferenceOwnerKey(account, owner), Context.MODE_PRIVATE)
                 .getString("order", "");
-        return !saved.isEmpty() && !saved.equals(defaults);
+        return !android.text.TextUtils.join(",", effectiveModules(saved)).equals(defaults);
     }
 
     static void resetPreferences(Context context, int account) {
@@ -169,7 +176,7 @@ final class YumiActionDock {
                 String oldOrder = preferences.getString("order", "");
                 String newOrder = android.text.TextUtils.join(",", modules);
                 String defaultOrder = android.text.TextUtils.join(",", Arrays.asList(Module.values()));
-                String effectiveOldOrder = oldOrder.isEmpty() ? defaultOrder : oldOrder;
+                String effectiveOldOrder = android.text.TextUtils.join(",", effectiveModules(oldOrder));
                 if (!effectiveOldOrder.equals(newOrder)) {
                     SharedPreferences.Editor editor = preferences.edit();
                     // Keep the default state represented by no preference. This
@@ -336,11 +343,7 @@ final class YumiActionDock {
 
     private String moduleOrderLabel(String value) {
         ArrayList<String> names = new ArrayList<>();
-        if (value != null && !value.isEmpty()) for (String key : value.split(",")) {
-            try { names.add(YumiLocale.getString(Module.valueOf(key).title)); }
-            catch (IllegalArgumentException ignored) {}
-        }
-        if (names.isEmpty()) for (Module module : Module.values()) names.add(YumiLocale.getString(module.title));
+        for (Module module : effectiveModules(value)) names.add(YumiLocale.getString(module.title));
         return android.text.TextUtils.join(" · ", names);
     }
 
@@ -596,7 +599,6 @@ final class YumiActionDock {
         if (!ensureAccountCurrent() || host.getParentActivity() == null) return;
         switch (module) {
             case AI: host.presentFragment(new YumiAiCopilotActivity()); break;
-            case PRIVACY: host.presentFragment(new YumiGhostSettingsActivity()); break;
             case SETTINGS: host.presentFragment(new YumiSettingsActivity()); break;
             case UPDATES: host.presentFragment(new YumiUpdateActivity()); break;
             case COMPOSE: host.openYumiComposeAction(); break;

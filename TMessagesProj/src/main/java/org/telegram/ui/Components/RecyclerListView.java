@@ -118,6 +118,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     private OnItemClickListener onItemClickListener;
     private OnItemClickListenerExtended onItemClickListenerExtended;
+    private OnItemAccessibilityClickListener onItemAccessibilityClickListener;
     private OnItemLongClickListener onItemLongClickListener;
     private OnItemLongClickListenerExtended onItemLongClickListenerExtended;
     private boolean longPressCalled;
@@ -238,6 +239,15 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 info.addAction(AccessibilityNodeInfo.ACTION_CLICK);
             }
         }
+
+        @Override
+        public boolean performAccessibilityAction(View host, int action, android.os.Bundle arguments) {
+            if (action == AccessibilityNodeInfo.ACTION_CLICK && onItemAccessibilityClickListener != null
+                    && onItemAccessibilityClickListener.onItemAccessibilityClick(host)) {
+                return true;
+            }
+            return super.performAccessibilityAction(host, action, arguments);
+        }
     };
 
     public void setSelectorTransformer(Consumer<Canvas> transformer) {
@@ -250,6 +260,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     public interface OnItemClickListener {
         void onItemClick(View view, int position);
+    }
+
+    /** Opt-in routing for a row host without a native OnClickListener. */
+    public interface OnItemAccessibilityClickListener {
+        boolean onItemAccessibilityClick(View view);
     }
 
     public interface OnItemClickListenerExtended {
@@ -2004,6 +2019,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         return onItemClickListener;
     }
 
+    public void setOnItemAccessibilityClickListener(OnItemAccessibilityClickListener listener) {
+        onItemAccessibilityClickListener = listener;
+    }
+
     public void clickItem(View item, int position) {
         if (onItemClickListener != null) {
             onItemClickListener.onItemClick(item, position);
@@ -3489,11 +3508,32 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         org.telegram.messenger.yumigram.style.ShapeTokens tokens = org.telegram.messenger.yumigram.style.UiStyleManager.shapes();
         setSections(dp(tokens.sectionPadding), dp(tokens.sectionRadius), topPadding);
     }
+    /** Same section policy for an offscreen row's width calculation and the real decoration. */
+    public static boolean isDefaultSectionView(View view) {
+        return !(view instanceof TextInfoPrivacyCell || view instanceof ShadowSectionCell ||
+                view instanceof FiltersSetupActivity.HintInnerCell || view instanceof GraySectionCell ||
+                view instanceof CollapseTextCell) && !Objects.equals(view.getTag(), TAG_NOT_SECTION);
+    }
+
+    /**
+     * A profile's wide content column is a horizontal-only override. All
+     * unmodified consumers retain their original section padding in every axis.
+     * Call before measuring the list so item decorations and widths agree.
+     */
+    public void setBitmapSectionsHorizontalPadding(int padding) {
+        if (bitmapSectionsItemDecoration != null) {
+            bitmapSectionsItemDecoration.setHorizontalPadding(padding);
+        }
+    }
+
+    /** Optional backdrop-aware corner paint for lists with a non-uniform background. */
+    protected boolean drawBitmapSectionCornerBackground(Canvas canvas, int corner,
+                                                        float left, float top, float right, float bottom) {
+        return false;
+    }
+
     public void setSections(int padding, float roundRadius, boolean topPadding) {
-        final Utilities.CallbackReturn<View, Boolean> isSectionView =
-                view -> !(view instanceof TextInfoPrivacyCell || view instanceof ShadowSectionCell ||
-                        view instanceof FiltersSetupActivity.HintInnerCell || view instanceof GraySectionCell ||
-                        view instanceof CollapseTextCell) && !Objects.equals(view.getTag(), TAG_NOT_SECTION);
+        final Utilities.CallbackReturn<View, Boolean> isSectionView = RecyclerListView::isDefaultSectionView;
         final Pair<Utilities.CallbackReturn<View, Boolean>, Utilities.CallbackReturn<Integer, Boolean>> callbacks =
                 cachedIsViewTypeShadow(this, isSectionView);
         setSections(callbacks.first, callbacks.second, padding, roundRadius, topPadding);

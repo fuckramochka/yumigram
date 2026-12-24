@@ -1,6 +1,5 @@
 package org.telegram.messenger.yumigram.ai;
 
-import org.telegram.messenger.yumigram.YumiGhostController;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -1474,10 +1473,6 @@ public class YumiAgentEngine {
         if (!canApplyWrite(account, owner, callback)) return;
         if (dialogId == 0 || maxMessageId <= 0 || org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiMarkReadUnavailable));
-            return;
-        }
-        if (YumiGhostController.forAccount(account).suppress(YumiGhostController.READ, dialogId)) {
-            if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiGhostReadBlocked));
             return;
         }
         MessagesController.getInstance(account)

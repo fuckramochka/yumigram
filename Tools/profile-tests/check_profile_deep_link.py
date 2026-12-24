@@ -24,6 +24,10 @@ public final class ProfileDeepLinkProbe {
     }
     static final class UserInfoActivity {}
     static final class ProfileTabMemory { static final String EXPLICIT_SCROLL = "explicit_scroll"; }
+    static final class YumiConfig {
+        static boolean enabled;
+        static boolean isProfileV2Enabled() { return enabled; }
+    }
     static final class UserConfig {
         long owner = 31;
         long getClientUserId() { return owner; }
@@ -99,7 +103,16 @@ public final class ProfileDeepLinkProbe {
         require(noMedia.scrolls == 0, "missing media layout must be harmless");
         require(probe.dispatch("my-profile", "edit") && probe.screen instanceof UserInfoActivity,
                 "ordinary edit route changed");
-        System.out.println("PASS: plain, gifts, posts, edit, separate owners, deferred visibility, and missing media");
+        YumiConfig.enabled = true;
+        for (String route : new String[]{"gifts","posts"}) {
+            ProfileActivity owned = probe.open(route, 66, "posts".equals(route), "gifts".equals(route));
+            require(owned.visible.isEmpty(), "V2 must not schedule a second delayed media scroll");
+            probe.user.owner = 99;
+            require(AndroidUtilities.tasks.isEmpty() && owned.scrolls == 0,
+                    "V2 cannot retain delayed callback across account change");
+        }
+        require(probe.open(null, 71, false, false).visible.isEmpty(), "V2 plain profile unchanged");
+        System.out.println("PASS: plain, gifts, posts, edit, separate owners, deferred visibility, missing media, and V2 single startup owner");
     }
 }
 """
@@ -115,7 +128,7 @@ def main():
     args = parser.parse_args()
     java = args.source.read_text()
     start = java.index(START)
-    dispatch = java[start:java.index(END, start)]
+    dispatch = java[start:java.index(END, start)].replace("org.telegram.messenger.yumigram.YumiConfig.", "YumiConfig.")
     media = (APP_JAVA / "Components/SharedMediaLayout.java").read_text()
     assert re.search(r"main_tab instanceof TLRPC\.TL_profileTabPosts[^\n]+\n\s*this\.initialTab = TAB_STORIES;",
                      media), "expected own profile Posts UI mapping"

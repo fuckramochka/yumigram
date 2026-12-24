@@ -29,7 +29,6 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.yumigram.YumiConfig;
-import org.telegram.messenger.yumigram.YumiGhostController;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.messenger.yumigram.style.InterfaceStyle;
 import org.telegram.messenger.yumigram.update.YumiUpdateManager;
@@ -46,9 +45,9 @@ import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
 final class YumiDashboard extends LinearLayout {
     private final YumiSettingsActivity owner;
     private final SharedPreferences prefs;
-    private final int[] labels = {R.string.YumiSectionGhost, R.string.YumiSectionAI, R.string.YumiStyleShort,
+    private final int[] labels = {0, R.string.YumiSectionAI, R.string.YumiStyleShort,
             R.string.YumiMusicShort, R.string.YumigramBadgeTitle, R.string.YumiSectionPlugins};
-    private final int[] icons = {R.drawable.yumi_category_ghost, R.drawable.yumi_category_ai,
+    private final int[] icons = {0, R.drawable.yumi_category_ai,
             R.drawable.yumi_category_interface, R.drawable.yumi_category_player,
             R.drawable.yumi_category_badge, R.drawable.yumi_category_plugins};
     private final int[] slots = new int[3];
@@ -102,21 +101,11 @@ final class YumiDashboard extends LinearLayout {
     }
 
     private void loadSlots() {
-        boolean[] used = new boolean[labels.length];
+        int[] migrated = YumiSettingsRegistry.dashboardSlots(prefs);
         boolean changed = false;
         for (int i = 0; i < slots.length; i++) {
-            int stored = prefs.getInt("shortcut" + i, i);
-            int slot = stored;
-            if (slot < 0 || slot >= labels.length || used[slot]) {
-                slot = -1;
-                for (int candidate = 0; candidate < labels.length; candidate++) {
-                    if (!used[candidate]) { slot = candidate; break; }
-                }
-            }
-            if (slot < 0) slot = i % labels.length;
-            slots[i] = slot;
-            used[slot] = true;
-            changed |= stored != slot;
+            slots[i] = migrated[i];
+            changed |= prefs.getInt("shortcut" + i, i + 1) != slots[i];
         }
         if (changed) {
             SharedPreferences.Editor editor = prefs.edit();
@@ -136,9 +125,7 @@ final class YumiDashboard extends LinearLayout {
     }
 
     private String value(int action) {
-        YumiGhostController ghost = YumiGhostController.forAccount(owner.getCurrentAccount());
         return switch (action) {
-            case 0 -> ghost.active() ? Integer.bitCount(ghost.mask()) + " / 5" : getString(R.string.YumiOff);
             case 1 -> !YumiConfig.isAiEnabled() ? getString(R.string.YumiOff)
                     : YumiConfig.isLocalAi() ? getString(R.string.YumiLocalShort) : getString(R.string.YumiAiModeCloud);
             case 2 -> style();
@@ -675,15 +662,16 @@ final class YumiDashboard extends LinearLayout {
     }
 
     boolean hasCustomPreferences() {
-        if (!prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet()).isEmpty()) return true;
-        for (int i = 0; i < slots.length; i++) if (prefs.getInt("shortcut" + i, i) != i) return true;
+        if (!YumiSettingsRegistry.activeDashboardFavorites(prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet())).isEmpty()) return true;
+        int[] current = YumiSettingsRegistry.dashboardSlots(prefs);
+        for (int i = 0; i < current.length; i++) if (current[i] != i + 1) return true;
         return false;
     }
 
     void resetPreferences() {
         SharedPreferences.Editor editor = prefs.edit().remove("favoriteSettings");
         for (int i = 0; i < slots.length; i++) {
-            slots[i] = i;
+            slots[i] = i + 1;
             editor.remove("shortcut" + i);
         }
         editor.apply();
@@ -691,8 +679,9 @@ final class YumiDashboard extends LinearLayout {
 
     boolean matchesPreferences(java.util.List<Integer> shortcuts, java.util.Set<String> favorites) {
         if (shortcuts == null || shortcuts.size() != slots.length || favorites == null) return false;
-        for (int i = 0; i < slots.length; i++) if (prefs.getInt("shortcut" + i, i) != shortcuts.get(i)) return false;
-        return prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet()).equals(favorites);
+        int[] current = YumiSettingsRegistry.dashboardSlots(prefs);
+        for (int i = 0; i < current.length; i++) if (current[i] != shortcuts.get(i)) return false;
+        return YumiSettingsRegistry.activeDashboardFavorites(prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet())).equals(favorites);
     }
 
     private void editSlot() {
@@ -708,10 +697,11 @@ final class YumiDashboard extends LinearLayout {
 
     private void choose(int slot) {
         if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
-        String[] choices = new String[labels.length];
-        for (int i = 0; i < choices.length; i++) choices[i] = getString(labels[i]);
+        String[] choices = new String[labels.length - 1];
+        for (int i = 0; i < choices.length; i++) choices[i] = getString(labels[i + 1]);
         owner.showDialog(new AlertDialog.Builder(getContext()).setTitle(getString(R.string.YumiQuickAccess))
-                .setItems(choices, (dialog, action) -> {
+                .setItems(choices, (dialog, selected) -> {
+                    int action = selected + 1;
                     if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
                     String previousAction = getString(labels[slots[slot]]);
                     for (int i = 0; i < slots.length; i++) if (slots[i] == action) slots[i] = slots[slot];

@@ -28,8 +28,6 @@ abstract class YumiSettingsPage extends UniversalFragment {
             if (listView == null || listView.adapter == null || listView.layoutManager == null) return;
             int position = searchItemId == 0 ? -1 : locateId(searchItemId);
             if (position < 0 && searchTitle != 0) position = locate(searchTitle);
-            if (position < 0 && searchTitle == R.string.YumiSaveDeletedMedia)
-                position = locate(R.string.YumiAntiDelete);
             if (position < 0 && searchTitle == R.string.YumiSpotifyDynamicColor)
                 position = locate(R.string.YumiSpotifyPlayer);
             if (position < 0 && this instanceof YumiInterfaceSettingsActivity)

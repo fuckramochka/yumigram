@@ -77,7 +77,6 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
@@ -90,10 +89,8 @@ import org.telegram.messenger.utils.WindowVisibilityManager;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -350,7 +347,6 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     private VideoPlayer videoPlayer;
     private boolean isPlaying;
     private ActionBar actionBar;
-    private View saveAction;
     private AnimatorSet currentActionBarAnimation;
     private boolean videoWatchedOneTime;
     private boolean closeVideoAfterWatch;
@@ -450,21 +446,6 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     private Scroller scroller;
 
     private boolean closeAfterAnimation;
-    private boolean autoSaveSecretMediaPending;
-    private boolean autoSaveSecretMediaRetried;
-    private final Runnable autoSaveWaitTimeout = () -> {
-        if (!autoSaveSecretMediaPending) return;
-        autoSaveSecretMediaPending = false;
-        if (containerView == null || !isVisible || currentMessageObject == null) return;
-        MessageObject item = currentMessageObject;
-        BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
-                LocaleController.getString(R.string.YumiSecretMediaUnavailable),
-                LocaleController.getString(R.string.Retry), () -> {
-                    if (item == currentMessageObject && containerView != null && isVisible)
-                        saveCurrentMedia(false);
-                }).show();
-    };
-
     @SuppressLint("StaticFieldLeak")
     private static volatile SecretMediaViewer Instance = null;
     public static SecretMediaViewer getInstance() {
@@ -487,26 +468,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     @SuppressWarnings("unchecked")
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.fileLoaded) {
-            if (!autoSaveSecretMediaPending) return;
-            if (account != currentAccount || currentMessageObject == null
-                    || currentMessageObject.currentAccount != account
-                    || account != UserConfig.selectedAccount) {
-                autoSaveSecretMediaPending = false;
-                return;
-            }
-            File expected = resolveSecretMediaSource(currentMessageObject);
-            Object loadedValue = args.length > 1 ? args[1] : null;
-            File loaded = loadedValue instanceof File ? (File) loadedValue
-                    : loadedValue instanceof String ? new File((String) loadedValue) : null;
-            if (expected != null && expected.isFile() && loaded != null
-                    && expected.getAbsolutePath().equals(loaded.getAbsolutePath())) {
-                autoSaveSecretMediaPending = false;
-                AndroidUtilities.cancelRunOnUIThread(autoSaveWaitTimeout);
-                autoSaveSecretMediaRetried = true;
-                saveCurrentMedia(true);
-            }
-        } else if (id == NotificationCenter.messagesDeleted) {
+        if (id == NotificationCenter.messagesDeleted) {
             boolean scheduled = (Boolean) args[2];
             if (scheduled) {
                 return;
@@ -901,27 +863,12 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         actionBar.setItemsColor(Color.WHITE, false);
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setTitleRightMargin(dp(70));
-        ActionBarMenu menu = actionBar.createMenu();
-        saveAction = menu.addItem(1, R.drawable.msg_download);
-        if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
-                != org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
-            android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
-            mask.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-            mask.setCornerRadius(dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().cardRadius));
-            mask.setColor(Color.WHITE);
-            saveAction.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(0x44ffffff),
-                    org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(null,
-                            org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD), mask));
-        }
         containerView.addView(actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
                     closePhoto(true, false);
-                } else if (id == 1) {
-                    saveCurrentMedia(false);
                 }
             }
         });
@@ -1017,9 +964,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                 WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR |
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
                 WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS;
-        if (!org.telegram.messenger.yumigram.YumiConfig.isAllowScreenshotsInSecretMedia()) {
-            windowLayoutParams.flags |= WindowManager.LayoutParams.FLAG_SECURE;
-        }
+        windowLayoutParams.flags |= WindowManager.LayoutParams.FLAG_SECURE;
         AndroidUtilities.logFlagSecure();
         centerImage.setParentView(containerView);
         centerImage.setForceCrossfade(true);
@@ -1533,12 +1478,8 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.messagesDeleted);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.updateMessageMedia);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.didCreatedNewDeleteTask);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoaded);
         currentDialogId = MessageObject.getPeerId(messageObject.messageOwner.peer_id);
         currentMessageObject = messageObject;
-        AndroidUtilities.cancelRunOnUIThread(autoSaveWaitTimeout);
-        autoSaveSecretMediaPending = false;
-        autoSaveSecretMediaRetried = false;
         TLRPC.Document document = messageObject.getDocument();
         if (currentThumb != null) {
             currentThumb.release();
@@ -1627,19 +1568,6 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         wm.addView(windowView, windowLayoutParams);
         secretDeleteTimer.invalidate();
         isVisible = true;
-        var gallery = new org.telegram.messenger.yumigram.YumiGallery(currentAccount);
-        boolean saveEnabled = org.telegram.messenger.yumigram.YumiConfig.isSaveSecretMediaEnabled()
-                && gallery.allowed(messageObject) && gallery.type(isVideo);
-        saveAction.setVisibility(org.telegram.messenger.yumigram.YumiConfig.isSaveSecretMediaEnabled() ? View.VISIBLE : View.GONE);
-        saveAction.setAlpha(saveEnabled ? 1f : .45f);
-        int saveDenial = gallery.denialReason(messageObject, isVideo, false);
-        saveAction.setContentDescription(LocaleController.getString(saveDenial == 0
-                ? R.string.SaveToGallery : saveDenial));
-        if (org.telegram.messenger.yumigram.YumiConfig.isSaveSecretMediaEnabled()
-                && gallery.type(isVideo)
-                && gallery.chats().contains(Long.toString(messageObject.getDialogId())) && gallery.allowed(messageObject)) {
-            saveCurrentMedia(true);
-        }
 
         final Window window = parentActivity.getWindow();
         wasLightNavigationBar = AndroidUtilities.getLightNavigationBar(window);
@@ -1772,188 +1700,6 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         this.onClose = onClose;
     }
 
-    private static boolean isPermanentExportDenial(int error) {
-        return error == R.string.YumiExportDenied || error == R.string.YumiExportSettingDisabled
-                || error == R.string.YumiExportTypeDisabled || error == R.string.YumiExportUnsupported
-                || error == R.string.YumiExportEncryptedChat || error == R.string.YumiExportAlreadyViewed
-                || error == R.string.YumiExportChatRestricted;
-    }
-
-    private File resolveSecretMediaSource(MessageObject item) {
-        if (item == null || item.messageOwner == null) return null;
-        if (item.messageOwner.attachPath != null) {
-            File attach = new File(item.messageOwner.attachPath);
-            if (attach.isFile()) return attach;
-        }
-        if (!item.canForwardMessage()) return null;
-        TLRPC.Document document = item.getDocument();
-        if (document != null) {
-            return item.isLivePhoto()
-                    ? FileLoader.getInstance(item.currentAccount).getPathToAttach(document, null, true)
-                    : FileLoader.getInstance(item.currentAccount).getPathToMessage(item.messageOwner);
-        }
-        TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(item.photoThumbs, AndroidUtilities.getPhotoSize());
-        return size == null ? null : FileLoader.getInstance(item.currentAccount).getPathToAttach(size, true);
-    }
-
-    private void waitForAutoSaveFile() {
-        autoSaveSecretMediaPending = true;
-        AndroidUtilities.cancelRunOnUIThread(autoSaveWaitTimeout);
-        AndroidUtilities.runOnUIThread(autoSaveWaitTimeout, 15_000L);
-    }
-
-    private void saveCurrentMedia(boolean automatic) {
-        if (currentMessageObject == null || parentActivity == null) {
-            return;
-        }
-        if (!automatic) {
-            autoSaveSecretMediaPending = false;
-            AndroidUtilities.cancelRunOnUIThread(autoSaveWaitTimeout);
-        }
-        final MessageObject item = currentMessageObject;
-        final boolean video = isVideo;
-        var gallery = new org.telegram.messenger.yumigram.YumiGallery(currentAccount);
-        int exportDenial = gallery.denialReason(item, video, false);
-        if (exportDenial != 0) {
-            org.telegram.messenger.yumigram.YumiDiagnostics.record(
-                    org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_DENIED);
-            BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
-                    LocaleController.getString(exportDenial)).show();
-            return;
-        }
-        File file = resolveSecretMediaSource(item);
-        Uri previousExport = gallery.legacyExport(item, video);
-        if (previousExport != null) {
-            if (!automatic && containerView != null && isVisible) {
-                BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.chats_infotip,
-                        LocaleController.getString(R.string.YumiExportSaved)).show();
-            }
-            return;
-        }
-        if (Build.VERSION.SDK_INT >= 29) {
-            gallery.export(item, file, video, automatic, (uri, error) -> {
-                if (containerView == null || !isVisible) return;
-                if (item != currentMessageObject) {
-                    if (automatic) return;
-                    if (uri != null && error == 0) {
-                        BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.chats_infotip,
-                                LocaleController.getString(R.string.YumiExportSaved), LocaleController.getString(R.string.Open), () -> {
-                                    if (parentActivity == null) return;
-                                    try {
-                                        parentActivity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW)
-                                                .setDataAndType(uri, video ? "video/*" : "image/*")
-                                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION));
-                                    } catch (android.content.ActivityNotFoundException ignored) {}
-                                }).show();
-                    } else if (uri == null) {
-                        BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
-                                LocaleController.getString(error == 0 ? R.string.YumiExportFailed : error)).show();
-                    }
-                    return;
-                }
-                if (automatic) {
-                    if (uri == null) {
-                        if (error == R.string.YumiSecretMediaUnavailable) {
-                            File available = resolveSecretMediaSource(item);
-                            if (!autoSaveSecretMediaRetried && available != null && available.isFile()
-                                    && available.length() > 0) {
-                                autoSaveSecretMediaRetried = true;
-                                saveCurrentMedia(true);
-                            } else if (available != null && available.isFile() && available.length() > 0) {
-                                BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
-                                        LocaleController.getString(error), LocaleController.getString(R.string.Retry), () -> {
-                                            if (item == currentMessageObject && containerView != null && isVisible)
-                                                saveCurrentMedia(false);
-                                        }).show();
-                            } else {
-                                waitForAutoSaveFile();
-                            }
-                            return;
-                        }
-                        if (isPermanentExportDenial(error)) {
-                            BulletinFactory.of(containerView, null)
-                                    .createSimpleBulletin(R.raw.error, LocaleController.getString(error)).show();
-                        } else {
-                            BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
-                                    LocaleController.getString(error), LocaleController.getString(R.string.Retry), () -> {
-                                        if (item == currentMessageObject && containerView != null && isVisible) {
-                                            saveCurrentMedia(false);
-                                        }
-                                    }).show();
-                        }
-                    }
-                    return;
-                }
-                if (uri == null) {
-                    if (isPermanentExportDenial(error)) {
-                        BulletinFactory.of(containerView, null)
-                                .createSimpleBulletin(R.raw.error, LocaleController.getString(error)).show();
-                    } else {
-                        BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
-                                LocaleController.getString(error), LocaleController.getString(R.string.Retry), () -> {
-                                    if (item == currentMessageObject && containerView != null && isVisible) {
-                                        saveCurrentMedia(false);
-                                    }
-                                }).show();
-                    }
-                    return;
-                }
-                BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.chats_infotip,
-                        LocaleController.getString(R.string.YumiExportSaved), LocaleController.getString(R.string.Open), () -> {
-                            if (parentActivity == null) return;
-                            try {
-                                parentActivity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW)
-                                        .setDataAndType(uri, video ? "video/*" : "image/*")
-                                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION));
-                            } catch (android.content.ActivityNotFoundException ignored) {}
-                        }).show();
-            });
-        } else if (file != null && file.isFile()) {
-            if (!gallery.beginLegacyExport(item)) {
-                if (!automatic && containerView != null && isVisible) {
-                    BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.chats_infotip,
-                            LocaleController.getString(R.string.YumiExportInProgress)).show();
-                }
-                return;
-            }
-            MediaController.saveTrustedAppMediaFile(file.toString(), parentActivity, video ? 1 : 0,
-                    uri -> gallery.rememberLegacyExport(item, video, uri), saved -> {
-                gallery.finishLegacyExport(item);
-                org.telegram.messenger.yumigram.YumiDiagnostics.record(Boolean.TRUE.equals(saved)
-                        ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_SUCCEEDED
-                        : org.telegram.messenger.yumigram.YumiDiagnostics.Event.MEDIA_EXPORT_FAILED);
-                if (containerView == null || !isVisible) return;
-                if (item != currentMessageObject) {
-                    if (!automatic && Boolean.TRUE.equals(saved))
-                        BulletinFactory.createSaveToGalleryBulletin(containerView, video, 0xf9222222, 0xffffffff).show();
-                    else if (!automatic)
-                        BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
-                                LocaleController.getString(R.string.YumiExportFailed)).show();
-                    return;
-                }
-                if (Boolean.TRUE.equals(saved) && !automatic) {
-                    BulletinFactory.createSaveToGalleryBulletin(containerView, video, 0xf9222222, 0xffffffff).show();
-                } else if (!Boolean.TRUE.equals(saved)) {
-                    BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
-                            LocaleController.getString(R.string.YumiExportFailed), LocaleController.getString(R.string.Retry), () -> {
-                                if (item == currentMessageObject && containerView != null && isVisible) saveCurrentMedia(false);
-                            }).show();
-                }
-            });
-        } else {
-            if (automatic) {
-                waitForAutoSaveFile();
-                return;
-            }
-            BulletinFactory.of(containerView, null).createSimpleBulletin(R.raw.error,
-                    LocaleController.getString(R.string.YumiSecretMediaUnavailable),
-                    LocaleController.getString(R.string.Retry), () -> {
-                        if (item == currentMessageObject && containerView != null && isVisible)
-                            saveCurrentMedia(false);
-                    }).show();
-        }
-    }
-
     public void destroyPhotoViewer() {
         if (onClose != null) {
             onClose.run();
@@ -1966,10 +1712,6 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagesDeleted);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.updateMessageMedia);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didCreatedNewDeleteTask);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoaded);
-        AndroidUtilities.cancelRunOnUIThread(autoSaveWaitTimeout);
-        autoSaveSecretMediaPending = false;
-        autoSaveSecretMediaRetried = false;
         isVisible = false;
         currentProvider = null;
         if (currentThumb != null) {
@@ -2256,10 +1998,6 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagesDeleted);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.updateMessageMedia);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didCreatedNewDeleteTask);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoaded);
-        AndroidUtilities.cancelRunOnUIThread(autoSaveWaitTimeout);
-        autoSaveSecretMediaPending = false;
-        autoSaveSecretMediaRetried = false;
 
         isActionBarVisible = false;
 

@@ -16,17 +16,23 @@ import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
+import android.os.Build;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.animation.ValueAnimator;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
@@ -96,13 +102,16 @@ public class ProfileMusicView extends View {
 
     private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float[] profileV2ProgressHsv = new float[3];
     private final Path clipPath = new Path();
 
     private final ButtonBounce bounce = new ButtonBounce(this);
     private boolean touchCaptured;
+    private boolean profileV2PillHovered;
     private boolean scrubStarted, gestureMoved, longPressTriggered;
     private float touchDownX, touchDownY, scrubStart, scrubFraction = -1f;
     private MessageObject profilePlaybackMessage;
+    private TLRPC.Document profileV2PlaybackDocument;
     private float playbackProgress;
     private float playbackProgressAnchor;
     private long playbackProgressAnchorTime;
@@ -254,7 +263,7 @@ public class ProfileMusicView extends View {
         if (profileV2 == enabled) return;
         profileV2 = enabled;
         radialGradient = null;
-        if (hasMusicDocument) {
+        if (hasMusicDocument || profileV2PlaybackDocument != null) {
             updateMusicText();
         } else if (authorText != null && titleText != null) {
             setText(authorText, titleText);
@@ -292,12 +301,27 @@ public class ProfileMusicView extends View {
 
     public void setProfilePlayback(MessageObject messageObject, float progress) {
         profilePlaybackMessage = messageObject;
+        // The caller passes only this profile's account/dialog-scoped playing
+        // item, including paused tracks. Progress frames must not rebuild text.
+        final TLRPC.Document previousDocument = profileV2PlaybackDocument;
+        profileV2PlaybackDocument = messageObject != null ? messageObject.getDocument() : null;
+        final boolean trackChanged = profileV2 && previousDocument != profileV2PlaybackDocument;
+        if (trackChanged) {
+            updateMusicText();
+            // Both pills compute their positions from the shared row's widths.
+            // Retire the companion's previous display list when the track changes.
+            if (trailingView != null) trailingView.invalidate();
+        }
         playbackProgress = Utilities.clamp01(progress);
         playbackProgressAnchor = playbackProgress;
         playbackProgressAnchorTime = SystemClock.uptimeMillis();
-        if (scrubFraction < 0f) {
+        if (trackChanged || scrubFraction < 0f) {
             invalidate();
         }
+    }
+
+    public boolean hasProfilePlayback() {
+        return profilePlaybackMessage != null;
     }
 
     private float getProfilePlaybackProgress() {
@@ -317,6 +341,10 @@ public class ProfileMusicView extends View {
         CharSequence artist = trackArtistText;
         CharSequence track = trackTitleText;
         if (profileV2) {
+            if (profileV2PlaybackDocument != null) {
+                artist = getAuthor(profileV2PlaybackDocument);
+                track = getTitle(profileV2PlaybackDocument);
+            }
             if (TextUtils.isEmpty(track)) track = getString(R.string.AudioUnknownTitle);
             if (TextUtils.isEmpty(artist)) artist = getString(R.string.AudioUnknownArtist);
             setText(track, " - " + artist);
@@ -533,6 +561,151 @@ public class ProfileMusicView extends View {
         return Math.min(Math.max(0, maxWidth), dp(16) + getContentWidth(Math.max(0, maxWidth)));
     }
 
+    private int getProfileV2ProgressFill(float alpha) {
+        if (!hasColorById) {
+            // A plain light header uses a white button material; deriving
+            // the fill from that button would paint white on white. The
+            // music island instead uses the current theme's accent ink.
+            final int accent = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+            return ColorUtils.setAlphaComponent(accent,
+                    Math.round(255f * (Theme.isCurrentThemeDark() ? .4f : .22f) * alpha));
+        }
+        // Colored profiles keep the existing peer-derived hue, with the
+        // same luminous fill opacity in both light and dark appearance.
+        final int color = buttonColor == 0
+                ? Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider) : buttonColor;
+        Color.colorToHSV(color, profileV2ProgressHsv);
+        profileV2ProgressHsv[1] = Math.min(1f, profileV2ProgressHsv[1] * 1.15f);
+        profileV2ProgressHsv[2] = 1f;
+        return Color.HSVToColor(Math.round(102f * alpha), profileV2ProgressHsv);
+    }
+
+    private boolean hasVisibleProfileV2Pill() {
+        return currentHeight > 0f && getAlpha() > 0f && !rect.isEmpty()
+                && isAttachedToWindow() && isShown() && getWindowVisibility() == VISIBLE;
+    }
+
+    /**
+     * The two pills are full-width sibling Views but only their actual
+     * capsules are interactive. Map the drawn local rectangle into the same
+     * screen space as Android's clipped accessibility bounds.
+     */
+    private Rect profileV2PillBoundsOnScreen() {
+        final Matrix transform = new Matrix();
+        // Accumulate the linear transforms from the View and its ancestors.
+        // getLocationOnScreen supplies the actual translated local origin,
+        // including parent scrolling and the current window's screen offset.
+        View view = this;
+        while (view != null) {
+            transform.postConcat(view.getMatrix());
+            final ViewParent parent = view.getParent();
+            view = parent instanceof View ? (View) parent : null;
+        }
+        final float[] origin = {0f, 0f};
+        transform.mapPoints(origin);
+        final RectF bounds = new RectF(rect);
+        transform.mapRect(bounds);
+        final int[] location = new int[2];
+        getLocationOnScreen(location);
+        bounds.offset(location[0] - origin[0], location[1] - origin[1]);
+        final Rect screen = new Rect();
+        bounds.roundOut(screen);
+        return screen;
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        if (!profileV2) return;
+
+        final Rect screen = new Rect();
+        info.getBoundsInScreen(screen);
+        final boolean visible = hasVisibleProfileV2Pill() && info.isVisibleToUser()
+                && screen.intersect(profileV2PillBoundsOnScreen());
+        if (visible) {
+            final Rect local = new Rect();
+            rect.roundOut(local);
+            info.setBoundsInParent(local);
+            info.setBoundsInScreen(screen);
+            if (Build.VERSION.SDK_INT >= 34) {
+                final int[] screenOrigin = new int[2], windowOrigin = new int[2];
+                getLocationOnScreen(screenOrigin);
+                getLocationInWindow(windowOrigin);
+                final Rect window = new Rect(screen);
+                window.offset(windowOrigin[0] - screenOrigin[0], windowOrigin[1] - screenOrigin[1]);
+                info.setBoundsInWindow(window);
+            }
+        } else {
+            // A balance that consumes the narrow band's full width can leave
+            // no music capsule at all. Don't expose a ghost click target.
+            screen.setEmpty();
+            info.setBoundsInParent(screen);
+            info.setBoundsInScreen(screen);
+            if (Build.VERSION.SDK_INT >= 34) info.setBoundsInWindow(screen);
+            info.setVisibleToUser(false);
+            info.setClickable(false);
+            info.setLongClickable(false);
+            info.setFocusable(false);
+            info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+            info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK);
+            info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS);
+            info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS);
+        }
+    }
+
+    @Override
+    protected boolean dispatchHoverEvent(MotionEvent event) {
+        if (!profileV2) return super.dispatchHoverEvent(event);
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_HOVER_EXIT) {
+            if (!profileV2PillHovered) return false;
+            profileV2PillHovered = false;
+            return super.dispatchHoverEvent(event);
+        }
+        if (action != MotionEvent.ACTION_HOVER_ENTER && action != MotionEvent.ACTION_HOVER_MOVE) {
+            return super.dispatchHoverEvent(event);
+        }
+        if (hasVisibleProfileV2Pill() && rect.contains(event.getX(), event.getY())) {
+            profileV2PillHovered = true;
+            return super.dispatchHoverEvent(event);
+        }
+        if (profileV2PillHovered) {
+            profileV2PillHovered = false;
+            // Native View hover hit-testing uses the full-width host. End
+            // its already-entered hover exactly when leaving the capsule,
+            // even while the pointer stays inside that host.
+            final MotionEvent exit = MotionEvent.obtain(event);
+            exit.setAction(MotionEvent.ACTION_HOVER_EXIT);
+            super.dispatchHoverEvent(exit);
+            exit.recycle();
+        }
+        return false;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        profileV2PillHovered = false;
+        if (profileV2) rect.setEmpty();
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        if (profileV2 && (action == AccessibilityNodeInfo.ACTION_CLICK
+                || action == AccessibilityNodeInfo.ACTION_LONG_CLICK
+                || action == AccessibilityNodeInfo.ACTION_FOCUS
+                || action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)) {
+            if (!hasVisibleProfileV2Pill()) return false;
+            if (!isEnabled() && (action == AccessibilityNodeInfo.ACTION_CLICK
+                    || action == AccessibilityNodeInfo.ACTION_LONG_CLICK)) return false;
+            final AccessibilityNodeInfo info = createAccessibilityNodeInfo();
+            final boolean visible = info.isVisibleToUser();
+            info.recycle();
+            if (!visible) return false;
+        }
+        return super.performAccessibilityAction(action, arguments);
+    }
+
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         if (this.author == null || this.title == null) return;
@@ -540,6 +713,7 @@ public class ProfileMusicView extends View {
         final float alpha = Utilities.clamp01((currentHeight) / dp(21));
         final float scale = bounce.getScale(0.02f);
         if (alpha <= 0) {
+            if (profileV2) rect.setEmpty();
             if (glass != null) {
                 glass.setAlpha(0);
             }
@@ -610,12 +784,7 @@ public class ProfileMusicView extends View {
         if (profileV2) {
             final float fraction = getProfilePlaybackProgress();
             if (fraction > 0f) {
-                float[] hsv = new float[3];
-                Color.colorToHSV(buttonColor == 0 ? Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider) : buttonColor, hsv);
-                hsv[1] = Math.min(1f, hsv[1] * 1.15f);
-                hsv[2] = 1f;
-                final int fill = Color.HSVToColor((int) ((Theme.isCurrentThemeDark() ? 102 : 56) * alpha), hsv);
-                progressPaint.setColor(fill);
+                progressPaint.setColor(getProfileV2ProgressFill(alpha));
                 canvas.save();
                 canvas.clipPath(clipPath);
                 canvas.drawRect(rect.left, rect.top, rect.left + rect.width() * fraction, rect.bottom, progressPaint);

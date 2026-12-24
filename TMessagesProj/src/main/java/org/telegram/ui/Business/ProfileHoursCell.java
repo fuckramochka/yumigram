@@ -10,6 +10,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.text.Layout;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -20,6 +21,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
@@ -56,6 +58,8 @@ public class ProfileHoursCell extends LinearLayout {
     private LinearLayout todayTimeTextContainer2;
     private int todayLinesCount = 1;
     private int todayLinesHeight = 0;
+    private boolean profileV2Layout;
+    private Paint profileV2DividerPaint;
 
     public ProfileHoursCell(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -165,6 +169,156 @@ public class ProfileHoursCell extends LinearLayout {
         setWillNotDraw(false);
     }
 
+    /** Label-first card layout, while retaining the stock hours/timezone views and handlers. */
+    public void setProfileV2Layout() {
+        if (profileV2Layout) return;
+        profileV2Layout = true;
+        profileV2DividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        // The V2 geometry below uses physical margins and mirrors them once.
+        setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        labelText[0].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        textView.setLayoutParams(new FrameLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        labelText[0].setLayoutParams(new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        todayTimeContainer.setLayoutParams(new FrameLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        todayTimeTextContainer2.setLayoutParams(new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        todayTimeTextContainer.setLayoutParams(new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        switchText.setLayoutParams(new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, dp(17)));
+        for (int i = 0; i < 7; i++) {
+            final LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);
+            lines[i].setLayoutParams(lineParams);
+            if (i > 0) {
+                lines[i].setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                labelText[i].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                labelText[i].setLayoutParams(new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+                ((View) timeText[i][0].getParent()).setLayoutParams(new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            }
+            for (TextView time : timeText[i]) {
+                time.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                time.setLayoutParams(new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            }
+        }
+        for (TextView time : labelTimeText) {
+            time.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            time.setLayoutParams(new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        }
+        arrowView.setLayoutParams(new FrameLayout.LayoutParams(dp(20), dp(20)));
+        requestLayout();
+    }
+
+    private static int remainingHoursWidth(int width, int statusWidth, int gap) {
+        return Math.max(1, width - statusWidth - gap);
+    }
+
+    private static boolean stackHours(int available, int statusWidth, int gap, int minimumTrailing) {
+        return remainingHoursWidth(available, statusWidth, gap) < minimumTrailing;
+    }
+
+    private static int hoursTextHeight(TextView view, int width) {
+        view.measure(MeasureSpec.makeMeasureSpec(Math.max(1, width), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        return view.getMeasuredHeight();
+    }
+
+    private static int hoursTextWidth(TextView view) {
+        return Math.max(1, (int) Math.ceil(Layout.getDesiredWidth(view.getText(), view.getPaint())));
+    }
+
+    private static void frameAt(View view, int width, int height, int top, int gravity) {
+        final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
+        lp.width = width;
+        lp.height = height;
+        lp.topMargin = top;
+        lp.bottomMargin = lp.leftMargin = lp.rightMargin = 0;
+        lp.gravity = Gravity.TOP | gravity;
+    }
+
+    private void measureProfileV2Hours(int width) {
+        final boolean rtl = LocaleController.isRTL;
+        final int leading = rtl ? Gravity.RIGHT : Gravity.LEFT;
+        final int trailing = rtl ? Gravity.LEFT : Gravity.RIGHT;
+        final int inset = dp(16), gap = dp(8), available = Math.max(1, width - inset * 2);
+        final int arrowWidth = arrowView.getVisibility() == VISIBLE ? dp(20) : 0;
+        final int statusWidth = Math.min(available, hoursTextWidth(textView));
+        final int labelHeight = hoursTextHeight(labelText[0], available);
+        final int statusTop = dp(11) + labelHeight + dp(3);
+        final int statusHeight = hoursTextHeight(textView, statusWidth);
+        final boolean switchVisible = switchText.getVisibility() == VISIBLE;
+        // Narrow layouts can put the whole trailing block below the status,
+        // rather than letting two independently aligned MATCH_PARENT views overlap.
+        final CharSequence switchLabel = switchText.getText();
+        final int switchWidth = switchVisible && switchLabel != null
+                ? (int) Math.ceil(Layout.getDesiredWidth(switchLabel, switchText.getPaint()))
+                    + switchText.getPaddingLeft() + switchText.getPaddingRight() : 0;
+        final boolean stacked = stackHours(available, statusWidth, gap,
+                Math.max(dp(80) + arrowWidth, switchWidth));
+        final int todayWidth = stacked ? available : remainingHoursWidth(available, statusWidth, gap);
+        final int todayTextWidth = Math.max(1, todayWidth - arrowWidth);
+        final TextView[] activeTimes = expanded ? timeText[0] : labelTimeText;
+        int todayHeight = arrowWidth;
+        for (TextView time : activeTimes) todayHeight = Math.max(todayHeight, hoursTextHeight(time, todayTextWidth));
+        final int todayTop = stacked ? statusTop + statusHeight + dp(4) : statusTop;
+        final int switchHeight = switchVisible ? dp(17 + 4) : 0;
+        final int headerHeight = Math.max(dp(64), Math.max(statusTop + statusHeight,
+                todayTop + todayHeight + switchHeight) + dp(10));
+
+        labelText[0].setGravity(leading);
+        textView.setGravity(leading);
+        frameAt(labelText[0], available, labelHeight, dp(11), leading);
+        frameAt(textView, statusWidth, statusHeight, statusTop, leading);
+        frameAt(todayTimeContainer, todayWidth, todayHeight + switchHeight, todayTop, trailing);
+        frameAt(todayTimeTextContainer2, todayWidth, todayHeight + switchHeight, 0, trailing);
+        todayTimeTextContainer2.setTranslationX(0);
+        ((LinearLayout.LayoutParams) todayTimeTextContainer.getLayoutParams()).height = todayHeight;
+        final LinearLayout.LayoutParams switchParams = (LinearLayout.LayoutParams) switchText.getLayoutParams();
+        switchParams.height = dp(17);
+        switchParams.topMargin = dp(4);
+        switchText.setGravity(trailing);
+        for (int i = 0; i < 2; i++) {
+            timeText[0][i].setGravity(trailing);
+            labelTimeText[i].setGravity(trailing);
+            frameAt(timeText[0][i], todayTextWidth, todayHeight, 0, leading);
+            frameAt(labelTimeText[i], todayTextWidth, todayHeight, 0, leading);
+        }
+        frameAt(arrowView, dp(20), dp(20), 0, trailing);
+        final LinearLayout.LayoutParams headerParams = (LinearLayout.LayoutParams) lines[0].getLayoutParams();
+        headerParams.setMargins(inset, 0, inset, 0);
+        headerParams.height = headerHeight;
+
+        for (int i = 1; i < 7; ++i) {
+            final LinearLayout row = (LinearLayout) lines[i];
+            row.setVisibility(expanded ? VISIBLE : GONE);
+            if (!expanded) continue;
+            final TextView title = labelText[i];
+            final FrameLayout times = (FrameLayout) timeText[i][0].getParent();
+            final int titleWidth = Math.min(hoursTextWidth(title), Math.max(1, available - gap - dp(80)));
+            final int timeWidth = remainingHoursWidth(available, titleWidth, gap);
+            int rowHeight = hoursTextHeight(title, titleWidth);
+            for (TextView time : timeText[i]) {
+                rowHeight = Math.max(rowHeight, hoursTextHeight(time, timeWidth));
+                time.setGravity(trailing);
+                frameAt(time, timeWidth, rowHeight, 0, trailing);
+            }
+            // Set both overlay heights after measuring both variants.
+            for (TextView time : timeText[i]) ((FrameLayout.LayoutParams) time.getLayoutParams()).height = rowHeight;
+            title.setGravity(leading);
+            final LinearLayout.LayoutParams titleParams = (LinearLayout.LayoutParams) title.getLayoutParams();
+            titleParams.width = titleWidth;
+            titleParams.height = rowHeight;
+            titleParams.setMargins(rtl ? gap : 0, 0, rtl ? 0 : gap, 0);
+            final LinearLayout.LayoutParams timeParams = (LinearLayout.LayoutParams) times.getLayoutParams();
+            timeParams.width = timeWidth;
+            timeParams.height = rowHeight;
+            if (row.getChildAt(0) != (rtl ? times : title)) {
+                row.removeView(times);
+                row.addView(times, rtl ? 0 : 1, timeParams);
+            }
+            final LinearLayout.LayoutParams rowParams = (LinearLayout.LayoutParams) row.getLayoutParams();
+            rowParams.setMargins(inset, dp(8), inset, i == 6 ? dp(10) : 0);
+            rowParams.height = rowHeight;
+        }
+    }
+
     protected int processColor(int color) {
         return color;
     }
@@ -187,14 +341,29 @@ public class ProfileHoursCell extends LinearLayout {
         this.expanded = expanded;
         this.needDivider = divider;
 
-        if (value == null) return;
+        if (value == null) {
+            if (profileV2Layout) {
+                this.expanded = false;
+                textView.setText(null);
+                for (int i = 0; i < 7; i++) {
+                    labelText[i].setText(null);
+                    for (TextView time : timeText[i]) time.setText(null);
+                }
+                for (TextView time : labelTimeText) time.setText(null);
+                switchText.setVisibility(GONE);
+                arrowView.setVisibility(GONE);
+                requestLayout();
+                invalidate();
+            }
+            return;
+        }
 
         final boolean is24x7 = OpeningHoursActivity.is24x7(value);
         if (is24x7) {
             this.expanded = expanded = false;
         }
         arrowView.setVisibility(is24x7 ? View.GONE : View.VISIBLE);
-        todayTimeTextContainer2.setTranslationX(is24x7 ? dp(11) : 0);
+        todayTimeTextContainer2.setTranslationX(profileV2Layout ? 0 : is24x7 ? dp(11) : 0);
 
         TimezonesController timezonesController = TimezonesController.getInstance(UserConfig.selectedAccount);
         TLRPC.TL_timezone timezone = timezonesController.findTimezone(value.timezone_id);
@@ -330,6 +499,10 @@ public class ProfileHoursCell extends LinearLayout {
             }
         }
 
+        if (profileV2Layout) {
+            requestLayout();
+            return;
+        }
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) todayTimeContainer.getLayoutParams();
         lp.topMargin = dp(todayLinesCount > 2 || switchText.getVisibility() == View.VISIBLE ? 6 : 12);
         lp.bottomMargin = dp(todayLinesCount > 2 || switchText.getVisibility() == View.VISIBLE ? 6 : 12);
@@ -346,12 +519,26 @@ public class ProfileHoursCell extends LinearLayout {
         if (needDivider) {
             Paint dividerPaint = Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider);
             if (dividerPaint == null) dividerPaint = Theme.dividerPaint;
-            canvas.drawRect(dp(LocaleController.isRTL ? 0 : 21.33f), getMeasuredHeight() - 1, getWidth() - dp(LocaleController.isRTL ? 21.33f : 0), getMeasuredHeight(), dividerPaint);
+            if (profileV2Layout) {
+                profileV2DividerPaint.set(dividerPaint);
+                profileV2DividerPaint.setStyle(Paint.Style.FILL);
+                profileV2DividerPaint.setAntiAlias(true);
+                canvas.drawRect(dp(16), Math.max(0f, getMeasuredHeight() - AndroidUtilities.dpf2(.66f)),
+                        getWidth() - dp(16), getMeasuredHeight(), profileV2DividerPaint);
+            } else {
+                canvas.drawRect(dp(LocaleController.isRTL ? 0 : 21.33f), getMeasuredHeight() - 1,
+                        getWidth() - dp(LocaleController.isRTL ? 21.33f : 0), getMeasuredHeight(), dividerPaint);
+            }
         }
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (profileV2Layout) {
+            measureProfileV2Hours(MeasureSpec.getSize(widthMeasureSpec));
+            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), heightMeasureSpec);
+            return;
+        }
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
             expanded ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(Math.max(dp(60), todayLinesCount > 2 || switchText.getVisibility() == View.VISIBLE ? todayLinesHeight + dp(12 + 3) + dp(switchText.getVisibility() == View.VISIBLE ? 21 : 0) : 0) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY)
@@ -361,8 +548,9 @@ public class ProfileHoursCell extends LinearLayout {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (switchText != null && switchText.getVisibility() == View.VISIBLE) {
-            final float x = event.getX() - lines[0].getX() - todayTimeContainer.getX() - todayTimeTextContainer.getX() - switchText.getX();
-            final float y = event.getY() - lines[0].getY() - todayTimeContainer.getY() - todayTimeTextContainer.getY() - switchText.getY();
+            final View parent = profileV2Layout ? todayTimeTextContainer2 : todayTimeTextContainer;
+            final float x = event.getX() - lines[0].getX() - todayTimeContainer.getX() - parent.getX() - switchText.getX();
+            final float y = event.getY() - lines[0].getY() - todayTimeContainer.getY() - parent.getY() - switchText.getY();
             return switchText.getClickBounds().contains((int) x, (int) y);
         }
         return super.onTouchEvent(event);

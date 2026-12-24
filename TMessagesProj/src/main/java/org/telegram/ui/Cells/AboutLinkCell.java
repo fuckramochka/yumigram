@@ -60,6 +60,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkPath;
 import org.telegram.ui.Components.LinkSpanDrawable;
@@ -82,7 +83,13 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     private int profileV2CardColor;
     private boolean profileV2Divider;
     private TextPaint profileV2TextPaint;
+    private int profileV2LabelHeight;
+    private int profileV2PreviewBodyHeight;
+    private int profileV2CollapsedHeight;
+    private boolean profileV2DirectionInitialized;
+    private boolean profileV2Rtl;
     private final Paint profileV2DividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint profileV2DividerFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private SpannableStringBuilder stringBuilder;
     private CharSequence accessibilityText;
     private TextView valueTextView;
@@ -163,7 +170,8 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
                 if (wasPressed != pressed) {
                     invalidate();
                 }
-                return pressed || super.onTouchEvent(event);
+                // A clickable TextView must receive ACTION_DOWN as well as ACTION_UP.
+                return profileV2Layout ? super.onTouchEvent(event) || pressed : pressed || super.onTouchEvent(event);
             }
 
             @Override
@@ -213,16 +221,15 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         getAboutTextPaint().linkColor = profileV2Colored ? Color.WHITE : processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider));
         if (profileV2Layout) {
             valueTextView.setTextColor(profileV2Colored ? profileV2LabelColor : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+            showMoreTextView.setTextColor(profileV2Colored ? Color.WHITE : Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider));
             final int surface = profileV2Colored ? profileV2CardColor : Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
             if (bottomShadow.getBackground() != null) {
                 Drawable shadow = bottomShadow.getBackground().mutate();
                 shadow.setColorFilter(new PorterDuffColorFilter(surface, PorterDuff.Mode.SRC_ATOP));
                 bottomShadow.setBackground(shadow);
             }
-            if (showMoreBackgroundDrawable != null) {
-                showMoreBackgroundDrawable.setColorFilter(new PorterDuffColorFilter(surface, PorterDuff.Mode.MULTIPLY));
-                showMoreTextBackgroundView.setBackground(showMoreBackgroundDrawable);
-            }
+            // V2 reserves space for More; unlike legacy no gradient is needed.
+            showMoreTextBackgroundView.setBackground(null);
         }
         try {
             final int rippleColor = Theme.getColor(Theme.key_listSelector, resourcesProvider);
@@ -302,33 +309,50 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
 
         float viewAlpha = shouldExpand ? showMoreTextBackgroundView.getAlpha() : 0f;
         if (viewAlpha > 0) {
-            canvas.save();
-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (viewAlpha * 255), Canvas.ALL_SAVE_FLAG);
+            final int saved = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (viewAlpha * 255), Canvas.ALL_SAVE_FLAG);
             showMoreBackgroundDrawable.setAlpha((int) (alpha * 255));
             canvas.translate(showMoreTextBackgroundView.getLeft(), showMoreTextBackgroundView.getTop());
             showMoreTextBackgroundView.draw(canvas);
-            canvas.restore();
+            canvas.restoreToCount(saved);
         }
         viewAlpha = shouldExpand ? bottomShadow.getAlpha() : 0f;
         if (viewAlpha > 0) {
-            canvas.save();
-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (viewAlpha * 255), Canvas.ALL_SAVE_FLAG);
+            final int saved = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (viewAlpha * 255), Canvas.ALL_SAVE_FLAG);
             canvas.translate(bottomShadow.getLeft(), bottomShadow.getTop());
             bottomShadow.draw(canvas);
-            canvas.restore();
+            canvas.restoreToCount(saved);
         }
 
         container.draw(canvas);
         if (profileV2Divider) {
             Paint paint = profileV2Colored ? profileV2DividerPaint : resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : Theme.dividerPaint;
             if (paint == null) paint = Theme.dividerPaint;
-            canvas.drawLine(dp(16), getHeight() - 1, getWidth() - dp(16), getHeight() - 1, paint);
+            ProfileV2CardDivider.draw(canvas, profileV2DividerFillPaint, paint,
+                    dp(16), getWidth() - dp(16), getHeight(), AndroidUtilities.density);
         }
     }
 
     final float SPACE = dp(3f);
     private void drawText(Canvas canvas) {
         canvas.save();
+        if (profileV2Layout) {
+            final int bodyTop = getBodyTop();
+            canvas.clipRect(getBodyInset() - dp(8), bodyTop, getWidth() - getBodyInset(),
+                    Math.min(getHeight(), bodyTop + getProfileV2VisibleBodyHeight()));
+            canvas.translate(textX = getBodyInset(), 0);
+            if (links != null && links.draw(canvas)) {
+                invalidate();
+            }
+            canvas.translate(0, textY = bodyTop);
+            if (textLayout != null) {
+                // Reveal lines vertically. Do not reshape/reorder BiDi text
+                // or construct mismatched clickable fragments during expansion.
+                getAboutTextPaint();
+                textLayout.draw(canvas);
+            }
+            canvas.restore();
+            return;
+        }
         canvas.clipRect(getBodyInset() - dp(8), dp(8), getWidth() - getBodyInset(), getHeight());
         canvas.translate(textX = getBodyInset(), 0);
         if (links != null && links.draw(canvas)) {
@@ -403,11 +427,27 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setProfileV2Layout(boolean colored, int labelColor, int cardColor) {
-        if (profileV2Layout && profileV2Colored == colored && profileV2LabelColor == labelColor && profileV2CardColor == cardColor) return;
+        if (profileV2Layout && profileV2Colored == colored && profileV2LabelColor == labelColor && profileV2CardColor == cardColor) {
+            if (reconcileProfileV2Presentation()) {
+                checkTextLayout(lastMaxWidth, true);
+                requestLayout();
+            }
+            return;
+        }
+        final boolean layoutChanged = !profileV2Layout;
         profileV2Layout = true;
         profileV2Colored = colored;
         profileV2LabelColor = labelColor;
         profileV2CardColor = cardColor;
+        if (!layoutChanged) {
+            updateColors();
+            if (reconcileProfileV2Presentation()) {
+                checkTextLayout(lastMaxWidth, true);
+                requestLayout();
+            }
+            invalidate();
+            return;
+        }
         profileV2DividerPaint.setColor(Color.argb(38, 255, 255, 255));
         profileV2DividerPaint.setStrokeWidth(dp(.66f));
         if (profileV2TextPaint == null) {
@@ -417,14 +457,31 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         profileV2TextPaint.setTextSize(dp(17));
         showMoreTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        valueTextView.setSingleLine(false);
+        valueTextView.setMaxLines(2);
+        valueTextView.setEllipsize(TextUtils.TruncateAt.END);
+        showMoreTextView.setEllipsize(TextUtils.TruncateAt.END);
+        // The More label occupies its own measured space (inline where it
+        // actually fits); the legacy left-fade would cover RTL or link text.
+        showMoreTextBackgroundView.setBackground(null);
+        showMoreTextBackgroundView.setPadding(0, 0, 0, 0);
+        bottomShadow.setAlpha(0f);
+        FrameLayout.LayoutParams moreParams =
+                (FrameLayout.LayoutParams) showMoreTextBackgroundView.getLayoutParams();
+        moreParams.gravity = Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
+        moreParams.leftMargin = moreParams.rightMargin = dp(16);
+        moreParams.bottomMargin = 0;
+        showMoreTextBackgroundView.setLayoutParams(moreParams);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) valueTextView.getLayoutParams();
         params.gravity = Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         params.topMargin = dp(11);
+        params.width = LayoutHelper.MATCH_PARENT;
         params.leftMargin = dp(16);
         params.rightMargin = dp(16);
         params.bottomMargin = 0;
         valueTextView.setLayoutParams(params);
         updateColors();
+        checkTextLayout(lastMaxWidth, true);
         requestLayout();
     }
 
@@ -440,7 +497,10 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     }
 
     private int getBodyTop() {
-        return dp(profileV2Layout && valueTextView.getVisibility() == VISIBLE ? 32 : 8);
+        if (profileV2Layout && valueTextView.getVisibility() == VISIBLE) {
+            return dp(11) + Math.max(dp(18), profileV2LabelHeight) + dp(3);
+        }
+        return dp(8);
     }
 
     public void setText(String text, boolean parseLinks) {
@@ -466,10 +526,19 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
                 collapseAnimator = null;
             }
             expanded = false;
+            profileV2ExpansionRequested = false;
+            profileV2ExpansionIdentity = null;
+            profileV2ExpansionAdapter = null;
+            profileV2ExpansionCompleted = null;
             expandT = 0f;
             rawCollapseT = 0f;
             showMoreTextBackgroundView.setAlpha(1f);
-            bottomShadow.setAlpha(1f);
+            bottomShadow.setAlpha(0f);
+            resetPressedLink();
+            if (currentProgress != null) {
+                currentProgress.cancel();
+                currentProgress = null;
+            }
         }
         try {
             oldText = AndroidUtilities.getSafeString(text);
@@ -487,6 +556,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         checkTextLayout(lastMaxWidth, true);
         int wasValueVisibility = valueTextView.getVisibility();
         if (TextUtils.isEmpty(value)) {
+            if (profileV2Layout) valueTextView.setText(null);
             valueTextView.setVisibility(GONE);
         } else {
             valueTextView.setText(value);
@@ -549,6 +619,18 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     };
 
     private LinkSpanDrawable hitLink(int x, int y) {
+        if (profileV2Layout) {
+            if (textLayout == null || x < getBodyInset() || x > getWidth() - getBodyInset()
+                    || y < getBodyTop() || y >= getBodyTop() + getProfileV2VisibleBodyHeight()) {
+                return null;
+            }
+            if (showMoreTextView.getVisibility() == VISIBLE
+                    && x >= showMoreTextBackgroundView.getLeft() && x <= showMoreTextBackgroundView.getRight()
+                    && y >= showMoreTextBackgroundView.getTop() && y <= showMoreTextBackgroundView.getBottom()) {
+                return null;
+            }
+            return checkTouchTextLayout(textLayout, getBodyInset(), getBodyTop(), x, y);
+        }
         if (x >= showMoreTextView.getLeft() && x <= showMoreTextView.getRight() &&
             y >= showMoreTextView.getTop() &&  y <= showMoreTextView.getBottom()) {
             return null;
@@ -695,10 +777,70 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     private float rawCollapseT = 0f;
     private ValueAnimator collapseAnimator;
     private boolean expanded = false;
+    private boolean profileV2ExpansionRequested;
+    private java.lang.ref.WeakReference<String> profileV2ExpansionIdentity;
+    private java.lang.ref.WeakReference<Object> profileV2ExpansionAdapter;
+    private int profileV2ExpansionAccount;
+    private long profileV2ExpansionOwner, profileV2ExpansionDialog;
+    private boolean profileV2ExpansionMyProfile;
+    private Runnable profileV2ExpansionCompleted;
+
+    /** Page-owned request, including synthetic premeasure and width-only reflow. */
+    public void setProfileV2Expansion(String identity, Object adapter, int account,
+                                      long owner, long dialog, boolean ownProfile,
+                                      boolean requested, Runnable onCompleted) {
+        if (!profileV2Layout) return;
+        final boolean sameIdentity = profileV2ExpansionIdentity != null && profileV2ExpansionAdapter != null
+                && identity != null && profileV2ExpansionIdentity.get() == identity
+                && profileV2ExpansionAdapter.get() == adapter && profileV2ExpansionAccount == account
+                && profileV2ExpansionOwner == owner && profileV2ExpansionDialog == dialog
+                && profileV2ExpansionMyProfile == ownProfile;
+        if (!sameIdentity) {
+            profileV2ExpansionCompleted = null;
+            if (collapseAnimator != null) {
+                collapseAnimator.cancel();
+                collapseAnimator = null;
+            }
+            profileV2ExpansionIdentity = identity == null ? null : new java.lang.ref.WeakReference<>(identity);
+            profileV2ExpansionAdapter = adapter == null ? null : new java.lang.ref.WeakReference<>(adapter);
+            profileV2ExpansionAccount = account;
+            profileV2ExpansionOwner = owner;
+            profileV2ExpansionDialog = dialog;
+            profileV2ExpansionMyProfile = ownProfile;
+        }
+        profileV2ExpansionCompleted = onCompleted;
+        // A same-content rebind during the reveal must not snap it shut.
+        if (sameIdentity && collapseAnimator != null && !requested) return;
+        if (collapseAnimator != null) {
+            collapseAnimator.cancel();
+            collapseAnimator = null;
+        }
+        profileV2ExpansionRequested = requested;
+        final float target = requested && shouldExpand ? 1f : 0f;
+        if (expandT != target) {
+            applyProfileV2Progress(target);
+        }
+        expanded = target == 1f;
+    }
+
+    private void finishProfileV2Expansion(float target) {
+        expanded = target == 1f;
+        final boolean newlyExpanded = expanded && !profileV2ExpansionRequested;
+        profileV2ExpansionRequested = expanded;
+        if (newlyExpanded && profileV2ExpansionCompleted != null) {
+            profileV2ExpansionCompleted.run();
+        }
+    }
+
     public void updateCollapse(boolean value, boolean animated) {
         if (collapseAnimator != null) {
             collapseAnimator.cancel();
             collapseAnimator = null;
+        }
+
+        if (profileV2Layout) {
+            updateProfileV2Collapse(value, animated);
+            return;
         }
 
         float fromValue = expandT,
@@ -725,10 +867,6 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
 
                 rawCollapseT = AndroidUtilities.lerp(fromValue, toValue, (float) a.getAnimatedValue());
                 expandT = AndroidUtilities.lerp(fromValue, toValue, spring.getValue(deltaTime));
-                if (profileV2Layout) {
-                    // The spring can overshoot; keep height and layer opacity within valid bounds.
-                    expandT = Math.max(0f, Math.min(1f, expandT));
-                }
                 if (expandT > 0.8f && container.getBackground() == null) {
                     container.setBackground(rippleBackground);
                 }
@@ -752,15 +890,6 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
                     if (container.getBackground() == null) {
                         container.setBackground(rippleBackground);
                     }
-                    if (profileV2Layout && !cancelled) {
-                        expandT = toValue;
-                        rawCollapseT = toValue;
-                        showMoreTextBackgroundView.setAlpha(1f - toValue);
-                        bottomShadow.setAlpha(1f - toValue);
-                        showMoreTextView.setVisibility(shouldExpand && toValue < 1f ? View.VISIBLE : View.GONE);
-                        updateHeight();
-                        invalidate();
-                    }
                     if (!cancelled) expanded = value;
                 }
 
@@ -777,17 +906,163 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         }
     }
 
-    private int fromHeight() {
-        if (profileV2Layout && firstThreeLinesLayout != null) {
-            return Math.min(getBodyTop() + firstThreeLinesLayout.getHeight() + dp(10), textHeight());
+    private void updateProfileV2Collapse(boolean value, boolean animated) {
+        final float target = value && shouldExpand ? 1f : 0f;
+        if (!animated || Math.abs(expandT - target) < .001f) {
+            applyProfileV2Progress(target);
+            finishProfileV2Expansion(target);
+            return;
         }
-        int labelSpace = valueTextView.getVisibility() == View.VISIBLE ? (profileV2Layout ? getBodyTop() - dp(8) : dp(20)) : 0;
+        if (target > expandT) didExtend();
+        final ValueAnimator animator = ValueAnimator.ofFloat(expandT, target);
+        collapseAnimator = animator;
+        animator.setDuration(ProfileBioCellLayout.animationDuration(expandT, target));
+        animator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+        animator.addUpdateListener(a -> applyProfileV2Progress((float) a.getAnimatedValue()));
+        animator.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationStart(Animator animation) {
+                didResizeStart();
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (!cancelled) {
+                    applyProfileV2Progress(target);
+                    finishProfileV2Expansion(target);
+                }
+                if (collapseAnimator == animator) collapseAnimator = null;
+                didResizeEnd();
+            }
+        });
+        animator.start();
+    }
+
+    private void applyProfileV2Progress(float progress) {
+        rawCollapseT = expandT = Math.max(0f, Math.min(1f, progress));
+        final boolean collapsed = shouldExpand && expandT == 0f;
+        showMoreTextView.setVisibility(collapsed ? VISIBLE : GONE);
+        showMoreTextBackgroundView.setAlpha(collapsed ? 1f : 0f);
+        bottomShadow.setAlpha(0f);
+        if (!collapsed && container.getBackground() == null) container.setBackground(rippleBackground);
+        if (collapsed && container.getBackground() != null) container.setBackground(null);
+        updateHeight();
+        invalidate();
+    }
+
+    private int getProfileV2VisibleBodyHeight() {
+        if (textLayout == null) return 0;
+        if (!shouldExpand) return textLayout.getHeight();
+        return ProfileBioCellLayout.interpolateHeight(
+                profileV2PreviewBodyHeight, textLayout.getHeight(), expandT);
+    }
+
+    /** A locale change can keep the top ProfileActivity and its rows alive. */
+    private boolean reconcileProfileV2Presentation() {
+        final boolean rtl = LocaleController.isRTL;
+        boolean changed = !profileV2DirectionInitialized || profileV2Rtl != rtl;
+        if (changed) {
+            profileV2DirectionInitialized = true;
+            profileV2Rtl = rtl;
+            final int leading = rtl ? Gravity.RIGHT : Gravity.LEFT;
+            final int trailing = rtl ? Gravity.LEFT : Gravity.RIGHT;
+            valueTextView.setGravity(leading);
+            ((FrameLayout.LayoutParams) valueTextView.getLayoutParams()).gravity = Gravity.TOP | leading;
+            ((FrameLayout.LayoutParams) showMoreTextBackgroundView.getLayoutParams()).gravity =
+                    Gravity.TOP | trailing;
+        }
+        final String more = LocaleController.getString(R.string.DescriptionMore);
+        if (!TextUtils.equals(showMoreTextView.getText(), more)) {
+            showMoreTextView.setText(more);
+            changed = true;
+        }
+        return changed;
+    }
+
+    private void checkProfileV2TextLayout(int maxWidth, boolean force) {
+        final boolean presentationChanged = reconcileProfileV2Presentation();
+        maxWidth = Math.max(1, maxWidth);
+        final int previousLabelHeight = profileV2LabelHeight;
+        if (valueTextView.getVisibility() == VISIBLE) {
+            valueTextView.measure(MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            profileV2LabelHeight = valueTextView.getMeasuredHeight();
+        } else {
+            profileV2LabelHeight = 0;
+        }
+        if (stringBuilder == null) return;
+        if (force || presentationChanged || maxWidth != lastMaxWidth || previousLabelHeight != profileV2LabelHeight) {
+            textLayout = makeTextLayout(stringBuilder, maxWidth);
+            firstThreeLinesLayout = null;
+            nextLinesLayouts = null;
+            nextLinesLayoutsPositions = null;
+            shouldExpand = ProfileBioCellLayout.usePreview(textLayout.getLineCount(), moreButtonDisabled);
+            if (shouldExpand) {
+                profileV2PreviewBodyHeight = textLayout.getLineBottom(2);
+                showMoreTextView.setVisibility(VISIBLE);
+                showMoreTextBackgroundView.measure(MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST), MOST_SPEC);
+                final int moreWidth = showMoreTextBackgroundView.getMeasuredWidth();
+                final int moreHeight = showMoreTextBackgroundView.getMeasuredHeight();
+                final int gap = dp(4);
+                final boolean inline = ProfileBioCellLayout.fitsInline(textLayout.getLineLeft(2),
+                        textLayout.getLineRight(2), maxWidth, moreWidth, gap, LocaleController.isRTL)
+                        && moreHeight <= textLayout.getLineBottom(2) - textLayout.getLineTop(2);
+                // If the last preview line is full, reserve a small trailing
+                // footer instead of obscuring text with a gradient or overlapped label.
+                FrameLayout.LayoutParams moreParams =
+                        (FrameLayout.LayoutParams) showMoreTextBackgroundView.getLayoutParams();
+                moreParams.topMargin = getBodyTop() + profileV2PreviewBodyHeight
+                        + (inline ? -moreHeight : gap);
+                showMoreTextBackgroundView.setLayoutParams(moreParams);
+                profileV2CollapsedHeight = ProfileBioCellLayout.collapsedHeight(getBodyTop(),
+                        profileV2PreviewBodyHeight, moreHeight, gap, dp(10), inline, textHeight());
+                shouldExpand = profileV2CollapsedHeight < textHeight();
+            }
+            if (!shouldExpand) {
+                if (collapseAnimator != null) {
+                    collapseAnimator.cancel();
+                    collapseAnimator = null;
+                }
+                expanded = false;
+                rawCollapseT = expandT = 0f;
+                profileV2CollapsedHeight = textHeight();
+            } else if (profileV2ExpansionRequested && collapseAnimator == null) {
+                // The same expanded page may temporarily fit in four lines
+                // on a wide screen, then need its full body again on rotation.
+                expanded = true;
+                rawCollapseT = expandT = 1f;
+            }
+            lastMaxWidth = maxWidth;
+            container.setMinimumHeight(textHeight());
+        }
+        final boolean collapsed = shouldExpand && expandT == 0f;
+        showMoreTextView.setVisibility(collapsed ? VISIBLE : GONE);
+        showMoreTextBackgroundView.setAlpha(collapsed ? 1f : 0f);
+        bottomShadow.setAlpha(0f);
+        if (collapsed && container.getBackground() != null) container.setBackground(null);
+        if (!collapsed && container.getBackground() == null) container.setBackground(rippleBackground);
+    }
+
+    private int fromHeight() {
+        if (profileV2Layout) {
+            return shouldExpand ? profileV2CollapsedHeight : textHeight();
+        }
+        int labelSpace = valueTextView.getVisibility() == View.VISIBLE ? dp(20) : 0;
         return Math.min(COLLAPSED_HEIGHT + labelSpace, textHeight());
     }
     private int updateHeight() {
         int textHeight = textHeight();
         float fromHeight = fromHeight();
-        int height = shouldExpand ? (int) AndroidUtilities.lerp(fromHeight, textHeight, expandT) : textHeight;
+        int height = shouldExpand ? (profileV2Layout
+                ? ProfileBioCellLayout.interpolateHeight((int) fromHeight, textHeight, expandT)
+                : (int) AndroidUtilities.lerp(fromHeight, textHeight, expandT)) : textHeight;
         setHeight(height);
         return height;
     }
@@ -827,6 +1102,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
             return StaticLayout.Builder.obtain(string, 0, string.length(), getAboutTextPaint(), Math.max(1, width))
                     .setBreakStrategy(StaticLayout.BREAK_STRATEGY_SIMPLE)
                     .setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NONE)
+                    .setLineSpacing(profileV2Layout ? dp(1) : 0f, 1f)
                     .setAlignment(LocaleController.isRTL ? StaticLayoutEx.ALIGN_RIGHT() : StaticLayoutEx.ALIGN_LEFT())
                     .build();
         } else {
@@ -835,13 +1111,16 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     }
 
     private void checkTextLayout(int maxWidth, boolean force) {
+        if (profileV2Layout) {
+            checkProfileV2TextLayout(maxWidth, force);
+            return;
+        }
         if (moreButtonDisabled) {
             shouldExpand = false;
         }
         if (stringBuilder != null && (maxWidth != lastMaxWidth || force)) {
             textLayout = makeTextLayout(stringBuilder, maxWidth);
-            // Profile V2 follows iOS: exactly four lines stay fully visible; only longer text collapses to three.
-            shouldExpand = !moreButtonDisabled && (profileV2Layout ? textLayout.getLineCount() > 4 : textLayout.getLineCount() >= 4);
+            shouldExpand = !moreButtonDisabled && textLayout.getLineCount() >= 4;
 
             if (textLayout.getLineCount() >= 3 && shouldExpand) {
                 int end = Math.max(textLayout.getLineStart(2), textLayout.getLineEnd(2));
@@ -904,8 +1183,9 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
 
     private int textHeight() {
         final int bodyHeight = textLayout != null ? textLayout.getHeight() : dp(20);
-        if (profileV2Layout && valueTextView.getVisibility() == VISIBLE) {
-            return Math.max(dp(64), getBodyTop() + bodyHeight + dp(10));
+        if (profileV2Layout) {
+            final int height = getBodyTop() + bodyHeight + dp(10);
+            return valueTextView.getVisibility() == VISIBLE ? Math.max(dp(64), height) : height;
         }
         return bodyHeight + dp(16) + (valueTextView.getVisibility() == VISIBLE ? dp(23) : 0);
     }

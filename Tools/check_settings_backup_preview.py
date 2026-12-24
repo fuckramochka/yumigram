@@ -13,7 +13,7 @@ j=src.index('        if (changes.length() == 0)',i)
 k=src.index('        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())\n                .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())',j)
 left=src[i:j]
 # Unrelated preview providers are modeled as the incoming change count.
-left=left.split('        if (backup.hasRetention')[0]
+left=left.split('        if (backup.hasBadgeMotion')[0]
 right=src[j:k].replace('org.telegram.ui.ActionBar.AlertDialog','AlertDialog')
 t='''
  public class CASE {

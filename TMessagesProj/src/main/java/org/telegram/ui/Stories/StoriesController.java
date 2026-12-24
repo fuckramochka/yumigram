@@ -1,6 +1,5 @@
 package org.telegram.ui.Stories;
 
-import org.telegram.messenger.yumigram.YumiGhostController;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Intent;
@@ -1345,10 +1344,6 @@ public class StoriesController {
         if (newReadId > currentReadId) {
             if (!profile) {
                 storiesStorage.updateMaxReadId(dialogId, newReadId);
-            }
-            if (YumiGhostController.forAccount(currentAccount).suppress(YumiGhostController.STORY, dialogId)) {
-                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesReadUpdated);
-                return true;
             }
             TL_stories.TL_stories_readStories req = new TL_stories.TL_stories_readStories();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);

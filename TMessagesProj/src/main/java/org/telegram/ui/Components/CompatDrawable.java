@@ -14,7 +14,12 @@ public class CompatDrawable extends Drawable {
     public final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public CompatDrawable(View view) {
-        if (view != null) {
+        this(view, true);
+    }
+
+    /** Opt out only when the caller explicitly owns attachment of this drawable. */
+    protected CompatDrawable(View view, boolean autoAttach) {
+        if (autoAttach && view != null) {
             view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override
                 public void onViewAttachedToWindow(@NonNull View v) {

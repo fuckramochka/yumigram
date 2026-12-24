@@ -610,7 +610,10 @@ public class LinkManager {
                 args.putBoolean(ProfileTabMemory.EXPLICIT_SCROLL, true);
             }
             final ProfileActivity f = new ProfileActivity(args);
-            if ("gifts".equalsIgnoreCase(second)) {
+            // Profile V2 pins the explicit media entry itself, before layout,
+            // and then releases it. A second delayed jump could undo user scroll.
+            final boolean v2OwnsMediaStartup = org.telegram.messenger.yumigram.YumiConfig.isProfileV2Enabled();
+            if (!v2OwnsMediaStartup && "gifts".equalsIgnoreCase(second)) {
                 f.whenFullyVisible(() -> {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (f.sharedMediaLayout != null) {
@@ -620,7 +623,7 @@ public class LinkManager {
                     }, 200);
                 });
             }
-            if ("posts".equalsIgnoreCase(second)) {
+            if (!v2OwnsMediaStartup && "posts".equalsIgnoreCase(second)) {
                 f.whenFullyVisible(() -> {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (f.sharedMediaLayout != null) {

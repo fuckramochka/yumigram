@@ -74,7 +74,15 @@ public class VoIPHelper {
 
 	private static final int VOIP_SUPPORT_ID = 4244000;
 
+	public interface CallPermissionRequester {
+		void requestPermissions(String[] permissions);
+	}
+
 	public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance) {
+		startCall(user, videoCall, canVideoCall, activity, userFull, accountInstance, null);
+	}
+
+	public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, CallPermissionRequester permissionRequester) {
 		if (accountInstance == null ? MessagesController.getInstance(UserConfig.selectedAccount).isFrozen() : accountInstance.getMessagesController().isFrozen()) {
 			AccountFrozenAlert.show(accountInstance == null ? UserConfig.selectedAccount : accountInstance.getCurrentAccount());
 			return;
@@ -115,7 +123,12 @@ public class VoIPHelper {
 			if (permissions.isEmpty()) {
 				initiateCall(user, null, null, videoCall, canVideoCall, false, null, activity, null, accountInstance);
 			} else {
-				activity.requestPermissions(permissions.toArray(new String[0]), videoCall ? 102 : 101);
+				final String[] requestedPermissions = permissions.toArray(new String[0]);
+				if (permissionRequester != null) {
+					permissionRequester.requestPermissions(requestedPermissions);
+				} else {
+					activity.requestPermissions(requestedPermissions, videoCall ? 102 : 101);
+				}
 			}
 		} else {
 			initiateCall(user, null, null, videoCall, canVideoCall, false, null, activity, null, accountInstance);

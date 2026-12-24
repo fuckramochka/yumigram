@@ -41,6 +41,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     private final Utilities.CallbackReturn<Integer, Boolean> isViewTypeSection;
     private final Utilities.Callback5<Canvas, RectF, Float, Float, Float> drawSectionBackground;
     private final int padding;
+    private int horizontalPadding;
     private final float radius;
     private final boolean enableTopPadding;
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -94,12 +95,22 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
         this.isSectionView = isSectionView;
         this.isViewTypeSection = isViewTypeSection;
         this.padding = padding;
+        this.horizontalPadding = padding;
         this.radius = radius;
         this.drawSectionBackground = drawSectionBackground;
         this.enableTopPadding = enableTopPadding;
         this.drawBackground = drawBackground;
         this.drawingMode = drawingMode;
         verticesPaint.setColor(Color.WHITE);
+    }
+
+    // Changing the width of a section must not increase its top/bottom gaps.
+    void setHorizontalPadding(int padding) {
+        padding = Math.max(0, padding);
+        if (horizontalPadding == padding) return;
+        horizontalPadding = padding;
+        parent.invalidateItemDecorations();
+        parent.invalidate();
     }
 
     public boolean isDrawBackground() {
@@ -138,7 +149,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     @Override
     public void getItemOffsets(@NonNull Rect outRect, @NonNull View view, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.State state) {
         if (!isSectionItem(view)) return;
-        outRect.left = outRect.right = padding;
+        outRect.left = outRect.right = horizontalPadding;
         final RecyclerView.ViewHolder holder = recyclerView.getChildViewHolder(view);
         final RecyclerView.Adapter adapter = recyclerView.getAdapter();
         if (holder == null || adapter == null) return;
@@ -201,8 +212,8 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     private void drawOpaqueBackground(Canvas canvas, float overlap) {
         final float width = parent.getWidth();
         final float height = parent.getHeight();
-        final float sectionLeft = Math.max(0.0f, Math.min(width, parent.getPaddingLeft() + padding));
-        final float sectionRight = Math.max(sectionLeft, Math.min(width, width - parent.getPaddingRight() - padding));
+        final float sectionLeft = Math.max(0.0f, Math.min(width, parent.getPaddingLeft() + horizontalPadding));
+        final float sectionRight = Math.max(sectionLeft, Math.min(width, width - parent.getPaddingRight() - horizontalPadding));
         if (sectionLeft >= sectionRight) {
             drawBackgroundRect(canvas, 0.0f, 0.0f, width, height);
             return;
@@ -479,9 +490,9 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
         if (drawTo <= drawFrom) return;
 
         backgroundRect.set(
-                parent.getPaddingLeft() + padding,
+                parent.getPaddingLeft() + horizontalPadding,
                 drawFrom,
-                parent.getWidth() - parent.getPaddingRight() - padding,
+                parent.getWidth() - parent.getPaddingRight() - horizontalPadding,
                 drawTo
         );
         drawSectionRect(canvas, backgroundRect, drawAlpha);
@@ -517,7 +528,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
                 }
             }
             if (from < to) {
-                backgroundRect.set(parent.getPaddingLeft() + padding, from, parent.getWidth() - parent.getPaddingRight() - padding, to);
+                backgroundRect.set(parent.getPaddingLeft() + horizontalPadding, from, parent.getWidth() - parent.getPaddingRight() - horizontalPadding, to);
                 drawSectionRect(canvas, backgroundRect, 1.0f);
             }
         }
@@ -693,8 +704,8 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     }
 
     private void drawAnimatedCorners(Canvas canvas) {
-        final float left = parent.getPaddingLeft() + padding;
-        final float right = parent.getWidth() - parent.getPaddingRight() - padding;
+        final float left = parent.getPaddingLeft() + horizontalPadding;
+        final float right = parent.getWidth() - parent.getPaddingRight() - horizontalPadding;
         final float radiusMergeDistance = radius * 0.2f;
         for (int i = 0; i < animatedGroupsCount; i += 4) {
             final float from = animatedGroups[i];
@@ -777,6 +788,9 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     }
 
     private void drawCorner(Canvas canvas, int corner, float left, float top, float right, float bottom) {
+        if (!drawBackground && parent.drawBitmapSectionCornerBackground(canvas, corner, left, top, right, bottom)) {
+            return;
+        }
         final int srcLeft = (corner & 1) == 0 ? 0 : bitmapSize;
         final int srcTop = corner < 2 ? 0 : bitmapSize;
         if (collectingCornerVertices) {

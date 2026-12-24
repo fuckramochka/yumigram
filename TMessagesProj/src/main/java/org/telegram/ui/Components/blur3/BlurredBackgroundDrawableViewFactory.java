@@ -61,6 +61,10 @@ public class BlurredBackgroundDrawableViewFactory {
     public void setGlassEngine(GlassEngine engine) {
         this.engine = engine;
     }
+    /** The registration owner for drawables manually retired by their caller. */
+    public @Nullable GlassEngine getGlassEngine() {
+        return engine;
+    }
 
     public void setOutset(int outset) {
         setOutset(outset, outset);

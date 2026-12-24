@@ -1,6 +1,5 @@
 package org.telegram.ui;
 
-import org.telegram.messenger.yumigram.YumiGhostController;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.animation.ObjectAnimator;
@@ -1699,11 +1698,27 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     isAgentWorking = false;
+                    String normalized = section == null ? "" : section.toLowerCase(Locale.ROOT);
+                    if (normalized.contains("ghost") || normalized.contains("невид")
+                            || normalized.contains("призрак") || normalized.contains("привид")
+                            || normalized.contains("geistermodus") || normalized.contains("anti-delete")
+                            || normalized.contains("antidelete") || normalized.contains("deleted archive")
+                            || normalized.contains("deleted messages") || normalized.contains("view-once")
+                            || normalized.contains("view once") || normalized.contains("one-time media")
+                            || normalized.contains("one time media") || normalized.contains("одноразов")
+                            || normalized.contains("архів видален") || normalized.contains("видалені повідомлення")
+                            || normalized.contains("архив удалён") || normalized.contains("архив удален")
+                            || normalized.contains("удалённые сообщения") || normalized.contains("удаленные сообщения")
+                            || normalized.contains("einmalmedien") || normalized.contains("einmaligen ansicht")
+                            || normalized.contains("gelöschte nachrichten") || normalized.contains("gelöschter nachrichten")
+                            || normalized.contains("yumigram gallery storage") || normalized.contains("галереї yumigram")
+                            || normalized.contains("галерее yumigram") || normalized.contains("galeriespeicher von yumigram")) {
+                        completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiSettingsNoResults));
+                        return;
+                    }
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiOpenSettings",
                             R.string.YumiAiOpenSettings, section));
-                    String normalized = section == null ? "" : section.toLowerCase(Locale.ROOT);
                     if (normalized.contains("ai") || normalized.contains("ии") || ((normalized.contains("voice") || normalized.contains("transcription") || normalized.contains("голос") || normalized.contains("транск")) && !normalized.contains("call") && !normalized.contains("звон"))) presentFragment(new YumiAiSettingsActivity());
-                    else if (normalized.contains("ghost") || normalized.contains("невид")) presentFragment(new YumiGhostSettingsActivity());
                     else if (normalized.contains("privacy") || normalized.contains("приват")) presentFragment(new PrivacySettingsActivity());
                     else if (normalized.contains("notification") || normalized.contains("уведом")) presentFragment(new NotificationsSettingsActivity());
                     else if (normalized.contains("data") || normalized.contains("storage") || normalized.contains("данн") || normalized.contains("памят")) presentFragment(new DataSettingsActivity());
@@ -2759,10 +2774,6 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSecretMarkReadUnsupported));
                         return;
                     }
-                    if (YumiGhostController.forAccount(conversationAccount).suppress(YumiGhostController.READ, target.id)) {
-                        completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiGhostReadBlocked));
-                        return;
-                    }
                     if (target.top_message <= 0) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiNoMessageToMarkRead));
                         return;
@@ -2777,10 +2788,6 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                 if (requestGeneration != agentRequestGeneration || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
                                         || !YumiConfig.isAiAgentSendMessagesEnabled()) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiChatReadStateNotChanged));
-                                    return;
-                                }
-                                if (YumiGhostController.forAccount(account).suppress(YumiGhostController.READ, target.id)) {
-                                    completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiGhostReadBlocked));
                                     return;
                                 }
                                 TLRPC.Dialog current = org.telegram.messenger.MessagesController.getInstance(account).getDialog(target.id);

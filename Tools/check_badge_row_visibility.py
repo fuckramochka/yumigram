@@ -42,13 +42,36 @@ def fixture(file, predicate, badge):
     advertise = re.search(
         rf"if \(([^{{}}]+)\) \{{\s*{badge}\.addAccessibilityAction\(info, ([^;]+)\);", node)
     assert advertise, file
+    # Profile Channel previews now also gate the native host on the viewed
+    # account owner; extract the real predicate and retain both early guards.
+    preview_owner = (extract(src, "private boolean isProfileChannelPreviewOwnerCurrent()")
+                     if "private boolean isProfileChannelPreviewOwnerCurrent()" in src else "")
+    owner_advertise = ""
+    owner_cases = ""
+    if preview_owner:
+        assert "if (!isProfileChannelPreviewOwnerCurrent()) return false;" in invoke
+        assert "if (!isProfileChannelPreviewOwnerCurrent()) {" in node
+        owner_advertise = "if (!isProfileChannelPreviewOwnerCurrent()) return false;"
+        owner_cases = """
+          yumigramBadgeUser = user.id = 1;
+          profileChannelAccountScoped = true;
+          profileChannelPreviewOwner = 1;
+          UserConfig.owner = 1;
+          check(advertise() && performAccessibilityAction(1, null), "current profile preview badge");
+          UserConfig.owner = 2;
+          check(!advertise() && !performAccessibilityAction(1, null), "retired profile preview badge hidden");
+          profileChannelAccountScoped = false;
+          check(advertise() && performAccessibilityAction(1, null), "legacy badge unaffected");
+        """
     return f"""
       final {badge}Owner runtime = new {badge}Owner();
       final class {badge}Owner extends Mock {{
         {gate}
+        {preview_owner}
         {invoke.replace("super.performAccessibilityAction(action, arguments)", "false")}
         boolean advertise() {{
           Info info = new Info();
+          {owner_advertise}
           if ({advertise[1]}) {{ {badge}.addAccessibilityAction(info, {advertise[2]}); }}
           return info.count == 1;
         }}
@@ -61,6 +84,7 @@ def fixture(file, predicate, badge):
           yumigramBadgeBounds.visible = yumigramBadgeTap.visible = true;
           user.id = yumigramBadgeUser = 2;
           check(!advertise() && !performAccessibilityAction(1, null), "old badge cannot represent new owner");
+          {owner_cases}
         }}
       }}
     """
@@ -85,7 +109,15 @@ public class BadgeVisibilityCheck {
     boolean performBadgeAccessibilityAction(Object o, long id, int action) { return isCurrentFor(id); }
     void addAccessibilityAction(Info i, long owner) { if (isCurrentFor(owner)) i.count++; }
   }
+  static class UserConfig {
+    static long owner = 1;
+    static UserConfig getInstance(int account) { return new UserConfig(); }
+    long getClientUserId() { return owner; }
+  }
   static class Mock {
+    int currentAccount;
+    boolean profileChannelAccountScoped;
+    long profileChannelPreviewOwner;
     User user = new User();
     UI parentFragment;
     long yumigramBadgeUser = 1;

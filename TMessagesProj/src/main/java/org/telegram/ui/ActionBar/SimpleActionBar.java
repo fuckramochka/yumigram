@@ -37,6 +37,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.yumigram.style.ProfileV2HeaderGeometry;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EditTextBoldCursor;
@@ -601,6 +602,41 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private int titleMinSideInset;
+    private boolean profileV2TitleRoomEnabled;
+    private float profileV2TitleDockCenter = Float.NaN;
+
+    /** Opt-in only for Profile V2; every other SimpleActionBar keeps its symmetric title. */
+    public void setProfileV2TitleRoomEnabled(boolean enabled) {
+        if (profileV2TitleRoomEnabled == enabled) return;
+        profileV2TitleRoomEnabled = enabled;
+        profileV2TitleDockCenter = Float.NaN;
+        if (!enabled) titleLayout.resetProfileV2TitleShift();
+        requestLayout();
+    }
+
+    public float getProfileV2TitleRoomLeft() {
+        final float backRight = hasBackButton() ? Math.max(dp(6 + 46), Math.max(backButton.getRight(), backButton.getX() + backButton.getWidth())) : 0f;
+        return Math.max(titleMinSideInset, hasBackButton() ? backRight + dp(12) : dp(18));
+    }
+
+    public float getProfileV2TitleRoomRight(int viewportWidth) {
+        final float menuWidth = menu != null && menu.getVisibility() != GONE
+                ? Math.max(menu.getPillWidth(), menu.getTargetPillWidth()) : 0f;
+        final float doneSpace = Math.max(getDoneButtonSpace(false), getDoneButtonSpace(true));
+        final float menuSpace = menuWidth > 0f ? Math.max(dp(46), menuWidth) : 0f;
+        float right = viewportWidth - Math.max(titleMinSideInset, dp(6 + 12) + menuSpace + doneSpace);
+        // During a pill's animation keep clear of BOTH its current and target geometry.
+        if (getWidth() == viewportWidth && menuWidth > 0f) {
+            right = Math.min(right, getMenuPillLeft() - dp(12));
+        }
+        return right;
+    }
+
+    public void setProfileV2TitleDockCenter(float center) {
+        if (!profileV2TitleRoomEnabled || profileV2TitleDockCenter == center) return;
+        profileV2TitleDockCenter = center;
+        titleLayout.applyProfileV2TitleShift();
+    }
 
     /** The centered title keeps this far from both edges, e.g. clear of a custom child at the right (a balance). */
     public void setTitleMinSideInset(int value) {
@@ -1755,6 +1791,45 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             }
         }
 
+        private void applyProfileV2TitleShift(SimpleTextView view) {
+            if (view == null || view.getVisibility() == GONE || getWidth() <= 0) return;
+            final float left = getProfileV2TitleRoomLeft();
+            final float right = getProfileV2TitleRoomRight(getWidth());
+            final float center = ProfileV2HeaderGeometry.clampTitleCenter(getWidth(), left, right,
+                    profileV2TitleDockCenter, view.getWidth());
+            view.setTranslationX(center - view.getLeft() - view.getWidth() / 2f);
+        }
+
+        void applyProfileV2TitleShift() {
+            if (!profileV2TitleRoomEnabled) return;
+            applyProfileV2TitleShift(titleViews[0]);
+            applyProfileV2TitleShift(titleViews[1]);
+            applyProfileV2TitleShift(subtitleView);
+            applyProfileV2TitleShift(subtitleOutView);
+        }
+
+        void resetProfileV2TitleShift() {
+            for (SimpleTextView view : titleViews) if (view != null) view.setTranslationX(0f);
+            if (subtitleView != null) subtitleView.setTranslationX(0f);
+            if (subtitleOutView != null) subtitleOutView.setTranslationX(0f);
+        }
+
+        @Override
+        protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
+            if (!profileV2TitleRoomEnabled || child != titleViews[0] && child != titleViews[1] && !isSubtitleView(child)) {
+                return super.drawChild(canvas, child, drawingTime);
+            }
+            final float left = Math.max(0f, getProfileV2TitleRoomLeft());
+            final float right = Math.min(getWidth(), getProfileV2TitleRoomRight(getWidth()));
+            if (right <= left) return false;
+            canvas.save();
+            // Keep the pre-existing vertical title/subtitle slide intact.
+            canvas.clipRect(left, -getHeight(), right, getHeight() * 2f);
+            final boolean result = super.drawChild(canvas, child, drawingTime);
+            canvas.restore();
+            return result;
+        }
+
         void createTitleView(int i) {
             if (titleViews[i] != null) {
                 return;
@@ -1890,10 +1965,13 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             final int width = MeasureSpec.getSize(widthMeasureSpec);
             final int height = MeasureSpec.getSize(heightMeasureSpec);
-            final int available = Math.max(0, width - sideInset * 2);
+            final int available = profileV2TitleRoomEnabled
+                    ? (int) ProfileV2HeaderGeometry.titleRoomWidth(width, getProfileV2TitleRoomLeft(), getProfileV2TitleRoomRight(width))
+                    : Math.max(0, width - sideInset * 2);
+            final int titleAvailable = profileV2TitleRoomEnabled ? Math.min(dp(180), available) : available;
             for (SimpleTextView view : titleViews) {
                 if (view != null && view.getVisibility() != GONE) {
-                    view.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST),
+                    view.measure(MeasureSpec.makeMeasureSpec(titleAvailable, MeasureSpec.AT_MOST),
                         MeasureSpec.makeMeasureSpec(dp(24) + view.getPaddingTop() + view.getPaddingBottom(), MeasureSpec.AT_MOST));
                 }
             }
@@ -1947,6 +2025,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                     child.layout(l, t, l + child.getMeasuredWidth(), t + child.getMeasuredHeight());
                 }
             }
+            applyProfileV2TitleShift();
         }
     }
 }

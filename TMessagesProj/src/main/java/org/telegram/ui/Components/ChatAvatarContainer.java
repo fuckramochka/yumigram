@@ -63,6 +63,8 @@ import org.telegram.ui.Business.BusinessLinksController;
 import org.telegram.ui.BotProfileWidgetActivity;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.Forum.ForumUtilities;
+import org.telegram.messenger.yumigram.YumiConfig;
+import org.telegram.messenger.yumigram.style.ProfileV2PhotoFit;
 import org.telegram.ui.ProfileActivity;
 import org.telegram.ui.Stories.StoriesUtilities;
 import org.telegram.ui.TopicsFragment;
@@ -645,8 +647,23 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                 }
                 args.putBoolean("reportSpam", parentFragment.hasReportSpam());
                 args.putInt("actionBarColor", getThemedColor(Theme.key_actionBarDefault));
+                if (byAvatar && YumiConfig.isProfileV2Enabled() && args.getLong("user_id", 0L) != 0L
+                        && args.getLong("topic_id", 0L) == 0L) {
+                    final View viewport = parentFragment.getFragmentView();
+                    final TLRPC.UserFull profileInfo = parentFragment.getCurrentUserInfo();
+                    final boolean hasPill = profileInfo != null && (profileInfo.saved_music != null
+                            || profileInfo.wallet_card != null && profileInfo.wallet_card.balance >= 100_000_000L);
+                    if (viewport == null || !ProfileV2PhotoFit.fits(viewport.getWidth(), viewport.getHeight(),
+                            viewport.getWidth(), dp(119) + dp(44) + dp(hasPill ? 40 : 0))) {
+                        // Choose the normal header transition before the
+                        // animation starts, rather than switching its kind in flight.
+                        byAvatar = false;
+                    }
+                }
                 final ProfileActivity fragment = new ProfileActivity(args, sharedMediaPreloader);
-                if (!monoforum) {
+                final boolean v2UserEntry = YumiConfig.isProfileV2Enabled()
+                        && args.getLong("user_id", 0L) != 0L && args.getLong("topic_id", 0L) == 0L;
+                if (!monoforum && (!v2UserEntry || parentFragment.getCurrentAccount() == fragment.getCurrentAccount())) {
                     fragment.setUserInfo(parentFragment.getCurrentUserInfo(), parentFragment.profileChannelMessageFetcher, parentFragment.birthdayAssetsFetcher);
                 }
                 if (fromChatAnimation) {

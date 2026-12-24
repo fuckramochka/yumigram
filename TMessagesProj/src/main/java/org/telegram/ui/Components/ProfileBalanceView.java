@@ -73,7 +73,7 @@ public class ProfileBalanceView extends ProfileMusicView {
         label = new Text(getString(R.string.StarsBalance) + ":", textSize,
                 profileV2Layout ? AndroidUtilities.regular() : null);
         SpannableString amountText = new SpannableString(formattedBalance);
-        final int separator = formattedBalance.indexOf('.');
+        final int separator = formattedBalance.indexOf(balanceFormat.getDecimalFormatSymbols().getDecimalSeparator());
         if (profileV2Layout && separator >= 0 && separator + 1 < formattedBalance.length()) {
             amountText.setSpan(new RelativeSizeSpan(.75f), separator, formattedBalance.length(), 0);
         }

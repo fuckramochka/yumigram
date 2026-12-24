@@ -36,12 +36,12 @@
     <string name="YumiTrackMovedPosition">Moved to position %1$d of %2$d</string>
     <string name="YumiDockDragToReorder">Long press and drag to reorder</string>
     <string name="YumiDockEditHint">Drag a handle or use the arrows to reorder. Uncheck modules to hide them.</string>
-    <string name="YumiHubAccessibility">Open Yumigram actions. Long press for Ghost mode.</string>
+    <string name="YumiHubAccessibility">Open Yumigram actions.</string>
     <string name="AppName">Yumigram</string>
     <string name="AppNameBeta">Yumigram Beta</string>
     <!-- Yumigram Settings -->
     <string name="YumiSettings">Yumigram Settings</string>
-    <string name="YumiSettingsInfo">Privacy, Yumi AI, interface, player and system tools</string>
+    <string name="YumiSettingsInfo">Yumi AI, interface, player and system tools</string>
     <string name="YumiSettingsNoResults">No matching settings. Try another keyword.</string>
     <string name="YumiSettingsSearchUnavailable">Settings search is unavailable right now.</string>
     <string name="YumiUpdateCancelDownload">Cancel download</string>
@@ -12478,7 +12478,7 @@
     <string name="YumiPinnedShort">Pinned</string>
     <string name="YumiUnpinnedShort">Not pinned</string>
     <string name="YumiStorageBackup">Storage &amp; backups</string>
-    <string name="YumiBackupDescription">Includes Yumigram switches, profiles for all four interfaces, the selected account’s Ghost Mode privacy and schedule, quick access shortcuts, pinned settings, and folder appearance for the same Telegram account. Chats, credentials, and media are excluded.</string>
+    <string name="YumiBackupDescription">Includes Yumigram switches, profiles for all four interfaces, quick access shortcuts, pinned settings, and folder appearance for the same Telegram account. Chats, credentials, and media are excluded.</string>
     <string name="YumiBackupProfileWillUpdate">Interface profile will change: %1$s</string>
     <string name="YumiBackupRetentionWillUpdate">Deleted archive retention: %1$d → %2$d days</string>
     <string name="YumiBackupDashboardWillUpdate">Quick access shortcuts and pinned settings will be replaced.</string>

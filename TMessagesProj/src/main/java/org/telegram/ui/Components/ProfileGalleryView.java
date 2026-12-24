@@ -678,11 +678,12 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
     }
 
     public BackupImageView getCurrentItemView() {
-        if (adapter != null && !adapter.objects.isEmpty()) {
-            return adapter.objects.get(getCurrentItem()).imageView;
-        } else {
+        final int position = getCurrentItem();
+        if (adapter == null || position < 0 || position >= adapter.objects.size()) {
+            // PhotoViewer can query while the adapter is being repopulated.
             return null;
         }
+        return adapter.objects.get(position).imageView;
     }
 
     public View getItemViewAt(int index) {

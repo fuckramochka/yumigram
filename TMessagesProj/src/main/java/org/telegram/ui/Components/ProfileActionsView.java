@@ -20,6 +20,7 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.Layout;
+import android.text.TextUtils;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -51,6 +52,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 @SuppressLint("ViewConstructor")
 public class ProfileActionsView extends View {
@@ -67,6 +69,7 @@ public class ProfileActionsView extends View {
     private final Paint profileV2GlassOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final android.graphics.Path profileV2ButtonClipPath = new android.graphics.Path();
     private float parentExpanded;
+    private final ProfileV2MenuHighlight menuHighlight = new ProfileV2MenuHighlight();
 
     public boolean isAnimatingCallAction = false;
     public boolean isOpeningLayout = true;
@@ -117,9 +120,11 @@ public class ProfileActionsView extends View {
     public static final int KEY_EDIT_INFO = 16;
     public static final int KEY_SETTINGS = 17;
     public static final int KEY_MORE = 18;
+    public static final int KEY_RESTART_BOT = 19;
 
     private boolean isApplying;
     private boolean isNotificationsEnabled;
+    private boolean profileV2BotRestart;
 
     private Action callAction = null;
     private Action firstAction, lastAction;
@@ -196,6 +201,59 @@ public class ProfileActionsView extends View {
         this.onActionClickListener = onActionClickListener;
     }
 
+    /** Only V2 ink dims, as in iOS ProfileActionButtonsView.applyHighlight; the glass and input stay unchanged. */
+    public void highlightOpenMenuAction(int key, BooleanSupplier menuVisible) {
+        if (!isProfileV2()) return;
+        menuHighlight.show(key, menuVisible);
+        invalidate();
+    }
+
+    public void refreshMenuHighlight() {
+        if (isProfileV2()) menuHighlight.clearIfClosed();
+        else menuHighlight.clear();
+        invalidate();
+    }
+
+    /** Detach/pause can destroy a popup before the action row draws again. */
+    public void resetMenuHighlight() {
+        menuHighlight.clear();
+        for (Action action : actions) action.menuInkAlpha.force(1f);
+        invalidate();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        startProfileV2AccessibilityObserver();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        resetMenuHighlight();
+        stopProfileV2AccessibilityObserver();
+        if (isProfileV2()) clearProfileV2Accessibility();
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onVisibilityChanged(@NonNull View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (isProfileV2() && visibility != VISIBLE) clearProfileV2Accessibility();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (isProfileV2() && visibility != VISIBLE) clearProfileV2Accessibility();
+    }
+
+    private float getMenuInkAlpha(Action action) {
+        final boolean profileV2 = isProfileV2();
+        final float target = menuHighlight.alphaFor(action.key, profileV2);
+        return action.menuInkAlpha.set(target, !profileV2 || !SharedConfig.animationsEnabled()
+                || org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled());
+    }
+
     public void setParentExpanded(float expanded) {
         if (parentExpanded != expanded) {
             parentExpanded = expanded;
@@ -245,6 +303,12 @@ public class ProfileActionsView extends View {
             paint.setColor(color);
             return;
         }
+        if (isProfileV2()) {
+            // Match a freshly created colored V2 action. A previously plain
+            // profile may have left a white or transparent fallback underlay.
+            paint.setColor(Color.BLACK);
+            paint.setAlpha(40);
+        }
         int w = getMeasuredWidth();
         if (w <= 0) return;
 
@@ -275,6 +339,7 @@ public class ProfileActionsView extends View {
     public void updatePosition(float y, float newHeight) {
         currentHeight = newHeight;
         setTranslationY(y);
+        pruneProfileV2Accessibility();
         invalidate();
     }
 
@@ -334,12 +399,12 @@ public class ProfileActionsView extends View {
 
     private float getProfileV2Pitch() {
         final float gap = dp(activeCount <= 3 ? 42 : activeCount == 4 ? 30 : 21);
-        return activeCount <= 1 ? dp(74) : Math.min(dp(54) + gap,
-                Math.max(dp(54), (getMeasuredWidth() - dp(32) - dp(54)) / (activeCount - 1)));
+        return ProfileV2ActionGeometry.pitch(activeCount, getMeasuredWidth(), dp(74), dp(54), dp(32), gap);
     }
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
+        pruneProfileV2Accessibility();
         glassUsed = 0;
         if (clipHeight >= 0f) {
             final float bottom = clipHeight - getY();
@@ -382,6 +447,8 @@ public class ProfileActionsView extends View {
         }
         firstAction = newFirstAction;
         lastAction = newLastAction;
+        pruneProfileV2Accessibility();
+        dispatchProfileV2AccessibilityStructureChange();
 
         float fraction = Utilities.clamp01(height / targetHeight);
         float alphaFraction1 = Utilities.clamp01((fraction - 0.2f) / 0.8f);
@@ -514,6 +581,11 @@ public class ProfileActionsView extends View {
             return;
         }
 
+        if (isProfileV2() && action.key == KEY_NOTIFICATION && action.drawableAnimated != null
+                && !canPlayProfileV2MuteAnimation()) {
+            discardProfileV2MuteAnimation(action);
+        }
+
         final boolean isButtonColorLight = isButtonColorLight();
         // over the photo the buttons are the dimmed photo on every Android (see ProfileButtonsGlass): white icons there
         final float useFilledWhiteIcon = isProfileV2() && hasColorById
@@ -527,7 +599,7 @@ public class ProfileActionsView extends View {
         }
 
         canvas.save();
-        alpha *= action.getAlpha();
+        alpha *= action.getAlpha() * getMenuInkAlpha(action);
         final float cx = action.rect.centerX();
         final float cy = isProfileV2() ? action.rect.top + Math.min(dp(27), action.rect.height() / 2f) : action.rect.centerY();
         fraction *= action.getScale();
@@ -571,7 +643,7 @@ public class ProfileActionsView extends View {
         }
 
         canvas.restore();
-        drawLoading(canvas, action, alpha);
+        drawLoading(canvas, action, alpha, textColor);
     }
 
     private void drawActionDrawable(Canvas canvas, Drawable drawable, float alpha) {
@@ -586,7 +658,7 @@ public class ProfileActionsView extends View {
         drawable.draw(canvas);
     }
 
-    private void drawLoading(Canvas canvas, Action action, float alpha) {
+    private void drawLoading(Canvas canvas, Action action, float alpha, int actionInk) {
         if (action.stopDelay > 0 && System.currentTimeMillis() > action.stopDelay + action.startTime) {
             action.isLoading = false;
         }
@@ -595,12 +667,6 @@ public class ProfileActionsView extends View {
             if (action.loadingDrawable == null) {
                 action.loadingDrawable = new LoadingDrawable();
                 action.loadingDrawable.setCallback(this);
-                action.loadingDrawable.setColors(
-                        Theme.multAlpha(Color.WHITE, .1f),
-                        Theme.multAlpha(Color.WHITE, .3f),
-                        Theme.multAlpha(Color.WHITE, .35f),
-                        Theme.multAlpha(Color.WHITE, .8f)
-                );
                 action.loadingDrawable.setAppearByGradient(true);
                 action.loadingDrawable.strokePaint.setStrokeWidth(dpf2(1.25f));
             } else if (action.loadingDrawable.isDisappeared() || action.loadingDrawable.isDisappearing()) {
@@ -612,6 +678,19 @@ public class ProfileActionsView extends View {
         }
 
         if (action.loadingDrawable != null) {
+            // V2's light controls have dark glyphs. A white loading stroke is
+            // invisible there, and a cached loader must follow a live theme change.
+            // Keep the original colour treatment of the legacy action row.
+            final int loadingColor = isProfileV2() ? actionInk : Color.WHITE;
+            if (action.loadingColor != loadingColor) {
+                action.loadingColor = loadingColor;
+                action.loadingDrawable.setColors(
+                        Theme.multAlpha(loadingColor, .1f),
+                        Theme.multAlpha(loadingColor, .3f),
+                        Theme.multAlpha(loadingColor, .35f),
+                        Theme.multAlpha(loadingColor, .8f)
+                );
+            }
             if (isProfileV2()) {
                 float radius = Math.min(dp(27), Math.min(action.rect.width(), action.rect.height()) / 2f);
                 AndroidUtilities.rectTmp.set(action.rect.centerX() - radius, action.rect.top,
@@ -638,6 +717,10 @@ public class ProfileActionsView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (currentHeight < dp(8)) {
+            if (hit != null && isProfileV2()) {
+                hit.bounce.setPressed(false);
+                hit = null;
+            }
             return false;
         }
 
@@ -693,7 +776,9 @@ public class ProfileActionsView extends View {
                             onActionClickListener.onClick(hit.key, hit.rect.left, hit.rect.top);
                         } else {
                             postDelayed(() -> {
-                                onActionClickListener.onClick(finalHit.key, finalHit.rect.left, finalHit.rect.top);
+                                if (onActionClickListener != null && (!isProfileV2() || actionInputBounds(finalHit, inputBounds))) {
+                                    onActionClickListener.onClick(finalHit.key, finalHit.rect.left, finalHit.rect.top);
+                                }
                             }, finalHit.callDelay);
                         }
                     }
@@ -705,16 +790,52 @@ public class ProfileActionsView extends View {
         return hit != null;
     }
 
+    private final RectF inputBounds = new RectF();
+
+    // Draw may exit early when the profile header collapses or is clipped. Its
+    // previous action rectangles are then stale; touch and accessibility must
+    // both use the current visible portion, not just those cached rectangles.
+    private boolean actionInputBounds(Action action, RectF bounds) {
+        if (action == null || action.isDeleted || action.isDeleting || action.rect.isEmpty()) {
+            return false;
+        }
+        if (!isProfileV2()) {
+            bounds.set(action.rect);
+            return true;
+        }
+        if (!isShown()) return false;
+        final float halfWidth = Math.min(dp(74), getProfileV2Pitch()) / 2f;
+        final float visibleTop = Math.max(0, action.rect.top);
+        final float clipBottom = clipHeight >= 0f ? clipHeight - getY() : Float.POSITIVE_INFINITY;
+        final float visibleBottom = ProfileV2ActionGeometry.visibleBottom(
+                top, ypadding, currentHeight, targetHeight,
+                action.rect.bottom, getHeight(), clipBottom, getAlpha());
+        bounds.set(Math.max(0, action.rect.centerX() - halfWidth), visibleTop,
+                Math.min(getWidth(), action.rect.centerX() + halfWidth), visibleBottom);
+        return !bounds.isEmpty();
+    }
+
     private boolean isActionHit(Action action, float x, float y) {
         if (!isProfileV2()) return action.rect.contains(x, y);
-        final float halfWidth = Math.min(dp(74), getProfileV2Pitch()) / 2f;
-        return x >= action.rect.centerX() - halfWidth && x <= action.rect.centerX() + halfWidth
-                && y >= action.rect.top && y <= action.rect.bottom;
+        return actionInputBounds(action, inputBounds) && inputBounds.contains(x, y);
     }
 
     @Override
     protected boolean verifyDrawable(@NonNull Drawable who) {
         return super.verifyDrawable(who) || who instanceof LoadingDrawable;
+    }
+
+    /** Refresh labels in retained profile views without resetting animated icons. */
+    public void refreshProfileV2Language() {
+        if (!isProfileV2()) return;
+        for (int i = 0; i < actions.size(); i++) {
+            Action action = actions.get(i);
+            if (action.titleResource != 0 && !action.isDeleted) {
+                action.setTextResource(action.titleResource);
+            }
+        }
+        invalidate();
+        sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
     }
 
     public void beginApplyingActions() {
@@ -740,12 +861,22 @@ public class ProfileActionsView extends View {
         }
     }
 
+    public void setProfileV2BotRestart(boolean restart) {
+        if (!isProfileV2() || mode != MODE_BOT || profileV2BotRestart == restart) return;
+        profileV2BotRestart = restart;
+        // Keep distinct action/virtual accessibility IDs for stop and restart.
+        // A stale touch on Stop must not become an implicit Restart.
+        applyVisibleActions();
+    }
+
     public void setNotifications(boolean enabled) {
         final boolean animated = isNotificationsEnabled != enabled;
         isNotificationsEnabled = enabled;
         Action notificationAction = find(KEY_NOTIFICATION);
         if (notificationAction != null) {
+            final CharSequence previousLabel = notificationAction.accessibilityText;
             updateNotification(notificationAction, animated);
+            notifyProfileV2AccessibilityLabelChange(notificationAction, previousLabel);
             invalidate();
         } else {
             allAvailableActions.add(KEY_NOTIFICATION);
@@ -803,25 +934,50 @@ public class ProfileActionsView extends View {
         return mode == MODE_CHANNEL || mode == MODE_GROUP;
     }
 
+    private boolean canPlayProfileV2MuteAnimation() {
+        return SharedConfig.animationsEnabled()
+                && !org.telegram.messenger.yumigram.style.UiStyleManager.isReducedMotionEnabled();
+    }
+
+    private void discardProfileV2MuteAnimation(Action action) {
+        final RLottieDrawable old = action.drawableAnimated;
+        if (old == null) return;
+        // The matching static outline and filled icons are already loaded.
+        action.drawableAnimated = null;
+        old.setMasterParent(null);
+        old.recycle(true);
+    }
+
     private void updateNotification(Action notificationAction, boolean animated) {
-        if (animated) {
-            if (isNotificationsEnabled) {
-                notificationAction.setText(getString(ActionButton.NOTIFICATION_MUTE.title));
-                notificationAction.updateDrawable(
-                    R.raw.profile_unmuting,
-                    ActionButton.NOTIFICATION_MUTE.filledIcon,
-                    ActionButton.NOTIFICATION_MUTE.outlineIcon
-                );
-            } else {
-                notificationAction.setText(getString(ActionButton.NOTIFICATION_UNMUTE.title));
-                notificationAction.updateDrawable(
-                    R.raw.profile_muting,
-                    ActionButton.NOTIFICATION_UNMUTE.filledIcon,
-                    ActionButton.NOTIFICATION_UNMUTE.outlineIcon
-                );
+        final ActionButton button = isNotificationsEnabled ? ActionButton.NOTIFICATION_MUTE : ActionButton.NOTIFICATION_UNMUTE;
+        if (isProfileV2()) {
+            // iOS ProfileModel/ProfileContent.swift: only a real mute-state flip
+            // plays the new icon once, not a relayout or a look/ink update.
+            final Boolean previous = notificationAction.notificationEnabledState;
+            final boolean playAnimation = canPlayProfileV2MuteAnimation();
+            if (previous != null && previous == isNotificationsEnabled) {
+                if (!playAnimation) discardProfileV2MuteAnimation(notificationAction);
+                final String label = getString(button.title);
+                if (!TextUtils.equals(label, notificationAction.accessibilityText)) {
+                    notificationAction.setTextResource(button.title);
+                }
+                return;
             }
+            discardProfileV2MuteAnimation(notificationAction);
+            animated = previous != null && playAnimation;
+            notificationAction.notificationEnabledState = isNotificationsEnabled;
         } else {
-            notificationAction.update(isNotificationsEnabled ? ActionButton.NOTIFICATION_MUTE : ActionButton.NOTIFICATION_UNMUTE);
+            notificationAction.notificationEnabledState = null;
+        }
+        if (animated) {
+            notificationAction.setTextResource(button.title);
+            notificationAction.updateDrawable(
+                isNotificationsEnabled ? R.raw.profile_unmuting : R.raw.profile_muting,
+                button.filledIcon,
+                button.outlineIcon
+            );
+        } else {
+            notificationAction.update(button);
         }
     }
 
@@ -895,11 +1051,14 @@ public class ProfileActionsView extends View {
                 insertIfAvailable(out, KEY_MESSAGE);
                 insertIfAvailable(out, KEY_NOTIFICATION);
                 insertIfAvailable(out, KEY_SHARE);
-                out.add(getOrCreate(KEY_STOP));
+                out.add(getOrCreate(isProfileV2() && profileV2BotRestart ? KEY_RESTART_BOT : KEY_STOP));
                 break;
         }
 
         AndroidUtilities.runOnUIThread(() -> {
+            if (isProfileV2() && profileV2ActionOrderChanged(out)) {
+                profileV2AccessibilityStructureDirty = true;
+            }
             int oldCount = activeCount;
             activeCount = out.size();
 
@@ -920,6 +1079,7 @@ public class ProfileActionsView extends View {
 
             actions.clear();
             actions.addAll(out);
+            pruneProfileV2Accessibility();
             invalidate();
         });
     }
@@ -1015,6 +1175,11 @@ public class ProfileActionsView extends View {
                 break;
             case KEY_STORY:
                 newAction = new Action(ActionButton.STORY);
+                break;
+            case KEY_RESTART_BOT:
+                newAction = new Action(ActionButton.RESTART_BOT);
+                newAction.supportsLoading = true;
+                newAction.stopDelay = 300;
                 break;
             case KEY_STOP:
                 newAction = new Action(ActionButton.STOP);
@@ -1129,6 +1294,8 @@ public class ProfileActionsView extends View {
         int key;
 
         private final ButtonBounce bounce = new ButtonBounce(ProfileActionsView.this);
+        private final AnimatedFloat menuInkAlpha = new AnimatedFloat(1f, ProfileActionsView.this,
+                0, 200, CubicBezierInterpolator.EASE_BOTH);
         final RectF prevRect = new RectF();
         final RectF rect = new RectF();
 
@@ -1142,6 +1309,8 @@ public class ProfileActionsView extends View {
         private RLottieDrawable drawableAnimated;
         private Text text;
         private CharSequence accessibilityText;
+        private @StringRes int titleResource;
+        private Boolean notificationEnabledState;
         private CharSequence labelText;
         private float lastLabelWidth = -1f;
         private float textScale = 1.0f;
@@ -1163,6 +1332,11 @@ public class ProfileActionsView extends View {
             }
         }
 
+        private void setTextResource(@StringRes int resource) {
+            titleResource = resource;
+            setText(getString(resource));
+        }
+
         public void setText(CharSequence cs) {
             accessibilityText = cs;
             java.util.Locale locale = org.telegram.messenger.LocaleController.getInstance().getCurrentLocale();
@@ -1182,6 +1356,7 @@ public class ProfileActionsView extends View {
         float iconScale = 1f;
 
         LoadingDrawable loadingDrawable;
+        int loadingColor;
         boolean isLoading;
         boolean supportsLoading;
         int supportsAnimate;
@@ -1248,7 +1423,7 @@ public class ProfileActionsView extends View {
         @Deprecated
         public void update(boolean animated, int drawableRes, int textRes) {
             updateDrawable(animated, drawableRes);
-            setText(getString(textRes));
+            setTextResource(textRes);
         }
 
         public void updatePosition() {
@@ -1334,7 +1509,7 @@ public class ProfileActionsView extends View {
 
         public void update(ActionButton button) {
             updateDrawable(button.animatedIcon, button.filledIcon, button.outlineIcon, button.animatedIconPlays);
-            setText(getString(button.title));
+            setTextResource(button.title);
         }
 
         @SuppressLint("UseCompatLoadingForDrawables")
@@ -1380,6 +1555,7 @@ public class ProfileActionsView extends View {
         STREAM(R.string.ProfileActionsLiveStream, R.drawable.live_stream, R.drawable.live_stream),
         STORY(R.string.ProfileActionsAddStory, R.drawable.filled_profile_story, R.drawable.outline_profile_story),
         STOP(R.string.ProfileActionsStop, R.drawable.filled_profile_stop_24, R.drawable.outline_profile_stop_24),
+        RESTART_BOT(R.string.BotRestart, R.drawable.msg_retry, R.drawable.msg_retry),
         SET_PHOTO(R.string.ProfileActionsEditPhoto2, R.drawable.filled_profile_photo, R.drawable.outline_profile_photo),
         EDIT_USERNAME(R.string.ProfileActionsEditUsername, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
         EDIT_INFO(R.string.ProfileActionsEditInfo, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
@@ -1405,6 +1581,224 @@ public class ProfileActionsView extends View {
         }
     }
 
+    // Virtual accessibility focus belongs to the currently visible V2 action,
+    // not to the host View. Follow ExploreByTouchHelper's focus/hover contract.
+    private static final int NO_VIRTUAL_ACTION = Integer.MIN_VALUE;
+    private int profileV2FocusedAction = NO_VIRTUAL_ACTION;
+    private int profileV2HoveredAction = NO_VIRTUAL_ACTION;
+
+    private boolean profileV2AccessibilityStructureDirty;
+
+    // ExploreByTouchHelper.invalidateRoot is required after virtual children
+    // change. Compare active ordered keys, not the transient deleting rows.
+    private boolean profileV2ActionOrderChanged(List<Action> next) {
+        int index = 0;
+        for (Action current : actions) {
+            if (current.isDeleted || current.isDeleting) continue;
+            while (index < next.size() && (next.get(index).isDeleted || next.get(index).isDeleting)) {
+                index++;
+            }
+            if (index >= next.size() || current.key != next.get(index++).key) return true;
+        }
+        while (index < next.size()) {
+            final Action item = next.get(index++);
+            if (!item.isDeleted && !item.isDeleting) return true;
+        }
+        return false;
+    }
+
+    private void dispatchProfileV2AccessibilityStructureChange() {
+        if (!isProfileV2() || !profileV2AccessibilityStructureDirty) return;
+        // The next draw has now assigned the new actions' bounds. A framework
+        // query caused by this event can see the newly visible virtual nodes.
+        profileV2AccessibilityStructureDirty = false;
+        notifyProfileV2AccessibilityChange(AccessibilityNodeProvider.HOST_VIEW_ID,
+                AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE);
+    }
+
+    private void notifyProfileV2AccessibilityLabelChange(Action action, CharSequence previousLabel) {
+        if (isProfileV2() && !TextUtils.equals(previousLabel, action.accessibilityText)
+                && actionInputBounds(action, inputBounds)) {
+            notifyProfileV2AccessibilityChange(action.key, AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT);
+        }
+    }
+
+    private void notifyProfileV2AccessibilityChange(int id, int changeType) {
+        if (getParent() == null) return;
+        final AccessibilityManager manager = (AccessibilityManager)
+                getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if (manager == null || !manager.isEnabled()) return;
+        final AccessibilityEvent event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+        if (id == AccessibilityNodeProvider.HOST_VIEW_ID) {
+            onInitializeAccessibilityEvent(event);
+            event.setSource(this);
+        } else {
+            event.setSource(this, id);
+            event.setClassName(android.widget.Button.class.getName());
+            event.setPackageName(getContext().getPackageName());
+            event.setEnabled(true);
+            final Action item = find(id);
+            if (item != null && item.accessibilityText != null) {
+                event.getText().add(item.accessibilityText);
+            }
+        }
+        event.setContentChangeTypes(changeType);
+        getParent().requestSendAccessibilityEvent(this, event);
+    }
+
+    private ProfileV2AccessibilityObserver profileV2AccessibilityObserver;
+
+    private void startProfileV2AccessibilityObserver() {
+        if (!isProfileV2() || profileV2AccessibilityObserver != null) return;
+        final AccessibilityManager manager = (AccessibilityManager)
+                getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if (manager == null) return;
+        final ProfileV2AccessibilityObserver observer = new ProfileV2AccessibilityObserver(manager);
+        profileV2AccessibilityObserver = observer;
+        // These overloads deliver on the process main handler and exist before minSdk 24.
+        manager.addAccessibilityStateChangeListener(observer);
+        manager.addTouchExplorationStateChangeListener(observer);
+        if (!manager.isEnabled() || !manager.isTouchExplorationEnabled()) {
+            clearProfileV2Accessibility();
+        }
+    }
+
+    private void stopProfileV2AccessibilityObserver() {
+        final ProfileV2AccessibilityObserver observer = profileV2AccessibilityObserver;
+        if (observer == null) return;
+        // Framework notifications may already be queued from a snapshot of the
+        // listener set. Retire this exact observer before unregistering both.
+        profileV2AccessibilityObserver = null;
+        observer.manager.removeAccessibilityStateChangeListener(observer);
+        observer.manager.removeTouchExplorationStateChangeListener(observer);
+    }
+
+    private final class ProfileV2AccessibilityObserver implements
+            AccessibilityManager.AccessibilityStateChangeListener,
+            AccessibilityManager.TouchExplorationStateChangeListener {
+        private final AccessibilityManager manager;
+
+        private ProfileV2AccessibilityObserver(AccessibilityManager manager) {
+            this.manager = manager;
+        }
+
+        private void onStateChanged(boolean enabled) {
+            if (!enabled && profileV2AccessibilityObserver == this && isProfileV2()) {
+                // A new screen-reader session must not inherit the previous
+                // session's focused/hovered virtual action, even without a draw.
+                clearProfileV2Accessibility();
+            }
+        }
+
+        @Override
+        public void onAccessibilityStateChanged(boolean enabled) {
+            onStateChanged(enabled);
+        }
+
+        @Override
+        public void onTouchExplorationStateChanged(boolean enabled) {
+            onStateChanged(enabled);
+        }
+    }
+
+    private boolean isProfileV2TouchExplorationEnabled() {
+        final AccessibilityManager manager = (AccessibilityManager)
+                getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+        return manager != null && manager.isEnabled() && manager.isTouchExplorationEnabled();
+    }
+
+    private void sendProfileV2AccessibilityEvent(int id, int type) {
+        if (id == NO_VIRTUAL_ACTION || getParent() == null) return;
+        final AccessibilityManager manager = (AccessibilityManager)
+                getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if (manager == null || !manager.isEnabled()) return;
+        final AccessibilityEvent event = AccessibilityEvent.obtain(type);
+        event.setClassName(android.widget.Button.class.getName());
+        event.setPackageName(getContext().getPackageName());
+        event.setEnabled(true);
+        event.setSource(this, id);
+        final Action action = find(id);
+        if (action != null && action.accessibilityText != null) {
+            event.getText().add(action.accessibilityText);
+        }
+        getParent().requestSendAccessibilityEvent(this, event);
+    }
+
+    private boolean clearProfileV2AccessibilityFocus(int id) {
+        if (id == NO_VIRTUAL_ACTION || profileV2FocusedAction != id) return false;
+        profileV2FocusedAction = NO_VIRTUAL_ACTION;
+        sendProfileV2AccessibilityEvent(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED);
+        invalidate();
+        return true;
+    }
+
+    private boolean requestProfileV2AccessibilityFocus(int id) {
+        if (!isProfileV2TouchExplorationEnabled() || profileV2FocusedAction == id
+                || !actionInputBounds(find(id), inputBounds)) {
+            return false;
+        }
+        clearProfileV2AccessibilityFocus(profileV2FocusedAction);
+        profileV2FocusedAction = id;
+        sendProfileV2AccessibilityEvent(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);
+        invalidate();
+        return true;
+    }
+
+    private void setProfileV2HoveredAction(int id) {
+        if (profileV2HoveredAction == id) return;
+        final int previous = profileV2HoveredAction;
+        profileV2HoveredAction = id;
+        // Send enter before exit, matching AndroidX ExploreByTouchHelper.
+        sendProfileV2AccessibilityEvent(id, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER);
+        sendProfileV2AccessibilityEvent(previous, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT);
+    }
+
+    private void clearProfileV2Accessibility() {
+        clearProfileV2AccessibilityFocus(profileV2FocusedAction);
+        setProfileV2HoveredAction(NO_VIRTUAL_ACTION);
+    }
+
+    private void pruneProfileV2Accessibility() {
+        if (!isProfileV2()) return;
+        if (profileV2FocusedAction != NO_VIRTUAL_ACTION
+                && !actionInputBounds(find(profileV2FocusedAction), inputBounds)) {
+            clearProfileV2AccessibilityFocus(profileV2FocusedAction);
+        }
+        if (profileV2HoveredAction != NO_VIRTUAL_ACTION
+                && !actionInputBounds(find(profileV2HoveredAction), inputBounds)) {
+            setProfileV2HoveredAction(NO_VIRTUAL_ACTION);
+        }
+    }
+
+    @Override
+    protected boolean dispatchHoverEvent(MotionEvent event) {
+        if (isProfileV2() && isProfileV2TouchExplorationEnabled()) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_HOVER_ENTER:
+                case MotionEvent.ACTION_HOVER_MOVE: {
+                    int id = NO_VIRTUAL_ACTION;
+                    for (Action action : actions) {
+                        if (actionInputBounds(action, inputBounds)
+                                && inputBounds.contains(event.getX(), event.getY())) {
+                            id = action.key;
+                            break;
+                        }
+                    }
+                    setProfileV2HoveredAction(id);
+                    if (id != NO_VIRTUAL_ACTION) return true;
+                    break;
+                }
+                case MotionEvent.ACTION_HOVER_EXIT:
+                    if (profileV2HoveredAction != NO_VIRTUAL_ACTION) {
+                        setProfileV2HoveredAction(NO_VIRTUAL_ACTION);
+                        return true;
+                    }
+                    break;
+            }
+        }
+        return super.dispatchHoverEvent(event);
+    }
+
     private AccessibilityNodeProvider accessibilityNodeProvider;
     @Override
     public AccessibilityNodeProvider getAccessibilityNodeProvider() {
@@ -1412,6 +1806,7 @@ public class ProfileActionsView extends View {
             accessibilityNodeProvider = new AccessibilityNodeProvider() {
                 @Override
                 public AccessibilityNodeInfo createAccessibilityNodeInfo(int virtualViewId) {
+                    pruneProfileV2Accessibility();
                     int[] pos = {0, 0};
                     getLocationOnScreen(pos);
                     if (virtualViewId == HOST_VIEW_ID) {
@@ -1421,7 +1816,7 @@ public class ProfileActionsView extends View {
 
                         for (int i = 0; i < actions.size(); ++i) {
                             Action action = actions.get(i);
-                            if (!action.isDeleted && !action.isDeleting && !action.rect.isEmpty()) {
+                            if (actionInputBounds(action, inputBounds)) {
                                 info.addChild(ProfileActionsView.this, action.key);
                             }
                         }
@@ -1435,7 +1830,7 @@ public class ProfileActionsView extends View {
                                 break;
                             }
                         }
-                        if (action == null || action.isDeleted || action.isDeleting || action.rect.isEmpty()) return null;
+                        if (!actionInputBounds(action, inputBounds)) return null;
 
                         AccessibilityNodeInfo info = AccessibilityNodeInfo.obtain();
                         info.setSource(ProfileActionsView.this, virtualViewId);
@@ -1443,7 +1838,14 @@ public class ProfileActionsView extends View {
                         info.setPackageName(getContext().getPackageName());
 
                         info.addAction(AccessibilityNodeInfo.ACTION_CLICK);
-                        info.addAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
+                        if (isProfileV2()) {
+                            final boolean focused = profileV2FocusedAction == virtualViewId;
+                            info.setAccessibilityFocused(focused);
+                            info.addAction(focused ? AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS
+                                    : AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
+                        } else {
+                            info.addAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
+                        }
                         info.setClickable(true);
                         info.setFocusable(true);
                         info.setEnabled(true);
@@ -1452,12 +1854,8 @@ public class ProfileActionsView extends View {
 
                         info.setText(action.accessibilityText);
 
-                        Rect parentBounds = new Rect(
-                                (int) (isProfileV2() ? action.rect.centerX() - Math.min(dp(74), getProfileV2Pitch()) / 2f : action.rect.left),
-                                (int) action.rect.top,
-                                (int) (isProfileV2() ? action.rect.centerX() + Math.min(dp(74), getProfileV2Pitch()) / 2f : action.rect.right),
-                                (int) action.rect.bottom
-                        );
+                        Rect parentBounds = new Rect((int) inputBounds.left, (int) inputBounds.top,
+                                (int) inputBounds.right, (int) inputBounds.bottom);
                         info.setBoundsInParent(parentBounds);
                         parentBounds.offset(pos[0], pos[1]);
                         info.setBoundsInScreen(parentBounds);
@@ -1467,9 +1865,29 @@ public class ProfileActionsView extends View {
                 }
 
                 @Override
+                public AccessibilityNodeInfo findFocus(int focus) {
+                    if (isProfileV2() && focus == AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) {
+                        pruneProfileV2Accessibility();
+                        if (profileV2FocusedAction != NO_VIRTUAL_ACTION) {
+                            return createAccessibilityNodeInfo(profileV2FocusedAction);
+                        }
+                    }
+                    return super.findFocus(focus);
+                }
+
+                @Override
                 public boolean performAction(int virtualViewId, int action, @Nullable Bundle arguments) {
                     if (virtualViewId == HOST_VIEW_ID) {
                         return performAccessibilityAction(action, arguments);
+                    }
+
+                    if (isProfileV2()) {
+                        if (action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) {
+                            return requestProfileV2AccessibilityFocus(virtualViewId);
+                        }
+                        if (action == AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS) {
+                            return clearProfileV2AccessibilityFocus(virtualViewId);
+                        }
                     }
 
                     Action button = null;
@@ -1479,7 +1897,7 @@ public class ProfileActionsView extends View {
                             break;
                         }
                     }
-                    if (button == null || button.isDeleted || button.isDeleting || button.rect.isEmpty()) return false;
+                    if (!actionInputBounds(button, inputBounds)) return false;
 
                     if (action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) {
                         sendAccessibilityEventForVirtualView(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);

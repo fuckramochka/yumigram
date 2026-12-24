@@ -27,6 +27,7 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ProfileNotificationsActivity;
 
 import java.util.HashSet;
+import java.util.function.BooleanSupplier;
 
 public class ChatNotificationsPopupWrapper {
 
@@ -268,10 +269,20 @@ public class ChatNotificationsPopupWrapper {
     }
 
     public void showAsOptions(BaseFragment parentFragment, View anchorView, float touchedX, float touchedY, boolean fromProfileActions) {
+        showAsOptions(parentFragment, anchorView, touchedX, touchedY, fromProfileActions, null);
+    }
+
+    /**
+     * The optional V2 visual callback observes real dismissal, including Back/outside taps.
+     * The visibility supplier belongs to this exact popup, not any future popup on the wrapper.
+     */
+    public BooleanSupplier showAsOptions(BaseFragment parentFragment, View anchorView, float touchedX, float touchedY,
+                                         boolean fromProfileActions, Runnable onMenuDismissed) {
         if (parentFragment == null || parentFragment.getFragmentView() == null) {
-            return;
+            return () -> false;
         }
-        popupWindow = new ActionBarPopupWindow(windowLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+        final ActionBarPopupWindow optionsWindow =
+                popupWindow = new ActionBarPopupWindow(windowLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
         popupWindow.setPauseNotifications(true);
         popupWindow.setDismissAnimationDuration(220);
         popupWindow.setOutsideTouchable(true);
@@ -286,7 +297,7 @@ public class ChatNotificationsPopupWrapper {
         View view = anchorView;
         while (view != parentFragment.getFragmentView()) {
             if (view.getParent() == null) {
-                return;
+                return () -> false;
             }
             x += view.getX();
             y += view.getY();
@@ -299,9 +310,13 @@ public class ChatNotificationsPopupWrapper {
             x -= windowLayout.getMeasuredWidth() / 2f;
             y -= windowLayout.getMeasuredHeight() / 2f;
         }
-        popupWindow.showAtLocation(parentFragment.getFragmentView(), 0, (int) x, (int) y);
-        popupWindow.dimBehind();
+        if (onMenuDismissed != null) {
+            optionsWindow.setOnDismissListener(onMenuDismissed::run);
+        }
+        optionsWindow.showAtLocation(parentFragment.getFragmentView(), 0, (int) x, (int) y);
+        optionsWindow.dimBehind();
         //  parentFragment.dimBehindView(true);
+        return optionsWindow::isShowing;
     }
 
     public interface Callback {

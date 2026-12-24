@@ -974,8 +974,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 surface.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
                 LinearLayout shortcuts = new LinearLayout(context);
                 shortcuts.setOrientation(LinearLayout.HORIZONTAL);
-                String[] quick = {YumiLocale.getString(R.string.YumiMenuGhost),
-                        YumiLocale.getString(R.string.YumiMenuAI), YumiLocale.getString(R.string.Music)};
+                String[] quick = {YumiLocale.getString(R.string.YumiMenuAI),
+                        YumiLocale.getString(R.string.YumiStyleShort), YumiLocale.getString(R.string.Music)};
                 for (int i = 0; i < quick.length; i++) {
                     TextView tile = new TextView(context);
                     tile.setText(quick[i]);
@@ -995,7 +995,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 }
                 surface.addView(shortcuts, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 14));
                 addPreviewSectionTitle(surface, YumiLocale.getString(R.string.YumiMenuInterface), colors, previewTextScale);
-                addPreviewSettingsRow(surface, style, colors, R.string.YumiMenuGhost, R.string.YumiMenuGhostSubtitle, 0, previewTextScale, true);
+                addPreviewSettingsRow(surface, style, colors, R.string.YumiMenuInterface, R.string.YumiMenuInterfaceSubtitle, 0, previewTextScale, true);
                 addPreviewSettingsRow(surface, style, colors, R.string.YumiMenuAI, R.string.YumiMenuAISubtitle, 1, previewTextScale, true);
                 addPreviewSettingsRow(surface, style, colors, R.string.YumiStorageBackup, R.string.YumiBackupDescription, 2, previewTextScale, true);
             } else if (style == InterfaceStyle.MD3_PIXEL) {

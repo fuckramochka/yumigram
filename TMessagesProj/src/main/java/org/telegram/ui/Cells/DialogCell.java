@@ -213,6 +213,22 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     public final StoriesUtilities.AvatarStoryParams storyParams = new StoriesUtilities.AvatarStoryParams(false) {
         @Override
+        public boolean usesScopedStoryLoadContinuation() {
+            return profileChannelAccountScoped;
+        }
+
+        @Override
+        public boolean isStoryLoadOwnerCurrent(int account) {
+            return !profileChannelAccountScoped || account == currentAccount && isProfileChannelPreviewOwnerCurrent();
+        }
+
+        @Override
+        public boolean canContinueStoryLoad(int account, boolean canceled) {
+            return !profileChannelAccountScoped || !canceled && isStoryLoadOwnerCurrent(account)
+                    && canUseProfileChannelStoryAccount() && DialogCell.this.isAttachedToWindow();
+        }
+
+        @Override
         public boolean isAvatarClickable(long dialogId, TLRPC.Chat chat, TLRPC.User user) {
             return (chat != null && chat.linked_community_id != 0 || user != null && user.linked_community_id != 0) && !insideCommunityList;
         }
@@ -802,6 +818,38 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         avatarImage.setAllowLoadingOnAttachedOnly(true);
     }
 
+    private boolean profileChannelAccountScoped;
+    private long profileChannelPreviewOwner;
+
+    /** Only the embedded USER_V2 personal-channel preview opts in. */
+    public void bindProfileChannelPreviewAccount() {
+        profileChannelAccountScoped = true;
+        profileChannelPreviewOwner = UserConfig.getInstance(currentAccount).getClientUserId();
+        avatarImage.setCurrentAccount(currentAccount);
+        for (ImageReceiver image : thumbImage) image.setCurrentAccount(currentAccount);
+        emojiStatus.setCurrentAccount(currentAccount);
+        botVerification.setCurrentAccount(currentAccount);
+    }
+
+    private boolean isProfileChannelPreviewOwnerCurrent() {
+        return !profileChannelAccountScoped || profileChannelPreviewOwner != 0
+                && profileChannelPreviewOwner == UserConfig.getInstance(currentAccount).getClientUserId();
+    }
+
+    private boolean canUseProfileChannelStoryAccount() {
+        // Native StoriesUtilities still resolves its ring/gesture/load from
+        // selectedAccount. Do not consult it for a differently owned preview.
+        return !profileChannelAccountScoped || currentAccount == UserConfig.selectedAccount
+                && isProfileChannelPreviewOwnerCurrent();
+    }
+
+    private void clearRetiredProfileChannelAccessibilityEvent(AccessibilityEvent event) {
+        event.getText().clear();
+        event.setContentDescription(null);
+        event.setEnabled(false);
+        if (getContentDescription() != null) setContentDescription(null);
+    }
+
     @Override
     public void requestLayout() {
         if (getParent() != null && getParent().isLayoutRequested()) {
@@ -932,6 +980,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public void setDialog(long dialog_id, MessageObject messageObject, int date, boolean useMe, boolean animated) {
         yumigramBadgeTap.reset();
         if (currentDialogId != dialog_id) {
+            if (profileChannelAccountScoped) storyParams.reset();
             lastStatusDrawableParams = -1;
         }
         currentDialogId = dialog_id;
@@ -957,6 +1006,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public void setDialog(long dialog_id, MessageObject messageObject, ArrayList<MessageObject> groupMessageObject, int date, boolean useMe, boolean animated) {
         yumigramBadgeTap.reset();
         if (currentDialogId != dialog_id) {
+            if (profileChannelAccountScoped) storyParams.reset();
             lastStatusDrawableParams = -1;
         }
         currentDialogId = dialog_id;
@@ -4909,6 +4959,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 DrawableUtils.drawCommunityCardDrawable(canvas, Theme.dialogs_communityCardsDrawable,
                     avatarImage.getCenterX(), avatarImage.getCenterY(), dp(48));
                 avatarImage.draw(canvas);
+            } else if (!canUseProfileChannelStoryAccount()) {
+                storyParams.reset();
+                storyParams.drawnLive = false;
+                avatarImage.setImageCoords(storyParams.originalAvatarRect);
+                avatarImage.draw(canvas);
             } else {
                 storyParams.drawHiddenStoriesAsSegments = isShareToStoryCell || currentDialogFolderId != 0;
                 int s = storyParams.forceState;
@@ -5757,6 +5812,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     @Override
     public boolean performAccessibilityAction(int action, Bundle arguments) {
+        if (!isProfileChannelPreviewOwnerCurrent()) return false;
         if (UserBadgeSpan.isBadgeAccessibilityAction(action)) {
             return hasVisibleYumigramNameBadge()
                     && yumigramNameBadge.performBadgeAccessibilityAction(this, user.id, action);
@@ -5771,6 +5827,20 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
+        if (!isProfileChannelPreviewOwnerCurrent()) {
+            info.setText(null);
+            info.setContentDescription(null);
+            info.setVisibleToUser(false);
+            info.setEnabled(false);
+            info.setClickable(false);
+            info.setLongClickable(false);
+            info.setFocusable(false);
+            for (AccessibilityNodeInfo.AccessibilityAction action : new ArrayList<>(info.getActionList())) {
+                info.removeAction(action);
+            }
+            if (getContentDescription() != null) setContentDescription(null);
+            return;
+        }
         if (isFolderCell() && archivedChatsDrawable != null && SharedConfig.archiveHidden && archivedChatsDrawable.getPullProgress() == 0.0f) {
             info.setVisibleToUser(false);
         } else {
@@ -5791,8 +5861,18 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     @Override
+    public void onInitializeAccessibilityEvent(AccessibilityEvent event) {
+        super.onInitializeAccessibilityEvent(event);
+        if (!isProfileChannelPreviewOwnerCurrent()) clearRetiredProfileChannelAccessibilityEvent(event);
+    }
+
+    @Override
     public void onPopulateAccessibilityEvent(AccessibilityEvent event) {
         super.onPopulateAccessibilityEvent(event);
+        if (!isProfileChannelPreviewOwnerCurrent()) {
+            clearRetiredProfileChannelAccessibilityEvent(event);
+            return;
+        }
         StringBuilder sb = new StringBuilder();
         if (titleOverride != null) {
             sb.append(titleOverride);
@@ -6371,6 +6451,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (!canUseProfileChannelStoryAccount()) {
+            storyParams.reset();
+            return false;
+        }
         if (rightFragmentOpenedProgress == 0 && !isTopic && !isShareToStoryCell && storyParams.checkOnTouchEvent(ev, this)) {
             return true;
         }
@@ -6379,6 +6463,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (!canUseProfileChannelStoryAccount()) {
+            storyParams.reset();
+            return false;
+        }
         if (!isTopic && !isShareToStoryCell && ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
             storyParams.checkOnTouchEvent(ev, this);
         }
@@ -6387,6 +6475,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (!canUseProfileChannelStoryAccount()) {
+            storyParams.reset();
+            return false;
+        }
         if (yumigramBadgeTap.handle(this, event)) return true;
         if (rightFragmentOpenedProgress == 0 && !isTopic && !isShareToStoryCell && storyParams.checkOnTouchEvent(event, this)) {
             return true;

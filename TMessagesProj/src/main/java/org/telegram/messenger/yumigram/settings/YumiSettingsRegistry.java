@@ -45,10 +45,6 @@ public final class YumiSettingsRegistry {
         public final List<String> dockModules;
         public final boolean hasDashboard, hasSpaces;
         public final boolean hasDock;
-        public final boolean hasRetention;
-        public final int deletedRetentionDays;
-        public final boolean hasGhostProfile;
-        public final int ghostMask, ghostDays, ghostStart, ghostEnd;
         public final boolean hasBadgeMotion;
         public final int badgeMotion;
         public final boolean hasEqualizerCurve;
@@ -59,8 +55,6 @@ public final class YumiSettingsRegistry {
                            Map<Integer, Space> spaces, String spaceOwnerFingerprint,
                            List<Integer> spaceOrder, boolean hasSpaces,
                            List<String> dockModules, boolean hasDock,
-                           boolean hasRetention, int deletedRetentionDays,
-                           boolean hasGhostProfile, int ghostMask, int ghostDays, int ghostStart, int ghostEnd,
                            boolean hasBadgeMotion, int badgeMotion, boolean hasEqualizerCurve,
                            Map<Integer, Integer> equalizerCurve) {
             this.toggles = Collections.unmodifiableMap(new LinkedHashMap<>(toggles));
@@ -74,13 +68,6 @@ public final class YumiSettingsRegistry {
             this.hasSpaces = hasSpaces;
             this.dockModules = Collections.unmodifiableList(new ArrayList<>(dockModules));
             this.hasDock = hasDock;
-            this.hasRetention = hasRetention;
-            this.deletedRetentionDays = deletedRetentionDays;
-            this.hasGhostProfile = hasGhostProfile;
-            this.ghostMask = ghostMask;
-            this.ghostDays = ghostDays;
-            this.ghostStart = ghostStart;
-            this.ghostEnd = ghostEnd;
             this.hasBadgeMotion = hasBadgeMotion;
             this.badgeMotion = badgeMotion;
             this.hasEqualizerCurve = hasEqualizerCurve;
@@ -116,25 +103,6 @@ public final class YumiSettingsRegistry {
 
     static {
         ArrayList<Entry> entries = new ArrayList<>();
-        add(entries, R.string.YumiGhostMode, "ghost_mode", "privacy", "ghost mode stealth invisible incognito невидимка невидимкой невидимку невидимке невидимости режим невидимости инкогнито режим призрака режим привида режиму привида тихий режим невидимий",
-                () -> currentGhost().active(), value -> currentGhost().enable(value, 0), false);
-        add(entries, R.string.YumiHideRead, "hide_read", "privacy", "read receipts галочка галочки галочкой галочки прочтение прочитать прочитано скрыть галочки скрытие прочтения отметка отметки о прочтении синие галочки не показывать прочитано не отправлять уведомление о прочтении повідомлення прочитання читання позначати прочитаним позначка приховати прочитане позначки про прочитання сині галочки",
-                () -> currentGhost().has(org.telegram.messenger.yumigram.YumiGhostController.READ), value -> currentGhost().set(org.telegram.messenger.yumigram.YumiGhostController.READ, value), true);
-        add(entries, R.string.YumiHideTyping, "hide_typing", "privacy", "typing typing status печатает печатает ли набор набирает текст пишет сообщение друкує набір тексту пише повідомлення",
-                () -> currentGhost().has(org.telegram.messenger.yumigram.YumiGhostController.TYPING), value -> currentGhost().set(org.telegram.messenger.yumigram.YumiGhostController.TYPING, value), true);
-        add(entries, R.string.YumiHideStoriesSeen, "hide_story_views", "privacy", "stories история просмотр историй історії перегляд історій",
-                () -> currentGhost().has(org.telegram.messenger.yumigram.YumiGhostController.STORY), value -> currentGhost().set(org.telegram.messenger.yumigram.YumiGhostController.STORY, value), true);
-        add(entries, R.string.YumiHideVoiceListen, "hide_voice_listen", "privacy", "voice audio video голосовые прослушивание голосові прослуховування",
-                () -> currentGhost().has(org.telegram.messenger.yumigram.YumiGhostController.VOICE), value -> currentGhost().set(org.telegram.messenger.yumigram.YumiGhostController.VOICE, value), true);
-        add(entries, R.string.YumiStayOffline, "stay_offline", "privacy", "offline online status activity активность статус активности в сети не в сети скрыть онлайн офлайн онлайн видимость невидимый активність статус активності приховати онлайн у мережі не в мережі",
-                () -> currentGhost().has(org.telegram.messenger.yumigram.YumiGhostController.ONLINE), value -> currentGhost().set(org.telegram.messenger.yumigram.YumiGhostController.ONLINE, value), false);
-        add(entries, R.string.YumiAntiDelete, "anti_delete", "privacy", "anti delete deleted messages антиудаление удаленные сообщения видалені повідомлення", YumiConfig::isAntiDeleteEnabled, YumiConfig::setAntiDeleteEnabled, false);
-        add(entries, R.string.YumiSaveDeletedMedia, "save_deleted_media", "privacy", "deleted media архив удаленные фото видео видалені медіа", YumiConfig::isSaveDeletedMediaEnabled, YumiConfig::setSaveDeletedMediaEnabled, false);
-        add(entries, R.string.YumiSaveSecretMedia, "save_secret_media", "privacy", "view once secret media одноразовые медиа фото видео галерея одноразові медіа фото відео галерея исчезающие сообщения зникаючі повідомлення самоуничтожающиеся самознищувані", YumiConfig::isSaveSecretMediaEnabled, YumiConfig::setSaveSecretMediaEnabled, true);
-        add(entries, R.string.YumiArchivePhotos, "gallery_photos", "privacy", "view once media photo photos images picture одноразовые медиа фото фотографии галерея зображення збереження", () -> galleryType(false), value -> setGalleryType(false, value), true);
-        add(entries, R.string.YumiArchiveVideo, "gallery_videos", "privacy", "view once media video videos movie одноразовые медиа видео ролик галерея відео збереження", () -> galleryType(true), value -> setGalleryType(true, value), true);
-        add(entries, R.string.YumiSendSecretMediaRead, "send_secret_media_read", "privacy", "view once read receipt opened notify просмотр одноразовых медиа уведомление прочитано повідомляти про перегляд одноразових медіа", YumiConfig::shouldSendSecretMediaRead, YumiConfig::setSendSecretMediaRead, true);
-        add(entries, R.string.YumiAllowSecretScreenshots, "allow_secret_screenshots", "privacy", "screenshot скриншоты скриншот знімок екрана знімки екрана", YumiConfig::isAllowScreenshotsInSecretMedia, YumiConfig::setAllowScreenshotsInSecretMedia, true);
         add(entries, R.string.YumiAiEnabled, "ai_enabled", "ai", "ai agent copilot gemini chatgpt искусственный интеллект ии агент штучний інтелект помічник нейросеть нейромережа", YumiConfig::isAiEnabled, YumiConfig::setAiEnabled, true);
         add(entries, R.string.YumiAiAgentReadChat, "ai_read_chat", "ai", "read chat context читать чат контекст читати чат контекст", YumiConfig::isAiAgentReadChatEnabled, YumiConfig::setAiAgentReadChatEnabled, true);
         add(entries, R.string.YumiAiAgentReadSettings, "ai_read_settings", "ai", "read settings inspect configuration просмотр настроек чтение параметров читати налаштування перегляд параметрів", YumiConfig::isAiAgentReadSettingsEnabled, YumiConfig::setAiAgentReadSettingsEnabled, true);
@@ -166,19 +134,6 @@ public final class YumiSettingsRegistry {
                 getter, setter, defaultValue));
     }
 
-    private static org.telegram.messenger.yumigram.YumiGhostController currentGhost() {
-        return org.telegram.messenger.yumigram.YumiGhostController.selected();
-    }
-
-    private static boolean galleryType(boolean video) {
-        return new org.telegram.messenger.yumigram.YumiGallery(org.telegram.messenger.UserConfig.selectedAccount).type(video);
-    }
-
-    private static void setGalleryType(boolean video, boolean enabled) {
-        var gallery = new org.telegram.messenger.yumigram.YumiGallery(org.telegram.messenger.UserConfig.selectedAccount);
-        if (gallery.type(video) != enabled) gallery.toggle(video);
-    }
-
     private static android.content.SharedPreferences currentDashboardPreferences() {
         if (ApplicationLoader.applicationContext == null) return null;
         int account = org.telegram.messenger.UserConfig.selectedAccount;
@@ -190,7 +145,56 @@ public final class YumiSettingsRegistry {
     }
 
     private static final List<String> DEFAULT_DOCK_MODULES = Collections.unmodifiableList(
-            java.util.Arrays.asList("AI", "SAVED", "SEARCH", "MUSIC", "COMPOSE", "PRIVACY", "UPDATES", "SETTINGS"));
+            java.util.Arrays.asList("AI", "SAVED", "SEARCH", "MUSIC", "COMPOSE", "UPDATES", "SETTINGS"));
+
+    // Backups before schema 11 can contain retired settings. They are never restored.
+    private static final Set<String> REMOVED_PRIVACY_KEYS = Set.of(
+            "ghost_mode", "hide_read", "hide_typing", "hide_story_views", "hide_voice_listen",
+            "stay_offline", "anti_delete", "save_deleted_media", "save_secret_media",
+            "gallery_photos", "gallery_videos", "send_secret_media_read", "allow_secret_screenshots");
+
+    /** Keep the persisted non-retired IDs; 0 is no longer an available shortcut. */
+    public static int[] normalizeDashboardSlots(int[] requested) {
+        int[] result = new int[3];
+        boolean[] used = new boolean[6];
+        for (int i = 0; i < result.length; i++) {
+            int action = requested[i];
+            if (action > 0 && action < used.length && !used[action]) {
+                result[i] = action;
+                used[action] = true;
+            }
+        }
+        for (int i = 0; i < result.length; i++) {
+            if (result[i] != 0) continue;
+            for (int action = 1; action < used.length; action++) {
+                if (used[action]) continue;
+                result[i] = action;
+                used[action] = true;
+                break;
+            }
+        }
+        return result;
+    }
+
+    public static int[] dashboardSlots(android.content.SharedPreferences prefs) {
+        int[] requested = new int[3];
+        for (int i = 0; i < requested.length; i++)
+            requested[i] = prefs == null ? i + 1 : prefs.getInt("shortcut" + i, i + 1);
+        return normalizeDashboardSlots(requested);
+    }
+
+    public static Set<String> activeDashboardFavorites(Set<String> saved) {
+        Set<String> result = new LinkedHashSet<>();
+        for (Entry entry : ENTRIES) if (saved.contains(entry.key)) result.add(entry.key);
+        return result;
+    }
+
+    private static List<String> activeDockModules(String saved) {
+        LinkedHashSet<String> active = new LinkedHashSet<>();
+        for (String module : saved.split(",", -1))
+            if (DEFAULT_DOCK_MODULES.contains(module)) active.add(module);
+        return active.isEmpty() ? DEFAULT_DOCK_MODULES : new ArrayList<>(active);
+    }
 
     private static android.content.SharedPreferences currentDockPreferences() {
         if (ApplicationLoader.applicationContext == null) return null;
@@ -206,39 +210,23 @@ public final class YumiSettingsRegistry {
         return ENTRIES;
     }
 
-    /** Search-result category shared by Yumigram settings search and Telegram's global settings search. */
+    /** Search-result category shared by Yumigram and Telegram settings search. */
     public static int searchPathTitle(Entry entry) {
-        if (entry == null) return R.string.YumiPrivacyGroup;
-        switch (entry.key) {
-            case "ghost_mode": case "hide_read": case "hide_typing": case "hide_story_views":
-            case "hide_voice_listen": case "stay_offline":
-                return R.string.YumiMenuGhost;
-            case "anti_delete": case "save_deleted_media":
-                return R.string.YumiDeletedArchive;
-            case "save_secret_media": case "gallery_photos": case "gallery_videos":
-            case "send_secret_media_read": case "allow_secret_screenshots":
-                return R.string.YumiSectionSecretMedia;
-            default:
-                return switch (entry.section) {
-                    case "interface" -> R.string.YumiMenuInterface;
-                    case "player" -> R.string.YumiMusicShort;
-                    case "ai" -> R.string.YumiMenuAI;
-                    case "updates" -> R.string.YumiMenuUpdate;
-                    default -> R.string.YumiPrivacyGroup;
-                };
-        }
+        if (entry == null) return R.string.YumiMenuInterface;
+        return switch (entry.section) {
+            case "player" -> R.string.YumiMusicShort;
+            case "ai" -> R.string.YumiMenuAI;
+            case "updates" -> R.string.YumiMenuUpdate;
+            default -> R.string.YumiMenuInterface;
+        };
     }
 
     public static int searchPathIcon(Entry entry) {
-        if (entry == null) return R.drawable.yumi_category_ghost;
         int title = searchPathTitle(entry);
-        if (title == R.string.YumiSectionSecretMedia) return R.drawable.msg_gallery;
-        if (title == R.string.YumiDeletedArchive) return R.drawable.msg_delete;
-        if (title == R.string.YumiMenuInterface) return R.drawable.yumi_category_interface;
         if (title == R.string.YumiMusicShort) return R.drawable.yumi_category_player;
         if (title == R.string.YumiMenuAI) return R.drawable.yumi_category_ai;
         if (title == R.string.YumiMenuUpdate) return R.drawable.yumi_category_update;
-        return R.drawable.yumi_category_ghost;
+        return R.drawable.yumi_category_interface;
     }
 
     /** Stable exact setting keys for AI tool descriptions and other clients. */
@@ -367,17 +355,6 @@ public final class YumiSettingsRegistry {
     private static Entry findByPreference(String key) {
         if (key == null) return null;
         String configKey = switch (key) {
-            case YumiConfig.KEY_GHOST_MODE -> "ghost_mode";
-            case YumiConfig.KEY_HIDE_READ -> "hide_read";
-            case YumiConfig.KEY_HIDE_TYPING -> "hide_typing";
-            case YumiConfig.KEY_HIDE_STORIES_SEEN -> "hide_story_views";
-            case YumiConfig.KEY_HIDE_VOICE_LISTEN -> "hide_voice_listen";
-            case YumiConfig.KEY_STAY_OFFLINE -> "stay_offline";
-            case YumiConfig.KEY_ANTI_DELETE -> "anti_delete";
-            case YumiConfig.KEY_SAVE_DELETED_MEDIA -> "save_deleted_media";
-            case YumiConfig.KEY_SAVE_SECRET_MEDIA -> "save_secret_media";
-            case YumiConfig.KEY_SEND_SECRET_MEDIA_READ -> "send_secret_media_read";
-            case YumiConfig.KEY_ALLOW_SECRET_SCREENSHOTS -> "allow_secret_screenshots";
             case YumiConfig.KEY_AI_ENABLED -> "ai_enabled";
             case YumiConfig.KEY_AI_AGENT_READ_CHAT -> "ai_read_chat";
             case YumiConfig.KEY_AI_AGENT_READ_SETTINGS -> "ai_read_settings";
@@ -472,6 +449,8 @@ public final class YumiSettingsRegistry {
             try {
                 Long.parseLong(part[0]);
                 int title = Integer.parseInt(part[1]);
+                if (title == R.string.YumiMenuGhost || title == R.string.YumiGhostExceptions
+                        || title == R.string.YumiSectionSecretMedia || title == R.string.YumiDeletedRetention) continue;
                 ApplicationLoader.applicationContext.getResources().getResourceName(title);
             }
             catch (NumberFormatException | android.content.res.Resources.NotFoundException ignored) { continue; }
@@ -497,13 +476,7 @@ public final class YumiSettingsRegistry {
     }
 
     private static void recordSettingChange(Entry entry, boolean before, boolean after) {
-        boolean gallerySetting = entry.key.equals("gallery_photos") || entry.key.equals("gallery_videos");
-        // Gallery changes are recorded by YumiGallery.toggle(), and Ghost
-        // profile fields by YumiGhostController. Recording them again here
-        // would create duplicate history rows. Other settings rely on the
-        // shared preferences listener while the settings hub is open.
-        if (!gallerySetting && tracked == null && !isGhostKey(entry.key))
-            recordChange(entry.key, before, after);
+        if (tracked == null) recordChange(entry.key, before, after);
     }
 
     /** Validate and apply a reviewed settings batch as one in-memory transaction. */
@@ -559,11 +532,6 @@ public final class YumiSettingsRegistry {
         return true;
     }
 
-    private static boolean isGhostKey(String key) {
-        return key.equals("ghost_mode") || key.equals("hide_read") || key.equals("hide_typing")
-                || key.equals("hide_story_views") || key.equals("hide_voice_listen") || key.equals("stay_offline");
-    }
-
     private static String badgeMotionLabel(int value) {
         int resource = switch (Math.max(0, Math.min(2, value))) {
             case 0 -> R.string.YumiBadgeStill;
@@ -596,40 +564,10 @@ public final class YumiSettingsRegistry {
         for (Entry entry : ENTRIES) {
             setBoolean(entry.key, defaultValue(entry.key));
         }
-        org.telegram.messenger.yumigram.YumiGhostController.selected().resetConfiguration();
-        new org.telegram.messenger.yumigram.YumiGallery(org.telegram.messenger.UserConfig.selectedAccount)
-                .resetAutoSaveChats();
         if (!changedInterfaceProfiles().isEmpty()) resetInterfaceProfiles();
         resetCurrentSpaces();
-        resetDeletedRetentionDays();
         org.telegram.messenger.yumigram.player.YumiPlayerController.resetSavedCurve();
         resetBadgeMotion();
-    }
-
-    public static boolean hasDeletedRetentionOverride() {
-        if (ApplicationLoader.applicationContext == null) return false;
-        return ApplicationLoader.applicationContext.getSharedPreferences("yumigram_config", Context.MODE_PRIVATE)
-                .contains(YumiConfig.KEY_DELETED_RETENTION_DAYS);
-    }
-
-    public static void resetDeletedRetentionDays() {
-        int before = YumiConfig.getDeletedRetentionDays();
-        YumiConfig.resetDeletedRetentionDays();
-        int after = YumiConfig.getDeletedRetentionDays();
-        recordRetentionChange(before, after);
-    }
-
-    public static synchronized void setDeletedRetentionDays(int days) {
-        int before = YumiConfig.getDeletedRetentionDays();
-        YumiConfig.setDeletedRetentionDays(days);
-        int after = YumiConfig.getDeletedRetentionDays();
-        recordRetentionChange(before, after);
-    }
-
-    private static void recordRetentionChange(int before, int after) {
-        if (before != after) recordNamedChange(R.string.YumiDeletedRetention,
-                YumiLocale.formatString("YumiRetentionDaysValue", R.string.YumiRetentionDaysValue, before),
-                YumiLocale.formatString("YumiRetentionDaysValue", R.string.YumiRetentionDaysValue, after));
     }
 
     public static boolean hasCurrentSpaceOverrides() {
@@ -729,19 +667,7 @@ public final class YumiSettingsRegistry {
         org.json.JSONObject dashboard = new org.json.JSONObject();
         android.content.SharedPreferences home = currentDashboardPreferences();
         org.json.JSONArray shortcuts = new org.json.JSONArray();
-        boolean[] used = new boolean[6];
-        for (int i = 0; i < 3; i++) {
-            int action = home == null ? i : home.getInt("shortcut" + i, i);
-            if (action < 0 || action >= used.length || used[action]) {
-                action = -1;
-                for (int candidate = 0; candidate < used.length; candidate++) {
-                    if (!used[candidate]) { action = candidate; break; }
-                }
-            }
-            if (action < 0) throw new org.json.JSONException("No unique dashboard shortcut available");
-            used[action] = true;
-            shortcuts.put(action);
-        }
+        for (int action : dashboardSlots(home)) shortcuts.put(action);
         org.json.JSONArray favorites = new org.json.JSONArray();
         Set<String> savedFavorites = home == null ? Collections.emptySet()
                 : home.getStringSet("favoriteSettings", Collections.emptySet());
@@ -769,33 +695,14 @@ public final class YumiSettingsRegistry {
         for (Map.Entry<Integer, Integer> band : org.telegram.messenger.yumigram.player.YumiPlayerController.savedCurve().entrySet())
             equalizerCurve.put(Integer.toString(band.getKey()), band.getValue());
         root.put("equalizer_curve", equalizerCurve);
-        root.put("schema", 10);
+        root.put("schema", 11);
         root.put("dashboard", dashboard);
         root.put("spaces", spaces);
         root.put("space_owner", currentSpaceOwnerFingerprint());
         root.put("space_order", spaceOrder);
-        root.put("deleted_retention_days", YumiConfig.getDeletedRetentionDays());
-        org.telegram.messenger.yumigram.YumiGhostController ghost =
-                org.telegram.messenger.yumigram.YumiGhostController.selected();
-        org.json.JSONObject ghostProfile = new org.json.JSONObject();
-        ghostProfile.put("mask", ghost.mask());
-        ghostProfile.put("days", ghost.days());
-        ghostProfile.put("start", ghost.start());
-        ghostProfile.put("end", ghost.end());
-        // Exception dialog IDs are account-local and deliberately not portable.
-        root.put("ghost_profile", ghostProfile);
         android.content.SharedPreferences dock = currentDockPreferences();
-        String[] savedModules = dock == null ? new String[0] : dock.getString("order", "").split(",");
         org.json.JSONArray dockModules = new org.json.JSONArray();
-        if (savedModules.length == 1 && savedModules[0].isEmpty()) {
-            for (String module : DEFAULT_DOCK_MODULES) dockModules.put(module);
-        } else {
-            LinkedHashSet<String> uniqueModules = new LinkedHashSet<>();
-            for (String module : savedModules)
-                if (DEFAULT_DOCK_MODULES.contains(module)) uniqueModules.add(module);
-            for (String module : uniqueModules) dockModules.put(module);
-            if (dockModules.length() == 0) for (String module : DEFAULT_DOCK_MODULES) dockModules.put(module);
-        }
+        for (String module : activeDockModules(dock == null ? "" : dock.getString("order", ""))) dockModules.put(module);
         root.put("action_dock", dockModules);
         android.content.SharedPreferences config = ApplicationLoader.applicationContext == null ? null
                 : ApplicationLoader.applicationContext.getSharedPreferences("yumigram_config", Context.MODE_PRIVATE);
@@ -808,7 +715,7 @@ public final class YumiSettingsRegistry {
         if (json == null || json.length() > 65536) throw new org.json.JSONException("Invalid backup size");
         org.json.JSONObject root = new org.json.JSONObject(json);
         int schema = requireInteger(root, "schema");
-        if (!"yumigram-settings".equals(root.optString("format")) || schema < 1 || schema > 10)
+        if (!"yumigram-settings".equals(root.optString("format")) || schema < 1 || schema > 11)
             throw new org.json.JSONException("Unsupported backup format");
         org.json.JSONObject toggles = root.optJSONObject("toggles");
         if (toggles == null || toggles.length() == 0 || toggles.length() > 64)
@@ -851,7 +758,7 @@ public final class YumiSettingsRegistry {
             org.json.JSONArray shortcuts = dashboard == null ? null : dashboard.optJSONArray("shortcuts");
             org.json.JSONArray savedFavorites = dashboard == null ? null : dashboard.optJSONArray("favorites");
             if (shortcuts == null || shortcuts.length() != 3 || savedFavorites == null
-                    || savedFavorites.length() > ENTRIES.size())
+                    || savedFavorites.length() > ENTRIES.size() + (schema < 11 ? REMOVED_PRIVACY_KEYS.size() : 0))
                 throw new org.json.JSONException("Invalid dashboard settings");
             boolean[] used = new boolean[6];
             for (int i = 0; i < shortcuts.length(); i++) {
@@ -860,15 +767,20 @@ public final class YumiSettingsRegistry {
                 Number number = (Number) value;
                 int action = number.intValue();
                 if (number.doubleValue() != action) throw new org.json.JSONException("Invalid dashboard shortcut");
-                if (action < 0 || action >= used.length || used[action])
+                if (action < (schema >= 11 ? 1 : 0) || action >= used.length || used[action])
                     throw new org.json.JSONException("Invalid dashboard shortcut");
                 used[action] = true;
                 dashboardShortcuts.add(action);
             }
+            int[] migrated = normalizeDashboardSlots(new int[]{dashboardShortcuts.get(0), dashboardShortcuts.get(1), dashboardShortcuts.get(2)});
+            dashboardShortcuts.clear();
+            for (int action : migrated) dashboardShortcuts.add(action);
+            LinkedHashSet<String> allFavorites = new LinkedHashSet<>();
             for (int i = 0; i < savedFavorites.length(); i++) {
                 String key = savedFavorites.getString(i);
-                if (findByKey(key) == null || !favorites.add(key))
+                if (!allFavorites.add(key) || (findByKey(key) == null && !(schema < 11 && REMOVED_PRIVACY_KEYS.contains(key))))
                     throw new org.json.JSONException("Invalid pinned setting");
+                if (findByKey(key) != null) favorites.add(key);
             }
         }
         LinkedHashMap<Integer, BackupData.Space> spaces = new LinkedHashMap<>();
@@ -919,44 +831,22 @@ public final class YumiSettingsRegistry {
             }
             if (ordered.size() != spaces.size()) throw new org.json.JSONException("Incomplete Yumi space order");
         }
-        boolean hasRetention = schema >= 5;
-        int retentionDays = 30;
-        if (hasRetention) {
-            Object rawRetention = root.opt("deleted_retention_days");
-            if (!(rawRetention instanceof Number)) throw new org.json.JSONException("Invalid deleted archive retention");
-            Number number = (Number) rawRetention;
-            retentionDays = number.intValue();
-            if (number.doubleValue() != retentionDays || retentionDays < 1 || retentionDays > 365)
-                throw new org.json.JSONException("Invalid deleted archive retention");
-        }
         ArrayList<String> dockModules = new ArrayList<>();
         boolean hasDock = schema >= 6;
         if (hasDock) {
             org.json.JSONArray savedDock = root.optJSONArray("action_dock");
-            if (savedDock == null || savedDock.length() == 0 || savedDock.length() > DEFAULT_DOCK_MODULES.size())
+            if (savedDock == null || savedDock.length() == 0 || savedDock.length() > DEFAULT_DOCK_MODULES.size() + (schema < 11 ? 1 : 0))
                 throw new org.json.JSONException("Invalid Yumigram action dock");
             LinkedHashSet<String> uniqueModules = new LinkedHashSet<>();
             for (int i = 0; i < savedDock.length(); i++) {
                 Object value = savedDock.get(i);
-                if (!(value instanceof String) || !DEFAULT_DOCK_MODULES.contains(value) || !uniqueModules.add((String) value))
+                if (!(value instanceof String) || (!DEFAULT_DOCK_MODULES.contains(value) && !(schema < 11 && "PRIVACY".equals(value))) || !uniqueModules.add((String) value))
                     throw new org.json.JSONException("Invalid Yumigram action dock module");
-                dockModules.add((String) value);
+                if (DEFAULT_DOCK_MODULES.contains(value)) dockModules.add((String) value);
             }
         }
-        boolean hasGhostProfile = schema >= 7;
-        int ghostMask = 0, ghostDays = 0, ghostStart = 1320, ghostEnd = 480;
-        if (hasGhostProfile) {
-            org.json.JSONObject ghost = root.optJSONObject("ghost_profile");
-            if (ghost == null) throw new org.json.JSONException("Invalid Ghost Mode profile");
-            ghostMask = requireInteger(ghost, "mask");
-            ghostDays = requireInteger(ghost, "days");
-            ghostStart = requireInteger(ghost, "start");
-            ghostEnd = requireInteger(ghost, "end");
-            if (ghostMask < 0 || (ghostMask & ~org.telegram.messenger.yumigram.YumiGhostController.FULL) != 0
-                    || ghostDays < 0 || (ghostDays & ~127) != 0
-                    || ghostStart < 0 || ghostStart > 1439 || ghostEnd < 0 || ghostEnd > 1439)
-                throw new org.json.JSONException("Invalid Ghost Mode profile");
-        }
+        if (hasDock && dockModules.isEmpty()) dockModules.addAll(DEFAULT_DOCK_MODULES);
+        // Legacy retention and ghost-profile payloads are deliberately ignored.
         boolean hasBadgeMotion = schema >= 9;
         int badgeMotion = 2;
         if (hasBadgeMotion) {
@@ -991,8 +881,7 @@ public final class YumiSettingsRegistry {
             }
         }
         return new BackupData(values, profiles, dashboardShortcuts, favorites, schema >= 3,
-                spaces, spaceOwnerFingerprint, spaceOrder, schema >= 4, dockModules, hasDock, hasRetention, retentionDays,
-                hasGhostProfile, ghostMask, ghostDays, ghostStart, ghostEnd, hasBadgeMotion, badgeMotion,
+                spaces, spaceOwnerFingerprint, spaceOrder, schema >= 4, dockModules, hasDock, hasBadgeMotion, badgeMotion,
                 hasEqualizerCurve, equalizerCurve);
     }
 
@@ -1008,15 +897,7 @@ public final class YumiSettingsRegistry {
 
     public static void applyBackup(BackupData backup) {
         if (backup == null) return;
-        Boolean restoredGhostActive = null;
-        if (backup.hasGhostProfile && backup.toggles.containsKey("ghost_mode")) {
-            LinkedHashMap<String, Boolean> nonMasterToggles = new LinkedHashMap<>(backup.toggles);
-            restoredGhostActive = nonMasterToggles.remove("ghost_mode");
-            applyBackup(nonMasterToggles);
-        } else {
-            applyBackup(backup.toggles);
-        }
-        if (backup.hasRetention) setDeletedRetentionDays(backup.deletedRetentionDays);
+        applyBackup(backup.toggles);
         if (backup.hasBadgeMotion && ApplicationLoader.applicationContext != null) {
             android.content.SharedPreferences config = ApplicationLoader.applicationContext
                     .getSharedPreferences("yumigram_config", Context.MODE_PRIVATE);
@@ -1036,15 +917,6 @@ public final class YumiSettingsRegistry {
             String customLabel = YumiLocale.getString(R.string.YumiEqCustom);
             recordNamedChange(R.string.YumiMusicShort, before.isEmpty() ? defaultLabel : customLabel,
                     backup.equalizerCurve.isEmpty() ? defaultLabel : customLabel);
-        }
-        if (backup.hasGhostProfile) {
-            org.telegram.messenger.yumigram.YumiGhostController ghost =
-                    org.telegram.messenger.yumigram.YumiGhostController.selected();
-            ghost.profile(backup.ghostMask);
-            ghost.schedule(backup.ghostDays, backup.ghostStart, backup.ghostEnd);
-            // Set the master last so its deadline is calculated from the imported
-            // schedule, not from the profile that was active before the restore.
-            if (restoredGhostActive != null) ghost.enable(restoredGhostActive, 0);
         }
         InterfaceStyle activeStyle = UiStyleManager.getCurrent();
         String activeBefore = YumiConfig.getUiVariantProfile(activeStyle).toJson();
@@ -1145,8 +1017,7 @@ public final class YumiSettingsRegistry {
         android.content.SharedPreferences dock = currentDockPreferences();
         if (dock == null) return false;
         String saved = dock.getString("order", "");
-        List<String> current = saved.isEmpty() ? DEFAULT_DOCK_MODULES
-                : java.util.Arrays.asList(saved.split(",", -1));
+        List<String> current = activeDockModules(saved);
         return backup.dockModules.equals(current);
     }
 
@@ -1154,14 +1025,6 @@ public final class YumiSettingsRegistry {
         if (backup == null || !backup.hasEqualizerCurve) return true;
         return backup.equalizerCurve.equals(
                 org.telegram.messenger.yumigram.player.YumiPlayerController.savedCurve());
-    }
-
-    public static boolean ghostProfileMatches(BackupData backup) {
-        if (backup == null || !backup.hasGhostProfile) return true;
-        org.telegram.messenger.yumigram.YumiGhostController ghost =
-                org.telegram.messenger.yumigram.YumiGhostController.selected();
-        return ghost.mask() == backup.ghostMask && ghost.days() == backup.ghostDays
-                && (backup.ghostDays == 0 || ghost.start() == backup.ghostStart && ghost.end() == backup.ghostEnd);
     }
 
     public static boolean matches(String query, String terms) {

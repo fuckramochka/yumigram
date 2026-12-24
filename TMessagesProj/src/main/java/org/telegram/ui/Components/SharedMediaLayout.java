@@ -1674,7 +1674,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         } else {
             main_tab = null;
         }
-        if (initialTab == TAB_GIFTS || initialTab == TAB_RECOMMENDED_CHANNELS || initialTab == TAB_SAVED_DIALOGS || initialTab == TAB_COMMON_GROUPS) {
+        final boolean explicitV2Stories = initialTab == TAB_STORIES && parent instanceof ProfileActivity
+                && ((ProfileActivity) parent).isExplicitProfileV2StoriesEntry();
+        if (explicitV2Stories || initialTab == TAB_GIFTS || initialTab == TAB_RECOMMENDED_CHANNELS || initialTab == TAB_SAVED_DIALOGS || initialTab == TAB_COMMON_GROUPS) {
             this.initialTab = initialTab;
         } else if (user != null && user.bot && user.bot_has_main_app && user.bot_can_edit) {
             this.initialTab = TAB_BOT_PREVIEWS;
@@ -3655,7 +3657,24 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             loadFastScrollData(false);
         }
         if (storiesContainer != null && initialStoryAlbumId > 0) {
-            storiesContainer.setInitialTabId(initialStoryAlbumId);
+            if (explicitV2Stories) {
+                final ProfileActivity profile = (ProfileActivity) parent;
+                final int account = profile.getCurrentAccount();
+                final long owner = profile.getUserConfig().getClientUserId();
+                final long dialog = profile.getDialogId();
+                final ProfileStoriesCollectionTabs ownerTabs = storiesContainer;
+                ownerTabs.setGuardedInitialTabId(initialStoryAlbumId, () ->
+                        owner > 0 && profile.isProfileV2AlbumStartupActive()
+                                && profile.getCurrentAccount() == account && UserConfig.selectedAccount == account
+                                && profile.getUserConfig().getClientUserId() == owner && profile.getDialogId() == dialog
+                                && profile.sharedMediaLayout == this && storiesContainer == ownerTabs
+                                && profile.getListView() != null && profile.getListView().isAttachedToWindow()
+                                && isAttachedToWindow() && scrollSlidingTextTabStrip != null
+                                && scrollSlidingTextTabStrip.getCurrentTabId() == TAB_STORIES
+                                && !startedTracking && !tabsAnimationInProgress);
+            } else {
+                storiesContainer.setInitialTabId(initialStoryAlbumId);
+            }
         }
     }
 
@@ -4262,6 +4281,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
             @Override
             public void onUserTabClick(int page) {
+                if (storiesContainer != null) storiesContainer.cancelGuardedInitialAlbumSelection();
                 onUserProfileTabSelected(page);
             }
 
@@ -5469,6 +5489,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (storiesContainer != null && storiesContainer.isReordering()) {
             return false;
         }
+        if (storiesContainer != null) storiesContainer.cancelGuardedInitialAlbumSelection();
 
         updateOptionsSearch();
 

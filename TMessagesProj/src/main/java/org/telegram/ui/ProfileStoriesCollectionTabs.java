@@ -27,6 +27,7 @@ import org.telegram.ui.Components.ViewPagerFixed;
 import org.telegram.ui.Stories.StoriesController;
 
 import java.util.ArrayList;
+import java.util.function.BooleanSupplier;
 
 @SuppressLint("ViewConstructor")
 public class ProfileStoriesCollectionTabs extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
@@ -95,6 +96,7 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
             if (reorderingCollections) {
                 return true;
             }
+            cancelGuardedInitialAlbumSelection();
 
             if (id == -1) {
                 if (delegate != null) {
@@ -107,6 +109,7 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
         tabsView.setOnTabLongClick((albumId, view) -> {
             if (albumId == -1 || albumId == 0 || reorderingCollections)
                 return false;
+            cancelGuardedInitialAlbumSelection();
 
             if (delegate != null) {
                 delegate.onTabAlbumLongClick(view, albumId);
@@ -125,6 +128,50 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
 
 
     int initialAlbumId;
+    private BooleanSupplier guardedInitialAlbumAllowed;
+    private Runnable guardedInitialAlbumSelection;
+
+    // Only resolved V2 profile links opt in. The usual album startup path
+    // remains unchanged for stock/legacy callers.
+    public void setGuardedInitialTabId(int albumId, BooleanSupplier allowed) {
+        cancelGuardedInitialAlbumSelection();
+        initialAlbumId = albumId;
+        guardedInitialAlbumAllowed = allowed;
+        scheduleGuardedInitialAlbumSelection();
+    }
+
+    private void scheduleGuardedInitialAlbumSelection() {
+        if (guardedInitialAlbumAllowed == null || guardedInitialAlbumSelection != null
+                || initialAlbumId <= 0 || !isAttachedToWindow() || adapter.getItemPosition(initialAlbumId) < 0) return;
+        final int albumId = initialAlbumId;
+        final BooleanSupplier allowed = guardedInitialAlbumAllowed;
+        guardedInitialAlbumSelection = new Runnable() {
+            @Override
+            public void run() {
+                if (guardedInitialAlbumSelection != this) return;
+                guardedInitialAlbumSelection = null;
+                // The album list or selected tab can change during this delay.
+                // Never pass -1 to TabsView.scrollToTab.
+                final int position = adapter.getItemPosition(albumId);
+                final boolean valid = initialAlbumId == albumId && guardedInitialAlbumAllowed == allowed
+                        && isAttachedToWindow() && position >= 0 && allowed.getAsBoolean();
+                cancelGuardedInitialAlbumSelection();
+                if (valid) tabsView.scrollToTab(albumId, position);
+            }
+        };
+        AndroidUtilities.runOnUIThread(guardedInitialAlbumSelection, 500);
+    }
+
+    public void cancelGuardedInitialAlbumSelection() {
+        if (guardedInitialAlbumAllowed == null) return;
+        if (guardedInitialAlbumSelection != null) {
+            AndroidUtilities.cancelRunOnUIThread(guardedInitialAlbumSelection);
+            guardedInitialAlbumSelection = null;
+        }
+        guardedInitialAlbumAllowed = null;
+        initialAlbumId = 0;
+    }
+
     public void setInitialTabId(int albumId) {
         final int position = adapter.getItemPosition(albumId);
         if (position != -1) {
@@ -155,10 +202,12 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
         if (visibilityValue == collections.collections.isEmpty() || adapter.canCreateNewAlbum != collections.canCreateNewAlbum()) {
             onCollectionsUpdate();
         }
+        scheduleGuardedInitialAlbumSelection();
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        cancelGuardedInitialAlbumSelection();
         super.onDetachedFromWindow();
         NotificationCenter.getInstance(collections.currentAccount)
             .removeObserver(this, NotificationCenter.storyAlbumsCollectionsUpdate);
@@ -179,7 +228,9 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
         viewPager.fillTabs(true);
         setVisibility(!collections.collections.isEmpty(), true, false);
 
-        if (initialAlbumId > 0) {
+        if (initialAlbumId > 0 && guardedInitialAlbumAllowed != null) {
+            scheduleGuardedInitialAlbumSelection();
+        } else if (initialAlbumId > 0) {
             final int position = adapter.getItemPosition(initialAlbumId);
             if (position != -1) {
                 final int finalAlbumId = initialAlbumId;
@@ -198,6 +249,7 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
     }
 
     public void scrollToAlbumId(int albumId) {
+        cancelGuardedInitialAlbumSelection();
         tabsView.scrollToTab(albumId, adapter.getItemPosition(albumId));
     }
 

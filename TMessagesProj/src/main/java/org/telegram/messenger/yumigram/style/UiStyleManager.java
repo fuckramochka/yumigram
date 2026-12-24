@@ -365,11 +365,6 @@ public final class UiStyleManager {
                 YumiSpacePreferences.discardUnownedLegacyAccount(account);
             }
         }
-        int selectedAccount = org.telegram.messenger.UserConfig.selectedAccount;
-        if (selectedAccount >= 0 && selectedAccount < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT
-                && org.telegram.messenger.UserConfig.getInstance(selectedAccount).isClientActivated()) {
-            org.telegram.messenger.yumigram.YumiGhostController.forAccount(selectedAccount);
-        }
         InterfaceStyle style = YumiConfig.migrateMissingInterfaceStyle(hasExistingAccount);
         migrateLegacySnapshot(style);
         cachedStyle = style;

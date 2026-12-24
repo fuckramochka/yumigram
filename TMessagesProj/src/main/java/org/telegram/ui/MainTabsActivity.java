@@ -500,8 +500,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (composition != null) {
                 composition.configure(view);
                 if (index == INDEX_SETTINGS && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.YUMI) {
-                    View hub = composition.createHub(context, this::showYumiActions,
-                            () -> presentFragment(new YumiGhostSettingsActivity()));
+                    View hub = composition.createHub(context, this::showYumiActions);
                     tabsView.addView(hub);
                     tabsView.setViewVisible(hub, true, false);
                 }

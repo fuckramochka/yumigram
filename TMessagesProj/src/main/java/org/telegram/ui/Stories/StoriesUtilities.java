@@ -1283,6 +1283,12 @@ public class StoriesUtilities {
         Runnable longPressRunnable;
         public View child;
 
+        // Default callers retain their native story loading behavior. Only
+        // an explicitly account-scoped embedded preview opts into ownership.
+        public boolean usesScopedStoryLoadContinuation() { return false; }
+        public boolean isStoryLoadOwnerCurrent(int account) { return true; }
+        public boolean canContinueStoryLoad(int account, boolean canceled) { return true; }
+
         public boolean isAvatarClickable(long dialogId, TLRPC.Chat chat, TLRPC.User user) {
             return false;
         }
@@ -1458,9 +1464,31 @@ public class StoriesUtilities {
 
         boolean canceled;
         int reqId;
+        private boolean scopedStoryOpened;
+
+        private boolean canContinue(AvatarStoryParams owner) {
+            return !owner.usesScopedStoryLoadContinuation()
+                    || owner.operation == this && owner.canContinueStoryLoad(currentAccount, canceled);
+        }
+
+        private void finishScopedLoad(AvatarStoryParams owner, StoriesController storiesController) {
+            if (!owner.usesScopedStoryLoadContinuation()) return;
+            // A newer request for this holder owns its loading flag.
+            if (owner.operation != null && owner.operation != this) return;
+            if (owner.operation == this) owner.operation = null;
+            if (owner.isStoryLoadOwnerCurrent(currentAccount)) {
+                storiesController.setLoading(dialogId, false);
+                view.invalidate();
+            }
+        }
 
         void load(long dialogId, View view, AvatarStoryParams params) {
             currentAccount = UserConfig.selectedAccount;
+            if (params.usesScopedStoryLoadContinuation()) {
+                if (!params.canContinueStoryLoad(currentAccount, canceled)) return;
+                if (params.operation != null && params.operation != this) params.operation.cancel();
+                params.operation = this;
+            }
             this.dialogId = dialogId;
             this.params = params;
             this.view = view;
@@ -1473,6 +1501,10 @@ public class StoriesUtilities {
             TL_stories.TL_stories_getPeerStories req = new TL_stories.TL_stories_getPeerStories();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                if (!canContinue(params)) {
+                    finishScopedLoad(params, storiesController);
+                    return;
+                }
                 boolean openned = false;
                 boolean finished = true;
                 if (response != null) {
@@ -1484,9 +1516,19 @@ public class StoriesUtilities {
                         MessagesController.getInstance(currentAccount).getStoriesController().putStories(dialogId, stories);
                         finished = false;
                         ensureStoryFileLoaded(stories, () -> {
+                            if (params.usesScopedStoryLoadContinuation() && scopedStoryOpened) return;
+                            if (!canContinue(params)) {
+                                finishScopedLoad(params, storiesController);
+                                return;
+                            }
+                            if (params.usesScopedStoryLoadContinuation()) scopedStoryOpened = true;
                             AndroidUtilities.runOnUIThread(() -> {
-                                view.invalidate();
-                                MessagesController.getInstance(currentAccount).getStoriesController().setLoading(dialogId, false);
+                                if (params.usesScopedStoryLoadContinuation()) {
+                                    finishScopedLoad(params, storiesController);
+                                } else {
+                                    view.invalidate();
+                                    MessagesController.getInstance(currentAccount).getStoriesController().setLoading(dialogId, false);
+                                }
                             }, 500);
                             params.openStory(dialogId, null);
                         });
@@ -1513,15 +1555,33 @@ public class StoriesUtilities {
                 }
 
                 if (finished) {
-                    view.invalidate();
-                    MessagesController.getInstance(currentAccount).getStoriesController().setLoading(dialogId, false);
+                    if (params.usesScopedStoryLoadContinuation()) {
+                        finishScopedLoad(params, storiesController);
+                    } else {
+                        view.invalidate();
+                        MessagesController.getInstance(currentAccount).getStoriesController().setLoading(dialogId, false);
+                    }
                 }
             }));
         }
 
         void cancel() {
-            ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, false);
-            canceled = true;
+            final AvatarStoryParams owner = params;
+            if (owner != null && owner.usesScopedStoryLoadContinuation()) {
+                canceled = true;
+                if (owner.isStoryLoadOwnerCurrent(currentAccount)) {
+                    ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, false);
+                }
+                // The retired owner's slot must not receive a loading update.
+                if (owner.isStoryLoadOwnerCurrent(currentAccount)) {
+                    finishScopedLoad(owner, MessagesController.getInstance(currentAccount).getStoriesController());
+                } else if (owner.operation == this) {
+                    owner.operation = null;
+                }
+            } else {
+                ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, false);
+                canceled = true;
+            }
             params = null;
         }
     }

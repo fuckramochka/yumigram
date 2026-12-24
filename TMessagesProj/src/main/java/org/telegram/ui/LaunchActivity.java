@@ -1238,7 +1238,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         UserConfig.selectedAccount = account;
         ProfileTabPreferences.prewarm(account);
         UserConfig.getInstance(0).saveConfig(false);
-        YumiGhostTileService.requestRefresh(this);
 
         checkCurrentAccount();
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.activeAccountChanged, account);

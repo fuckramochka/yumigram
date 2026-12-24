@@ -36,7 +36,6 @@ import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
 
 public class YumiSettingsActivity extends UniversalFragment implements org.telegram.messenger.NotificationCenter.NotificationCenterDelegate, MainTabsActivity.TabFragmentDelegate {
 
-    private static final int ID_MENU_GHOST = 1;
     private static final int ID_MENU_AI = 2;
     private static final int ID_MENU_INTERFACE = 3;
     private static final int ID_MENU_UPDATE = 4;
@@ -53,7 +52,6 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     private static final int ID_DIAGNOSTICS = 11;
     private static final int ID_HISTORY = 12, ID_RESET = 13, ID_BACKUPS = 14;
     private static final int ID_MENU_FAVORITES = 15;
-    private static final int ID_ARCHIVE = 9, ID_MEDIA = 10;
     private static final int REQUEST_EXPORT_BACKUP = 5510, REQUEST_IMPORT_BACKUP = 5511;
     private String settingsQuery = "";
     private String pendingBackup;
@@ -227,9 +225,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         boolean searching = !settingsQuery.trim().isEmpty();
         if (searching) {
             var results = YumiSettingsRegistry.search(settingsQuery);
-            for (String section : new String[]{"privacy","interface","player","ai","updates"}) {
+            for (String section : new String[]{"interface","player","ai","updates"}) {
                 int label = switch (section) {
-                    case "privacy" -> R.string.YumiPrivacyGroup;
                     case "interface" -> R.string.YumiMenuInterface;
                     case "player" -> R.string.YumiMusicShort;
                     case "ai" -> R.string.YumiMenuAI;
@@ -252,17 +249,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             }
         } else {
             items.add(UItem.asCustom(dashboard));
-            addResettableHeader(items, getString(R.string.YumiPrivacyGroup), "privacy");
         }
-        if (matches("ghost privacy stealth temporary timer profile presets приватність расписание розклад исключения винятки таймер временно временный профили профіль тимчасово таймер retention deleted retention storage срок хранения хранить архив зберігання термін", R.string.YumiSectionGhost)) {
-            var profile = org.telegram.messenger.yumigram.YumiGhostController.forAccount(currentAccount);
-            items.add(UItem.asButton(ID_MENU_GHOST, R.drawable.yumi_category_ghost, getString(R.string.YumiSectionGhost),
-                    profile.active() ? Integer.bitCount(profile.mask()) + " / 5" : getString(R.string.YumiOff)));
-        }
-        if (matches("archive deleted messages deleted archive search удаленные сообщения архив поиск видалені повідомлення архів пошук", R.string.YumiDeletedArchive))
-            items.add(UItem.asButton(ID_ARCHIVE, R.drawable.msg_delete, getString(R.string.YumiDeletedArchive)));
-        if (matches("secret view once gallery storage occupied space used size auto autosave automatic save selected chats галерея место занято автосохранение автозбереження місце сховище", R.string.YumiSectionSecretMedia))
-            items.add(UItem.asButton(ID_MEDIA, R.drawable.msg_gallery, getString(R.string.YumiSectionSecretMedia)));
         if (!searching) addResettableHeader(items, getString(R.string.YumiPersonalGroup), "personalization");
         if (matches("interface style glass pixel yumi design theme density text size avatar profile message shape дизайн интерфейс стиль щільність розмір профіль аватар", R.string.YumiMenuInterface))
             items.add(UItem.asButton(ID_MENU_INTERFACE, R.drawable.yumi_category_interface, getString(R.string.YumiMenuInterface), YumiDashboard.style()));
@@ -415,18 +402,6 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         return true;
     }
 
-    private boolean appendGhostResetPreview(StringBuilder preview) {
-        boolean changed = org.telegram.messenger.yumigram.YumiGhostController.selected().hasResettableConfiguration();
-        if (changed) preview.append(getString(R.string.YumiResetGhostChange)).append('\n');
-        return changed;
-    }
-
-    private boolean appendGalleryRulesResetPreview(StringBuilder preview) {
-        boolean changed = new org.telegram.messenger.yumigram.YumiGallery(currentAccount).hasAutoSaveChats();
-        if (changed) preview.append(getString(R.string.YumiResetGalleryRulesChange)).append('\n');
-        return changed;
-    }
-
     boolean isSettingsAccountCurrent() {
         return settingsOwner != 0 && currentAccount >= 0
                 && currentAccount < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT
@@ -442,12 +417,6 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         boolean dockChanged = "personalization".equals(scope)
                 && YumiActionDock.hasCustomPreferences(getParentActivity(), currentAccount);
         boolean spacesChanged = "personalization".equals(scope) && YumiSettingsRegistry.hasCurrentSpaceOverrides();
-        boolean retentionChanged = "privacy".equals(scope)
-                && YumiConfig.getDeletedRetentionDays() != 30;
-        boolean ghostScheduleChanged = "privacy".equals(scope)
-                && org.telegram.messenger.yumigram.YumiGhostController.selected().hasResettableConfiguration();
-        boolean galleryRulesChanged = "privacy".equals(scope)
-                && new org.telegram.messenger.yumigram.YumiGallery(currentAccount).hasAutoSaveChats();
         boolean badgeMotionChanged = "personalization".equals(scope)
                 && YumiSettingsRegistry.getBadgeMotion() != 2;
         boolean equalizerCurveChanged = "personalization".equals(scope)
@@ -467,13 +436,9 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (dashboardChanged) appendDashboardResetPreview(preview);
         if (dockChanged) appendDockResetPreview(preview);
         if (spacesChanged) appendSpaceResetPreview(preview);
-        if (retentionChanged) preview.append(YumiLocale.formatString("YumiBackupRetentionWillUpdate",
-                R.string.YumiBackupRetentionWillUpdate, YumiConfig.getDeletedRetentionDays(), 30)).append('\n');
-        if (ghostScheduleChanged) preview.append(getString(R.string.YumiResetGhostChange)).append('\n');
-        if (galleryRulesChanged) preview.append(getString(R.string.YumiResetGalleryRulesChange)).append('\n');
         if (badgeMotionChanged) appendBadgeMotionResetPreview(preview);
         if (equalizerCurveChanged) preview.append(getString(R.string.YumiResetEqualizerChange)).append('\n');
-        if (changes.isEmpty() && profiles.isEmpty() && !dashboardChanged && !dockChanged && !spacesChanged && !retentionChanged && !ghostScheduleChanged && !galleryRulesChanged && !badgeMotionChanged && !equalizerCurveChanged) {
+        if (changes.isEmpty() && profiles.isEmpty() && !dashboardChanged && !dockChanged && !spacesChanged && !badgeMotionChanged && !equalizerCurveChanged) {
             showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
                     .setTitle(getString(R.string.YumiResetSection)).setMessage(getString(R.string.YumiResetNoChanges))
                     .setPositiveButton(getString(R.string.OK), null).create());
@@ -490,11 +455,6 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     if (dashboardChanged && dashboard != null) dashboard.resetPreferences();
                     if (dockChanged) YumiActionDock.resetPreferences(getParentActivity(), currentAccount);
                     if (spacesChanged) YumiSettingsRegistry.resetCurrentSpaces();
-                    if (retentionChanged) YumiSettingsRegistry.resetDeletedRetentionDays();
-                    if (ghostScheduleChanged)
-                        org.telegram.messenger.yumigram.YumiGhostController.selected().resetConfiguration();
-                    if (galleryRulesChanged)
-                        new org.telegram.messenger.yumigram.YumiGallery(currentAccount).resetAutoSaveChats();
                     if (badgeMotionChanged) YumiSettingsRegistry.resetBadgeMotion();
                     if (equalizerCurveChanged)
                         org.telegram.messenger.yumigram.player.YumiPlayerController.resetSavedCurve();
@@ -516,7 +476,6 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     void openShortcut(int action, View host) {
         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
         switch (action) {
-            case 0 -> presentFragment(new YumiGhostSettingsActivity());
             case 1 -> presentFragment(new YumiAiSettingsActivity());
             case 2 -> presentFragment(new YumiInterfaceSettingsActivity());
             case 3 -> presentFragment(new YumiPlayerSettingsActivity());
@@ -549,17 +508,16 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             }
         }
         YumiSettingsPage page = switch (section) {
-            case "privacy" -> new YumiGhostSettingsActivity(targetQuery);
+            case "privacy" -> null;
             case "interface" -> new YumiInterfaceSettingsActivity(targetQuery);
             case "ai" -> new YumiAiSettingsActivity();
             case "player" -> new YumiPlayerSettingsActivity();
             default -> new YumiUpdateActivity();
         };
+        if (page == null) return null;
         page.searchTitle = title;
         if (targetQuery.isEmpty() && page instanceof YumiInterfaceSettingsActivity)
             page.searchItemId = YumiInterfaceSettingsActivity.searchItemIdForHistoryTitle(title);
-        if (!targetKey.isEmpty() && page instanceof YumiGhostSettingsActivity)
-            page.searchItemId = YumiGhostSettingsActivity.searchItemIdForSetting(targetKey);
         if (!android.text.TextUtils.isEmpty(targetQuery) && page instanceof YumiAiSettingsActivity)
             page.searchItemId = YumiAiSettingsActivity.searchItemIdForQuery(targetQuery);
         else if (!targetKey.isEmpty() && page instanceof YumiInterfaceSettingsActivity)
@@ -577,7 +535,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
     private void openTarget(String section, int title, String query) {
         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
-        presentFragment(pageForSearch(section, title, query));
+        YumiSettingsPage page = pageForSearch(section, title, query);
+        if (page != null) presentFragment(page);
     }
 
     private void updateSettingsList() {
@@ -624,15 +583,9 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                             boolean dashboardChanged = appendDashboardResetPreview(preview);
                             boolean dockChanged = appendDockResetPreview(preview);
                             appendSpaceResetPreview(preview);
-                            appendGhostResetPreview(preview);
-                            appendGalleryRulesResetPreview(preview);
                             appendBadgeMotionResetPreview(preview);
                             if (org.telegram.messenger.yumigram.player.YumiPlayerController.hasSavedCurve())
                                 preview.append(getString(R.string.YumiResetEqualizerChange)).append('\n');
-                            if (YumiSettingsRegistry.hasDeletedRetentionOverride()
-                                    && YumiConfig.getDeletedRetentionDays() != 30)
-                                preview.append(YumiLocale.formatString("YumiBackupRetentionWillUpdate",
-                                        R.string.YumiBackupRetentionWillUpdate, YumiConfig.getDeletedRetentionDays(), 30)).append('\n');
                             if (preview.length() == 0) {
                                 showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
                                         .setTitle(getString(R.string.YumiResetAll))
@@ -663,15 +616,6 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                         .setItems(new String[]{getString(R.string.YumiBackupExport), getString(R.string.YumiBackupImport)}, (d, index) -> {
                             if (index == 0) beginBackupExport(); else beginBackupImport();
                         }).create());
-                break;
-            case ID_ARCHIVE:
-                presentFragment(new YumiDeletedArchiveActivity());
-                break;
-            case ID_MEDIA:
-                presentFragment(new YumiGhostSettingsActivity(settingsQuery));
-                break;
-            case ID_MENU_GHOST:
-                presentFragment(new YumiGhostSettingsActivity(settingsQuery));
                 break;
             case ID_MENU_AI:
             {
@@ -832,9 +776,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
     private void openNamedHistoryTarget(int title, String details) {
         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
-        if (title == R.string.YumiDeletedRetention || title == R.string.YumiSectionSecretMedia) {
-            openTarget("privacy", title, "");
-        } else if (title == R.string.YumigramBadgeTitle || title == R.string.YumiQuickAccess
+        if (title == R.string.YumigramBadgeTitle || title == R.string.YumiQuickAccess
                 || title == R.string.YumiStyleShort || title == R.string.YumiStyleTitle
                 || title == R.string.YumiMenuInterface || title == R.string.YumiSpacesTitle
                 || title == R.string.YumiChatListDensity || title == R.string.YumiInterfaceTextSize
@@ -991,11 +933,6 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (backup.hasSpaces && !YumiSettingsRegistry.spacesMatch(backup))
             changes.append(getString(R.string.YumiSpacesTitle)).append('\n');
         final boolean spacesAccountMismatch = backup.hasSpaces && !YumiSettingsRegistry.spaceOwnerMatchesCurrent(backup);
-        if (backup.hasRetention && backup.deletedRetentionDays != YumiConfig.getDeletedRetentionDays())
-            changes.append(YumiLocale.formatString("YumiBackupRetentionWillUpdate", R.string.YumiBackupRetentionWillUpdate,
-                    YumiConfig.getDeletedRetentionDays(), backup.deletedRetentionDays)).append('\n');
-        if (backup.hasGhostProfile && !YumiSettingsRegistry.ghostProfileMatches(backup))
-            changes.append(getString(R.string.YumiBackupGhostWillUpdate)).append('\n');
         if (backup.hasBadgeMotion && currentBadgeMotion() != backup.badgeMotion)
             changes.append(YumiLocale.formatString("YumiBackupBadgeMotionWillUpdate",
                     R.string.YumiBackupBadgeMotionWillUpdate,

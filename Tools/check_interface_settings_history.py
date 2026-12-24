@@ -21,7 +21,6 @@ public class CASE {
    static InterfaceStyle getCurrent(){return current;}
  }
  static class YumiSettingsPage {int searchItemId,searchTitle;}
- static class YumiGhostSettingsActivity extends YumiSettingsPage {YumiGhostSettingsActivity(String q){} static int searchItemIdForSetting(String s){return 0;}}
  static class YumiInterfaceSettingsActivity extends YumiSettingsPage {
    YumiInterfaceSettingsActivity(String q){}
    static int searchItemIdForSetting(String s){return 0;}
@@ -65,7 +64,8 @@ public class CASE {
    run("interface",R.string.YumiInterfaceTextSize,"", YumiInterfaceSettingsActivity.ID_TEXT_SCALE_COMPACT);
    run("interface",R.string.YumiReducedMotion,"",0);
    run("interface",R.string.YumiInterfaceTextSize,"font",0);
-   run("privacy",R.string.YumiInterfaceTextSize,"",0);
+   if(pageForSearch("privacy", R.string.YumiInterfaceTextSize,"")!=null)
+      throw new AssertionError("retired privacy page must not route to unrelated settings");
    var history=new CASE();
    for (var style : List.of(InterfaceStyle.YUMI,InterfaceStyle.MD3_PIXEL,InterfaceStyle.LIQUID_GLASS_IOS)) {
      UiStyleManager.current=style;

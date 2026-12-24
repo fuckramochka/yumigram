@@ -18,7 +18,7 @@ helper = re.search(r"    static int searchFallbackItemId\(int id\) \{[^}]+\}", i
 t="""
 import java.util.*;
 public class CASE {
- static class R {static class string {static final int YumiSaveDeletedMedia=1,YumiAntiDelete=2,YumiSpotifyDynamicColor=3,YumiSpotifyPlayer=4;}}
+ static class R {static class string {static final int YumiSpotifyDynamicColor=3,YumiSpotifyPlayer=4;}}
  static class AndroidUtilities {static int dp(int n){return n;}}
  static class ListView {
    Object adapter=new Object(); Layout layoutManager=new Layout(); int highlighted=-1;

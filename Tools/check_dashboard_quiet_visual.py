@@ -44,4 +44,4 @@ if len(sys.argv) > 2:
     ]:
         assert between(before,a,b) == between(now,a,b), f"unexpected change to {a.strip()}"
     assert re.findall(r"^import com\..*;", now, re.M) == re.findall(r"^import com\..*;", before, re.M)
-print("PASS: Yumi-only visual treatment, 56/48 dp and actual focus/RTL wiring; old navigation, saved slots, updater/Now Playing unchanged")
+print("PASS: Yumi-only visual treatment, 56/48 dp and actual focus/RTL wiring; surviving navigation, updater/Now Playing preserved (retired-slot migration covered separately)")

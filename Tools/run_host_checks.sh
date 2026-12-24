@@ -39,9 +39,13 @@ python3 Tools/check_interface_settings_search.py
 python3 Tools/check_interface_settings_history.py
 python3 Tools/check_yumi_client_entry.py
 python3 Tools/check_dashboard_quiet_visual.py
-python3 Tools/check_ghost_presentation.py
-python3 Tools/check_archive_index_scope.py TMessagesProj/src/main/java/org/telegram/ui/YumiDeletedArchiveActivity.java
-python3 Tools/check_archive_index_wiring.py TMessagesProj/src/main/java/org/telegram/ui/YumiDeletedArchiveActivity.java
+# Retired custom privacy features: synthetic native semantics and old-settings
+# migration, no app data, media or live requests.
+python3 Tools/check_removed_privacy_native.py
+python3 Tools/check_removed_privacy_storage.py
+python3 Tools/check_removed_privacy_settings.py
+python3 Tools/profile-tests/check_removed_ghost_runtime.py
+python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py
 bash Tools/svg-tests/run.sh
 bash Tools/updater-tests/run.sh

@@ -62,8 +62,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
     private String[] components() {
         return new String[]{getString(R.string.YumiLogAll), getString(R.string.YumiLogApp),
                 getString(R.string.YumiMenuUpdate), getString(R.string.YumiMenuAI),
-                getString(R.string.YumiMusicShort), getString(R.string.YumiSectionPlugins),
-                getString(R.string.YumiSectionSecretMedia)};
+                getString(R.string.YumiMusicShort), getString(R.string.YumiSectionPlugins)};
     }
 
     private String eventName(YumiDiagnostics.Event event) {
@@ -95,9 +94,6 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             case SLEEP_TIMER_FINISHED: resource = R.string.YumiEventSleepTimerFinished; break;
             case SLEEP_TIMER_FAILED: resource = R.string.YumiEventSleepTimerFailed; break;
             case PLUGIN_ERROR: resource = R.string.YumiEventPluginError; break;
-            case MEDIA_EXPORT_SUCCEEDED: resource = R.string.YumiEventMediaExported; break;
-            case MEDIA_EXPORT_FAILED: resource = R.string.YumiEventMediaExportFailed; break;
-            case MEDIA_EXPORT_DENIED: resource = R.string.YumiEventMediaExportDenied; break;
             default: resource = R.string.YumiLogInfo;
         }
         return getString(resource);
@@ -134,6 +130,9 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         int found = 0;
         for (int i = rows.size()-1; i >= 0; i--) {
             var row = rows.get(i);
+            // Former view-once export diagnostics are not a live feature.
+            // Keep persisted historical data untouched, but do not display it.
+            if (row.event.component == Component.MEDIA) continue;
             int group = row.event.component.ordinal()+1;
             if (row.time < cutoff || errors && !row.event.error || category != 0 && category != group) continue;
             String line = format.format(new Date(row.time)) + " · " + names[group] + "\n"

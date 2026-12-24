@@ -41,10 +41,17 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
 
     private final Theme.ResourcesProvider resourcesProvider;
     private final LoadingDrawable thumbDrawable;
+    private boolean profileV2Layout, profileV2HasMap, profileV2Rtl;
+    private Paint profileV2DividerPaint;
+    private float profileV2Density;
 
     @Override
     public void updateColors() {
         try {
+            if (profileV2Layout && textView1 != null && textView2 != null) {
+                textView1.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+                textView2.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+            }
             if (thumbDrawable != null) {
                 final int color = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
                 thumbDrawable.setColors(
@@ -103,11 +110,66 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
         return who == thumbDrawable || super.verifyDrawable(who);
     }
 
+    /** Profile V2 information-card presentation; ordinary settings/location rows stay unchanged. */
+    public void setProfileV2Layout() {
+        if (profileV2Layout) return;
+        profileV2Layout = true;
+        profileV2DividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        // The iOS card places the small location label before the full address.
+        final LinearLayout.LayoutParams labelParams = (LinearLayout.LayoutParams) textView2.getLayoutParams();
+        removeView(textView2);
+        addView(textView2, 0, labelParams);
+        textView1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        textView2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        setMinimumHeight(dp(64));
+        applyProfileV2Geometry();
+        updateColors();
+    }
+
+    private static boolean hasProfileV2Map(TLRPC.TL_businessLocation value) {
+        return value != null && value.geo_point != null && !(value.geo_point instanceof TLRPC.TL_geoPointEmpty);
+    }
+
+    private static int profileV2TrailingInsetDp(boolean hasMap) {
+        // Keep the stock 44dp map thumbnail and a safe 8dp gap.
+        return hasMap ? 16 + 44 + 8 : 16;
+    }
+
+    private void applyProfileV2Geometry() {
+        profileV2Rtl = LocaleController.isRTL;
+        profileV2Density = AndroidUtilities.density;
+        final int leading = dp(16), trailing = dp(profileV2TrailingInsetDp(profileV2HasMap));
+        final int gravity = profileV2Rtl ? Gravity.RIGHT : Gravity.LEFT;
+        textView1.setGravity(gravity);
+        textView2.setGravity(gravity);
+        final LinearLayout.LayoutParams title = (LinearLayout.LayoutParams) textView2.getLayoutParams();
+        final LinearLayout.LayoutParams address = (LinearLayout.LayoutParams) textView1.getLayoutParams();
+        title.setMargins(profileV2Rtl ? trailing : leading, dp(11),
+                profileV2Rtl ? leading : trailing, 0);
+        address.setMargins(profileV2Rtl ? trailing : leading, dp(3),
+                profileV2Rtl ? leading : trailing, dp(10));
+        textView2.setLayoutParams(title);
+        textView1.setLayoutParams(address);
+    }
+
     private boolean needDivider;
     public void set(TLRPC.TL_businessLocation value, boolean divider) {
+        if (profileV2Layout) {
+            final boolean hasMap = hasProfileV2Map(value);
+            if (profileV2HasMap != hasMap || profileV2Rtl != LocaleController.isRTL
+                    || profileV2Density != AndroidUtilities.density) {
+                profileV2HasMap = hasMap;
+                applyProfileV2Geometry();
+            }
+            textView2.setText(LocaleController.getString(R.string.BusinessProfileLocation));
+            if (value == null) {
+                textView1.setText(null);
+                imageReceiver.setImageBitmap((Drawable) null);
+            }
+        }
         if (value != null) {
             textView1.setText(value.address);
-            if (value.geo_point != null) {
+            if (profileV2Layout ? profileV2HasMap : value.geo_point != null) {
                 final int scale = Math.min(2, (int) Math.ceil(AndroidUtilities.density));
                 imageReceiver.setImage(ImageLocation.getForWebFile(WebFile.createWithGeoPoint(value.geo_point, dp(44), dp(44), 15, scale)), "44_44", thumbDrawable, 0, null, null, 0);
             } else {
@@ -116,30 +178,44 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
         }
 
         needDivider = divider;
-        setPadding(0, 0, 0, needDivider ? 1 : 0);
+        setPadding(0, 0, 0, profileV2Layout ? 0 : needDivider ? 1 : 0);
         invalidate();
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
-        imageReceiver.setImageCoords(
-            LocaleController.isRTL ? dp(16) : getWidth() - dp(44 + 16),
-            dp(8),
-            dp(44), dp(44)
-        );
-        imageReceiver.draw(canvas);
+        if (!profileV2Layout || profileV2HasMap) {
+            imageReceiver.setImageCoords(
+                LocaleController.isRTL ? dp(16) : getWidth() - dp(44 + 16),
+                dp(profileV2Layout ? 11 : 8),
+                dp(44), dp(44)
+            );
+            imageReceiver.draw(canvas);
+        }
 
         super.onDraw(canvas);
 
         if (needDivider) {
             Paint dividerPaint = Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider);
             if (dividerPaint == null) dividerPaint = Theme.dividerPaint;
-            canvas.drawRect(dp(LocaleController.isRTL ? 0 : 21.33f), getMeasuredHeight() - 1, getWidth() - dp(LocaleController.isRTL ? 21.33f : 0), getMeasuredHeight(), dividerPaint);
+            if (profileV2Layout) {
+                // Match the inner 0.66dp card separator without touching shared Paint.
+                profileV2DividerPaint.setColor(dividerPaint.getColor());
+                canvas.drawRect(dp(16), getMeasuredHeight() - AndroidUtilities.dpf2(.66f),
+                        getWidth() - dp(16), getMeasuredHeight(), profileV2DividerPaint);
+            } else {
+                canvas.drawRect(dp(LocaleController.isRTL ? 0 : 21.33f), getMeasuredHeight() - 1,
+                        getWidth() - dp(LocaleController.isRTL ? 21.33f : 0), getMeasuredHeight(), dividerPaint);
+            }
         }
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (profileV2Layout && (profileV2Rtl != LocaleController.isRTL
+                || profileV2Density != AndroidUtilities.density)) {
+            applyProfileV2Geometry();
+        }
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), heightMeasureSpec);
     }
 

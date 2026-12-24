@@ -354,7 +354,11 @@ public class UserObject {
     }
 
     public static boolean areGiftsDisabled(TLRPC.UserFull userFull) {
-        if (userFull != null && userFull.id == UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId())
+        return areGiftsDisabled(userFull, UserConfig.selectedAccount);
+    }
+
+    public static boolean areGiftsDisabled(TLRPC.UserFull userFull, int account) {
+        if (userFull != null && userFull.id == UserConfig.getInstance(account).getClientUserId())
             return false;
         return userFull != null && userFull.disallowed_stargifts != null && (
             userFull.disallowed_stargifts.disallow_limited_stargifts &&

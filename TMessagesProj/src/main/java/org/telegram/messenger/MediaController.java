@@ -6289,25 +6289,6 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     public static void saveFile(String fullPath, Context context, final int type, final String name, final String mime,
                                 final Utilities.Callback<Uri> onSaved, boolean showProgress,
                                 final Utilities.Callback<Boolean> onFinished) {
-        saveFile(fullPath, context, type, name, mime, onSaved, showProgress, onFinished, false);
-    }
-
-    /** Export app-owned media after the caller has applied the message's export policy. */
-    public static void saveTrustedAppMediaFile(String fullPath, Context context, final int type,
-                                               final Utilities.Callback<Boolean> onFinished) {
-        saveFile(fullPath, context, type, null, null, null, true, onFinished, true);
-    }
-
-    public static void saveTrustedAppMediaFile(String fullPath, Context context, final int type,
-                                               final Utilities.Callback<Uri> onSaved,
-                                               final Utilities.Callback<Boolean> onFinished) {
-        saveFile(fullPath, context, type, null, null, onSaved, true, onFinished, true);
-    }
-
-    /** Trusted app-owned media may be copied out when its caller has already checked export policy. */
-    private static void saveFile(String fullPath, Context context, final int type, final String name, final String mime,
-                                 final Utilities.Callback<Uri> onSaved, boolean showProgress,
-                                 final Utilities.Callback<Boolean> onFinished, boolean allowInternalSource) {
         if (fullPath == null || context == null) {
             if (onFinished != null) AndroidUtilities.runOnUIThread(() -> onFinished.run(false));
             return;
@@ -6316,7 +6297,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         File file = null;
         if (!TextUtils.isEmpty(fullPath)) {
             file = new File(fullPath);
-            if (!file.exists() || !allowInternalSource && AndroidUtilities.isInternalUri(Uri.fromFile(file))) {
+            if (!file.exists() || AndroidUtilities.isInternalUri(Uri.fromFile(file))) {
                 file = null;
             }
         }
@@ -6363,12 +6344,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         File destFile;
                         if (type == 0) {
                             destFile = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                                    allowInternalSource ? "Yumigram" : "Telegram");
+                                    "Telegram");
                             destFile.mkdirs();
                             destFile = new File(destFile, AndroidUtilities.generateFileName(0, FileLoader.getFileExtension(sourceFile)));
                         } else if (type == 1) {
                             destFile = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                                    allowInternalSource ? "Yumigram" : "Telegram");
+                                    "Telegram");
                             destFile.mkdirs();
                             destFile = new File(destFile, AndroidUtilities.generateFileName(1, FileLoader.getFileExtension(sourceFile)));
                         } else {
@@ -6406,7 +6387,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                             try {
                                 @SuppressLint("DiscouragedPrivateApi") Method getInt = FileDescriptor.class.getDeclaredMethod("getInt$");
                                 int fdint = (Integer) getInt.invoke(inputStream.getFD());
-                                if (!allowInternalSource && AndroidUtilities.isInternalUri(fdint)) {
+                                if (AndroidUtilities.isInternalUri(fdint)) {
                                     if (finalProgress != null) {
                                         AndroidUtilities.runOnUIThread(() -> {
                                             try {
