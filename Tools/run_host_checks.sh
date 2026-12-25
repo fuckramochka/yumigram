@@ -66,6 +66,9 @@ python3 Tools/check_media_action_tint.py
 python3 Tools/check_rewind_prestart_lifecycle.py
 python3 Tools/check_user_cache_compaction.py
 python3 Tools/standard-tests/check_picker_list_selection.py
+# O5: recycled story checkmarks and elapsed-time native date fade.
+python3 Tools/standard-tests/check_story_checkbox_lifecycle.py
+python3 Tools/check_fastscroll_date_fade.py
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py

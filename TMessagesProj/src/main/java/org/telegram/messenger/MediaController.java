@@ -2860,6 +2860,11 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return playingMessageObject;
     }
 
+    /** Generation used together with the exact current MessageObject for held rewind ownership. */
+    public int getPlaybackGeneration() {
+        return playerNum;
+    }
+
     public int getPlayingMessageObjectNum() {
         return currentPlaylistNum;
     }

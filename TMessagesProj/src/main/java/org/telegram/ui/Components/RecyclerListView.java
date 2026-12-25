@@ -571,6 +571,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         private int activeColor;
         private boolean floatingDateVisible;
         private float floatingDateProgress;
+        private float floatingDateTransitionStartProgress;
+        private long floatingDateTransitionStartTime;
         private int[] positionWithOffset = new int[2];
         public boolean isVisible;
         float touchSlop;
@@ -590,8 +592,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     AndroidUtilities.cancelRunOnUIThread(hideFloatingDateRunnable);
                     AndroidUtilities.runOnUIThread(hideFloatingDateRunnable, 4000);
                 } else {
-                    floatingDateVisible = false;
-                    invalidate();
+                    setFloatingDateVisible(false);
                 }
             }
         };
@@ -843,6 +844,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         @Override
         protected void onDraw(Canvas canvas) {
+            if (type == DATE_TYPE) {
+                updateFloatingDateProgress();
+            }
             int topPadding = usePadding ? getPaddingTop() : 0;
             int y = topPadding + (int) Math.ceil((getMeasuredHeight() - topPadding - AndroidUtilities.dp(24 + 30)) * progress);
             rect.set(scrollX, AndroidUtilities.dp(12) + y, scrollX + AndroidUtilities.dp(5), AndroidUtilities.dp(12 + 30) + y);
@@ -1025,20 +1029,6 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 }
             }
 
-
-            if (floatingDateVisible && floatingDateProgress != 1f) {
-                floatingDateProgress += dt / 120.0f;
-                if (floatingDateProgress > 1.0f) {
-                    floatingDateProgress = 1.0f;
-                }
-                invalidate();
-            } else if (!floatingDateVisible && floatingDateProgress != 0) {
-                floatingDateProgress -= dt / 120.0f;
-                if (floatingDateProgress < 0.0f) {
-                    floatingDateProgress = 0.0f;
-                }
-                invalidate();
-            }
         }
 
         @Override
@@ -1063,12 +1053,35 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             if (type != DATE_TYPE) {
                 return;
             }
-            if (!floatingDateVisible) {
-                floatingDateVisible = true;
-                invalidate();
-            }
+            setFloatingDateVisible(true);
             AndroidUtilities.cancelRunOnUIThread(hideFloatingDateRunnable);
             AndroidUtilities.runOnUIThread(hideFloatingDateRunnable, 2000);
+        }
+
+        private void setFloatingDateVisible(boolean visible) {
+            if (floatingDateVisible != visible) {
+                floatingDateVisible = visible;
+                floatingDateTransitionStartProgress = floatingDateProgress;
+                floatingDateTransitionStartTime = SystemClock.elapsedRealtime();
+                invalidate();
+            }
+        }
+
+        private void updateFloatingDateProgress() {
+            final float target = floatingDateVisible ? 1f : 0f;
+            if (floatingDateProgress == target) return;
+
+            // A date fade also runs during ordinary scrolling, when the letter
+            // bubble's clock is idle. Sample the date's own monotonic progress
+            // before drawing so the final frame has the exact target geometry.
+            final float elapsed = Math.max(0L, SystemClock.elapsedRealtime()
+                    - floatingDateTransitionStartTime) / 120f;
+            floatingDateProgress = floatingDateVisible
+                    ? Math.min(1f, floatingDateTransitionStartProgress + elapsed)
+                    : Math.max(0f, floatingDateTransitionStartProgress - elapsed);
+            if (floatingDateProgress != target) {
+                invalidate();
+            }
         }
 
         public void setIsVisible(boolean visible) {

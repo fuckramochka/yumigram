@@ -1051,11 +1051,19 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
             return super.performAccessibilityAction(action, arguments);
         }
 
+        private long checkboxVisibilityGeneration;
+
         public void setCheckbox(boolean visible, int checked, boolean animated) {
             if (alwaysShowCheckbox) {
                 visible = true;
             }
+            // Rebinding or attaching a recycled cell supersedes its previous visibility animation.
+            final long generation = ++checkboxVisibilityGeneration;
+            checkBox.animate().cancel();
             if (!animated) {
+                checkBox.setAlpha(visible ? 1.0f : 0.0f);
+                checkBox.setScaleX(visible ? 1.0f : 0.7f);
+                checkBox.setScaleY(visible ? 1.0f : 0.7f);
                 checkBoxContainer.setVisibility(visible ? VISIBLE : GONE);
             } else {
                 final boolean finalVisible = visible;
@@ -1065,7 +1073,7 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                     .scaleX(visible ? 1.0f : 0.7f)
                     .scaleY(visible ? 1.0f : 0.7f)
                     .withEndAction(() -> {
-                        if (!finalVisible) {
+                        if (!finalVisible && generation == checkboxVisibilityGeneration) {
                             checkBoxContainer.setVisibility(GONE);
                         }
                     })

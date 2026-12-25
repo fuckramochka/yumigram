@@ -155,6 +155,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private CoverContainer coverContainer;
     private ClippingTextViewSwitcher titleTextView;
     private RLottieImageView prevButton;
+    private Runnable cancelPreviousRewind;
     private RLottieImageView nextButton;
     private ClippingTextViewSwitcher authorTextView;
     private ActionBarMenuItem optionsButton;
@@ -875,6 +876,55 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             float startY;
 
             int pressedCount = 0;
+            MessageObject rewindTrack;
+            int rewindGeneration;
+            boolean pausedByPreviousRewind;
+
+            {
+                cancelPreviousRewind = () -> finishPreviousRewind(true);
+            }
+
+            private boolean ownsPreviousRewind() {
+                MediaController controller = MediaController.getInstance();
+                return rewindTrack != null && controller.getPlayingMessageObject() == rewindTrack
+                        && controller.getPlaybackGeneration() == rewindGeneration;
+            }
+
+            private boolean canContinuePreviousRewind() {
+                return pressedCount > 0 && !isDismissed() && isAttachedToWindow()
+                        && (instance == null || instance == AudioPlayerAlert.this) && ownsPreviousRewind();
+            }
+
+            private void finishPreviousRewind(boolean restorePausedOwner) {
+                if (pressedCount == 0) return;
+                MediaController controller = MediaController.getInstance();
+                final MessageObject ownerTrack = rewindTrack;
+                final int ownerGeneration = rewindGeneration;
+                final boolean restore = restorePausedOwner && pausedByPreviousRewind && ownsPreviousRewind();
+                AndroidUtilities.cancelRunOnUIThread(pressedRunnable);
+                AndroidUtilities.cancelRunOnUIThread(backSeek);
+                pressedCount = 0;
+                rewindTrack = null;
+                pausedByPreviousRewind = false;
+                if (rewindingState == -1) {
+                    rewindingState = 0;
+                    rewindingProgress = -1;
+                }
+                setPressed(false);
+                // Undo only this gesture's zero-boundary pause, not a newer sheet's
+                // rewind, a new decoder, or an explicit user pause.
+                if (restore && instance == AudioPlayerAlert.this && !controller.isMessagePaused()
+                        && controller.getPlayingMessageObject() == ownerTrack
+                        && controller.getPlaybackGeneration() == ownerGeneration) {
+                    controller.resumeByRewind();
+                }
+            }
+
+            @Override
+            protected void onDetachedFromWindow() {
+                finishPreviousRewind(true);
+                super.onDetachedFromWindow();
+            }
 
             long lastTime;
             long lastUpdateTime;
@@ -885,12 +935,19 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     if (pressedCount == 0 && (isDismissed() || !isAttachedToWindow())) {
                         return;
                     }
+                    if (pressedCount > 0 && !canContinuePreviousRewind()) {
+                        finishPreviousRewind(true);
+                        return;
+                    }
                     MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
                     if (messageObject == null) {
                         return;
                     }
                     pressedCount++;
                     if (pressedCount == 1) {
+                        rewindTrack = messageObject;
+                        rewindGeneration = MediaController.getInstance().getPlaybackGeneration();
+                        pausedByPreviousRewind = false;
                         rewindingState = -1;
                         rewindingProgress = messageObject.audioProgress;
                         lastTime = System.currentTimeMillis();
@@ -905,6 +962,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             private final Runnable backSeek = new Runnable() {
                 @Override
                 public void run() {
+                    if (!canContinuePreviousRewind()) {
+                        finishPreviousRewind(true);
+                        return;
+                    }
                     long duration = MediaController.getInstance().getDuration();
                     if (duration == 0 || duration == C.TIME_UNSET) {
                         lastTime = System.currentTimeMillis();
@@ -929,19 +990,29 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                         currentProgress = 0;
                     }
                     rewindingProgress = currentProgress;
-                    MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
-                    if (messageObject != null && messageObject.isMusic()) {
-                        updateProgress(messageObject);
+                    if (rewindTrack.isMusic()) {
+                        updateProgress(rewindTrack);
+                    }
+                    if (!canContinuePreviousRewind()) {
+                        finishPreviousRewind(true);
+                        return;
                     }
                     if (rewindingState == -1 && pressedCount > 0) {
                         if (updateDt > 200 || rewindingProgress == 0) {
                             lastUpdateTime = t;
                             if (rewindingProgress == 0) {
-                                MediaController.getInstance().seekToProgress(MediaController.getInstance().getPlayingMessageObject(), 0);
-                                MediaController.getInstance().pauseByRewind();
+                                MediaController.getInstance().seekToProgress(rewindTrack, 0);
+                                if (canContinuePreviousRewind()) {
+                                    pausedByPreviousRewind = true;
+                                    MediaController.getInstance().pauseByRewind();
+                                }
                             } else {
-                                MediaController.getInstance().seekToProgress(MediaController.getInstance().getPlayingMessageObject(), currentProgress);
+                                MediaController.getInstance().seekToProgress(rewindTrack, currentProgress);
                             }
+                        }
+                        if (!canContinuePreviousRewind()) {
+                            finishPreviousRewind(true);
+                            return;
                         }
                         if (pressedCount > 0 && rewindingProgress > 0) {
                             AndroidUtilities.runOnUIThread(backSeek, 16);
@@ -989,9 +1060,15 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                             performClick();
                         }
                         if (pressedCount > 0) {
-                            lastUpdateTime = 0;
-                            backSeek.run();
-                            MediaController.getInstance().resumeByRewind();
+                            if (canContinuePreviousRewind()) {
+                                lastUpdateTime = 0;
+                                backSeek.run();
+                                if (canContinuePreviousRewind()) {
+                                    pausedByPreviousRewind = false;
+                                    MediaController.getInstance().resumeByRewind();
+                                }
+                            }
+                            finishPreviousRewind(true);
                         }
                         rewindingProgress = -1;
                         setPressed(false);
@@ -2112,6 +2189,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     @Override
     public void dismiss() {
         super.dismiss();
+        if (isDismissed() && cancelPreviousRewind != null) {
+            cancelPreviousRewind.run();
+        }
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidStart);

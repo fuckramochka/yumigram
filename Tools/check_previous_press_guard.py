@@ -31,6 +31,7 @@ public class PreviousPressGuardTest {
     static final MediaController instance = new MediaController();
     MessageObject current;
     int reads;
+    int getPlaybackGeneration(){return 1;}
     boolean clearOnRead;
     static MediaController getInstance(){return instance;}
     MessageObject getPlayingMessageObject(){reads++; MessageObject result=current; if(clearOnRead)current=null;return result;}
@@ -42,6 +43,9 @@ public class PreviousPressGuardTest {
     static void runOnUIThread(Runnable r){runOnUIThread(r,0);}
     static void clear(){pending.clear();delays.clear();}
   }
+  MessageObject rewindTrack; int rewindGeneration; boolean pausedByPreviousRewind;
+  boolean canContinuePreviousRewind(){return pressedCount>0 && MediaController.instance.current==rewindTrack;}
+  void finishPreviousRewind(boolean restore){pressedCount=0;rewindTrack=null;rewindingState=0;rewindingProgress=-1;AndroidUtilities.clear();}
   boolean isDismissed(){return false;}
   boolean isAttachedToWindow(){return true;}
   int pressedCount, rewindingState;
@@ -81,7 +85,7 @@ public class PreviousPressGuardTest {
     ok(AndroidUtilities.pending.isEmpty() && MediaController.instance.reads==1,"no work queued for absent player");
     // A later real press can act on a newly current track; progress must be from that track.
     clear();MediaController.instance.current=new MessageObject(.75f);p.pressedRunnable.run();checkFirst(p,.75f);
-    clear();p.pressedRunnable.run();ok(p.pressedCount==1 && p.rewindingState==-1 && p.rewindingProgress==.75f,"absent player does not mutate active native bookkeeping");
+    clear();p.pressedRunnable.run();ok(p.pressedCount==0 && p.rewindingState==0 && p.rewindingProgress==-1,"absent active owner cancels old rewind bookkeeping");
     ok(AndroidUtilities.pending.isEmpty(),"no late escalation while stopped");
     clear();p=new PreviousPressGuardTest();MediaController.instance.current=new MessageObject(.33f);
     MediaController.instance.clearOnRead=true;p.pressedRunnable.run();checkFirst(p,.33f);ok(MediaController.instance.reads==1,"captured object used even if accessor subsequently changes");
