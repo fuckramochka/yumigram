@@ -3538,16 +3538,20 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
     public void setPlaybackSpeed(boolean music, float speed) {
         if (music) {
-            if (currentMusicPlaybackSpeed >= 6 && speed == 1f && playingMessageObject != null) {
-                audioPlayer.pause();
-                float p = playingMessageObject.audioProgress;
+            if (currentMusicPlaybackSpeed >= 6 && speed == 1f && playingMessageObject != null && audioPlayer != null) {
+                final VideoPlayer rewindPlayer = audioPlayer;
                 final MessageObject currentMessage = playingMessageObject;
+                final int rewindGeneration = playerNum;
+                final float p = currentMessage.audioProgress;
+                rewindPlayer.pause();
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (audioPlayer != null && playingMessageObject != null && !isPaused) {
-                        if (isSamePlayingMessage(currentMessage)) {
-                            seekToProgress(playingMessageObject, p);
+                    if (audioPlayer == rewindPlayer && playingMessageObject == currentMessage
+                            && playerNum == rewindGeneration && !isPaused) {
+                        seekToProgress(currentMessage, p);
+                        if (audioPlayer == rewindPlayer && playingMessageObject == currentMessage
+                                && playerNum == rewindGeneration && !isPaused) {
+                            rewindPlayer.play();
                         }
-                        audioPlayer.play();
                     }
                 }, 50);
             }

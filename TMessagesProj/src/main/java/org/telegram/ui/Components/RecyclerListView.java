@@ -775,6 +775,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                 oldLetterLayout = letterLayout;
                             }
                             letterLayout = null;
+                            currentLetter = null;
+                            if (type == DATE_TYPE) {
+                                // A draft/header row has no date label. A later label is a
+                                // fresh appearance, not a continuation of the hidden transition.
+                                replaceLayoutProgress = 1f;
+                                outLetterLayout = inLetterLayout = stableLetterLayout = null;
+                            }
                         } else if (!newLetter.equals(currentLetter)) {
                             currentLetter = newLetter;
                             if (type == LETTER_TYPE) {
