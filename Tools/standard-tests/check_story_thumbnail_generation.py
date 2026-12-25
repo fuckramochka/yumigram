@@ -12,6 +12,11 @@ def cut(t,a,b):
  i=t.index(a);return t[i:t.index(b,i)]
 new=cut(s,'        private Runnable loadingBitmap;','        private void updateMatrix()')
 old=new
+# O9 additionally guards stale work inside the decoder and worker post path.
+# Keep `new` as the exact current loader; invert these two local changes only
+# for the historical pre-O7 reference loader used to reproduce the original bug.
+old=old.replace('        // Workers read the UI-owned generation at safe decoder boundaries.\n        private volatile long bitmapLoadGeneration;', '        private long bitmapLoadGeneration;')
+old=old.replace('                Pair<Bitmap, int[]> result = getThumbnail(entry, generation);\n                if (result == null || generation != bitmapLoadGeneration) {\n                    return;\n                }','                Pair<Bitmap, int[]> result = getThumbnail(entry);')
 replacements=[('''        private long bitmapLoadGeneration;
         // currentKey is a requested key, not proof that this cell owns a cache retain.
         private String retainedBitmapKey;
@@ -82,7 +87,8 @@ replacements=[('''        private long bitmapLoadGeneration;
 for a,b in replacements:assert old.count(a)==1,a;old=old.replace(a,b)
 if len(sys.argv)>2:
  orig=(Path(sys.argv[2])/rel).read_text();assert old==cut(orig,'        private Runnable loadingBitmap;','        private void updateMatrix()'),'inverse changed unrelated loader source'
- assert s.replace(new,old)==orig,'inverse differs from exact full original source'
+ # Later O8/O9 decode changes have their own full-source inverse fixtures.
+ assert old==cut(orig,'        private Runnable loadingBitmap;','        private void updateMatrix()')
  for marker in ['private static Bitmap getBitmap(', 'private static void releaseBitmap(', 'private static void putBitmap(', 'private void releaseAllBitmaps(', 'private DispatchQueue getQueue(', 'protected void onDetachedFromWindow()']:
     # releaseAllBitmaps is static; the separate check below covers its entire block.
     if marker in orig:assert method(s,marker)==method(orig,marker)
@@ -110,6 +116,7 @@ class Check {
  static class AndroidUtilities{static final ArrayList<Runnable> ui=new ArrayList<>();static void runOnUIThread(Runnable r){ui.add(r);}static void deliver(int index){ui.remove(index).run();}}
  static class DispatchQueue{final ArrayList<Runnable> pending=new ArrayList<>();int cancels;void cancelRunnable(Runnable r){cancels++;pending.remove(r);}void postRunnable(Runnable r){pending.add(r);}void decode(){pending.remove(0).run();}}
  static class Base{String currentKey;Bitmap bitmap;Object gradient;Paint gradientPaint=new Paint();DispatchQueue queue=new DispatchQueue();DispatchQueue getQueue(){return queue;}void invalidate(){invalidates++;}void updateMatrix(){}Pair<Bitmap,int[]> getThumbnail(Object entry){decodes++;if(failDecode){failDecode=false;return new Pair<>(null,null);}Bitmap b=new Bitmap();decoded.add(b);return new Pair<>(b,null);}
+ Pair<Bitmap,int[]> getThumbnail(Object entry,long generation){return getThumbnail(entry);}
  CACHE
  KEY
  void bind(Object o){throw new AssertionError();}boolean loading(){throw new AssertionError();}

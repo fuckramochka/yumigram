@@ -141,6 +141,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     private File currentDir;
     private boolean receiverRegistered = false;
+    private boolean storageRefreshDestroyed;
     private DocumentSelectActivityDelegate delegate;
     private HashMap<String, ListItem> selectedFiles = new HashMap<>();
     public ArrayList<String> selectedFilesOrder = new ArrayList<>();
@@ -173,25 +174,32 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         String title;
     }
 
+    private final Runnable storageRefreshRunnable = () -> {
+        if (storageRefreshDestroyed) {
+            return;
+        }
+        try {
+            if (currentDir == null) {
+                listRoots();
+            } else {
+                listFiles(currentDir);
+            }
+            updateSearchButton();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    };
+
     private BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context arg0, Intent intent) {
-            Runnable r = () -> {
-                try {
-                    if (currentDir == null) {
-                        listRoots();
-                    } else {
-                        listFiles(currentDir);
-                    }
-                    updateSearchButton();
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            };
+            if (storageRefreshDestroyed) {
+                return;
+            }
             if (Intent.ACTION_MEDIA_UNMOUNTED.equals(intent.getAction())) {
-                listView.postDelayed(r, 1000);
+                listView.postDelayed(storageRefreshRunnable, 1000);
             } else {
-                r.run();
+                storageRefreshRunnable.run();
             }
         }
     };
@@ -658,6 +666,10 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public void onDestroy() {
+        storageRefreshDestroyed = true;
+        if (listView != null) {
+            listView.removeCallbacks(storageRefreshRunnable);
+        }
         try {
             if (receiverRegistered) {
                 ApplicationLoader.applicationContext.unregisterReceiver(receiver);

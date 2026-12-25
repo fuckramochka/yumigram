@@ -8,7 +8,7 @@ def method(t,anchor):
  i=t.index(anchor);j=t.index('{',i)+1;d=1
  while d:d+=(t[j]=='{')-(t[j]=='}');j+=1
  return t[i:j]
-new=method(s,'private Pair<Bitmap, int[]> getThumbnail(Object entry)')
+new=method(s,'private Pair<Bitmap, int[]> getThumbnail(Object entry, long generation)')
 read=method(s,'private Bitmap readBitmap(MediaController.PhotoEntry photoEntry, BitmapFactory.Options options)')
 old_block='''                opts.inJustDecodeBounds = true;
                 readBitmap(photoEntry, opts);
@@ -39,10 +39,18 @@ new_block='''                opts.inJustDecodeBounds = true;
                     opts.inJustDecodeBounds = false;
                     bitmap = readBitmap(photoEntry, opts);
                 }'''
-assert new.count(new_block)==1
-old=new.replace(new_block,old_block)
+# The O9 worker and decoder stale guards have their own full-source inverse regression.
+# Reconstruct the original O8 method only for active-generation decoder parity.
+normalized=new.replace('getThumbnail(Object entry, long generation)','getThumbnail(Object entry)').replace('entry == null || generation != bitmapLoadGeneration','entry == null')
+for indent in [16,24,20]:
+    block=' '*indent+'if (generation != bitmapLoadGeneration) {\n'+' '*(indent+4)+'return null;\n'+' '*indent+'}\n'
+    assert normalized.count(block)==(2 if indent==16 else 1)
+    normalized=normalized.replace(block,'')
+normalized=normalized.replace('return generation == bitmapLoadGeneration ? new Pair<>(bitmap, colors) : null;','return new Pair<>(bitmap, colors);')
+assert normalized.count(new_block)==1
+old=normalized.replace(new_block,old_block)
 if len(sys.argv)>2:
-    baseline=(Path(sys.argv[2])/p).read_text();assert s.replace(new,old)==baseline, 'inverse differs from exact pre-O8 source';assert read==method(baseline,'private Bitmap readBitmap(MediaController.PhotoEntry photoEntry, BitmapFactory.Options options)')
+    baseline=(Path(sys.argv[2])/p).read_text();assert old==method(baseline,'private Pair<Bitmap, int[]> getThumbnail(Object entry)'), 'inverse differs from exact pre-O8 decoder';assert read==method(baseline,'private Bitmap readBitmap(MediaController.PhotoEntry photoEntry, BitmapFactory.Options options)')
 assert 'boundsBitmap.recycle(' not in new and 'bitmap.recycle(' not in new
 setup_scale=method((root/q).read_text(),'public static void setupScale(BitmapFactory.Options options, int reqWidth, int reqHeight)')
 h=r'''
@@ -83,14 +91,14 @@ class Check {
  static class AndroidUtilities{static class displaySize{static int x=900;}}
  static class Pair<A,B>{A first;B second;Pair(A a,B b){first=a;second=b;}}
  Object getContext(){return new Object(){Object getContentResolver(){return null;}};} // replaced with typed StubContext below
- float dp(float p){return p;}float aspectRatio;
+ float dp(float p){return p;}float aspectRatio;long bitmapLoadGeneration=0;
  READ
  OLD
  NEW
  static void require(boolean yes,String m){checks++;if(!yes)throw new AssertionError(m);}
  static void reset(){providerCalls=fileCalls=created=dominantCalls=scaleCalls=0;requests.clear();}
  static final class Result{final Pair<Bitmap,int[]> value;final int provider,file,bitmaps,dominant,scale;final ArrayList<String> req;Result(Pair<Bitmap,int[]> v){value=v;provider=providerCalls;file=fileCalls;bitmaps=created;dominant=dominantCalls;scale=scaleCalls;req=new ArrayList<>(requests);}}
- static Result run(boolean candidate,Object input,float aspect){reset();Check c=new Check();c.aspectRatio=aspect;return new Result(candidate?c.candidateThumbnail(input):c.getThumbnail(input));}
+ static Result run(boolean candidate,Object input,float aspect){reset();Check c=new Check();c.aspectRatio=aspect;return new Result(candidate?c.candidateThumbnail(input,0):c.getThumbnail(input));}
  static MediaController.PhotoEntry photo(int route,boolean cached){var e=new MediaController.PhotoEntry();e.isVideo=route==1||route==2;e.live=route==2;if(route==3)e.thumbPath="synthetic-thumb-file";if(cached){e.gradientTopColor=0xff112233;e.gradientBottomColor=0xff445566;}return e;}
  static void same(Result a,Result b){require((a.value==null)==(b.value==null),"null value parity");if(a.value==null)return;Bitmap x=a.value.first,y=b.value.first;require((x==null)==(y==null),"bitmap null parity");if(x!=null){require(x.w==y.w&&x.h==y.h,"dimensions");require(x.c==y.c,"config");require(x.pixels==y.pixels,"synthetic pixel signature");require(x.recycled==y.recycled,"lifetime");}require(Arrays.equals(a.value.second,b.value.second),"gradient colors");require(a.dominant==b.dominant,"same gradient extraction count");}
  static void verify(){long op=0,np=0,ob=0,nb=0;int reuse=0;

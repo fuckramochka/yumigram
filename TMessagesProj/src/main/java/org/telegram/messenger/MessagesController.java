@@ -362,7 +362,7 @@ public class MessagesController extends BaseController implements NotificationCe
     private boolean resetingDialogs;
     private TLRPC.TL_messages_peerDialogs resetDialogsPinned;
     private TLRPC.messages_Dialogs resetDialogsAll;
-    private SparseIntArray loadingPinnedDialogs = new SparseIntArray();
+    private SparseArray<Object> loadingPinnedDialogs = new SparseArray<>();
 
     public ArrayList<FaqSearchResult> faqSearchArray = new ArrayList<>();
     public TLRPC.WebPage faqWebPage;
@@ -15448,7 +15448,8 @@ public class MessagesController extends BaseController implements NotificationCe
         if (loadingPinnedDialogs.indexOfKey(folderId) >= 0 || getUserConfig().isPinnedDialogsLoaded(folderId)) {
             return;
         }
-        loadingPinnedDialogs.put(folderId, 1);
+        final Object pendingToken = new Object();
+        loadingPinnedDialogs.put(folderId, pendingToken);
         TLRPC.TL_messages_getPinnedDialogs req = new TLRPC.TL_messages_getPinnedDialogs();
         req.folder_id = folderId;
         getConnectionsManager().sendRequest(req, (response, error) -> {
@@ -15547,7 +15548,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
 
                 getMessagesStorage().getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
-                    loadingPinnedDialogs.delete(folderId);
+                    finishLoadingPinnedDialogs(folderId, pendingToken);
                     applyDialogsNotificationsSettings(newPinnedDialogs);
                     boolean changed = false;
                     boolean added = false;
@@ -15643,8 +15644,17 @@ public class MessagesController extends BaseController implements NotificationCe
                     getUserConfig().setPinnedDialogsLoaded(folderId, true);
                     getUserConfig().saveConfig(false);
                 }));
+            } else {
+                AndroidUtilities.runOnUIThread(() -> finishLoadingPinnedDialogs(folderId, pendingToken));
             }
         });
+    }
+
+    private void finishLoadingPinnedDialogs(int folderId, Object pendingToken) {
+        // Cleanup can retire the old folder request while its callback is still queued.
+        if (loadingPinnedDialogs.get(folderId) == pendingToken) {
+            loadingPinnedDialogs.remove(folderId);
+        }
     }
 
     public void generateJoinMessage(long chatId, boolean ignoreLeft) {

@@ -82,6 +82,11 @@ python3 Tools/standard-tests/check_document_local_search_generation.py
 python3 Tools/standard-tests/check_story_thumbnail_decode.py
 python3 Tools/check_fastscroll_cancel_tap.py
 python3 Tools/check_reload_pending_lifecycle.py
+# O9: terminal request/receiver, stale worker and avatar camera ownership.
+python3 Tools/check_pinned_pending_lifecycle.py
+python3 Tools/standard-tests/check_document_storage_refresh_lifecycle.py
+python3 Tools/standard-tests/check_story_thumbnail_stale_work.py
+python3 Tools/standard-tests/check_avatar_camera_lifecycle.py
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py

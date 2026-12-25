@@ -1177,8 +1177,8 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
         private String currentKey;
         private Object currentObject;
 
-        private Pair<Bitmap, int[]> getThumbnail(Object entry) {
-            if (entry == null) {
+        private Pair<Bitmap, int[]> getThumbnail(Object entry, long generation) {
+            if (entry == null || generation != bitmapLoadGeneration) {
                 return null;
             }
 
@@ -1193,6 +1193,9 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                 BitmapFactory.Options opts = new BitmapFactory.Options();
                 opts.inJustDecodeBounds = true;
                 Bitmap boundsBitmap = readBitmap(photoEntry, opts);
+                if (generation != bitmapLoadGeneration) {
+                    return null;
+                }
 
                 // Android Q+ MediaStore MINI_KIND routes through loadThumbnail,
                 // which may return the entire bitmap and ignore decode bounds.
@@ -1213,10 +1216,16 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                     bitmap = readBitmap(photoEntry, opts);
                 }
 
+                if (generation != bitmapLoadGeneration) {
+                    return null;
+                }
                 final boolean needGradient = bitmap != null && ((float) bitmap.getHeight() / bitmap.getWidth()) < aspectRatio;
                 if (needGradient) {
                     if (photoEntry.gradientTopColor == 0 && photoEntry.gradientBottomColor == 0 && bitmap != null && !bitmap.isRecycled()) {
                         colors = DominantColors.getColorsSync(true, bitmap, true);
+                        if (generation != bitmapLoadGeneration) {
+                            return null;
+                        }
                         photoEntry.gradientTopColor = colors[0];
                         photoEntry.gradientBottomColor = colors[1];
                     } else if (photoEntry.gradientTopColor != 0 && photoEntry.gradientBottomColor != 0) {
@@ -1230,6 +1239,9 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                     BitmapFactory.Options opts = new BitmapFactory.Options();
                     opts.inJustDecodeBounds = true;
                     BitmapFactory.decodeFile(file.getPath(), opts);
+                    if (generation != bitmapLoadGeneration) {
+                        return null;
+                    }
 
                     StoryEntry.setupScale(opts, rw, rh);
                     opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
@@ -1239,11 +1251,12 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                 }
             }
 
-            return new Pair<>(bitmap, colors);
+            return generation == bitmapLoadGeneration ? new Pair<>(bitmap, colors) : null;
         }
 
         private Runnable loadingBitmap;
-        private long bitmapLoadGeneration;
+        // Workers read the UI-owned generation at safe decoder boundaries.
+        private volatile long bitmapLoadGeneration;
         // currentKey is a requested key, not proof that this cell owns a cache retain.
         private String retainedBitmapKey;
 
@@ -1307,7 +1320,10 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                 return;
             }
             getQueue().postRunnable(loadingBitmap = () -> {
-                Pair<Bitmap, int[]> result = getThumbnail(entry);
+                Pair<Bitmap, int[]> result = getThumbnail(entry, generation);
+                if (result == null || generation != bitmapLoadGeneration) {
+                    return;
+                }
                 AndroidUtilities.runOnUIThread(() -> afterLoad(generation, key, result.first, result.second));
             });
         }

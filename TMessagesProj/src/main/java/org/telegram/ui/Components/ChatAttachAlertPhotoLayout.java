@@ -96,6 +96,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.camera.CameraController;
+import org.telegram.messenger.camera.CameraSessionWrapper;
 import org.telegram.messenger.camera.CameraView;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -155,6 +156,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private int currentSelectedCount;
 
     private boolean isHidden;
+    private long avatarCameraShowGeneration;
 
     private AnimatorSet cameraInitAnimation;
     protected CameraViewInternal cameraView;
@@ -2384,7 +2386,36 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
     }
 
+    private boolean isImageUpdaterAvatarPicker() {
+        return parentAlert.avatarPicker != 0 && parentAlert.parentImageUpdater != null;
+    }
+
+    private boolean canUseVisibleAvatarCamera() {
+        return !parentAlert.destroyed && !parentAlert.paused && !parentAlert.sent
+                && parentAlert.isShowing() && !parentAlert.isDismissed() && parentAlert.getBackDrawable().getAlpha() != 0
+                && parentAlert.getCurrentAttachLayout() == this && !isHidden && mediaEnabled
+                && isAttachedToWindow() && isShown() && getWindowVisibility() == VISIBLE
+                && !PhotoViewer.getInstance().isVisible() && CameraView.isCameraAllowed();
+    }
+
+    private boolean hasCurrentAvatarCameraPermission(BaseFragment expectedFragment, Activity expectedActivity) {
+        BaseFragment current = parentAlert.baseFragment;
+        if (current == null) current = LaunchActivity.getLastFragment();
+        return current == expectedFragment && expectedActivity != null
+                && current.getParentActivity() == expectedActivity
+                && (Build.VERSION.SDK_INT < 23 || expectedActivity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED);
+    }
+
     public void checkCamera(boolean request) {
+        checkCamera(request, true);
+    }
+
+    public void checkCameraPermissionResult(boolean cameraGranted) {
+        // A permission result must never initiate another permission request.
+        checkCamera(false, cameraGranted);
+    }
+
+    private void checkCamera(boolean request, boolean allowAvatarCamera) {
         if (parentAlert.destroyed || !needCamera) {
             return;
         }
@@ -2397,6 +2428,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
+        final Activity cameraActivity = fragment.getParentActivity();
+        final boolean avatarPicker = isImageUpdaterAvatarPicker();
+        final boolean visibleAvatarCamera = avatarPicker && allowAvatarCamera && SharedConfig.inappCamera && canUseVisibleAvatarCamera();
         if (!SharedConfig.inappCamera) {
             deviceHasGoodCamera = false;
         } else {
@@ -2411,13 +2445,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     }
                     deviceHasGoodCamera = false;
                 } else {
-                    if (request || SharedConfig.hasCameraCache) {
+                    if (avatarPicker ? visibleAvatarCamera : request || SharedConfig.hasCameraCache) {
                         CameraController.getInstance().initCamera(null);
                     }
                     deviceHasGoodCamera = CameraController.getInstance().isCameraInitied();
                 }
             } else {
-                if (request || SharedConfig.hasCameraCache) {
+                if (avatarPicker ? visibleAvatarCamera : request || SharedConfig.hasCameraCache) {
                     CameraController.getInstance().initCamera(null);
                 }
                 deviceHasGoodCamera = CameraController.getInstance().isCameraInitied();
@@ -2426,7 +2460,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if ((old != deviceHasGoodCamera || old2 != noCameraPermissions) && adapter != null) {
             adapter.notifyDataSetChanged();
         }
-        if (!parentAlert.destroyed && parentAlert.isShowing() && deviceHasGoodCamera && parentAlert.getBackDrawable().getAlpha() != 0 && !cameraOpened) {
+        if (!parentAlert.destroyed && parentAlert.isShowing() && deviceHasGoodCamera && parentAlert.getBackDrawable().getAlpha() != 0 && !cameraOpened
+                && (!avatarPicker || (allowAvatarCamera && canUseVisibleAvatarCamera()
+                        && hasCurrentAvatarCameraPermission(fragment, cameraActivity)))) {
             showCamera();
         }
     }
@@ -3616,6 +3652,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onDestroy() {
+        avatarCameraShowGeneration++;
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.cameraInitied);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.albumsDidLoad);
     }
@@ -3845,7 +3882,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         checkCameraViewPosition();
 
-        resumeCameraPreview();
+        if (!isImageUpdaterAvatarPicker()) {
+            resumeCameraPreview();
+        }
     }
 
     @Override
@@ -3854,9 +3893,27 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (cameraView != null) {
             cameraView.setVisibility(VISIBLE);
         }
-        if (checkCameraWhenShown) {
+        if (isImageUpdaterAvatarPicker()) {
+            final boolean request = checkCameraWhenShown;
+            checkCameraWhenShown = false;
+            final long generation = ++avatarCameraShowGeneration;
+            if (parentAlert.getCurrentAttachLayout() == this) {
+                resumeAvatarCameraAfterShown(generation, request);
+            } else {
+                // The animated layout handoff calls onShown before assigning
+                // currentAttachLayout. Resume only after that assignment, not
+                // a previous show or an abandoned/hidden transition.
+                AndroidUtilities.runOnUIThread(() -> resumeAvatarCameraAfterShown(generation, request));
+            }
+        } else if (checkCameraWhenShown) {
             checkCameraWhenShown = false;
             checkCamera(true);
+        }
+    }
+
+    private void resumeAvatarCameraAfterShown(long generation, boolean request) {
+        if (avatarCameraShowGeneration == generation && isImageUpdaterAvatarPicker() && canUseVisibleAvatarCamera()) {
+            resumeCameraPreview(request);
         }
     }
 
@@ -3878,6 +3935,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onHide() {
+        avatarCameraShowGeneration++;
         isHidden = true;
         int count = gridView.getChildCount();
         for (int a = 0; a < count; a++) {
@@ -3909,10 +3967,35 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private void resumeCameraPreview() {
+        resumeCameraPreview(false);
+    }
+
+    private void resumeCameraPreview(boolean request) {
         try {
+            if (!isImageUpdaterAvatarPicker()) {
+                checkCamera(request);
+                if (cameraView != null) {
+                    CameraController.getInstance().startPreview(cameraView.getCameraSessionObject());
+                }
+                return;
+            }
+            BaseFragment fragment = parentAlert.baseFragment;
+            if (fragment == null) fragment = LaunchActivity.getLastFragment();
+            final Activity activity = fragment == null ? null : fragment.getParentActivity();
+            final CameraView previousView = cameraView;
+            final CameraSessionWrapper previousWrapper = previousView == null ? null : previousView.getCameraSession();
+            final Object previousSession = previousWrapper == null ? null : previousWrapper.getObject();
+            // The avatar picker can initialize from an existing grant; only an
+            // explicit camera tile action should request permission again.
             checkCamera(false);
-            if (cameraView != null) {
-                CameraController.getInstance().startPreview(cameraView.getCameraSessionObject());
+            // Newly created views open their own session; a destroyed/changed or hidden
+            // retained view must never reopen its previous camera via startPreview().
+            if (needCamera && SharedConfig.inappCamera && deviceHasGoodCamera
+                    && previousView != null && cameraView == previousView && previousSession != null
+                    && cameraView.getCameraSession() == previousWrapper && previousWrapper.isInitiated()
+                    && cameraView.getCameraSessionObject() == previousSession
+                    && canUseVisibleAvatarCamera() && hasCurrentAvatarCameraPermission(fragment, activity)) {
+                CameraController.getInstance().startPreview(previousSession);
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -3950,7 +4033,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 //                    afterCameraInitRunnable = null;
 //                    isCameraFrontfaceBeforeEnteringEditMode = null;
 //                };
-                showCamera();
+                if (isImageUpdaterAvatarPicker()) {
+                    // The camera list may not be initialized yet on a fresh install.
+                    checkCamera(false);
+                } else {
+                    showCamera();
+                }
             }
         }
     }
