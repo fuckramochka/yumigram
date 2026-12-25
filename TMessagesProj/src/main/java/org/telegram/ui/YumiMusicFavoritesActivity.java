@@ -15,6 +15,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.yumior.YumiorPageDecoration;
 
 import java.util.ArrayList;
 import java.util.Locale;
@@ -22,6 +23,7 @@ import java.util.Locale;
 /** Private, account-local list of saved audio documents. */
 public final class YumiMusicFavoritesActivity extends UniversalFragment implements NotificationCenter.NotificationCenterDelegate {
     private static final int TRACK = 1;
+    private final YumiorPageDecoration tideDecoration = new YumiorPageDecoration();
     private final ArrayList<MessageObject> tracks = new ArrayList<>();
     private String query = "";
     private long owner;
@@ -36,8 +38,9 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
         fragmentView = super.createView(context);
+        if (listView.adapter != null) listView.adapter.setYumiTideControlsEnabled(true);
         listView.setSections();
-        listView.setSectionsDrawBackground(true);
+        YumiorPageDecoration.flatten(listView);
         org.telegram.ui.ActionBar.ActionBarMenuItem reorder = simpleActionBar.createMenu()
                 .addItem(1, R.drawable.list_reorder, resourceProvider);
         reorder.setContentDescription(YumiLocale.getString(R.string.YumiMusicFavoritesReorder));
@@ -99,6 +102,7 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
     }
 
     @Override protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        if (query.isEmpty()) tideDecoration.addTo(items, getParentActivity(), getResourceProvider());
         reorderSectionId = -1;
         if (owner == 0 || currentAccount != UserConfig.selectedAccount
                 || owner != UserConfig.getInstance(currentAccount).getClientUserId()) {

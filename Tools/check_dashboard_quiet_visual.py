@@ -1,47 +1,166 @@
-"""Verify the isolated dashboard presentation keeps original behavior and targets."""
+"""Verify settings-only TIDE hub source routes and responsive bounds; not Android rendering."""
 from pathlib import Path
-import re
+import subprocess
+import os
 import sys
+import tempfile
 
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
-source = root / "TMessagesProj/src/main/java/org/telegram/ui/YumiDashboard.java"
-now = source.read_text()
-assert "composition != null && composition.style == InterfaceStyle.YUMI" in now, "Yumi-only quiet dashboard is missing"
-assert "paintQuietTarget(release, focusInk, 56)" in now
-assert "paintQuietTarget(tile, focusInk, 56)" in now
-assert "paintQuietTarget(edit, focusInk, 48)" in now
-assert "target.setMinimumHeight(dp(height));" in now
-assert "android.R.attr.state_focused" in now and "focus.setStroke(dp(2), focusInk)" in now
-assert "android.R.attr.state_pressed" in now
-assert "LocaleController.isRTL" in now and "target.setLayoutDirection(View.LAYOUT_DIRECTION_LTR)" in now
-assert "if (!rtl) target.addView(icon, dp(24), dp(24));" in now
-assert "if (rtl) target.addView(icon, dp(24), dp(24));" in now
-assert "getResources().getConfiguration().fontScale >= 1.3f" in now
-assert "getResources().getConfiguration().screenWidthDp < 350" in now
-assert "copy.addView(label, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);" in now
-assert "copy.addView(summary, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);" in now
-assert "if (quiet) addQuietDivider();" in now
-assert "Theme.key_windowBackgroundWhiteGrayText2" in now and "PickerStateColors.withContrast" in now
-assert "quietDashboardInk(accent, 3)" in now
-assert "release.setOnClickListener(v -> owner.presentFragment(new YumiUpdateActivity()));" in now
-assert "edit.setOnClickListener(v -> editSlot());" in now
-assert "tile.setOnClickListener(v -> owner.openShortcut(action, v));" in now
-assert "tile.setOnLongClickListener" in now and "tile.setOnDragListener" in now
+ui = root / "TMessagesProj/src/main/java/org/telegram/ui"
+now = (ui / "YumiDashboard.java").read_text()
+owner = (ui / "YumiSettingsActivity.java").read_text()
 
+def method(text, signature):
+    start = text.index(signature)
+    i = text.index("{", start) + 1
+    depth = 1
+    while depth:
+        depth += (text[i] == "{") - (text[i] == "}")
+        i += 1
+    return text[start:i]
+
+# Visual criteria replace only the original Yumi-only presentation checks.
+for source in (
+    "tokens = YumiorTokens.resolve(owner.getResourceProvider());",
+    "setBackgroundColor(tokens.surface);",
+    "hero.setBackgroundColor(tokens.hero)",
+    "YumiorStyle.seam(tokens, YumiorGeometry.HUB, LocaleController.isRTL)",
+    "YumiorStyle.drop(tokens.quickSurface)",
+    "paintTarget(release, () -> tokens.heroInk, 24)",
+    "paintTarget(tile, () -> stacked ? tokens.quickAccent : tokens.accent, 28)",
+    "paintTarget(edit, () -> tokens.heroInk, 24)",
+    "target.setMinimumHeight(dp(48));",
+    "android.R.attr.state_focused",
+    "focus.setStroke(dp(2), focusInk)",
+    "android.R.attr.state_pressed",
+    "LocaleController.isRTL",
+    "target.setLayoutDirection(View.LAYOUT_DIRECTION_LTR)",
+    "if (!rtl) target.addView(icon, dp(24), dp(24));",
+    "if (rtl) target.addView(icon, dp(24), dp(24));",
+    "getResources().getConfiguration().fontScale",
+    "getResources().getConfiguration().screenWidthDp",
+    "copy.addView(label, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);",
+    "copy.addView(summary, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);",
+    "addQuietDivider();",
+    "tile.setContentDescription(getString(labels[action])",
+    "release.setOnClickListener(v -> owner.openDashboardUpdate());",
+    "edit.setOnClickListener(v -> editSlot());",
+    "tile.setOnClickListener(v -> owner.openShortcut(action, v));",
+    "tile.setOnLongClickListener",
+    "tile.setOnDragListener",
+    "tile.setMinimumHeight(dp(stacked ? 56 : 96))",
+    "private final int[] slots = new int[3]",
+    "nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48))",
+    "new LayoutParams(LayoutParams.MATCH_PARENT, dp(48))",
+    "owner.openStylePreview(style)",
+    "owner.openThemeSettings()",
+    "UiStyleManager.scaledTextSize(size)",
+):
+    assert source in now, source
+for source in (
+    "listView.adapter.setYumiTideControlsEnabled(true);",
+    "YumiorPageDecoration.flatten(listView);",
+    "if (!owner.isSettingsAccountCurrent())",
+    "YumiInterfaceSettingsActivity.forStylePreview(style)",
+    "new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)",
+):
+    assert source in (owner + now), source
+for route in ("void openDashboardUpdate()", "void openStylePreview(", "void openThemeSettings()"):
+    body = method(owner, route)
+    assert body.index("isSettingsAccountCurrent()") < body.index("presentFragment("), route
+assert ".whiteSectionStart(" not in owner and ".whiteSectionEnd(" not in owner
+assert "setCurrent(" not in method(now, "private void addAppearance()")
+assert "removeAllViews" not in method(now, "@Override public void updateColors()")
+assert "refresh()" not in method(now, "@Override public void updateColors()")
+assert "for (Runnable apply : paletteBindings) apply.run()" in now
+assert "samePalette(tokens, next) && raw == activeThemeAccent" in now
+assert "hero.addView(quickHeader" in now
+assert "quickRowParams.topMargin = -dp(10)" in now
+assert "ThemeRoles.resolve(owner.getResourceProvider()).accent" in now
+
+assert ".apply()" not in method(now, "private void addAppearance()")
+assert "InterfaceStyle.STANDARD_TELEGRAM, InterfaceStyle.MD3_PIXEL," in now
+assert "InterfaceStyle.LIQUID_GLASS_IOS, InterfaceStyle.YUMI" in now
+
+# Audit exact surviving source behavior when comparing to a baseline. Appearance,
+# responsive reflow, reduced-motion drag decoration, and explicit new owner
+# guards are the intentional exceptions. Do not weaken action checks.
 if len(sys.argv) > 2:
     before = Path(sys.argv[2]).read_text()
-    def between(text, start, end):
-        a = text.index(start)
-        return text[a:text.index(end,a+len(start))]
-    for a,b in [
-        ("    private void loadSlots()", "    static String style()"),
-        ("    private String value(", "    private TextView text("),
-        ("    private LinearLayout panel(", "        return panel;\n    }"),
-        ("            tile.setOnLongClickListener", "            LayoutParams lp = stacked"),
-        ("        java.util.Set<String> favorites", "    private void bindReleaseStatus"),
-        ("    private void bindReleaseStatus()", "    private void bindNowPlaying()"),
-        ("    private void bindNowPlaying()", "\n}"),
-    ]:
-        assert between(before,a,b) == between(now,a,b), f"unexpected change to {a.strip()}"
-    assert re.findall(r"^import com\..*;", now, re.M) == re.findall(r"^import com\..*;", before, re.M)
-print("PASS: Yumi-only visual treatment, 56/48 dp and actual focus/RTL wiring; surviving navigation, updater/Now Playing preserved (retired-slot migration covered separately)")
+    for signature in (
+        "private void loadSlots()", "static String style()", "private String value(",
+        "private boolean canPollReleaseStatus()", "void stopReleaseStatusPolling()",
+        "void updateReleaseStatusPolling(", "@Override protected void onVisibilityChanged(",
+        "@Override protected void onWindowVisibilityChanged(",
+        "private void bindReleaseStatus()", "private void bindNowPlaying()",
+        "private void setNowPlayingCover(", "private void toggleNowPlaying()",
+        "boolean toggleFavorite(", "boolean isFavorite(", "boolean hasCustomPreferences()",
+        "void resetPreferences()", "boolean matchesPreferences(", "private void editSlot()",
+        "private void choose(",
+    ):
+        assert method(before, signature) == method(now, signature), signature
+    def drag_actions(source):
+        start = source.index("            tile.setOnLongClickListener")
+        end = source.index("            LayoutParams lp = stacked", start)
+        return "\n".join(line.strip() for line in source[start:end].splitlines()
+                           if line.strip() and "target.setScale" not in line)
+    assert drag_actions(before) == drag_actions(now), "surviving drag reorder actions"
+    # Retired legacy badge drawable import replaced with static vector artwork only.
+    assert "import com.exteragram.messenger.badges.YumiBadgeDrawable;" not in now
+    if len(sys.argv) > 3:
+        old_owner = Path(sys.argv[3]).read_text()
+        for signature in (
+            "protected void fillItems(", "protected void onClick(", "protected boolean onLongClick(",
+            "boolean isSettingsAccountCurrent()", "void openShortcut(", "void openSetting(",
+            "public void onFragmentDestroy()", "@Override public void onResume()",
+            "@Override public void onPause()", "private void confirmResetSection(",
+            "private void updateSettingsList()",
+        ):
+            assert method(old_owner, signature) == method(owner, signature), signature
+
+# Compile and exercise the precise production reflow functions, not a Python
+# duplicate. Widths are dp, fontScale includes Android and Yumi profile scale.
+java = """public class Check {
+  static class YumiorTokens {
+    int surface,hero,ink,secondaryInk,heroInk,accent,onAccent,divider,
+        controlOutline,quickSurface,quickInk,heroAccent,quickAccent,seam;
+  }
+""" + method(now, "static boolean samePalette(") + "\n" + method(now, "static int styleColumnsForWidth(") + "\n" + method(now, "static boolean stackShortcutsForWidth(") + """
+  public static void main(String[] args) {
+    int checks=0;
+    YumiorTokens p=new YumiorTokens(), q=new YumiorTokens();
+    if(!samePalette(p,q) || samePalette(null,q) || samePalette(p,null))
+      throw new AssertionError("palette equality");
+    for (var field:YumiorTokens.class.getDeclaredFields()) {
+      try {
+        field.setInt(q, 1);
+        if(samePalette(p,q)) throw new AssertionError("missed theme token "+field.getName());
+        field.setInt(q, 0);
+        if(!samePalette(p,q)) throw new AssertionError("identical theme");
+        checks+=2;
+      } catch(IllegalAccessException ex) { throw new AssertionError(ex); }
+    }
+    checks+=3;
+    for (int w=240;w<=1200;w++) {
+      for(float scale:new float[]{1f,1.1f,1.2f,1.299f,1.3f,1.5f,2f,2.6f}) {
+        int c=styleColumnsForWidth(w,scale);
+        if(c!=1 && c!=2 && c!=4) throw new AssertionError("orphan style cells");
+        if(scale>=1.3f && c!=1) throw new AssertionError("large font");
+        if(c>1 && (w-32) / c < 135*Math.max(1f,scale)) throw new AssertionError("narrow label");
+        if(c==4 && w<600) throw new AssertionError("4 styles on phone");
+        boolean stack=stackShortcutsForWidth(w,scale);
+        if((w<350||scale>=1.3f)&&!stack) throw new AssertionError("shortcut fallback");
+        if(!stack && (w-32-12)/3 < 48) throw new AssertionError("touch width");
+        checks+=6;
+      }
+    }
+    System.out.println("PASS "+checks+" source-exact TIDE responsive bound assertions");
+  }
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)/"Check.java"
+    path.write_text(java)
+    subprocess.run([os.environ.get("JAVAC","javac"),str(path)],check=True)
+    subprocess.run(["java","-cp",tmp,"Check"],check=True)
+print("PASS: TIDE visual wiring, native preview/update/theme routes, focus/RTL, 48dp and surviving actions")

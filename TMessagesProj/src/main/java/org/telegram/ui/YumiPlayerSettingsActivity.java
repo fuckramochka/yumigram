@@ -90,7 +90,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
         setHasOwnBackground(true);
         fragmentView = super.createView(context);
         listView.setSections();
-        listView.setSectionsDrawBackground(true);
+        org.telegram.ui.Components.yumior.YumiorPageDecoration.flatten(listView);
         revealSearchTarget();
         return fragmentView;
     }
@@ -107,6 +107,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        addTideSeam(items);
 
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiPlayerAppearance)));
         items.add(UItem.asCheck(ID_SPOTIFY_PLAYER, YumiLocale.getString(R.string.YumiSpotifyPlayer))
@@ -134,7 +135,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                     items.add(UItem.asButton(ID_PRESETS, R.drawable.msg_customize,
                             YumiLocale.getString(R.string.YumiEqPresets), activePreset));
                 }
-                items.add(UItem.asCustom(new YumiEqualizerView(getContext(), curve, refresh)));
+                items.add(UItem.asCustom(YumiEqualizerView.forTide(getContext(), curve, refresh, getResourceProvider())));
             }
         }
 

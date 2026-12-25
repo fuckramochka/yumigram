@@ -12,7 +12,7 @@ groups = re.findall(
     r"asHeader\(YumiLocale.getString\(R.string.(\w+)\)\)|"
     r"(?:radioStyle|asCheck)\((ID_[A-Z_]+),", section)
 expected = [
-    "YumiVariantCustomization", "ID_REDUCED_MOTION", "ID_DENSITY_COMPACT",
+    "YumiVariantCustomization", "ID_REDUCED_MOTION", "YumiChatListDensity", "ID_DENSITY_COMPACT",
     "ID_DENSITY_COMFORTABLE", "ID_DENSITY_SPACIOUS",
     "YumiInterfaceTextSize", "ID_TEXT_SCALE_COMPACT", "ID_TEXT_SCALE_DEFAULT",
     "ID_TEXT_SCALE_LARGE", "YumiAvatarShape", "ID_AVATAR_DEFAULT",
@@ -32,8 +32,9 @@ for prefix, destination in (
     ), destination
 for locale in ("values", "values-ru", "values-uk"):
     strings = ET.parse(app / "res" / locale / "strings.xml")
-    label = strings.find("string[@name='YumiAvatarShape']")
-    assert label is not None and label.text and label.text.strip(), locale
+    for key in ("YumiAvatarShape", "YumiChatListDensity"):
+        label = strings.find(f"string[@name='{key}']")
+        assert label is not None and label.text and label.text.strip(), (locale, key)
 assert re.search(r"private static UItem radioStyle\([^)]*\) \{\s*return UItem\.asScalableRadio", text)
 component = app / "java/org/telegram/ui/Components"
 items = (component / "UItem.java").read_text()
@@ -41,6 +42,8 @@ assert "public boolean scalableRadio;" in items
 assert "scalableRadio != item.scalableRadio" in items
 adapter = (component / "UniversalAdapter.java").read_text()
 assert re.search(r"DialogRadioCell radioCell = \(DialogRadioCell\) holder.itemView;\s*"
-                 r"radioCell.setScalableText\(item.scalableRadio && TextUtils.isEmpty\(item.textValue\)\);\s*"
+                 r"radioCell.setScalableText\(\(tide \|\| item.scalableRadio\) && TextUtils.isEmpty\(item.textValue\)\);\s*"
                  r"if \(radioCell.itemId == item.id\)", adapter)
-print("PASS: custom-only settings groups, search, localized headings and radio rebind reset")
+assert "final boolean tide = shouldUseYumiTideControls(viewType);" in adapter
+assert "return yumiTideControls != null && switch (viewType)" in adapter
+print("PASS: custom-only settings groups, localized TIDE density heading, search, radio scoped rebind and stock default")

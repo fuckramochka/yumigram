@@ -83,6 +83,8 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
 
     override fun createView(context: Context): View {
         val contentView = super.createView(context)
+        // Native manager only. External plugin settings retain their SDK renderer.
+        listView.adapter?.setYumiTideControlsEnabled(true)
 
         val menu = actionBar.createMenu()
         searchItem = menu

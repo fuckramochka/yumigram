@@ -131,10 +131,10 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         devProgressView.addView(devProgressText, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         devProgressView.setVisibility(View.GONE);
 
-        hero = new UpdateHero(context);
+        hero = new UpdateHero(context, getResourceProvider());
         fragmentView = super.createView(context);
         listView.setSections();
-        listView.setSectionsDrawBackground(true);
+        org.telegram.ui.Components.yumior.YumiorPageDecoration.flatten(listView);
 
         revealSearchTarget();
         return fragmentView;
@@ -330,6 +330,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        addTideSeam(items);
         if (actions) {
             fillActions(items);
             return;

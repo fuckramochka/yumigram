@@ -7,9 +7,13 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.yumior.YumiorPageDecoration;
+
+import java.util.ArrayList;
 
 /** Resolve after the adapter has applied conditional rows and headers. */
 abstract class YumiSettingsPage extends UniversalFragment {
+    private final YumiorPageDecoration tideDecoration = new YumiorPageDecoration();
     int searchTitle;
     int searchItemId;
 
@@ -18,8 +22,13 @@ abstract class YumiSettingsPage extends UniversalFragment {
         android.view.View result = super.createView(context);
         if (listView != null && listView.adapter != null) {
             listView.adapter.setSettingsRowSurfacesEnabled(true);
+            listView.adapter.setYumiTideControlsEnabled(true);
         }
         return result;
+    }
+
+    final void addTideSeam(ArrayList<UItem> items) {
+        tideDecoration.addTo(items, getParentActivity(), getResourceProvider());
     }
 
     final void revealSearchTarget() {

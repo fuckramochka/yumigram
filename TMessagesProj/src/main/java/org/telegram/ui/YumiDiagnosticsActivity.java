@@ -19,6 +19,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.yumior.YumiorPageDecoration;
 
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +32,7 @@ import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
 
 public class YumiDiagnosticsActivity extends UniversalFragment {
     private static final int RECORD = 1, CATEGORY = 2, PERIOD = 3, ERRORS = 4, SDK = 5, EXPORT = 6, CLEAR = 7;
+    private final YumiorPageDecoration tideDecoration = new YumiorPageDecoration();
     private static final int SAVE = 5501;
     private String query = "", preview = "", pending;
     private int category, period;
@@ -46,8 +48,9 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
         fragmentView = super.createView(context);
+        if (listView.adapter != null) listView.adapter.setYumiTideControlsEnabled(true);
         listView.setSections();
-        listView.setSectionsDrawBackground(true);
+        YumiorPageDecoration.flatten(listView);
         simpleActionBar.createMenu().addItem(0,R.drawable.outline_header_search,resourceProvider)
                 .setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                     @Override public void onSearchCollapse() { query = ""; refresh(); }
@@ -100,6 +103,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
     }
 
     @Override protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        if (query.isEmpty()) tideDecoration.addTo(items, getParentActivity(), getResourceProvider());
         String[] supportedAbis = Build.SUPPORTED_ABIS;
         String primaryAbi = supportedAbis == null || supportedAbis.length == 0 ? Build.UNKNOWN : supportedAbis[0];
         String system = "Yumigram " + YumiUpdateManager.CURRENT_VERSION + " · " + primaryAbi

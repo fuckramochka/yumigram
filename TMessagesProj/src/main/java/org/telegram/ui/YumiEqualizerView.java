@@ -20,19 +20,25 @@ import org.telegram.messenger.yumigram.player.YumiPlayerController.Curve;
 import org.telegram.messenger.yumigram.style.InterfaceStyle;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.yumior.YumiorTokens;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static android.view.ViewGroup.LayoutParams.*;
 
-public final class YumiEqualizerView extends LinearLayout {
+public final class YumiEqualizerView extends LinearLayout implements Theme.Colorable {
     private final Curve curve;
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path line = new Path();
     private final Path fillPath = new Path();
     private final View plot;
-    private final int textColor;
-    private final int accentColor;
+    private int textColor;
+    private int accentColor;
+    private final boolean tideSettings;
+    private int tideOutline;
+    private final Theme.ResourcesProvider tideProvider;
+    private final java.util.ArrayList<TextView> tideLabels = new java.util.ArrayList<>();
+    private final java.util.ArrayList<SeekBar> tideSliders = new java.util.ArrayList<>();
     private LinearGradient areaGrad;
     private int lastPlotH;
     private int selected = -1;
@@ -44,18 +50,34 @@ public final class YumiEqualizerView extends LinearLayout {
     }
 
     public YumiEqualizerView(Context context, Curve curve, Runnable reload, int textColor, int accentColor) {
+        this(context, curve, reload, textColor, accentColor, false, 0, null);
+    }
+
+    /** Explicit settings-only surface; keep existing player constructors and render path unchanged. */
+    public static YumiEqualizerView forTide(Context context, Curve curve, Runnable reload, Theme.ResourcesProvider provider) {
+        YumiorTokens t = YumiorTokens.resolve(provider);
+        return new YumiEqualizerView(context, curve, reload, t.ink, t.accent, true, t.controlOutline, provider);
+    }
+
+    private YumiEqualizerView(Context context, Curve curve, Runnable reload, int textColor, int accentColor,
+                             boolean tideSettings, int tideOutline, Theme.ResourcesProvider tideProvider) {
         super(context);
         this.curve = curve;
         this.textColor = textColor;
         this.accentColor = accentColor;
+        this.tideSettings = tideSettings;
+        this.tideOutline = tideOutline;
+        this.tideProvider = tideProvider;
         setOrientation(VERTICAL);
         int inset = UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
                 ? 12 : UiStyleManager.spacing().contentInset;
+        if (tideSettings) inset = YumiorTokens.EDGE_DP;
         setPadding(dp(inset), dp(8), dp(inset), dp(10));
         plot = new View(context) {
             @Override protected void onDraw(Canvas canvas) { render(canvas, getWidth(), getHeight()); }
         };
-        LinearLayout.LayoutParams plotLp = new LayoutParams(MATCH_PARENT, dp(122));
+        if (tideSettings) plot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams plotLp = new LayoutParams(MATCH_PARENT, dp(tideSettings ? 108 : 122));
         plotLp.bottomMargin = dp(8);
         addView(plot, plotLp);
         for (int i = 0; i < curve.gain.length; i++) {
@@ -68,13 +90,18 @@ public final class YumiEqualizerView extends LinearLayout {
             gain.setGravity(Gravity.END);
             gain.setText(db(curve.gain[i]));
             SeekBar seek = new SeekBar(context);
+            if (tideSettings) {
+                tideLabels.add(frequency);
+                tideLabels.add(gain);
+                tideSliders.add(seek);
+            }
             seek.setContentDescription(frequency.getText() + ", " + gain.getText());
             seek.setMax(curve.max - curve.min);
             seek.setProgress(curve.gain[i] - curve.min);
             if (Build.VERSION.SDK_INT >= 21) {
                 seek.setThumbTintList(ColorStateList.valueOf(accentColor));
                 seek.setProgressTintList(ColorStateList.valueOf(accentColor));
-                seek.setProgressBackgroundTintList(ColorStateList.valueOf(ColorUtils.setAlphaComponent(textColor, 48)));
+                seek.setProgressBackgroundTintList(ColorStateList.valueOf(tideSettings ? tideOutline : ColorUtils.setAlphaComponent(textColor, 48)));
             }
             seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 private boolean changed;
@@ -112,17 +139,45 @@ public final class YumiEqualizerView extends LinearLayout {
                     plot.invalidate();
                 }
             });
-            row.addView(frequency, new LayoutParams(0, WRAP_CONTENT, 1));
-            row.addView(seek, new LayoutParams(0, dp(44), 2.2f));
-            row.addView(gain, new LayoutParams(0, WRAP_CONTENT, 1));
-            addView(row, MATCH_PARENT, WRAP_CONTENT);
+            if (tideSettings) {
+                // Full-width real SeekBar: narrow screens and large localized labels cannot steal its target.
+                LinearLayout bandGroup = new LinearLayout(context);
+                bandGroup.setOrientation(VERTICAL);
+                row.addView(frequency, new LayoutParams(0, WRAP_CONTENT, 1));
+                row.addView(gain, new LayoutParams(0, WRAP_CONTENT, 1));
+                bandGroup.addView(row, MATCH_PARENT, WRAP_CONTENT);
+                seek.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+                bandGroup.addView(seek, new LayoutParams(MATCH_PARENT, dp(YumiorTokens.MIN_TARGET_DP)));
+                addView(bandGroup, MATCH_PARENT, WRAP_CONTENT);
+            } else {
+                row.addView(frequency, new LayoutParams(0, WRAP_CONTENT, 1));
+                row.addView(seek, new LayoutParams(0, dp(44), 2.2f));
+                row.addView(gain, new LayoutParams(0, WRAP_CONTENT, 1));
+                addView(row, MATCH_PARENT, WRAP_CONTENT);
+            }
         }
+    }
+
+    @Override public void updateColors() {
+        if (!tideSettings) return;
+        YumiorTokens t = YumiorTokens.resolve(tideProvider);
+        if (textColor == t.ink && accentColor == t.accent && tideOutline == t.controlOutline) return;
+        textColor = t.ink;
+        accentColor = t.accent;
+        tideOutline = t.controlOutline;
+        for (TextView label : tideLabels) label.setTextColor(t.ink);
+        for (SeekBar slider : tideSliders) {
+            slider.setThumbTintList(ColorStateList.valueOf(t.accent));
+            slider.setProgressTintList(ColorStateList.valueOf(t.accent));
+            slider.setProgressBackgroundTintList(ColorStateList.valueOf(t.controlOutline));
+        }
+        plot.invalidate();
     }
 
     private TextView label() {
         TextView text = new TextView(getContext());
         text.setTextSize(12.5f);
-        text.setTextColor(ColorUtils.setAlphaComponent(textColor, 220));
+        text.setTextColor(tideSettings ? textColor : ColorUtils.setAlphaComponent(textColor, 220));
         if (Build.VERSION.SDK_INT >= 21) text.setFontFeatureSettings("tnum");
         return text;
     }
@@ -190,7 +245,10 @@ public final class YumiEqualizerView extends LinearLayout {
         fillPath.close();
 
         // Soft glowing gradient fill under curve
-        if (areaGrad == null || lastPlotH != height) {
+        if (tideSettings) {
+            fillPaint.setShader(null);
+            fillPaint.setColor(ColorUtils.setAlphaComponent(accentColor, 35));
+        } else if (areaGrad == null || lastPlotH != height) {
             lastPlotH = height;
             areaGrad = new LinearGradient(0, inset, 0, height - inset,
                     ColorUtils.setAlphaComponent(accentColor, 82),

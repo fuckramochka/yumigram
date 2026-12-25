@@ -3,8 +3,6 @@ package org.telegram.ui;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -23,7 +21,8 @@ import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
 import org.telegram.ui.Components.YumiApiKeyBottomSheet;
 import org.telegram.ui.Components.YumiWheelPickerDialog;
-import org.telegram.ui.Components.YumiAgentTheme;
+import org.telegram.ui.Components.yumior.YumiorStyle;
+import org.telegram.ui.Components.yumior.YumiorTokens;
 import org.telegram.ui.ActionBar.AlertDialog;
 
 import java.io.File;
@@ -109,67 +108,84 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     }
 
     private View createAgentHero(Context context) {
-        LinearLayout card = new LinearLayout(context);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(org.telegram.messenger.AndroidUtilities.dp(18), org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(18), org.telegram.messenger.AndroidUtilities.dp(16));
-        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{YumiAgentTheme.colors().accentSoft, YumiAgentTheme.colors().surface, YumiAgentTheme.colors().background});
-        background.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(22));
-        background.setStroke(org.telegram.messenger.AndroidUtilities.dp(1), YumiAgentTheme.colors().outline);
-        card.setBackground(background);
+        return new TideAgentHero(context);
+    }
 
-        TextView mark = new TextView(context);
-        mark.setText("✦");
-        mark.setTextSize(25);
-        mark.setTextColor(Color.WHITE);
-        mark.setGravity(Gravity.CENTER);
-        GradientDrawable orb = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{YumiAgentTheme.colors().accent, YumiAgentTheme.colors().accentSoft});
-        orb.setShape(GradientDrawable.OVAL);
-        mark.setBackground(orb);
-        card.addView(mark, org.telegram.ui.Components.LayoutHelper.createLinear(52, 52));
+    /** Built-in settings entry only. The AI workspace itself keeps its existing renderer. */
+    private final class TideAgentHero extends LinearLayout implements org.telegram.ui.ActionBar.Theme.Colorable {
+        private final TextView mark, title, subtitle, status, arrow;
+        private int previousSurface, previousInk, previousAccent, previousOnAccent;
+        private boolean colored;
 
-        LinearLayout labels = new LinearLayout(context);
-        labels.setOrientation(LinearLayout.VERTICAL);
-        labels.setPadding(org.telegram.messenger.AndroidUtilities.dp(14), 0, 0, 0);
-        TextView title = new TextView(context);
-        title.setText(YumiLocale.getString(R.string.YumiAiWorkspaceTitle));
-        title.setTextSize(17);
-        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-        title.setTextColor(YumiAgentTheme.colors().primaryText);
-        labels.addView(title, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2));
-        TextView subtitle = new TextView(context);
-        subtitle.setText(YumiLocale.getString(R.string.YumiAiSettingsHeroSubtitle));
-        subtitle.setTextSize(13);
-        subtitle.setTextColor(YumiAgentTheme.colors().secondaryText);
-        subtitle.setMaxLines(2);
-        labels.addView(subtitle, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 4, 0, 0));
+        TideAgentHero(Context context) {
+            super(context);
+            setOrientation(LinearLayout.HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPaddingRelative(YumiorStyle.dp(16), YumiorStyle.dp(12), YumiorStyle.dp(16), YumiorStyle.dp(12));
+            setMinimumHeight(YumiorStyle.dp(64));
+            setLayoutDirection(YumiorStyle.isRtl(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
 
-        TextView status = new TextView(context);
-        String modelName = YumiConfig.isLocalAi()
-                ? YumiLocalAiManager.getModelInfo(YumiConfig.getAiLocalModelId()).name
-                : YumiConfig.getAiPrimaryModel();
-        status.setText("●  " + YumiLocale.getString(YumiConfig.isLocalAi() ? R.string.YumiAiModeLocal : R.string.YumiAiModeCloud) + "  ·  " + modelName);
-        status.setTextSize(11);
-        status.setMaxLines(1);
-        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        status.setTextColor(YumiAgentTheme.colors().accent);
-        status.setPadding(org.telegram.messenger.AndroidUtilities.dp(8), org.telegram.messenger.AndroidUtilities.dp(4),
-                org.telegram.messenger.AndroidUtilities.dp(8), org.telegram.messenger.AndroidUtilities.dp(4));
-        GradientDrawable statusBackground = new GradientDrawable();
-        statusBackground.setColor(YumiAgentTheme.colors().accentSoft);
-        statusBackground.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(12));
-        status.setBackground(statusBackground);
-        labels.addView(status, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
-        card.addView(labels, org.telegram.ui.Components.LayoutHelper.createLinear(0, -2, 1));
-        TextView arrow = new TextView(context);
-        arrow.setText("›");
-        arrow.setTextSize(28);
-        arrow.setTextColor(YumiAgentTheme.colors().accent);
-        card.addView(arrow, org.telegram.ui.Components.LayoutHelper.createLinear(28, 42));
-        card.setOnClickListener(v -> presentFragment(new YumiAiCopilotActivity()));
-        return card;
+            mark = new TextView(context);
+            mark.setText("✦");
+            mark.setGravity(Gravity.CENTER);
+            mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(mark, org.telegram.ui.Components.LayoutHelper.createLinear(44, 52));
+
+            LinearLayout labels = new LinearLayout(context);
+            labels.setOrientation(LinearLayout.VERTICAL);
+            labels.setPaddingRelative(YumiorStyle.dp(12), 0, YumiorStyle.dp(6), 0);
+            title = new TextView(context);
+            title.setText(YumiLocale.getString(R.string.YumiAiWorkspaceTitle));
+            labels.addView(title, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2));
+            subtitle = new TextView(context);
+            subtitle.setText(YumiLocale.getString(R.string.YumiAiSettingsHeroSubtitle));
+            labels.addView(subtitle, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 4, 0, 0));
+            status = new TextView(context);
+            String modelName = YumiConfig.isLocalAi()
+                    ? YumiLocalAiManager.getModelInfo(YumiConfig.getAiLocalModelId()).name
+                    : YumiConfig.getAiPrimaryModel();
+            status.setText(YumiLocale.getString(YumiConfig.isLocalAi() ? R.string.YumiAiModeLocal : R.string.YumiAiModeCloud)
+                    + "  ·  " + modelName);
+            labels.addView(status, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 5, 0, 0));
+            addView(labels, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+
+            arrow = new TextView(context);
+            arrow.setText(YumiorStyle.isRtl(this) ? "‹" : "›");
+            arrow.setGravity(Gravity.CENTER);
+            arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(arrow, org.telegram.ui.Components.LayoutHelper.createLinear(20, 48));
+            labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            setContentDescription(title.getText() + ", " + subtitle.getText() + ", " + status.getText());
+            setFocusable(true);
+            setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host,
+                        android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClassName(android.widget.Button.class.getName());
+                }
+            });
+            setOnClickListener(v -> presentFragment(new YumiAiCopilotActivity()));
+            updateColors();
+        }
+
+        @Override public void updateColors() {
+            YumiorTokens t = YumiorTokens.resolve(getResourceProvider());
+            if (colored && previousSurface == t.quickSurface && previousInk == t.quickInk
+                    && previousAccent == t.quickAccent && previousOnAccent == t.onAccent) return;
+            colored = true;
+            previousSurface = t.quickSurface;
+            previousInk = t.quickInk;
+            previousAccent = t.quickAccent;
+            previousOnAccent = t.onAccent;
+            setBackground(YumiorStyle.ripple(t.quickSurface, t.quickInk, 22));
+            mark.setBackground(YumiorStyle.drop(t.quickAccent));
+            YumiorStyle.text(mark, 24, YumiorTokens.ensure(t.onAccent, t.quickAccent, 4.5), true);
+            YumiorStyle.text(title, 17, t.quickInk, true);
+            YumiorStyle.text(subtitle, 14, t.quickInk, false);
+            YumiorStyle.text(status, 13, t.quickAccent, true);
+            YumiorStyle.text(arrow, 24, t.quickInk, false);
+        }
     }
 
     @Override
@@ -190,7 +206,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         downloadUiGeneration++;
         fragmentView = super.createView(context);
         listView.setSections();
-        listView.setSectionsDrawBackground(true);
+        org.telegram.ui.Components.yumior.YumiorPageDecoration.flatten(listView);
         revealSearchTarget();
         return fragmentView;
     }
@@ -207,9 +223,10 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        addTideSeam(items);
         // 1. One visual entry point to the AI workspace.
         Context context = getParentActivity();
-        if (context != null) items.add(UItem.asCustomShadow(createAgentHero(context), 92));
+        if (context != null) items.add(UItem.asCustomShadow(createAgentHero(context), android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
         else items.add(UItem.asButton(ID_AI_OPEN_COPILOT, R.drawable.msg_bot, YumiLocale.getString(R.string.YumiAiOpenCopilot)));
 
         // 2. Master AI Agent Switch

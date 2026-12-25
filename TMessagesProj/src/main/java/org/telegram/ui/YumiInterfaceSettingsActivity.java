@@ -122,6 +122,13 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         this.searchQuery = searchQuery == null ? "" : searchQuery.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
+    /** Hub preview is picker-local; only the existing Apply action persists it. */
+    static YumiInterfaceSettingsActivity forStylePreview(InterfaceStyle style) {
+        YumiInterfaceSettingsActivity page = new YumiInterfaceSettingsActivity();
+        page.styleSelection.stage(style, UiStyleManager.getCurrent());
+        return page;
+    }
+
     static int searchFallbackItemId(int id) {
         return id == ID_TIKTOK_AUTO_CAPTION || id == ID_TIKTOK_CAROUSEL_AUDIO ? ID_TIKTOK_MEDIA : 0;
     }
@@ -164,7 +171,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         spaceOwner = UserConfig.getInstance(currentAccount).getClientUserId();
         fragmentView = super.createView(context);
         listView.setSections();
-        listView.setSectionsDrawBackground(true);
+        org.telegram.ui.Components.yumior.YumiorPageDecoration.flatten(listView);
         listView.listenReorder(this::whenSpacesReordered);
         listView.allowReorder(spaceReorderMode && searchQuery.isEmpty());
         if (!searchQuery.isEmpty()) {
@@ -192,6 +199,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        addTideSeam(items);
         spaceReorderSectionId = -1;
         // --- 0. Interface style ---
         InterfaceStyle currentStyle = UiStyleManager.getCurrent();
@@ -236,6 +244,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiVariantCustomization)));
             markSearchTarget(items, "reduced motion animation animations анимация анімація руху уменьшить движение зменшити рух");
             items.add(UItem.asCheck(ID_REDUCED_MOTION, YumiLocale.getString(R.string.YumiReducedMotion)).setChecked(profile.reducedMotion));
+            items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiChatListDensity)));
             markSearchTarget(items, "density spacing compact comfortable spacious плотность отступы щільність відступи");
             items.add(radioStyle(ID_DENSITY_COMPACT, profile.density == UiVariantProfile.Density.COMPACT, R.string.YumiDensityCompact));
             items.add(radioStyle(ID_DENSITY_COMFORTABLE, profile.density == UiVariantProfile.Density.COMFORTABLE, R.string.YumiDensityComfortable));

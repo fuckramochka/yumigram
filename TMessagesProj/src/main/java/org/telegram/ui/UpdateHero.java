@@ -12,26 +12,45 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.yumior.YumiorStyle;
+import org.telegram.ui.Components.yumior.YumiorTokens;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
-final class UpdateHero extends LinearLayout {
+final class UpdateHero extends LinearLayout implements Theme.Colorable {
     enum State { IDLE, CHECKING, AVAILABLE, DOWNLOADING, PAUSED, VERIFYING, READY, ERROR }
     private final TextView title, subtitle, detail;
     private final Logo logo;
+    private final Theme.ResourcesProvider provider;
 
     UpdateHero(Context context) {
+        this(context, null);
+    }
+
+    UpdateHero(Context context, Theme.ResourcesProvider provider) {
         super(context);
+        this.provider = provider;
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER);
         setPadding(dp(16), dp(12), dp(16), dp(20));
-        addView(logo = new Logo(context), dp(124), dp(124));
+        addView(logo = new Logo(context), dp(92), dp(92));
         title = label(21, Theme.key_windowBackgroundWhiteBlackText);
         title.setTypeface(AndroidUtilities.bold());
         subtitle = label(14, Theme.key_windowBackgroundWhiteGrayText4);
         detail = label(15, Theme.key_featuredStickers_addButton);
+        updateColors();
+    }
+
+    @Override public void updateColors() {
+        YumiorTokens tokens = YumiorTokens.resolve(provider);
+        YumiorStyle.text(title, 21, tokens.ink, true);
+        YumiorStyle.text(subtitle, 14, tokens.secondaryInk, false);
+        YumiorStyle.text(detail, 15, tokens.accent, false);
+        logo.accent = tokens.accent;
+        logo.error = tokens.error;
+        logo.secondary = tokens.secondaryInk;
+        logo.invalidate();
     }
 
     private TextView label(int size, int key) {
@@ -66,6 +85,7 @@ final class UpdateHero extends LinearLayout {
         final Path y = new Path();
         final ValueAnimator animation = ValueAnimator.ofFloat(0, 1);
         State state = State.IDLE;
+        int accent, error, secondary;
         float progress, phase = 1;
 
         Logo(Context context) {
@@ -83,7 +103,7 @@ final class UpdateHero extends LinearLayout {
         void play() {
             animation.cancel();
             phase = 1;
-            if (isShown() && !UiStyleManager.isReducedMotionEnabled()) {
+            if (isShown() && YumiorStyle.motionAllowed()) {
                 boolean loop = state == State.CHECKING || state == State.VERIFYING;
                 animation.setDuration(loop ? 1450 : 540);
                 animation.setRepeatCount(loop ? ValueAnimator.INFINITE : 0);
@@ -107,8 +127,7 @@ final class UpdateHero extends LinearLayout {
         }
 
         @Override protected void onDraw(Canvas c) {
-            int color = Theme.getColor(state == State.ERROR ? Theme.key_text_RedBold :
-                    state == State.PAUSED ? Theme.key_windowBackgroundWhiteGrayText4 : Theme.key_featuredStickers_addButton);
+            int color = state == State.ERROR ? error : state == State.PAUSED ? secondary : accent;
             c.save();
             c.translate(getWidth() / 2f, getHeight() / 2f);
             float scale = getWidth() / 124f;

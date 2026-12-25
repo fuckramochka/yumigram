@@ -5,11 +5,10 @@ import android.content.SharedPreferences;
 import android.content.ClipData;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.text.TextUtils;
 import android.view.DragEvent;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.os.Handler;
@@ -19,8 +18,6 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
-
-import com.exteragram.messenger.badges.YumiBadgeDrawable;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
@@ -37,12 +34,15 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AudioPlayerAlert;
 import org.telegram.ui.Components.PlayPauseDrawable;
+import org.telegram.ui.Components.yumior.YumiorTokens;
+import org.telegram.ui.Components.yumior.YumiorStyle;
+import org.telegram.ui.Components.yumior.YumiorGeometry;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
 
 /** The shortcuts are account-specific. Assigning an existing shortcut swaps the two slots. */
-final class YumiDashboard extends LinearLayout {
+final class YumiDashboard extends LinearLayout implements Theme.Colorable {
     private final YumiSettingsActivity owner;
     private final SharedPreferences prefs;
     private final int[] labels = {0, R.string.YumiSectionAI, R.string.YumiStyleShort,
@@ -51,8 +51,10 @@ final class YumiDashboard extends LinearLayout {
             R.drawable.yumi_category_interface, R.drawable.yumi_category_player,
             R.drawable.yumi_category_badge, R.drawable.yumi_category_plugins};
     private final int[] slots = new int[3];
-    private final int accent;
-    private HomeComposition composition;
+    private int accent;
+    private YumiorTokens tokens;
+    private final java.util.ArrayList<Runnable> paletteBindings = new java.util.ArrayList<>();
+    private int activeThemeAccent;
     private TextView releaseStatusView;
     private ProgressBar releaseProgressView;
     private View releasePanel;
@@ -126,9 +128,8 @@ final class YumiDashboard extends LinearLayout {
         super(context);
         this.owner = owner;
         setOrientation(VERTICAL);
-        setPadding(dp(12), dp(10), dp(12), dp(10));
-        accent = Theme.getColor(Theme.key_featuredStickers_addButton, owner.getResourceProvider());
-        composition = HomeComposition.create(owner.getResourceProvider());
+        setPadding(0, 0, 0, dp(6));
+        resolveTokens();
         int account = owner.getCurrentAccount();
         long id = UserConfig.getInstance(account).getClientUserId();
         // A logged-out account slot must not share quick shortcuts with other
@@ -182,78 +183,183 @@ final class YumiDashboard extends LinearLayout {
         };
     }
 
+    private void resolveTokens() {
+        tokens = YumiorTokens.resolve(owner.getResourceProvider());
+        activeThemeAccent = org.telegram.messenger.yumigram.style.ThemeRoles.resolve(owner.getResourceProvider()).accent;
+        accent = tokens.accent;
+        setBackgroundColor(tokens.surface);
+    }
+
+    // The provider may change independently of the global theme generation.
+    // Compare the actual colors so a no-op notification creates no drawables.
+    static boolean samePalette(YumiorTokens a, YumiorTokens b) {
+        return a != null && b != null
+                && a.surface == b.surface && a.hero == b.hero && a.ink == b.ink
+                && a.secondaryInk == b.secondaryInk && a.heroInk == b.heroInk
+                && a.accent == b.accent && a.onAccent == b.onAccent
+                && a.divider == b.divider && a.controlOutline == b.controlOutline
+                && a.quickSurface == b.quickSurface && a.quickInk == b.quickInk
+                && a.heroAccent == b.heroAccent && a.quickAccent == b.quickAccent
+                && a.seam == b.seam;
+    }
+
+    @Override public void updateColors() {
+        if (owner == null || paletteBindings == null) return;
+        YumiorTokens next = YumiorTokens.resolve(owner.getResourceProvider());
+        int raw = org.telegram.messenger.yumigram.style.ThemeRoles.resolve(owner.getResourceProvider()).accent;
+        if (samePalette(tokens, next) && raw == activeThemeAccent) return;
+        tokens = next;
+        activeThemeAccent = raw;
+        accent = tokens.accent;
+        setBackgroundColor(tokens.surface);
+        for (Runnable apply : paletteBindings) apply.run();
+        invalidate();
+    }
+
+    private void bindPalette(Runnable apply) {
+        paletteBindings.add(apply);
+        apply.run();
+    }
+
     private TextView text(String label, int size, boolean strong) {
         TextView t = new TextView(getContext());
         t.setText(label);
-        if (composition == null) {
-            t.setTextSize(size);
-        } else {
-            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, UiStyleManager.scaledTextSize(size));
-        }
-        t.setTextColor(strong ? Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, owner.getResourceProvider()) : accent);
-        if (strong) t.setTypeface(AndroidUtilities.bold());
+        YumiorStyle.text(t, UiStyleManager.scaledTextSize(size), strong ? tokens.ink : tokens.secondaryInk, strong);
+        bindPalette(() -> t.setTextColor(strong ? tokens.ink : tokens.secondaryInk));
         return t;
     }
 
-    private LinearLayout panel(boolean vertical, int radius, float tint) {
+    private LinearLayout panel(boolean vertical) {
         LinearLayout panel = new LinearLayout(getContext());
         panel.setOrientation(vertical ? VERTICAL : HORIZONTAL);
         panel.setGravity(vertical ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
-        int panelRadius = radius;
-        int horizontalPadding = 10;
-        int verticalPadding = 13;
-        boolean hasVariantMaterial = composition != null;
-        if (hasVariantMaterial) {
-            org.telegram.messenger.yumigram.style.ShapeTokens shapes = UiStyleManager.shapes();
-            org.telegram.messenger.yumigram.style.SpacingTokens spacing = UiStyleManager.spacing();
-            panelRadius = shapes.cardRadius;
-            horizontalPadding = spacing.sectionInset;
-            verticalPadding = spacing.sectionInset;
-        }
-        panel.setPadding(dp(horizontalPadding),dp(verticalPadding),dp(horizontalPadding),dp(verticalPadding));
-        GradientDrawable shape = hasVariantMaterial
-                ? org.telegram.messenger.yumigram.style.StyleComponentFactory.createSurface(
-                        owner.getResourceProvider(), composition.style,
-                        org.telegram.messenger.yumigram.style.StyleComponentFactory.Surface.CARD)
-                : new GradientDrawable();
-        shape.setCornerRadius(dp(panelRadius));
-        if (!hasVariantMaterial) shape.setColor(Theme.multAlpha(accent, tint));
-        panel.setBackground(shape);
-        panel.setForeground(Theme.createRadSelectorDrawable(Theme.multAlpha(accent, .14f), panelRadius, panelRadius));
+        panel.setPadding(dp(12), dp(8), dp(12), dp(8));
+        panel.setMinimumHeight(dp(48));
         return panel;
     }
 
-    private int quietDashboardInk(int preferred, double minimum) {
-        Theme.ResourcesProvider provider = owner.getResourceProvider();
-        return PickerStateColors.withContrast(preferred,
-                Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider),
-                Theme.getColor(Theme.key_windowBackgroundWhite, provider) | 0xff000000, minimum);
-    }
-
-    private void paintQuietTarget(View target, int focusInk, int height) {
-        target.setBackground(null);
-        target.setMinimumHeight(dp(height));
-        StateListDrawable states = new StateListDrawable();
-        GradientDrawable focus = new GradientDrawable();
-        focus.setColor(Color.TRANSPARENT);
-        focus.setCornerRadius(dp(10));
-        focus.setStroke(dp(2), focusInk);
-        GradientDrawable press = new GradientDrawable();
-        press.setColor(Theme.multAlpha(focusInk, .12f));
-        press.setCornerRadius(dp(10));
-        states.addState(new int[]{android.R.attr.state_focused}, focus);
-        states.addState(new int[]{android.R.attr.state_pressed}, press);
-        states.addState(new int[0], new ColorDrawable(Color.TRANSPARENT));
-        target.setForeground(states);
+    private void paintTarget(View target, java.util.function.IntSupplier focusColor, float radius) {
+        target.setMinimumHeight(dp(48));
+        bindPalette(() -> {
+            int focusInk = focusColor.getAsInt();
+            StateListDrawable states = new StateListDrawable();
+            GradientDrawable focus = new GradientDrawable();
+            focus.setColor(Color.TRANSPARENT);
+            focus.setCornerRadius(dp(radius));
+            focus.setStroke(dp(2), focusInk);
+            states.addState(new int[]{android.R.attr.state_focused}, focus);
+            states.addState(new int[]{android.R.attr.state_pressed},
+                    YumiorStyle.rounded(Theme.multAlpha(focusInk, .15f), radius));
+            states.addState(new int[0], YumiorStyle.ripple(Color.TRANSPARENT, focusInk, radius));
+            target.setForeground(states);
+        });
+        target.setFocusable(true);
     }
 
     private void addQuietDivider() {
         View divider = new View(getContext());
-        divider.setBackgroundColor(Theme.getColor(Theme.key_divider, owner.getResourceProvider()));
+        bindPalette(() -> divider.setBackgroundColor(tokens.divider));
         divider.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LayoutParams bounds = new LayoutParams(LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        bounds.leftMargin = bounds.rightMargin = dp(12);
+        bounds.leftMargin = bounds.rightMargin = dp(16);
         addView(divider, bounds);
+    }
+
+    private void addInset(View view) {
+        LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        params.leftMargin = params.rightMargin = dp(16);
+        addView(view, params);
+    }
+
+    // All four style buttons are previews. The interface page owns the local draft
+    // and its Apply/Discard actions; opening the page never changes preferences.
+    private float effectiveTextScale() {
+        return Math.max(1f, getResources().getConfiguration().fontScale)
+                * Math.max(1f, UiStyleManager.scaledTextSize(1f));
+    }
+
+    static int styleColumnsForWidth(int widthDp, float textScale) {
+        if (textScale >= 1.3f) return 1;
+        int columnDp = (int) Math.ceil(135 * Math.max(1f, textScale)) + 4;
+        int capacity = Math.max(0, widthDp - 32) / columnDp;
+        if (widthDp >= 600 && capacity >= 4) return 4;
+        return capacity >= 2 ? 2 : 1;
+    }
+
+    static boolean stackShortcutsForWidth(int widthDp, float textScale) {
+        return textScale >= 1.3f || widthDp < 350;
+    }
+
+    private void addAppearance() {
+        TextView title = text(getString(R.string.YumiStyleTitle), 16, true);
+        title.setPadding(0, dp(12), 0, dp(4));
+        addInset(title);
+        LinearLayout choices = panel(true);
+        choices.setPadding(0, 0, 0, 0);
+        InterfaceStyle[] styles = {InterfaceStyle.STANDARD_TELEGRAM, InterfaceStyle.MD3_PIXEL,
+                InterfaceStyle.LIQUID_GLASS_IOS, InterfaceStyle.YUMI};
+        int[] styleLabels = {R.string.YumiStyleStandard, R.string.YumiStyleMd3Pixel,
+                R.string.YumiStyleLiquidGlass, R.string.YumiStyleYumi};
+        InterfaceStyle active = UiStyleManager.getCurrent();
+        int columns = styleColumnsForWidth(getResources().getConfiguration().screenWidthDp,
+                effectiveTextScale());
+        LinearLayout row = null;
+        for (int i = 0; i < styles.length; i++) {
+            if (i % columns == 0) {
+                row = panel(false);
+                row.setPadding(0, 0, 0, 0);
+                row.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                choices.addView(row, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            }
+            final InterfaceStyle style = styles[i];
+            final boolean selected = style == active;
+            TextView button = text((selected ? "✓  " : "") + getString(styleLabels[i]), 14, true);
+            button.setGravity(Gravity.CENTER);
+            button.setPadding(dp(8), dp(8), dp(8), dp(8));
+            bindPalette(() -> button.setTextColor(selected ? tokens.onAccent : tokens.ink));
+            GradientDrawable fill = new GradientDrawable();
+            fill.setCornerRadius(dp(22));
+            bindPalette(() -> {
+                fill.setColor(selected ? tokens.accent : tokens.surface);
+                if (!selected) fill.setStroke(dp(1), tokens.controlOutline);
+            });
+            button.setBackground(fill);
+            paintTarget(button, () -> selected ? tokens.onAccent : tokens.accent, 22);
+            button.setSelected(selected);
+            button.setContentDescription(getString(styleLabels[i]) + ", " + getString(selected
+                    ? R.string.YumiStyleActive : R.string.YumiStylePreview));
+            button.setOnClickListener(v -> owner.openStylePreview(style));
+            LayoutParams bounds = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+            bounds.setMargins(dp(2), dp(3), dp(2), dp(3));
+            row.addView(button, bounds);
+        }
+        addInset(choices);
+        // Display the actual active theme accent only. The native theme screen,
+        // not a fictitious palette, owns theme/accent selection.
+        LinearLayout theme = panel(false);
+        theme.setPadding(dp(6), dp(4), dp(6), dp(4));
+        View swatch = new View(getContext());
+        GradientDrawable swatchFill = new GradientDrawable();
+        swatchFill.setShape(GradientDrawable.OVAL);
+        bindPalette(() -> {
+            swatchFill.setColor(YumiorTokens.mix(tokens.surface, activeThemeAccent | 0xff000000,
+                    (activeThemeAccent >>> 24) / 255.0));
+            swatchFill.setStroke(dp(1), tokens.controlOutline);
+        });
+        swatch.setBackground(swatchFill);
+        swatch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        TextView themeLabel = text(getString(R.string.ColorTheme), 15, true);
+        ImageView palette = new ImageView(getContext());
+        palette.setImageResource(R.drawable.msg_palette);
+        bindPalette(() -> palette.setColorFilter(tokens.secondaryInk));
+        palette.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addQuietHorizontal(theme, swatch, themeLabel, palette);
+        paintTarget(theme, () -> tokens.accent, 18);
+        theme.setContentDescription(getString(R.string.ColorTheme));
+        themeLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        theme.setOnClickListener(v -> owner.openThemeSettings());
+        addInset(theme);
+        addQuietDivider();
     }
 
     private static void addQuietHorizontal(LinearLayout target, View icon, View copy, View trailing) {
@@ -272,68 +378,79 @@ final class YumiDashboard extends LinearLayout {
 
     void refresh() {
         loadSlots();
-        composition = HomeComposition.create(owner.getResourceProvider());
+        resolveTokens();
+        paletteBindings.clear();
         removeAllViews();
-        boolean quiet = composition != null && composition.style == InterfaceStyle.YUMI;
-        int supporting = quiet ? quietDashboardInk(
-                Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, owner.getResourceProvider()), 4.5) : accent;
-        int focusInk = quiet ? quietDashboardInk(accent, 3) : accent;
-        LinearLayout release = panel(false, 22, .11f);
+        LinearLayout hero = panel(true);
+        hero.setPadding(dp(16), dp(5), dp(16), dp(6));
+        bindPalette(() -> hero.setBackgroundColor(tokens.hero));
+        ImageView brand = new ImageView(getContext());
+        brand.setImageResource(R.drawable.yumior_tide_mark);
+        bindPalette(() -> brand.setColorFilter(tokens.heroAccent));
+        brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        hero.addView(brand, dp(36), dp(36));
+        TextView brandTitle = text("Yumior", 28, true);
+        bindPalette(() -> brandTitle.setTextColor(tokens.heroInk));
+        brandTitle.setGravity(Gravity.CENTER);
+        hero.addView(brandTitle, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        LinearLayout release = panel(true);
         releasePanel = release;
-        ImageView logo = new ImageView(getContext());
-        if (quiet) {
-            paintQuietTarget(release, focusInk, 56);
-            release.setPadding(dp(12), dp(8), dp(12), dp(8));
-            logo.setImageResource(R.drawable.yumi_category_update);
-            logo.setColorFilter(supporting);
-        } else {
-            logo.setImageDrawable(new YumiBadgeDrawable(1));
-            release.addView(logo,dp(40),dp(40));
-        }
-        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout info = new LinearLayout(getContext());
-        info.setOrientation(VERTICAL);
-        if (!quiet) info.setPadding(dp(14),0,0,0);
+        release.setPadding(dp(14), dp(6), dp(14), dp(6));
+        GradientDrawable releaseFill = new GradientDrawable();
+        releaseFill.setCornerRadius(dp(24));
+        bindPalette(() -> {
+            releaseFill.setColor(tokens.hero);
+            releaseFill.setStroke(dp(1), tokens.heroInk);
+        });
+        release.setBackground(releaseFill);
+        paintTarget(release, () -> tokens.heroInk, 24);
         String releaseTitle = "Yumigram  " + YumiUpdateManager.CURRENT_VERSION;
-        TextView releaseName = text(releaseTitle, quiet ? 16 : 18, true);
-        releaseStatusView = text("",quiet ? 13 : 14,false);
-        if (quiet) {
-            int gravity = LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT;
-            releaseName.setGravity(gravity);
-            releaseStatusView.setGravity(gravity);
-            releaseStatusView.setTextColor(supporting);
-        }
-        info.addView(releaseName);
-        info.addView(releaseStatusView);
+        TextView releaseName = text(releaseTitle, 14, true);
+        bindPalette(() -> releaseName.setTextColor(tokens.heroInk));
+        releaseName.setGravity(Gravity.CENTER);
+        releaseStatusView = text("", 13, false);
+        bindPalette(() -> releaseStatusView.setTextColor(tokens.heroAccent));
+        releaseStatusView.setGravity(Gravity.CENTER);
+        releaseName.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        releaseStatusView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        release.addView(releaseName);
+        release.addView(releaseStatusView);
         releaseProgressView = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
         releaseProgressView.setMax(100);
         releaseProgressView.setIndeterminate(false);
-        releaseProgressView.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
-        releaseProgressView.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.multAlpha(accent, .16f)));
-        LayoutParams progressParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(3));
-        progressParams.topMargin = dp(7);
-        info.addView(releaseProgressView, progressParams);
+        bindPalette(() -> {
+            releaseProgressView.setProgressTintList(android.content.res.ColorStateList.valueOf(tokens.heroInk));
+            releaseProgressView.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.multAlpha(tokens.heroInk, .25f)));
+        });
+        LayoutParams progressParams = new LayoutParams(dp(120), dp(3));
+        progressParams.topMargin = dp(5);
+        release.addView(releaseProgressView, progressParams);
         bindReleaseStatus();
-        if (quiet) addQuietHorizontal(release, logo, info, null);
-        else release.addView(info, new LayoutParams(0,LayoutParams.WRAP_CONTENT,1));
-        release.setFocusable(true);
         release.setClickable(true);
         release.setContentDescription(releaseTitle + ", " + releaseStatusView.getText());
-        release.setOnClickListener(v -> owner.presentFragment(new YumiUpdateActivity()));
-        addView(release);
-        if (quiet) addQuietDivider();
+        release.setOnClickListener(v -> owner.openDashboardUpdate());
+        LayoutParams releaseParams = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        releaseParams.topMargin = dp(6);
+        hero.addView(release, releaseParams);
+        addView(hero, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        View seam = new View(getContext());
+        bindPalette(() -> seam.setBackground(YumiorStyle.seam(tokens, YumiorGeometry.HUB, LocaleController.isRTL)));
+        seam.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(seam, LayoutParams.MATCH_PARENT, dp(44));
 
-        nowPlayingPanel = panel(true, 20, .09f);
+        nowPlayingSeeking = false;
+        nowPlayingPanel = panel(true);
         nowPlayingPanel.setPadding(dp(9), dp(8), dp(10), dp(8));
         LinearLayout nowPlayingRow = new LinearLayout(getContext());
         nowPlayingRow.setOrientation(HORIZONTAL);
         nowPlayingRow.setGravity(Gravity.CENTER_VERTICAL);
+        nowPlayingRow.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         nowPlayingCover = null;
         nowPlayingIcon = new ImageView(getContext());
         nowPlayingIcon.setImageResource(R.drawable.yumi_music_note);
-        nowPlayingIcon.setColorFilter(accent);
+        bindPalette(() -> { if (nowPlayingCover == null) nowPlayingIcon.setColorFilter(accent); });
         GradientDrawable nowPlayingArt = new GradientDrawable();
-        nowPlayingArt.setColor(Theme.multAlpha(accent, .13f));
+        bindPalette(() -> nowPlayingArt.setColor(Theme.multAlpha(accent, .13f)));
         nowPlayingArt.setCornerRadius(dp(12));
         nowPlayingIcon.setBackground(nowPlayingArt);
         nowPlayingIcon.setClipToOutline(true);
@@ -345,30 +462,32 @@ final class YumiDashboard extends LinearLayout {
         nowPlayingCopy.setOrientation(VERTICAL);
         nowPlayingCopy.setPadding(dp(10), 0, dp(8), 0);
         nowPlayingTitle = text(getString(R.string.YumiNowPlaying), 11, false);
-        nowPlayingTitle.setSingleLine(true);
+
         nowPlayingArtist = text("", 14, true);
-        nowPlayingArtist.setSingleLine(true);
-        nowPlayingArtist.setEllipsize(TextUtils.TruncateAt.END);
+
         nowPlayingCopy.addView(nowPlayingTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         nowPlayingCopy.addView(nowPlayingArtist, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         nowPlayingRow.addView(nowPlayingCopy, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
         nowPlayingToggle = new ImageView(getContext());
         nowPlayingGlyph = new PlayPauseDrawable(22);
-        nowPlayingGlyph.setColorFilter(new android.graphics.PorterDuffColorFilter(accent,
-                android.graphics.PorterDuff.Mode.SRC_IN));
+        bindPalette(() -> nowPlayingGlyph.setColorFilter(new android.graphics.PorterDuffColorFilter(accent,
+                android.graphics.PorterDuff.Mode.SRC_IN)));
         nowPlayingToggle.setImageDrawable(nowPlayingGlyph);
         nowPlayingGlyph.setParent(nowPlayingToggle);
-        nowPlayingToggle.setBackground(Theme.createRoundRectDrawable(dp(18), Theme.multAlpha(accent, .12f)));
+        bindPalette(() -> nowPlayingToggle.setBackground(Theme.createRoundRectDrawable(dp(18), Theme.multAlpha(accent, .12f))));
+        nowPlayingToggle.setFocusable(true);
         nowPlayingToggle.setOnClickListener(v -> toggleNowPlaying());
-        nowPlayingRow.addView(nowPlayingToggle, dp(38), dp(38));
+        nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48));
         nowPlayingPanel.addView(nowPlayingRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         nowPlayingProgress = new SeekBar(getContext());
         nowPlayingProgress.setMax(1000);
-        nowPlayingProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
-        nowPlayingProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.multAlpha(accent, .16f)));
+        bindPalette(() -> {
+            nowPlayingProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+            nowPlayingProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.multAlpha(accent, .16f)));
+        });
         GradientDrawable seekThumb = new GradientDrawable();
         seekThumb.setShape(GradientDrawable.OVAL);
-        seekThumb.setColor(accent);
+        bindPalette(() -> seekThumb.setColor(accent));
         seekThumb.setSize(dp(10), dp(10));
         nowPlayingProgress.setThumb(seekThumb);
         nowPlayingProgress.setContentDescription(getString(R.string.YumiNowPlaying));
@@ -383,15 +502,17 @@ final class YumiDashboard extends LinearLayout {
 
             @Override public void onStopTrackingTouch(SeekBar seekBar) {
                 nowPlayingSeeking = false;
+                if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
                 MessageObject track = MediaController.getInstance().getPlayingMessageObject();
                 if (track != null && track.currentAccount == owner.getCurrentAccount() && track.isMusic()) {
                     MediaController.getInstance().seekToProgress(track, seekBar.getProgress() / 1000f);
                 }
             }
         });
-        LayoutParams nowPlayingProgressParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(18));
+        LayoutParams nowPlayingProgressParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(48));
         nowPlayingProgressParams.topMargin = dp(7);
         nowPlayingPanel.addView(nowPlayingProgress, nowPlayingProgressParams);
+        paintTarget(nowPlayingPanel, () -> tokens.accent, 18);
         nowPlayingPanel.setFocusable(true);
         nowPlayingPanel.setClickable(true);
         nowPlayingPanel.setOnClickListener(v -> {
@@ -399,7 +520,7 @@ final class YumiDashboard extends LinearLayout {
             Context activityContext = owner.getParentActivity();
             if (activityContext != null) new AudioPlayerAlert(activityContext, owner.getResourceProvider()).show();
         });
-        addView(nowPlayingPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        addInset(nowPlayingPanel);
         LayoutParams nowPlayingParams = (LayoutParams) nowPlayingPanel.getLayoutParams();
         nowPlayingParams.topMargin = dp(7);
         nowPlayingPanel.setLayoutParams(nowPlayingParams);
@@ -407,39 +528,46 @@ final class YumiDashboard extends LinearLayout {
 
         LinearLayout quickHeader = new LinearLayout(getContext());
         quickHeader.setGravity(Gravity.CENTER_VERTICAL);
-        quickHeader.setPadding(dp(6), dp(10), dp(2), dp(4));
+        quickHeader.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        quickHeader.setPadding(0, 0, 0, 0);
         TextView quick = text(getString(R.string.YumiQuickAccess), 14, true);
-        if (quiet) quick.setTextColor(supporting);
+        bindPalette(() -> quick.setTextColor(tokens.heroInk));
         quickHeader.addView(quick, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
         ImageView edit = new ImageView(getContext());
         edit.setImageResource(R.drawable.msg_edit);
-        edit.setColorFilter(quiet ? supporting : accent);
-        if (quiet) paintQuietTarget(edit, focusInk, 48);
-        else edit.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(accent, .14f), 18, 18));
-        int editInset = quiet ? 14 : 9;
+        bindPalette(() -> edit.setColorFilter(tokens.heroAccent));
+        paintTarget(edit, () -> tokens.heroInk, 24);
+        int editInset = 14;
         edit.setPadding(dp(editInset), dp(editInset), dp(editInset), dp(editInset));
         edit.setContentDescription(getString(R.string.Edit) + " · " + getString(R.string.YumiQuickAccess));
         edit.setFocusable(true);
         edit.setClickable(true);
         edit.setOnClickListener(v -> editSlot());
-        int editTarget = quiet ? 48 : 36;
+        int editTarget = 48;
         quickHeader.addView(edit, dp(editTarget), dp(editTarget));
-        addView(quickHeader);
-        boolean stacked = getResources().getConfiguration().fontScale >= 1.3f ||
-                getResources().getConfiguration().screenWidthDp < 350;
+        hero.addView(quickHeader, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        boolean stacked = stackShortcutsForWidth(getResources().getConfiguration().screenWidthDp,
+                effectiveTextScale());
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(stacked ? VERTICAL : HORIZONTAL);
-        addView(row);
+        row.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        LayoutParams quickRowParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        quickRowParams.leftMargin = quickRowParams.rightMargin = dp(16);
+        // A decorative overlap only: the native rectangular hit targets remain
+        // separate and do not overlap other controls. Stacked layouts keep the
+        // seam wholly above the quick rows for large text.
+        if (!stacked) quickRowParams.topMargin = -dp(10);
+        addView(row, quickRowParams);
         for (int i = 0; i < slots.length; i++) {
             final int slot = i, action = slots[i];
-            LinearLayout tile = panel(!stacked, 16, .075f);
-            if (quiet) {
-                paintQuietTarget(tile, focusInk, 56);
-                tile.setPadding(dp(6), dp(4), dp(6), dp(4));
-            }
+            LinearLayout tile = panel(!stacked);
+            if (stacked) bindPalette(() -> tile.setBackground(YumiorStyle.pill(tokens.quickSurface)));
+            paintTarget(tile, () -> stacked ? tokens.quickAccent : tokens.accent, 28);
+            tile.setMinimumHeight(dp(stacked ? 56 : 96));
+            tile.setPadding(dp(stacked ? 8 : 0), dp(stacked ? 8 : 0), dp(stacked ? 8 : 0), dp(4));
             ImageView icon = new ImageView(getContext());
             icon.setImageResource(icons[action]);
-            icon.setColorFilter(quiet ? supporting : accent);
+            bindPalette(() -> icon.setColorFilter(tokens.quickAccent));
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             TextView label = text(getString(labels[action]),14,true);
             label.setGravity(Gravity.CENTER);
@@ -450,10 +578,11 @@ final class YumiDashboard extends LinearLayout {
             summary.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             ImageView dragHandle = new ImageView(getContext());
             dragHandle.setImageResource(R.drawable.yumi_drag_handle);
-            dragHandle.setColorFilter(quiet ? supporting : Theme.multAlpha(accent, .72f));
+            bindPalette(() -> dragHandle.setColorFilter(stacked ? tokens.quickInk : tokens.secondaryInk));
             dragHandle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            if (quiet) summary.setTextColor(supporting);
-            if (quiet && stacked) {
+            bindPalette(() -> label.setTextColor(tokens.quickInk));
+            bindPalette(() -> summary.setTextColor(stacked ? tokens.quickInk : tokens.secondaryInk));
+            if (stacked) {
                 LinearLayout copy = new LinearLayout(getContext());
                 copy.setOrientation(VERTICAL);
                 int gravity = LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT;
@@ -464,13 +593,17 @@ final class YumiDashboard extends LinearLayout {
                 copy.addView(summary, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 addQuietHorizontal(tile, icon, copy, dragHandle);
             } else {
-                tile.addView(icon,dp(23),dp(23));
-                tile.addView(label,stacked ? new LayoutParams(0,LayoutParams.WRAP_CONTENT,1)
-                        : new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT));
-                tile.addView(summary);
+                LinearLayout well = panel(true);
+                well.setPadding(dp(9), dp(20), dp(9), dp(12));
+                well.setMinimumHeight(dp(88));
+                bindPalette(() -> well.setBackground(YumiorStyle.drop(tokens.quickSurface)));
+                well.addView(icon, dp(23), dp(23));
+                well.addView(label, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                well.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                tile.addView(well, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                tile.addView(summary, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 LayoutParams handleParams = new LayoutParams(dp(16), dp(16));
-                if (stacked) handleParams.setMarginStart(dp(5));
-                else handleParams.topMargin = dp(quiet ? 2 : 5);
+                handleParams.topMargin = dp(3);
                 tile.addView(dragHandle, handleParams);
             }
             tile.setFocusable(true);
@@ -494,14 +627,10 @@ final class YumiDashboard extends LinearLayout {
                                 && TextUtils.equals("yumi-shortcut", event.getClipDescription().getLabel());
                     case DragEvent.ACTION_DRAG_ENTERED:
                         target.setAlpha(.72f);
-                        target.setScaleX(.97f);
-                        target.setScaleY(.97f);
                         return true;
                     case DragEvent.ACTION_DRAG_EXITED:
                     case DragEvent.ACTION_DRAG_ENDED:
                         target.setAlpha(1f);
-                        target.setScaleX(1f);
-                        target.setScaleY(1f);
                         return true;
                     case DragEvent.ACTION_DROP:
                         if (!owner.isSettingsAccountCurrent()) {
@@ -533,26 +662,32 @@ final class YumiDashboard extends LinearLayout {
                 }
             });
             LayoutParams lp = stacked ? new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT)
-                    : new LayoutParams(0,LayoutParams.MATCH_PARENT,1);
-            if (i > 0) { if (stacked) lp.topMargin = dp(quiet ? 2 : 6); else lp.setMarginStart(dp(quiet ? 4 : 7)); }
+                    : new LayoutParams(0,LayoutParams.WRAP_CONTENT,1);
+            if (i > 0) { if (stacked) lp.topMargin = dp(4); else lp.setMarginStart(dp(6)); }
             row.addView(tile,lp);
         }
-        if (quiet) addQuietDivider();
+        addAppearance();
+        // Keep conditional Now Playing below the primary quick-access and style controls.
+        removeView(nowPlayingPanel);
+        addInset(nowPlayingPanel);
         java.util.Set<String> favorites = prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet());
         if (!favorites.isEmpty()) {
             TextView pinned = text(getString(R.string.YumiPinnedSettings), 14, true);
             pinned.setPadding(dp(6), dp(16), dp(6), dp(8));
-            addView(pinned);
+            addInset(pinned);
             for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
                 if (!favorites.contains(entry.key)) continue;
-                LinearLayout item = panel(false, 14, .055f);
+                LinearLayout item = panel(false);
+                paintTarget(item, () -> tokens.accent, 14);
                 TextView title = text(getString(entry.title), 14, true);
                 title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                item.addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+
                 Boolean enabled = YumiSettingsRegistry.getBoolean(entry.key);
                 String state = getString(Boolean.TRUE.equals(enabled) ? R.string.YumiOn : R.string.YumiOff);
                 TextView stateView = text(state, 13, false);
                 stateView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                item.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                item.addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
                 item.addView(stateView);
                 item.setFocusable(true);
                 item.setClickable(true);
@@ -565,22 +700,12 @@ final class YumiDashboard extends LinearLayout {
                     return true;
                 });
                 LayoutParams itemParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-                itemParams.topMargin = dp(5);
+                itemParams.topMargin = dp(3);
+                itemParams.leftMargin = itemParams.rightMargin = dp(16);
                 addView(item, itemParams);
             }
         }
 
-        // Keep the same controls and persistence while giving each home style
-        // a different information hierarchy: MD3 puts shortcuts before playback,
-        // Glass leads with playback, and Yumi leads with release status.
-        if (composition != null && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.MD3_PIXEL) {
-            removeView(nowPlayingPanel);
-            addView(nowPlayingPanel, Math.min(3, getChildCount()));
-        } else if (composition != null
-                && composition.style == org.telegram.messenger.yumigram.style.InterfaceStyle.LIQUID_GLASS_IOS) {
-            removeView(nowPlayingPanel);
-            addView(nowPlayingPanel, 0);
-        }
     }
 
     private void bindReleaseStatus() {

@@ -28,6 +28,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
+import org.telegram.ui.Components.yumior.YumiorPageDecoration;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
 import java.util.ArrayList;
@@ -101,9 +102,9 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (listView != null) {
             if (listView.adapter != null) {
                 listView.adapter.setSettingsRowSurfacesEnabled(true);
+                listView.adapter.setYumiTideControlsEnabled(true);
             }
-            listView.setSections();
-            listView.setSectionsDrawBackground(true);
+            YumiorPageDecoration.flatten(listView);
         }
         if (hasMainTabs) {
             simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
@@ -487,6 +488,21 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             dashboard.updateReleaseStatusPolling(false);
         }
         updateSettingsList();
+    }
+
+    void openDashboardUpdate() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(new YumiUpdateActivity());
+    }
+
+    void openStylePreview(org.telegram.messenger.yumigram.style.InterfaceStyle style) {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(YumiInterfaceSettingsActivity.forStylePreview(style));
+    }
+
+    void openThemeSettings() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
     }
 
     void openShortcut(int action, View host) {
