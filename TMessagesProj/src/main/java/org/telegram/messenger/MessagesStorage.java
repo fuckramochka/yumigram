@@ -11340,13 +11340,28 @@ public class MessagesStorage extends BaseController {
             return;
         }
         if (userIds.size() > 50) {
-            for (int i = 0; i < userIds.size(); ++i) {
-                long userId = userIds.get(i);
-                TLRPC.User user = getMessagesController().getUser(userId);
-                if (user != null) {
-                    result.add(user);
-                    userIds.remove(i);
-                    i--;
+            // Compact cache misses in place instead of shifting the tail for every hit.
+            // On failure, remove only successfully processed hits, retaining the current
+            // ID and unread suffix just as the previous per-hit removal did.
+            int read = 0;
+            int write = 0;
+            try {
+                for (; read < userIds.size(); read++) {
+                    Long boxedId = userIds.get(read);
+                    long userId = boxedId;
+                    TLRPC.User user = getMessagesController().getUser(userId);
+                    if (user != null) {
+                        result.add(user);
+                    } else {
+                        if (write != read) {
+                            userIds.set(write, boxedId);
+                        }
+                        write++;
+                    }
+                }
+            } finally {
+                if (write < read) {
+                    userIds.subList(write, read).clear();
                 }
             }
         }

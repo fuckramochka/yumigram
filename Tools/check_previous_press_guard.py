@@ -42,6 +42,8 @@ public class PreviousPressGuardTest {
     static void runOnUIThread(Runnable r){runOnUIThread(r,0);}
     static void clear(){pending.clear();delays.clear();}
   }
+  boolean isDismissed(){return false;}
+  boolean isAttachedToWindow(){return true;}
   int pressedCount, rewindingState;
   float rewindingProgress = -1;
   long lastTime;

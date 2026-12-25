@@ -55,6 +55,9 @@ public class MediaActionDrawable extends Drawable {
     private Paint drawablePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private RectF rect = new RectF();
     private ColorFilter colorFilter;
+    private int colorFilterArgb;
+    private ColorFilter previousColorFilter;
+    private int previousColorFilterArgb;
     private final ColorFilter whiteColorFilter = new PorterDuffColorFilter(0xffffffff, PorterDuff.Mode.SRC_IN);
     private final SparseArray<Drawable[]> customIconDrawables = new SparseArray<>();
     private float scale = 1.0f;
@@ -164,7 +167,17 @@ public class MediaActionDrawable extends Drawable {
         paint2.setColor(value | 0xff000000);
         paint3.setColor(value | 0xff000000);
         textPaint.setColor(value | 0xff000000);
-        colorFilter = new PorterDuffColorFilter(value, PorterDuff.Mode.MULTIPLY);
+        // RadialProgress2 may set the base tint, then the overlay tint on
+        // each draw. Keep those two exact ARGB filters local to this drawable.
+        // Always rewrite the paints above; their colors/alpha can change while drawing.
+        if (colorFilter == null || colorFilterArgb != value) {
+            final ColorFilter nextFilter = previousColorFilter != null && previousColorFilterArgb == value
+                    ? previousColorFilter : new PorterDuffColorFilter(value, PorterDuff.Mode.MULTIPLY);
+            previousColorFilter = colorFilter;
+            previousColorFilterArgb = colorFilterArgb;
+            colorFilter = nextFilter;
+            colorFilterArgb = value;
+        }
     }
 
     public void setBackColor(int value) {

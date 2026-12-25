@@ -882,6 +882,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             private final Runnable pressedRunnable = new Runnable() {
                 @Override
                 public void run() {
+                    if (pressedCount == 0 && (isDismissed() || !isAttachedToWindow())) {
+                        return;
+                    }
                     MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
                     if (messageObject == null) {
                         return;
@@ -1041,6 +1044,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             private final Runnable pressedRunnable = new Runnable() {
                 @Override
                 public void run() {
+                    if (rewindingForwardPressedCount == 0 && (isDismissed() || !isAttachedToWindow())) {
+                        return;
+                    }
                     if (MediaController.getInstance().getPlayingMessageObject() == null) {
                         return;
                     }

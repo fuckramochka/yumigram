@@ -1472,7 +1472,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                 Integer index = (Integer) view.getTag();
                 MediaController.PhotoEntry photoEntry = selectedAlbum.photos.get(index);
                 SharedDocumentCell cell = (SharedDocumentCell) view;
-                cell.setChecked(selectedPhotosOrder.indexOf(photoEntry.imageId) != 0, false);
+                cell.setChecked(selectedPhotos.containsKey(photoEntry.imageId), false);
             }
         }
     }
