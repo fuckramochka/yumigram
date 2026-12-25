@@ -2935,6 +2935,10 @@ public class TimelineView extends View {
 
         private void receiveFrame(Bitmap bitmap) {
             if (!loading || destroyed) {
+                // retrieveFrame creates this result; it has not been admitted to frames.
+                if (bitmap != null && !bitmap.isRecycled()) {
+                    bitmap.recycle();
+                }
                 return;
             }
             frames.add(new BitmapFrame(bitmap));
