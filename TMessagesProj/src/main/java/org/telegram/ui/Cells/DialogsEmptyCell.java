@@ -213,14 +213,14 @@ public class DialogsEmptyCell extends LinearLayout {
                 onUtyanAnimationUpdateListener.accept(utyanCollapseProgress);
             }
         });
+        final Runnable endListener = onUtyanAnimationEndListener;
         utyanAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (onUtyanAnimationEndListener != null) {
-                    onUtyanAnimationEndListener.run();
-                }
-                if (animation == utyanAnimator) {
-                    utyanAnimator = null;
+                if (animation != utyanAnimator) return;
+                utyanAnimator = null;
+                if (endListener != null) {
+                    endListener.run();
                 }
             }
         });
@@ -249,14 +249,14 @@ public class DialogsEmptyCell extends LinearLayout {
                 onUtyanAnimationUpdateListener.accept(utyanCollapseProgress);
             }
         });
+        final Runnable endListener = onUtyanAnimationEndListener;
         utyanAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (onUtyanAnimationEndListener != null) {
-                    onUtyanAnimationEndListener.run();
-                }
-                if (animation == utyanAnimator) {
-                    utyanAnimator = null;
+                if (animation != utyanAnimator) return;
+                utyanAnimator = null;
+                if (endListener != null) {
+                    endListener.run();
                 }
             }
         });

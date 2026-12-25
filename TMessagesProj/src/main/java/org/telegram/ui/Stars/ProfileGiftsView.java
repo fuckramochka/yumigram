@@ -731,6 +731,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         private float scatter, scatterVelocity;
         private float frameX, frameY, frameScale, frameRotation, frameAlpha, frameDepth, frameNight, frameTimeSeconds, frameFlowSeconds;
         private float frameSquashX, frameSquashY, squashX, squashY;
+        private float frameSquashTargetX, frameSquashTargetY;
         private boolean frameFront, frameValid, frameDrawn, frameBodyVisible;
 
         public void copy(Gift b) {
@@ -1641,7 +1642,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             spinVelocity = 0f;
         }
         final float spinStep = spinOffset - spinOffsetBeforeStep;
-        final ArrayList<Gift> finishedLeavingGifts = new ArrayList<>();
+        ArrayList<Gift> finishedLeavingGifts = null;
         for (int i = 0; i < gifts.size(); ++i) {
             final Gift gift = gifts.get(i);
             if (reduceMotion) {
@@ -1660,6 +1661,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 }
             }
             if (gift.leaving && gift.presence < .02f) {
+                if (finishedLeavingGifts == null) {
+                    finishedLeavingGifts = new ArrayList<>();
+                }
                 finishedLeavingGifts.add(gift);
             }
             float scale = 1f;
@@ -1878,8 +1882,14 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
         // The orbit's released drops push one another and the avatar, then carry their
         // collision dents into the liquid-drop shader (ProfileOrbit.strike / push).
-        final float[] squashTargetsX = new float[gifts.size()];
-        final float[] squashTargetsY = new float[gifts.size()];
+        // Transient per-gift targets avoid two arrays on every animation frame.
+        // Reset every target before accumulating any pair; gift identities may
+        // have been retained, replaced or reordered by the last list refresh.
+        for (int i = 0; i < gifts.size(); i++) {
+            final Gift gift = gifts.get(i);
+            gift.frameSquashTargetX = 0f;
+            gift.frameSquashTargetY = 0f;
+        }
         for (int i = 0; i < gifts.size(); i++) {
             final Gift a = gifts.get(i);
             if (!a.launched || a == pressedGift || a.dragging || !a.frameValid) continue;
@@ -1910,10 +1920,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 pushGift(a, -nx * force * .5f, -ny * force * .5f, orbitDt);
                 pushGift(b, nx * force * .5f, ny * force * .5f, orbitDt);
                 final float dent = Math.min(overlap / Math.max(Math.min(radiusA, radiusB), 1f), .3f);
-                squashTargetsX[i] += nx * dent;
-                squashTargetsY[i] += ny * dent;
-                squashTargetsX[j] -= nx * dent;
-                squashTargetsY[j] -= ny * dent;
+                a.frameSquashTargetX += nx * dent;
+                a.frameSquashTargetY += ny * dent;
+                b.frameSquashTargetX -= nx * dent;
+                b.frameSquashTargetY -= ny * dent;
             }
             final float avatarRadius = Math.max(dp(30f), Math.min(realW, realH) * .5f);
             if (Math.abs(a.frameDepth) < avatarRadius) {
@@ -1933,14 +1943,16 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final float squashBlend = 1f - (float) Math.exp(-orbitDt / .08f);
         for (int i = 0; i < gifts.size(); i++) {
             final Gift gift = gifts.get(i);
-            gift.squashX += (squashTargetsX[i] - gift.squashX) * squashBlend;
-            gift.squashY += (squashTargetsY[i] - gift.squashY) * squashBlend;
+            gift.squashX += (gift.frameSquashTargetX - gift.squashX) * squashBlend;
+            gift.squashY += (gift.frameSquashTargetY - gift.squashY) * squashBlend;
             gift.frameSquashX = gift.squashX;
             gift.frameSquashY = gift.squashY;
         }
-        for (Gift gift : finishedLeavingGifts) {
-            releaseProfileGiftDrawables(gift, true);
-            gifts.remove(gift);
+        if (finishedLeavingGifts != null) {
+            for (Gift gift : finishedLeavingGifts) {
+                releaseProfileGiftDrawables(gift, true);
+                gifts.remove(gift);
+            }
         }
         framesPrepared = true;
         if (animateVisibleGifts && active && supportsProfileGiftOrbits() && isAttachedToWindow()) {

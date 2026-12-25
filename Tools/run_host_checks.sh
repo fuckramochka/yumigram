@@ -44,6 +44,13 @@ python3 Tools/check_dashboard_quiet_visual.py
 python3 Tools/check_removed_privacy_native.py
 python3 Tools/check_removed_privacy_storage.py
 python3 Tools/check_removed_privacy_settings.py
+# O1: source-extracted native lifecycle and measured hot-path regressions.
+python3 Tools/check_media_observer_lifecycle.py
+python3 Tools/standard-tests/check_gallery_count.py
+python3 Tools/check_ai_conversation_refresh.py
+python3 Tools/check_profile_v2_gift_frame_allocations.py
+python3 Tools/check_recycler_section_neighbours.py
+python3 Tools/profile-tests/check_dialogs_empty_scroll_scope.py
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py

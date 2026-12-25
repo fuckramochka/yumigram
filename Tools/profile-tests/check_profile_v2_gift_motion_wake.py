@@ -30,6 +30,9 @@ def method(text, sig):
     return text[start:end]
 
 prepare = method(body, "private void prepareGiftFrames()")
+finished_decl = between(prepare, "        ArrayList<Gift> finishedLeavingGifts",
+                       "        for (int i = 0; i < gifts.size(); ++i)")
+assert "finishedLeavingGifts = null" in finished_decl
 loop = prepare.index("final Gift gift = gifts.get(i);")
 presence = prepare[loop:prepare.index("            float scale = 1f;", loop)]
 presence = presence[presence.index("\n"):]
@@ -43,6 +46,8 @@ assert "giftAnimationTime += orbitDt;" in prepare
 assert "if (animateVisibleGifts && active && supportsProfileGiftOrbits() && isAttachedToWindow())" in prepare
 assert "postInvalidateDelayed(34);" in prepare
 assert "finishedLeavingGifts.add(gift)" in presence
+assert "if (finishedLeavingGifts == null)" in presence
+assert "finishedLeavingGifts = new ArrayList<>()" in presence
 harness = r"""
 import java.util.ArrayList;
 class Check {
@@ -65,12 +70,12 @@ class Check {
                       float photoScatter, boolean expandIsRising, float openingFade, float closedAlpha,
                       float suction, float actionBarProgress) {
         boolean animateVisibleGifts = false;
-        ArrayList<Gift> finishedLeavingGifts=new ArrayList<>();
+        FINISHED_DECL
         PRESENCE
         SCATTER
         final float sucked=suction; // synthetic zero-delay gift; 1 is fully sucked.
         SUCTION
-        return new Step(animateVisibleGifts, finishedLeavingGifts.contains(gift), alpha);
+        return new Step(animateVisibleGifts, finishedLeavingGifts != null && finishedLeavingGifts.contains(gift), alpha);
     }
     static Gift hidden() {
         Gift g=new Gift();
@@ -131,7 +136,7 @@ class Check {
         System.out.println("PASS: "+cases+" actual extracted gift motion wake/presence cases");
     }
 }
-""".replace("HELPER",helper).replace("PRESENCE",presence).replace("SCATTER",scatter).replace("SUCTION",suction)
+""".replace("HELPER",helper).replace("FINISHED_DECL",finished_decl).replace("PRESENCE",presence).replace("SCATTER",scatter).replace("SUCTION",suction)
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/'Check.java'
     p.write_text(harness)

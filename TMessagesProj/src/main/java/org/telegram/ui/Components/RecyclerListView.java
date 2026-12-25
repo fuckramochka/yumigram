@@ -3379,6 +3379,36 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         return neighbour != null && isVisualSectionItem(neighbour);
     }
 
+    private static final int SECTION_NEIGHBOUR_ABOVE = 1;
+    private static final int SECTION_NEIGHBOUR_BELOW = 2;
+
+    private int getVisualSectionNeighbours(int position) {
+        if (position == NO_POSITION) return 0;
+
+        final int previousPosition = position - 1;
+        final int nextPosition = position + 1;
+        View previousChild = null, nextChild = null;
+        boolean previousFound = previousPosition == NO_POSITION;
+        boolean nextFound = nextPosition == NO_POSITION;
+        for (int i = 0; i < getChildCount() && (!previousFound || !nextFound); ++i) {
+            final View child = getChildAt(i);
+            final int childPosition = getChildAdapterPosition(child);
+            if (childPosition == NO_POSITION) continue;
+            if (!previousFound && childPosition == previousPosition) {
+                previousChild = child;
+                previousFound = true;
+            }
+            if (!nextFound && childPosition == nextPosition) {
+                nextChild = child;
+                nextFound = true;
+            }
+        }
+        // Keep the first match even if it is a disappearing/non-section child.
+        // Resolve the visual predicate only after finding both neighbours.
+        return (isSectionNeighbour(previousChild, true) ? SECTION_NEIGHBOUR_ABOVE : 0)
+                | (isSectionNeighbour(nextChild, false) ? SECTION_NEIGHBOUR_BELOW : 0);
+    }
+
     private BitmapSectionsItemDecoration bitmapSectionsItemDecoration;
     /** The redesigned simple screens are the only ones without it, see {@link #setCaptureSectionsDecoratorAllowed}, {@link #setSectionsDrawBackground}. */
     private boolean legacySections = true;
@@ -3924,16 +3954,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (bitmapSectionsItemDecoration != null || child == null || !shouldClipChildToSection(child) || !sectionsItemDecoration.isSectionItem.run(child) || !isVisualSectionItem(child))
             return;
 
-        boolean prev, next;
-        int position = getChildAdapterPosition(child);
-        if (position == RecyclerView.NO_POSITION) {
-            prev = next = false;
-        } else {
-            final View prevChild = findViewByPosition(position - 1);
-            final View nextChild = findViewByPosition(position + 1);
-            prev = isSectionNeighbour(prevChild, true);
-            next = isSectionNeighbour(nextChild, false);
-        }
+        final int neighbours = getVisualSectionNeighbours(getChildAdapterPosition(child));
+        boolean prev = (neighbours & SECTION_NEIGHBOUR_ABOVE) != 0;
+        boolean next = (neighbours & SECTION_NEIGHBOUR_BELOW) != 0;
 
         AndroidUtilities.rectTmp.set(
             child.getX(),
@@ -3984,16 +4007,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     public Drawable getClipBackground(View child, boolean forceRound) {
         if (child.getParent() != this || !hasSections() || !isVisualSectionItem(child)) return null;
 
-        boolean prev, next;
-        int position = getChildAdapterPosition(child);
-        if (position == RecyclerView.NO_POSITION) {
-            prev = next = false;
-        } else {
-            final View prevChild = findViewByPosition(position - 1);
-            final View nextChild = findViewByPosition(position + 1);
-            prev = isSectionNeighbour(prevChild, true);
-            next = isSectionNeighbour(nextChild, false);
-        }
+        final int neighbours = getVisualSectionNeighbours(getChildAdapterPosition(child));
+        boolean prev = (neighbours & SECTION_NEIGHBOUR_ABOVE) != 0;
+        boolean next = (neighbours & SECTION_NEIGHBOUR_BELOW) != 0;
 
         final RectF rect = new RectF();
         rect.set(

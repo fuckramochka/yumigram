@@ -22,7 +22,8 @@ def method(sig):
 
 prepare=method('private void prepareGiftFrames()')
 spin_a=prepare.index('        final float spinOffsetBeforeStep = spinOffset;') if 'final float spinOffsetBeforeStep = spinOffset;' in prepare else prepare.index('        if (!spinning && !spinGesture && Math.abs(spinVelocity)')
-spin_b=prepare.index('        final ArrayList<Gift> finishedLeavingGifts',spin_a)
+# The local exit list may be initialized lazily. Stop before its declaration.
+spin_b=prepare.rfind('\n',spin_a,prepare.index('ArrayList<Gift> finishedLeavingGifts',spin_a))+1
 phase_a=prepare.index('            final float groove = visibleGroove;')
 phase_b=prepare.index('            gift.orbitRadius = orbitRadius;',phase_a)
 spin=prepare[spin_a:spin_b]

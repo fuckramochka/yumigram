@@ -139,7 +139,6 @@ public class YumiAiCopilotActivity extends BaseFragment {
     private ConversationAdapter conversationAdapter;
     private EditText historySearch;
     private TextView historyEmptyView;
-    private final ArrayList<YumiAgentConversationStore.Conversation> conversationItems = new ArrayList<>();
     private FrameLayout rootView;
     private FrameLayout drawerOverlay;
     private FrameLayout drawerPanel;
@@ -600,22 +599,16 @@ public class YumiAiCopilotActivity extends BaseFragment {
     }
 
     private void refreshConversationList() {
-        if (conversationAccount < 0) return;
-        int account = conversationAccount;
-        long owner = conversationOwner;
-        YumiAgentConversationStore.listConversations(account, new YumiAgentConversationStore.Callback<List<YumiAgentConversationStore.Conversation>>() {
-            @Override public void onResult(List<YumiAgentConversationStore.Conversation> rows) {
-                if (!conversationIdentityCurrent(account, owner) || conversationAdapter == null) return;
-                conversationItems.clear();
-                if (rows != null) conversationItems.addAll(rows);
-                searchConversationList(historySearch == null ? "" : historySearch.getText().toString());
-            }
-            @Override public void onError(String error) { FileLog.e("Yumi AI: " + error); }
-        });
+        if (conversationAdapter == null || !conversationIdentityCurrent()) return;
+        // The search operation also handles an empty query and returns the full ordered list.
+        // Consume the current text immediately instead of fetching an unused list first.
+        org.telegram.messenger.AndroidUtilities.cancelRunOnUIThread(pendingConversationSearch);
+        pendingConversationSearch = null;
+        searchConversationList(historySearch == null ? "" : historySearch.getText().toString());
     }
 
     private void searchConversationList(String query) {
-        if (conversationAdapter == null || conversationAccount < 0) return;
+        if (conversationAdapter == null || !conversationIdentityCurrent()) return;
         int account = conversationAccount;
         long owner = conversationOwner;
         int generation = ++conversationSearchGeneration;
@@ -625,21 +618,25 @@ public class YumiAiCopilotActivity extends BaseFragment {
                 conversationAdapter.showRows(rows, query);
             }
             @Override public void onError(String error) {
-                if (conversationIdentityCurrent(account, owner) && generation == conversationSearchGeneration) showHistoryError(error);
+                if (conversationIdentityCurrent(account, owner) && generation == conversationSearchGeneration && conversationAdapter != null) {
+                    FileLog.e("Yumi AI: " + error);
+                    showHistoryError(error);
+                }
             }
         });
     }
 
     private void queueConversationSearch(String query) {
-        if (conversationAdapter == null || conversationAccount < 0) return;
+        if (conversationAdapter == null || !conversationIdentityCurrent()) return;
         org.telegram.messenger.AndroidUtilities.cancelRunOnUIThread(pendingConversationSearch);
         // Invalidate an in-flight result as soon as the user changes the query.
-        conversationSearchGeneration++;
+        final int generation = ++conversationSearchGeneration;
         int account = conversationAccount;
         long owner = conversationOwner;
         pendingConversationSearch = () -> {
-            if (!conversationIdentityCurrent(account, owner)
-                    || conversationAdapter == null || conversationAccount != account) return;
+            if (!conversationIdentityCurrent(account, owner) || generation != conversationSearchGeneration
+                    || conversationAdapter == null) return;
+            pendingConversationSearch = null;
             searchConversationList(query);
         };
         org.telegram.messenger.AndroidUtilities.runOnUIThread(pendingConversationSearch, 250L);

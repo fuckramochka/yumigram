@@ -29,6 +29,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.recyclerview.widget.DiffUtil;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager.widget.ViewPager;
 
@@ -136,6 +137,10 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     private boolean collapsedView;
     private boolean firstUpdate = true;
     RecyclerListView recyclerListView;
+    private DialogsEmptyCell emptyScrollLockOwner;
+    private Object emptyScrollLockToken;
+    private RecyclerListView emptyScrollLockList;
+    private LinearLayoutManager emptyScrollLockManager;
     private PullForegroundDrawable pullForegroundDrawable;
     ArrayList<ItemInternal> itemInternals = new ArrayList<>();
     ArrayList<ItemInternal> oldItems = new ArrayList<>();
@@ -171,7 +176,100 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     }
 
     public void setRecyclerListView(RecyclerListView recyclerListView) {
+        if (this.recyclerListView != recyclerListView) {
+            releaseEmptyScrollLock();
+        }
         this.recyclerListView = recyclerListView;
+    }
+
+    private void releaseEmptyScrollLock() {
+        final RecyclerListView list = emptyScrollLockList;
+        final LinearLayoutManager manager = emptyScrollLockManager;
+        emptyScrollLockOwner = null;
+        emptyScrollLockToken = null;
+        emptyScrollLockList = null;
+        emptyScrollLockManager = null;
+        // Only restore the layout manager which this adapter actually locked.
+        // Never enable scrolling on an unrelated/replaced adapter or folder.
+        if (list != null && manager != null && list.getAdapter() == this
+                && list.getLayoutManager() == manager) {
+            manager.setScrollDisabled(false);
+        }
+    }
+
+    private void releaseEmptyScrollLock(DialogsEmptyCell owner, Object token) {
+        if (emptyScrollLockOwner == owner && emptyScrollLockToken == token) {
+            releaseEmptyScrollLock();
+        }
+    }
+
+    private void acquireEmptyScrollLock(DialogsEmptyCell owner, Object token) {
+        final RecyclerListView list = recyclerListView;
+        if (isTransitionSupport || list == null || list.getAdapter() != this
+                || !(list.getLayoutManager() instanceof LinearLayoutManager)) {
+            releaseEmptyScrollLock();
+            return;
+        }
+        final LinearLayoutManager manager = (LinearLayoutManager) list.getLayoutManager();
+        if (emptyScrollLockOwner == owner && emptyScrollLockToken == token
+                && emptyScrollLockList == list && emptyScrollLockManager == manager) {
+            return;
+        }
+        releaseEmptyScrollLock();
+        // An already disabled (or nonvertical) layout is not this lock's property.
+        if (!manager.canScrollVertically()) return;
+        emptyScrollLockOwner = owner;
+        emptyScrollLockToken = token;
+        emptyScrollLockList = list;
+        emptyScrollLockManager = manager;
+        manager.setScrollDisabled(true);
+    }
+
+    private void reconcileEmptyScrollLock() {
+        if (emptyScrollLockOwner == null) return;
+        if (dialogsCount == 0 && dialogsType != 7 && dialogsType != 8) {
+            for (ItemInternal item : itemInternals) {
+                if (item.viewType == VIEW_TYPE_EMPTY
+                        && item.emptyType != DialogsEmptyCell.TYPE_FILTER_NO_UNREAD_CHATS) {
+                    return;
+                }
+            }
+        }
+        releaseEmptyScrollLock();
+    }
+
+    private void bindEmptyCell(DialogsEmptyCell cell) {
+        final int fromDialogsEmptyType = lastDialogsEmptyType;
+        lastDialogsEmptyType = dialogsEmptyType();
+        final boolean welcome = dialogsType != 7 && dialogsType != 8
+                && lastDialogsEmptyType != DialogsEmptyCell.TYPE_FILTER_NO_UNREAD_CHATS;
+        if (!welcome || dialogsCount != 0 || emptyScrollLockOwner != cell) {
+            releaseEmptyScrollLock();
+        }
+        final Object token = emptyScrollLockOwner == cell ? emptyScrollLockToken : new Object();
+        // setType itself can start (or finish immediately) the welcome animation.
+        // Install the identity-specific completion before it can do so.
+        cell.setOnUtyanAnimationEndListener(welcome
+                ? () -> releaseEmptyScrollLock(cell, token) : null);
+        cell.setType(lastDialogsEmptyType, isOnlySelect);
+        if (welcome) {
+            cell.setOnUtyanAnimationUpdateListener(progress -> parentFragment.setContactsAlpha(progress));
+            if (!cell.isUtyanAnimationTriggered() && dialogsCount == 0) {
+                parentFragment.setContactsAlpha(0f);
+                acquireEmptyScrollLock(cell, token);
+            }
+            if (onlineContacts != null && fromDialogsEmptyType == DialogsEmptyCell.TYPE_WELCOME_NO_CONTACTS) {
+                if (!cell.isUtyanAnimationTriggered()) {
+                    cell.startUtyanCollapseAnimation(true);
+                }
+            } else if (forceUpdatingContacts) {
+                if (dialogsCount == 0) {
+                    cell.startUtyanCollapseAnimation(false);
+                }
+            } else if (cell.isUtyanAnimationTriggered() && lastDialogsEmptyType == DialogsEmptyCell.TYPE_WELCOME_NO_CONTACTS) {
+                cell.startUtyanExpandAnimation();
+            }
+        }
     }
 
     public void setOpenedDialogId(long id) {
@@ -205,6 +303,9 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     }
 
     public void setDialogsType(int type) {
+        if (dialogsType != type) {
+            releaseEmptyScrollLock();
+        }
         dialogsType = type;
         notifyDataSetChanged();
     }
@@ -558,6 +659,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         oldItems = new ArrayList<>();
         oldItems.addAll(itemInternals);
         updateItemList();
+        reconcileEmptyScrollLock();
         ArrayList<ItemInternal> newItems = new ArrayList<>(itemInternals);
         itemInternals = oldItems;
 
@@ -620,6 +722,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         }
         isCalculatingDiff = false;
         updateItemList();
+        reconcileEmptyScrollLock();
         super.notifyDataSetChanged();
     }
 
@@ -632,6 +735,30 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             dialogCell.checkCurrentDialogIndex(dialogsListFrozen);
             dialogCell.setChecked(selectedDialogs.contains(dialogCell.getDialogId()), false);
         }
+    }
+
+    @Override
+    public void onViewDetachedFromWindow(RecyclerView.ViewHolder holder) {
+        if (holder.itemView == emptyScrollLockOwner) {
+            releaseEmptyScrollLock();
+        }
+        super.onViewDetachedFromWindow(holder);
+    }
+
+    @Override
+    public void onViewRecycled(RecyclerView.ViewHolder holder) {
+        if (holder.itemView == emptyScrollLockOwner) {
+            releaseEmptyScrollLock();
+        }
+        super.onViewRecycled(holder);
+    }
+
+    @Override
+    public void onDetachedFromRecyclerView(RecyclerView recyclerView) {
+        if (recyclerView == emptyScrollLockList) {
+            releaseEmptyScrollLock();
+        }
+        super.onDetachedFromRecyclerView(recyclerView);
     }
 
     @Override
@@ -1079,28 +1206,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 break;
             }
             case VIEW_TYPE_EMPTY: {
-                DialogsEmptyCell cell = (DialogsEmptyCell) holder.itemView;
-                int fromDialogsEmptyType = lastDialogsEmptyType;
-                cell.setType(lastDialogsEmptyType = dialogsEmptyType(), isOnlySelect);
-                if (dialogsType != 7 && dialogsType != 8 && lastDialogsEmptyType != DialogsEmptyCell.TYPE_FILTER_NO_UNREAD_CHATS) {
-                    cell.setOnUtyanAnimationEndListener(() -> parentFragment.setScrollDisabled(false));
-                    cell.setOnUtyanAnimationUpdateListener(progress -> parentFragment.setContactsAlpha(progress));
-                    if (!cell.isUtyanAnimationTriggered() && dialogsCount == 0) {
-                        parentFragment.setContactsAlpha(0f);
-                        parentFragment.setScrollDisabled(true);
-                    }
-                    if (onlineContacts != null && fromDialogsEmptyType == DialogsEmptyCell.TYPE_WELCOME_NO_CONTACTS) {
-                        if (!cell.isUtyanAnimationTriggered()) {
-                            cell.startUtyanCollapseAnimation(true);
-                        }
-                    } else if (forceUpdatingContacts) {
-                        if (dialogsCount == 0) {
-                            cell.startUtyanCollapseAnimation(false);
-                        }
-                    } else if (cell.isUtyanAnimationTriggered() && lastDialogsEmptyType == DialogsEmptyCell.TYPE_WELCOME_NO_CONTACTS) {
-                        cell.startUtyanExpandAnimation();
-                    }
-                }
+                bindEmptyCell((DialogsEmptyCell) holder.itemView);
                 break;
             }
             case VIEW_TYPE_REQUIRED_EMPTY: {

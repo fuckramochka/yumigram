@@ -1393,70 +1393,58 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         }
     }
 
+    // checkGallery is called on the UI thread when the activity resumes.
+    private static long galleryCheckGeneration;
+
     public static void checkGallery() {
-        if (Build.VERSION.SDK_INT < 24 || allPhotosAlbumEntry == null) {
+        final AlbumEntry previousMedia = allMediaAlbumEntry;
+        if (Build.VERSION.SDK_INT < 24 || previousMedia == null) {
             return;
         }
-        final int prevSize = allPhotosAlbumEntry.photos.size();
+        final long generation = ++galleryCheckGeneration;
         Utilities.globalQueue.postRunnable(() -> {
-            int count = 0;
-            Cursor cursor = null;
-            try {
-                final Context context = ApplicationLoader.applicationContext;
-                if (
-                    Build.VERSION.SDK_INT >= 33 && (
-                        context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
-                        context.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
-                        context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    ) ||
-                    context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-                ) {
-                    cursor = MediaStore.Images.Media.query(context.getContentResolver(), MediaStore.Images.Media.EXTERNAL_CONTENT_URI, new String[]{"COUNT(_id)"}, null, null, null);
-                    if (cursor != null) {
-                        if (cursor.moveToNext()) {
-                            count += cursor.getInt(0);
-                        }
+            final int photoCount = countGalleryRows(MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            final int videoCount = countGalleryRows(MediaStore.Video.Media.EXTERNAL_CONTENT_URI);
+            AndroidUtilities.runOnUIThread(() -> {
+                // A newer check or a newly published album supersedes this probe.
+                if (generation != galleryCheckGeneration || previousMedia != allMediaAlbumEntry) {
+                    return;
+                }
+                final int previousPhotos = allPhotosAlbumEntry == null ? 0 : allPhotosAlbumEntry.photos.size();
+                final int previousVideos = allVideosAlbumEntry == null ? 0 : allVideosAlbumEntry.photos.size();
+                // Missing or failed queries are unknown (-1), not an empty gallery.
+                if (previousPhotos != photoCount || previousVideos != videoCount) {
+                    if (refreshGalleryRunnable != null) {
+                        AndroidUtilities.cancelRunOnUIThread(refreshGalleryRunnable);
+                        refreshGalleryRunnable = null;
                     }
+                    loadGalleryPhotosAlbums(0);
                 }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            } finally {
-                if (cursor != null) {
-                    cursor.close();
-                }
-            }
-            try {
-                final Context context = ApplicationLoader.applicationContext;
-                if (
-                    Build.VERSION.SDK_INT >= 33 && (
-                        context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
-                        context.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
-                        context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    ) ||
-                    context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-                ) {
-                    cursor = MediaStore.Images.Media.query(context.getContentResolver(), MediaStore.Video.Media.EXTERNAL_CONTENT_URI, new String[]{"COUNT(_id)"}, null, null, null);
-                    if (cursor != null) {
-                        if (cursor.moveToNext()) {
-                            count += cursor.getInt(0);
-                        }
-                    }
-                }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            } finally {
-                if (cursor != null) {
-                    cursor.close();
-                }
-            }
-            if (prevSize != count) {
-                if (refreshGalleryRunnable != null) {
-                    AndroidUtilities.cancelRunOnUIThread(refreshGalleryRunnable);
-                    refreshGalleryRunnable = null;
-                }
-                loadGalleryPhotosAlbums(0);
-            }
+            });
         }, 2000);
+    }
+
+    private static int countGalleryRows(Uri uri) {
+        try {
+            final Context context = ApplicationLoader.applicationContext;
+            if (
+                Build.VERSION.SDK_INT >= 33 && (
+                    context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+                    context.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
+                    context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
+                ) ||
+                context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+            ) {
+                try (Cursor cursor = MediaStore.Images.Media.query(context.getContentResolver(), uri, new String[]{"COUNT(_id)"}, null, null, null)) {
+                    if (cursor != null && cursor.moveToNext()) {
+                        return cursor.getInt(0);
+                    }
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        return -1;
     }
 
 
@@ -1857,15 +1845,19 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         ApplicationLoader.applicationHandler.removeCallbacks(stopMediaObserverRunnable);
         startObserverToken++;
         try {
-            if (internalObserver == null) {
-                ApplicationLoader.applicationContext.getContentResolver().registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, externalObserver = new ExternalObserver());
+            if (externalObserver == null) {
+                ExternalObserver observer = new ExternalObserver();
+                ApplicationLoader.applicationContext.getContentResolver().registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, observer);
+                externalObserver = observer;
             }
         } catch (Exception e) {
             FileLog.e(e);
         }
         try {
-            if (externalObserver == null) {
-                ApplicationLoader.applicationContext.getContentResolver().registerContentObserver(MediaStore.Images.Media.INTERNAL_CONTENT_URI, false, internalObserver = new InternalObserver());
+            if (internalObserver == null) {
+                InternalObserver observer = new InternalObserver();
+                ApplicationLoader.applicationContext.getContentResolver().registerContentObserver(MediaStore.Images.Media.INTERNAL_CONTENT_URI, false, observer);
+                internalObserver = observer;
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -1873,6 +1865,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public void stopMediaObserver() {
+        if (internalObserver == null && externalObserver == null) {
+            return;
+        }
         if (stopMediaObserverRunnable == null) {
             stopMediaObserverRunnable = new StopMediaObserverRunnable();
         }
