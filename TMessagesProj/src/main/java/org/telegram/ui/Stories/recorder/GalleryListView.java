@@ -638,6 +638,22 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
         return photos;
     }
 
+    private int getPhotoEntryCount(MediaController.AlbumEntry album) {
+        if (album == null) {
+            return 0;
+        }
+        if (!onlyPhotos) {
+            return album.photos.size();
+        }
+        int count = 0;
+        for (int i = 0; i < album.photos.size(); ++i) {
+            if (!album.photos.get(i).isVideo) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public void openSearch() {
         actionBar.onSearchFieldVisibilityChanged(searchItem.toggleSearch(true));
     }
@@ -835,11 +851,11 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                 if (album == draftsAlbum) {
                     button = new AlbumButton(getContext(), album.coverPhoto, getString("StoryDraftsAlbum"), drafts.size(), resourcesProvider);
                 } else {
-                    ArrayList<MediaController.PhotoEntry> photoEntries = getPhotoEntries(album);
-                    if (photoEntries.isEmpty()) {
+                    int photoCount = getPhotoEntryCount(album);
+                    if (photoCount == 0) {
                         continue;
                     }
-                    button = new AlbumButton(getContext(), album.coverPhoto, album.bucketName, photoEntries.size(), resourcesProvider);
+                    button = new AlbumButton(getContext(), album.coverPhoto, album.bucketName, photoCount, resourcesProvider);
                 }
                 dropDownContainer.getPopupLayout().addView(button);
                 button.setOnClickListener(e -> {

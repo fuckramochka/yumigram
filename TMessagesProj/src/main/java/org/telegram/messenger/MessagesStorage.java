@@ -65,6 +65,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -2930,9 +2931,9 @@ public class MessagesStorage extends BaseController {
             ArrayList<TLRPC.User> users = new ArrayList<>();
             ArrayList<TLRPC.User> encUsers = new ArrayList<>();
             ArrayList<TLRPC.Chat> chats = new ArrayList<>();
-            ArrayList<Long> usersToLoad = new ArrayList<>();
+            LinkedHashSet<Long> usersToLoad = new LinkedHashSet<>();
             HashSet<Long> chatsToLoad = new HashSet<>();
-            ArrayList<Integer> encryptedToLoad = new ArrayList<>();
+            LinkedHashSet<Integer> encryptedToLoad = new LinkedHashSet<>();
             LongSparseIntArray dialogsByFolders = new LongSparseIntArray();
 
             LongSparseIntArray forumUnreadCount = new LongSparseIntArray();
@@ -2983,13 +2984,9 @@ public class MessagesStorage extends BaseController {
                 dialogsByFolders.put(did, folderId);
                 if (DialogObject.isEncryptedDialog(did)) {
                     int encryptedChatId = DialogObject.getEncryptedChatId(did);
-                    if (!encryptedToLoad.contains(encryptedChatId)) {
-                        encryptedToLoad.add(encryptedChatId);
-                    }
+                    encryptedToLoad.add(encryptedChatId);
                 } else if (DialogObject.isUserDialog(did)) {
-                    if (!usersToLoad.contains(did)) {
-                        usersToLoad.add(did);
-                    }
+                    usersToLoad.add(did);
                 } else {
                     chatsToLoad.add(-did);
                 }
@@ -3003,7 +3000,7 @@ public class MessagesStorage extends BaseController {
             LongSparseArray<Boolean> mutedDialogs = new LongSparseArray<>();
             LongSparseArray<Boolean> archivedDialogs = new LongSparseArray<>();
             if (!usersToLoad.isEmpty()) {
-                getUsersInternal(usersToLoad, users, true);
+                getUsersInternal(new ArrayList<>(usersToLoad), users, true);
                 for (int a = 0, N = users.size(); a < N; a++) {
                     TLRPC.User user = users.get(a);
                     boolean muted = getMessagesController().isDialogMuted(user.id, 0);

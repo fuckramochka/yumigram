@@ -30,7 +30,15 @@ chat_method = method(chat, "private void updateAlbumsDropDown()")
 story_method = method(stories, "private void updateAlbumsDropDown()")
 assert "selectedAlbumEntry = dropDownAlbums.get(id - 10);" in chat
 assert "final int i = a + 10;" in chat_method
-assert "getPhotoEntries(album)" in story_method and "selectAlbum(album, false)" in story_method
+assert ("getPhotoEntryCount(album)" in story_method or "getPhotoEntries(album)" in story_method) and "selectAlbum(album, false)" in story_method
+story_entries = method(stories, "private ArrayList<MediaController.PhotoEntry> getPhotoEntries(")
+if "private int getPhotoEntryCount(" in stories:
+    story_count = method(stories, "private int getPhotoEntryCount(")
+    assert "new ArrayList" not in story_count and "getPhotoEntries(" not in story_count
+else:
+    # Allow an exact O2 baseline run to reproduce the old copy, not just fail to compile.
+    story_count = "private int getPhotoEntryCount(MediaController.AlbumEntry album) { return getPhotoEntries(album).size(); }"
+
 
 # The baseline comparator is verbatim from both callers prior to the optimization.
 old = r"""
@@ -69,16 +77,23 @@ class AlbumOrderFixture {
         checks++;if(!condition)throw new AssertionError(detail);
     }
     static class MediaController {
-        static class PhotoEntry {}
+        static class PhotoEntry {
+            boolean isVideo;
+            PhotoEntry(boolean video){isVideo=video;}
+        }
+        static class CountingPhotos extends ArrayList<PhotoEntry> {
+            int gets;
+            @Override public PhotoEntry get(int index){gets++;return super.get(index);}
+        }
         static class AlbumEntry {
             final int bucketId;
             final String bucketName;
-            final PhotoEntry coverPhoto=new PhotoEntry();
-            final ArrayList<PhotoEntry> photos=new ArrayList<>();
+            final PhotoEntry coverPhoto=new PhotoEntry(false);
+            final CountingPhotos photos=new CountingPhotos();
             final int visible;
             AlbumEntry(int bucket,String label,int count,int visible){
                 bucketId=bucket;bucketName=label;this.visible=visible;
-                for(int i=0;i<count;i++)photos.add(new PhotoEntry());
+                for(int i=0;i<count;i++)photos.add(new PhotoEntry(i>=visible));
             }
         }
         static ArrayList<AlbumEntry> allMediaAlbums,allPhotoAlbums;
@@ -152,12 +167,11 @@ CHAT
         final ArrayList<Object> drafts=new ArrayList<>();
         MediaController.AlbumEntry chosen;
         boolean animated;
+        boolean onlyPhotos=true;
         Object getContext(){return this;}
         String getString(String s){return s;}
-        // Synthetic stand-in for the unmodified production filter.
-        ArrayList<MediaController.PhotoEntry> getPhotoEntries(MediaController.AlbumEntry a){
-            return new ArrayList<>(a.photos.subList(0,a.visible));
-        }
+ENTRIES
+COUNT
         void selectAlbum(MediaController.AlbumEntry a,boolean animate){chosen=a;animated=animate;}
 STORY
     }
@@ -211,7 +225,62 @@ STORY
         require(input.lookups==0&&input.visits==2L*albums.size(),"story exactly two linear passes");
         identities(input,albums,"story source list unchanged");
     }
+    static void countOnlyScenarios(){
+        Story story=new Story();
+        for(boolean photosOnly:new boolean[]{false,true}){
+            story.onlyPhotos=photosOnly;
+            require(story.getPhotoEntries(null).size()==story.getPhotoEntryCount(null),"null count parity");
+            for(int n=0;n<=96;n++)for(int visible=0;visible<=n;visible++){
+                var album=a(1,"count",n,visible);
+                var selected=story.getPhotoEntries(album);
+                require(selected.size()==(photosOnly?visible:n),"original selected entry list semantics");
+                require(album.photos.gets==n,"old filter visits every entry");
+                album.photos.gets=0;
+                int count=story.getPhotoEntryCount(album);
+                require(count==selected.size(),"no-copy count equals real selected-list size");
+                require(album.photos.gets==(photosOnly?n:0),"count-only avoids ordinary entry visits");
+                require(selected.size()==(photosOnly?visible:n),"selected list unchanged");
+            }
+        }
+        story.onlyPhotos=true;
+        var changing=a(1,"live photo flag",2,1);
+        require(story.getPhotoEntryCount(changing)==1,"initial flags");
+        changing.photos.get(0).isVideo=true;
+        require(story.getPhotoEntryCount(changing)==0,"current flags after live photo classification");
+        changing.photos.get(1).isVideo=false;
+        require(story.getPhotoEntryCount(changing)==1,"no cached flag counts");
+        // Story dropdown in ordinary mode must not touch each entry or allocate filtered lists.
+        var first=a(0,"All media",20000,16000);
+        var second=a(0,"All photos",16000,16000);
+        var third=a(0,"All videos",4000,0);
+        var fourth=a(7,"camera",20000,16000);
+        var rows=new ArrayList<>(List.of(first,second,third,fourth));
+        MediaController.allMediaAlbums=rows;
+        story.onlyPhotos=false;
+        long oldCopies=0;
+        for(var album:rows){
+            oldCopies+=story.getPhotoEntries(album).size();
+            album.photos.gets=0;
+        }
+        story.updateAlbumsDropDown();
+        int visits=0;
+        for(var album:rows)visits+=album.photos.gets;
+        require(visits==0,"ordinary dropdown must not visit/copy every entry");
+        require(story.dropDownContainer.popup.rows.size()==4,"ordinary mode includes videos");
+        for(int i=0;i<rows.size();i++)require(story.dropDownContainer.popup.rows.get(i).count==rows.get(i).photos.size(),"ordinary count and row order");
+        System.out.println("Story ordinary dropdown: "+oldCopies+" old copied references across four synthetic albums; new "+visits+" entry visits, no filtered list construction");
+        story.onlyPhotos=true;
+        for(var album:rows)album.photos.gets=0;
+        story.updateAlbumsDropDown();
+        visits=0;
+        for(var album:rows)visits+=album.photos.gets;
+        require(visits==oldCopies,"photos-only still inspects live classification once");
+        require(story.dropDownContainer.popup.rows.size()==3,"photos-only filters video-only row");
+        require(story.dropDownContainer.popup.rows.get(0).count==16000&&story.dropDownContainer.popup.rows.get(1).count==16000&&story.dropDownContainer.popup.rows.get(2).count==16000,"photos-only counts and order");
+        System.out.println("Story photos-only dropdown: "+visits+" necessary entry visits, no filtered list construction");
+    }
     public static void main(String[] args){
+        countOnlyScenarios();
         var albums=new ArrayList<MediaController.AlbumEntry>();
         albums.add(a(2,"camera",4,3));
         albums.add(a(0,"All photos",3,3));
@@ -250,7 +319,7 @@ STORY
         System.out.println("Gallery album order: "+checks+" assertions passed across exact chat and story menu methods");
     }
 """
-fixture = fixture.replace("CHAT", chat_method).replace("STORY", story_method)
+fixture = fixture.replace("CHAT", chat_method).replace("STORY", story_method).replace("ENTRIES", story_entries).replace("COUNT", story_count)
 with tempfile.TemporaryDirectory() as tmp:
     java = Path(tmp, "AlbumOrderFixture.java")
     java.write_text(fixture + old + helper + "\n}\n")

@@ -57,6 +57,10 @@ python3 Tools/standard-tests/check_gallery_album_order.py
 python3 Tools/check_ai_bounded_search.py
 python3 Tools/check_fastscroll_date_timing.py
 python3 Tools/check_dashboard_poll_lifecycle.py
+# O3: compact comment draw allocations, native delayed callback, unread ID membership.
+python3 Tools/check_compact_comment_render.py
+python3 Tools/check_previous_press_guard.py
+python3 Tools/check_unread_counter_ids.py
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py

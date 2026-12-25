@@ -882,10 +882,14 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             private final Runnable pressedRunnable = new Runnable() {
                 @Override
                 public void run() {
+                    MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
+                    if (messageObject == null) {
+                        return;
+                    }
                     pressedCount++;
                     if (pressedCount == 1) {
                         rewindingState = -1;
-                        rewindingProgress = MediaController.getInstance().getPlayingMessageObject().audioProgress;
+                        rewindingProgress = messageObject.audioProgress;
                         lastTime = System.currentTimeMillis();
                         AndroidUtilities.runOnUIThread(this, 2000);
                         AndroidUtilities.runOnUIThread(backSeek);

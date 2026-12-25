@@ -21180,6 +21180,27 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private CompactHeaderRow compactCommentRow;
     private StaticLayout compactCommentLayout;
     private String compactCommentText;
+    private int compactCommentTintColor;
+    private PorterDuffColorFilter compactCommentTint;
+    private int[] compactCommentAvatarRadii;
+
+    private PorterDuffColorFilter getCompactCommentTint(int color) {
+        if (compactCommentTint == null || compactCommentTintColor != color) {
+            compactCommentTintColor = color;
+            compactCommentTint = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+        }
+        return compactCommentTint;
+    }
+
+    private void setCompactCommentAvatarRadius(ImageReceiver receiver, int radius) {
+        if (compactCommentAvatarRadii == null) {
+            compactCommentAvatarRadii = new int[4];
+        }
+        // ImageReceiver copies the input into its own radius array before any
+        // drawable updates. Refill per receiver, including after reentrant draws.
+        Arrays.fill(compactCommentAvatarRadii, radius);
+        receiver.setRoundRadius(compactCommentAvatarRadii);
+    }
 
     // compact mode: comments are a single muted line at the bottom, like the reply row
     private void drawCompactCommentRow(Canvas canvas) {
@@ -21254,8 +21275,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         row.selector.draw(canvas);
         drawCompactLoading(canvas, row, color, delegate != null && delegate.shouldDrawThreadProgress(this, false));
 
+        final PorterDuffColorFilter commentTint = getCompactCommentTint(color);
         final Drawable icon = Theme.chat_commentDrawable;
-        icon.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        icon.setColorFilter(commentTint);
         icon.setBounds((int) x, (int) y, (int) x + size, (int) y + size);
         icon.setAlpha(currentMessageObject.isSent() ? 255 : 127);
         icon.draw(canvas);
@@ -21273,7 +21295,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
                 final float ax = cx + avatarStep * (avatars - 1 - i);
                 i++;
-                commentAvatarImages[a].setRoundRadius(size / 2);
+                setCompactCommentAvatarRadius(commentAvatarImages[a], size / 2);
                 commentAvatarImages[a].setImageCoords(ax, y, size, size);
                 if (a != commentAvatarImages.length - 1) {
                     borderPaint.setColor(borderColor);
@@ -21290,7 +21312,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             cx += getCompactHeaderLineWidth(compactCommentLayout);
         }
         final Drawable arrow = Theme.chat_commentArrowDrawable;
-        arrow.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        arrow.setColorFilter(commentTint);
         arrow.setAlpha(currentMessageObject.isSent() ? 255 : 127);
         // the arrow glyph has transparent padding, pull it towards the text
         arrow.setBounds((int) (cx - dp(COMPACT_COMMENT_ARROW_INSET)), (int) y, (int) (cx - dp(COMPACT_COMMENT_ARROW_INSET) + size), (int) y + size);
