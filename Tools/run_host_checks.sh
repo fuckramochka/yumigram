@@ -38,6 +38,7 @@ python3 Tools/check_interface_settings_hierarchy.py
 python3 Tools/check_interface_settings_search.py
 python3 Tools/check_interface_settings_history.py
 python3 Tools/check_yumi_client_entry.py
+python3 Tools/standard-tests/check_yumior_tide_contract.py .
 python3 Tools/check_dashboard_quiet_visual.py
 # Retired custom privacy features: synthetic native semantics and old-settings
 # migration, no app data, media or live requests.

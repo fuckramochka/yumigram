@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -229,6 +230,7 @@ public final class YumiClientSettingsCell extends LinearLayout implements Theme.
 
     private static final class Mark extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path tideMark = new Path();
         private final boolean arrow;
         private boolean mirrored;
         private int fill, ink;
@@ -238,6 +240,16 @@ public final class YumiClientSettingsCell extends LinearLayout implements Theme.
             this.arrow = arrow;
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             paint.setStrokeCap(Paint.Cap.ROUND);
+            // Original TIDE silhouette in normalized 32-unit space, built once.
+            // Decorative only: the accessible row retains its original hit region.
+            if (!arrow) {
+                tideMark.moveTo(2, 16);
+                tideMark.cubicTo(2, 7, 10, 3, 18, 2);
+                tideMark.cubicTo(26, 1, 31, 5, 30, 14);
+                tideMark.cubicTo(29, 23, 24, 30, 14, 30);
+                tideMark.cubicTo(6, 30, 1, 24, 2, 16);
+                tideMark.close();
+            }
         }
 
         void setColors(int fill, int ink) {
@@ -261,7 +273,7 @@ public final class YumiClientSettingsCell extends LinearLayout implements Theme.
                 canvas.drawLine(point, 9, outer, 14, paint);
             } else {
                 paint.setColor(fill);
-                canvas.drawRoundRect(0, 0, 32, 32, 9, 9, paint);
+                canvas.drawPath(tideMark, paint);
                 paint.setColor(ink);
                 paint.setStrokeWidth(2.6f);
                 canvas.drawLine(9, 9, 16, 17, paint);

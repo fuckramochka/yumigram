@@ -60,6 +60,15 @@ for requirement in (
     "listView.clickItem(row, position);",
 ):
     assert requirement in row, requirement
+# TIDE is a visual-only glyph: cached organic path, same tap/navigation semantics.
+mark = row.split("private static final class Mark extends View", 1)[1].split("public static final class Factory", 1)[0]
+assert "private final Path tideMark = new Path();" in mark
+assert mark.count("tideMark.cubicTo(") == 4
+assert "tideMark.close();" in mark
+draw = mark.split("protected void onDraw(Canvas canvas)", 1)[1]
+assert "canvas.drawPath(tideMark, paint);" in draw
+assert "new Path(" not in draw and "tideMark.reset(" not in draw
+
 assert row.count("listView.clickItem(") == 1
 assert "setOnClickListener" not in row and "setOnTouchListener" not in row
 assert "settings_features" not in row and "SharedPreferences" not in row
