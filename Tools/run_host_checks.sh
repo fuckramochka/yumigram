@@ -104,6 +104,11 @@ python3 Tools/standard-tests/check_waveform_clear_timer.py .
 python3 Tools/check_photo_face_bitmap_holder_lifecycle.py
 python3 Tools/standard-tests/check_preview_close_epoch.py .
 python3 Tools/standard-tests/check_story_compress_streams.py .
+# O14: text direction, menu ownership, picker footer notifications and bounded paint slice inflate.
+python3 Tools/check_animated_text_direction.py .
+python3 Tools/check_instant_menu_listener_lifecycle.py .
+python3 Tools/standard-tests/check_picker_search_footer.py .
+python3 Tools/standard-tests/check_paint_slice_inflater.py .
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py

@@ -1292,7 +1292,7 @@ public class AnimatedTextView extends View {
         drawable.setOnAnimationFinishListener(() -> {
             if (toSetText != null) {
                 // wrapped toSetText here to do requestLayout()
-                AnimatedTextView.this.setText(toSetText, toSetMoveDown, true);
+                AnimatedTextView.this.setText(toSetText, true, toSetMoveDown);
                 toSetText = null;
                 toSetMoveDown = false;
             }

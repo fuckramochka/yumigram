@@ -211,6 +211,7 @@ public class WebActionBar extends FrameLayout {
                 o.setBackgroundColor(0xFF1F1F1F);
                 o.setGapBackgroundColor(0xFF121212);
             }
+            Runnable cancelInstantListener = null;
             if (menuType == ArticleViewer.PageLayout.TYPE_ARTICLE) {
                 o.add(R.drawable.msg_openin, getString(R.string.OpenInExternalApp), click.run(open_item));
                 o.add(R.drawable.msg_search, getString(R.string.Search), click.run(search_item));
@@ -230,11 +231,10 @@ public class WebActionBar extends FrameLayout {
                     ActionBarMenuSubItem item = o.getLast();
                     item.setEnabled(instantView.getWebPage() != null);
                     item.setAlpha(item.isEnabled() ? 1f : 0.5f);
-                    Runnable cancel = instantView.listen(() -> {
+                    cancelInstantListener = instantView.listen(() -> {
                         item.setEnabled(instantView.getWebPage() != null);
                         item.animate().alpha(item.isEnabled() ? 1f : 0.5f);
                     });
-                    o.setOnDismiss(cancel);
                 }
                 o.add(R.drawable.msg_reset, getString(R.string.Refresh), click.run(reload_item));
                 o.add(R.drawable.msg_search, getString(R.string.Search), click.run(search_item));
@@ -247,8 +247,22 @@ public class WebActionBar extends FrameLayout {
                 o.add(R.drawable.menu_browser_bookmarks, getString(R.string.WebBookmarks), click.run(bookmarks_item));
                 o.add(R.drawable.msg_settings_old, getString(R.string.Settings), click.run(settings_item));
             }
-            o.setOnDismiss(() -> {
-                isMenuShown = false;
+            final Runnable listenerCancellation = cancelInstantListener;
+            o.setOnDismiss(new Runnable() {
+                private Runnable cancel = listenerCancellation;
+
+                @Override
+                public void run() {
+                    final Runnable cancellation = cancel;
+                    cancel = null;
+                    try {
+                        if (cancellation != null) {
+                            cancellation.run();
+                        }
+                    } finally {
+                        isMenuShown = false;
+                    }
+                }
             });
             o.show();
             isMenuShown = true;

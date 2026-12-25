@@ -1702,6 +1702,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             addToRecentSearches(query);
             int addedCount = 0;
             int oldCount = searchResult.size();
+            boolean hadLoadingRow = oldCount > 0 && !imageSearchEndReached;
             if (response != null) {
 
                 TLRPC.messages_BotResults res = (TLRPC.messages_BotResults) response;
@@ -1787,8 +1788,13 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             searching = false;
             if (addedCount != 0) {
                 listAdapter.notifyItemRangeInserted(oldCount, addedCount);
-            } else if (imageSearchEndReached) {
-                listAdapter.notifyItemRemoved(searchResult.size() - 1);
+            }
+            boolean hasLoadingRow = !searchResult.isEmpty() && !imageSearchEndReached;
+            // New results are inserted before an existing loading row, which moves to the end.
+            if (hadLoadingRow && !hasLoadingRow) {
+                listAdapter.notifyItemRemoved(searchResult.size());
+            } else if (!hadLoadingRow && hasLoadingRow) {
+                listAdapter.notifyItemInserted(searchResult.size());
             }
             if (searchResult.size() <= 0) {
                 emptyView.showProgress(false);

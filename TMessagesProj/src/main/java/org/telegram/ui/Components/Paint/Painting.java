@@ -709,6 +709,9 @@ public class Painting {
         }
 
         ByteBuffer buffer = slice.getData();
+        if (buffer == null) {
+            return;
+        }
 
         int tex = getTexture();
         if (slice.getTexture() == 1 && bitmapBlurTexture != null) {
