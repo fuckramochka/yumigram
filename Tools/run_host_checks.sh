@@ -87,6 +87,9 @@ python3 Tools/check_pinned_pending_lifecycle.py
 python3 Tools/standard-tests/check_document_storage_refresh_lifecycle.py
 python3 Tools/standard-tests/check_story_thumbnail_stale_work.py
 python3 Tools/standard-tests/check_avatar_camera_lifecycle.py
+# O10: animated text pending owner, picker cap extension, unread pending request.
+python3 Tools/check_animated_text_pending.py
+python3 Tools/check_unread_pending_lifecycle.py
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py

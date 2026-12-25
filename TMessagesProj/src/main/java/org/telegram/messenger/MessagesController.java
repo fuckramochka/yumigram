@@ -351,7 +351,7 @@ public class MessagesController extends BaseController implements NotificationCe
     private SparseBooleanArray dialogsEndReached = new SparseBooleanArray();
     private SparseBooleanArray serverDialogsEndReached = new SparseBooleanArray();
 
-    private boolean loadingUnreadDialogs;
+    private Object loadingUnreadDialogs;
     private boolean migratingDialogs;
     public boolean gettingDifference;
     private boolean getDifferenceFirstSync = true;
@@ -4498,7 +4498,7 @@ public class MessagesController extends BaseController implements NotificationCe
         nextTosCheckTime = 0;
         nextPromoInfoCheckTime = 0;
         checkingPromoInfo = false;
-        loadingUnreadDialogs = false;
+        loadingUnreadDialogs = null;
 
         currentDeletingTaskTime = 0;
         currentDeletingTaskMids = null;
@@ -15261,10 +15261,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void loadUnreadDialogs() {
-        if (loadingUnreadDialogs || getUserConfig().unreadDialogsLoaded) {
+        if (loadingUnreadDialogs != null || getUserConfig().unreadDialogsLoaded) {
             return;
         }
-        loadingUnreadDialogs = true;
+        final Object pendingToken = new Object();
+        loadingUnreadDialogs = pendingToken;
         TLRPC.TL_messages_getDialogUnreadMarks req = new TLRPC.TL_messages_getDialogUnreadMarks();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response instanceof Vector) {
@@ -15294,7 +15295,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 getUserConfig().unreadDialogsLoaded = true;
                 getUserConfig().saveConfig(false);
                 getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_READ_DIALOG_MESSAGE);
-                loadingUnreadDialogs = false;
+            }
+            if (loadingUnreadDialogs == pendingToken) {
+                loadingUnreadDialogs = null;
             }
         }));
     }

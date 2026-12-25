@@ -1244,6 +1244,18 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     }
 
     private void onListItemClick(View view, Object item) {
+        Object key = null;
+        if (item instanceof MediaController.PhotoEntry) {
+            key = ((MediaController.PhotoEntry) item).imageId;
+        } else if (item instanceof MediaController.SearchImage) {
+            key = ((MediaController.SearchImage) item).id;
+        }
+        // Document list mode must honor the same configured limit as the grid.
+        // Always allow removing an existing selection, even when already at the limit.
+        if (key != null && !selectedPhotos.containsKey(key)
+                && maxSelectedPhotos > 0 && selectedPhotos.size() >= maxSelectedPhotos) {
+            return;
+        }
         boolean add;
         if (addToSelectedPhotos(item, -1) == -1) {
             add = true;

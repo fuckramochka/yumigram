@@ -470,6 +470,9 @@ public class AnimatedTextView extends View {
             final int width = overrideFullWidth > 0 ? overrideFullWidth : bounds.width();
             if (animated) {
                 if (TextUtils.equals(text, currentText)) {
+                    // The latest value is already the animation target; discard an older queued value.
+                    toSetText = null;
+                    toSetTextMoveDown = false;
                     return;
                 }
 
@@ -1358,8 +1361,12 @@ public class AnimatedTextView extends View {
     public void setText(CharSequence text, boolean animated, boolean moveDown) {
         animated = !first && animated;
         first = false;
-        if (animated && !TextUtils.equals(text, drawable.getText())) {
-            if (drawable.allowCancel) {
+        if (animated) {
+            if (TextUtils.equals(text, drawable.getText())) {
+                // The view has its own pending value while the drawable animates.
+                toSetText = null;
+                toSetMoveDown = false;
+            } else if (drawable.allowCancel) {
                 if (drawable.animator != null) {
                     drawable.animator.cancel();
                     drawable.animator = null;

@@ -22,7 +22,8 @@ def method(sig):
 actual = "\n".join(method(sig) for sig in (
     "private void updateCheckedPhotoIndices()",
     "private int addToSelectedPhotos(Object object, int index)",
-    "private void onListItemClick(View view, Object item)"
+    "private void onListItemClick(View view, Object item)",
+    "public void onCheckClick(PhotoAttachPhotoCell v)"
 ))
 assert "documentCell.setChecked(selectedPhotos.containsKey(photoEntry.imageId), false);" in source
 fixture = r"""
@@ -60,8 +61,10 @@ class PickerSelectionFixture {
     }
     static class PhotoAttachPhotoCell extends View {
         int num=-999, updates;
+        boolean checked, animated;
         PhotoAttachPhotoCell(int index){super(index);}
         void setNum(int n){num=n;updates++;}
+        void setChecked(int n,boolean value,boolean animate){num=n;checked=value;animated=animate;updates++;}
     }
     static class ListView {
         ArrayList<View> children=new ArrayList<>();
@@ -69,6 +72,13 @@ class PickerSelectionFixture {
         View getChildAt(int i){return children.get(i);}
     }
     boolean allowIndices=true;
+    int maxSelectedPhotos=-1;
+    int slowModeChecks;
+    // Actual document route has allowOrder=false, so grid's checkSlowMode is silent.
+    void checkSlowMode(){slowModeChecks++;}
+    static class AndroidUtilities {static void hideKeyboard(Object ignored){}}
+    static class Activity {Object getCurrentFocus(){return null;}}
+    Activity getParentActivity(){return new Activity();}
     MediaController.AlbumEntry selectedAlbum;
     ArrayList<MediaController.SearchImage> searchResult=new ArrayList<>();
     ListView listView=new ListView();
@@ -131,7 +141,82 @@ class PickerSelectionFixture {
             require(!row.animated,detail+" refresh stays nonanimated");
         }
     }
+
+    void tap(int index,boolean grid) {
+        if(grid)onCheckClick((PhotoAttachPhotoCell)listView.getChildAt(index));
+        else onListItemClick(listView.getChildAt(index),selectedAlbum.photos.get(index));
+    }
+    int rowUpdates(int index,boolean grid){
+        return grid?((PhotoAttachPhotoCell)listView.getChildAt(index)).updates:((SharedDocumentCell)listView.getChildAt(index)).updates;
+    }
+    boolean rowChecked(int index,boolean grid){
+        return grid?((PhotoAttachPhotoCell)listView.getChildAt(index)).checked:((SharedDocumentCell)listView.getChildAt(index)).checked;
+    }
+    static void capMatrix(){
+        // The actual document picker route has allowIndices=false and an optional positive cap.
+        for(boolean grid:new boolean[]{false,true})for(int cap:new int[]{1,2,3,0,-1}){
+            var p=new PickerSelectionFixture();p.populate(5,grid);
+            p.allowIndices=false;p.maxSelectedPhotos=cap;
+            int allowed=cap>0?cap:5;
+            for(int i=0;i<5;i++){
+                Map<Object,Object> beforeMap=new HashMap<>(p.selectedPhotos);
+                List<Object> beforeOrder=new ArrayList<>(p.selectedPhotosOrder);
+                int changes=p.delegate.changes,button=p.lastButtonState,updates=p.rowUpdates(i,grid);
+                p.tap(i,grid);
+                if(i>=allowed){
+                    unchanged(p,beforeMap,beforeOrder,"cap "+cap+" blocked "+(grid?"grid":"list")+" index "+i);
+                    require(p.delegate.changes==changes&&p.lastButtonState==button&&p.rowUpdates(i,grid)==updates,"blocked addition has no UI/selection callback");
+                    require(!p.rowChecked(i,grid),"blocked row not checked");
+                }else{
+                    require(p.selectedPhotos.size()==i+1&&p.selectedPhotosOrder.get(i).equals(100+i),"ordinary allowed addition/order");
+                    require(p.rowChecked(i,grid)&&p.delegate.changes==changes+1&&p.lastButtonState==1,"native successful callback");
+                }
+            }
+            require(p.selectedPhotos.size()==allowed,"cap respected in both actual modes");
+            require(p.slowModeChecks==(grid?5-allowed:0),"existing grid check only, list route silent");
+            int changes=p.delegate.changes;
+            p.tap(0,grid);
+            require(!p.selectedPhotos.containsKey(100)&&p.selectedPhotos.size()==allowed-1,"remove at cap allowed");
+            require(!p.rowChecked(0,grid)&&p.delegate.changes==changes+1&&p.lastButtonState==2,"native removal callback");
+            p.tap(0,grid);
+            require(p.selectedPhotos.size()==allowed&&p.selectedPhotosOrder.get(allowed-1).equals(100),"readd after removal appends existing order");
+            // An already-over-limit state (e.g. previous selection before cap changed) can be reduced.
+            p.maxSelectedPhotos=1;
+            if(p.selectedPhotos.size()>1){
+                int selectedCount=p.selectedPhotos.size();
+                p.tap(0,grid);
+                require(p.selectedPhotos.size()==selectedCount-1,"over-limit removal still allowed");
+            }
+        }
+        // Keep generic SearchImage key parity for the shared list handler; no actual media search.
+        for(boolean grid:new boolean[]{false,true}){
+            var p=new PickerSelectionFixture();p.allowIndices=false;p.maxSelectedPhotos=1;
+            p.selectedAlbum=null;
+            p.searchResult.add(new MediaController.SearchImage("one"));
+            p.searchResult.add(new MediaController.SearchImage("two"));
+            for(int i=0;i<2;i++)p.listView.children.add(grid?new PhotoAttachPhotoCell(i):new View(i));
+            if(grid)p.onCheckClick((PhotoAttachPhotoCell)p.listView.getChildAt(0));
+            else p.onListItemClick(p.listView.getChildAt(0),p.searchResult.get(0));
+            int changes=p.delegate.changes;
+            if(grid)p.onCheckClick((PhotoAttachPhotoCell)p.listView.getChildAt(1));
+            else p.onListItemClick(p.listView.getChildAt(1),p.searchResult.get(1));
+            require(p.selectedPhotosOrder.equals(List.of("one"))&&p.delegate.changes==changes,"string key cap");
+            if(grid)p.onCheckClick((PhotoAttachPhotoCell)p.listView.getChildAt(0));
+            else p.onListItemClick(p.listView.getChildAt(0),p.searchResult.get(0));
+            require(p.selectedPhotos.isEmpty(),"string key removal at cap");
+        }
+        // Invalid/null key follows the unchanged native no-selection behavior, even at cap.
+        var p=new PickerSelectionFixture();p.maxSelectedPhotos=1;p.allowIndices=false;
+        p.selectedAlbum=null;p.addToSelectedPhotos(new MediaController.SearchImage("kept"),-1);
+        for(Object invalid:new Object[]{null,new Object(),new MediaController.SearchImage(null)}){
+            int changes=p.delegate.changes;
+            p.onListItemClick(new View(-1),invalid);
+            require(p.selectedPhotosOrder.equals(List.of("kept"))&&p.selectedPhotos.size()==1,"invalid key cannot mutate selection");
+            require(p.delegate.changes==changes+1&&p.lastButtonState==1,"legacy invalid-key callback behavior preserved");
+        }
+    }
     public static void main(String[] args){
+        capMatrix();
         var p=new PickerSelectionFixture();p.populate(5,false);
         p.choose(2,0,4);
         p.checkedRefresh("first selected index0, middle selected, absent");
@@ -185,7 +270,7 @@ class PickerSelectionFixture {
         require(((PhotoAttachPhotoCell)p.listView.getChildAt(3)).num==1,"search second");
         p.addToSelectedPhotos(p.searchResult.get(1),1);
         require(((PhotoAttachPhotoCell)p.listView.getChildAt(3)).num==0&&((PhotoAttachPhotoCell)p.listView.getChildAt(1)).num==-1,"search grid reindex unchanged");
-        System.out.println("Picker checkmarks: 256 selection masks, "+assertions+" assertions passed (list refresh/removal and unchanged grids)");
+        System.out.println("Picker checkmarks/cap parity: 256 selection masks, "+assertions+" assertions passed (list refresh/removal and unchanged grids)");
     }
 """
 with tempfile.TemporaryDirectory() as tmp:
