@@ -29,10 +29,22 @@ public final class LocalAudioMarks {
 
     public static synchronized long[] get(int account, long expectedOwner, long dialogId, int messageId, long documentId) {
         long owner = owner(account);
-        AtomicFile file = file(account);
-        if (owner <= 0 || owner != expectedOwner || file == null || dialogId == 0 || messageId <= 0 || documentId <= 0) return new long[0];
-        long[] values = readCached(file, account, owner).getOrDefault(
-                key(dialogId, messageId, documentId), new long[0]).clone();
+        Context context = ApplicationLoader.applicationContext;
+        if (context == null || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) return new long[0];
+        AccountMarks loaded = cache[account];
+        boolean warm = loaded != null && loaded.owner() == owner;
+        AtomicFile file = null;
+        if (warm) {
+            // Preserve the existing directory check, without allocating file wrappers for RAM reads.
+            context.getNoBackupFilesDir();
+        } else {
+            file = file(account);
+        }
+        if (owner <= 0 || owner != expectedOwner || (!warm && file == null) || dialogId == 0 || messageId <= 0 || documentId <= 0) return new long[0];
+        LinkedHashMap<String, long[]> marks = warm ? loaded.marks() : readCached(file, account, owner);
+        long[] saved = marks.get(key(dialogId, messageId, documentId));
+        // Every read returns a distinct array, including empty results.
+        long[] values = saved == null ? new long[0] : saved.clone();
         if (owner(account) != expectedOwner) return new long[0];
         java.util.Arrays.sort(values);
         return values;

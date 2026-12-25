@@ -589,12 +589,13 @@ public class AnimatedTextView extends View {
                 animator.setInterpolator(LINEAR_INTERPOLATOR);
                 animator.start();
             } else {
+                // Cancellation also invokes onAnimationEnd. Retire queued text first.
+                toSetText = null;
+                toSetTextMoveDown = false;
                 if (animator != null) {
                     animator.cancel();
                 }
                 animator = null;
-                toSetText = null;
-                toSetTextMoveDown = false;
                 rawT = t = 0;
 
                 if (!text.equals(currentText)) {
@@ -1376,6 +1377,10 @@ public class AnimatedTextView extends View {
                 toSetMoveDown = moveDown;
                 return;
             }
+        } else {
+            // The drawable's cancelled animation can invoke the view's finish listener.
+            toSetText = null;
+            toSetMoveDown = false;
         }
         int wasWidth = (int) drawable.getWidth();
         drawable.setBounds(getPaddingLeft(), getPaddingTop(), lastMaxWidth - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());

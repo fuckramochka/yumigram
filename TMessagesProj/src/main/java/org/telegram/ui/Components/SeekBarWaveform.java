@@ -69,6 +69,10 @@ public class SeekBarWaveform {
 
     private Path path;
     private Path alphaPath;
+    private boolean settledPathValid;
+    private int settledPathWidth, settledPathHeight;
+    private int settledPathDensityBits, settledPathScaleBits;
+    private boolean settledPathReverse;
     private boolean loading;
     private long loadingStart;
     private AnimatedFloat loadingFloat = new AnimatedFloat(150, CubicBezierInterpolator.DEFAULT);
@@ -121,6 +125,7 @@ public class SeekBarWaveform {
     }
 
     public void setWaveform(byte[] waveform) {
+        settledPathValid = false;
         waveformBytes = waveform;
         heights = calculateHeights((int) (width / barStepPx()));
         if (!delegate.isSeekBarDragAllowed()) {
@@ -247,6 +252,7 @@ public class SeekBarWaveform {
         width = w;
         height = h;
         if (heights == null || heights.length != (int) (width / barStepPx())) {
+            settledPathValid = false;
             heights = calculateHeights((int) (width / barStepPx()));
         }
         if (fromW != toW && (fromWidth != fromW || toWidth != toW)) {
@@ -363,9 +369,19 @@ public class SeekBarWaveform {
 
         float appearProgress = appearFloat.set(1f);
 
+        final boolean reverse = delegate != null && delegate.reverseWaveform();
+        // Progress and loading change the fill, not the settled waveform geometry.
+        final boolean settled = fromHeights == null && toHeights == null && heights != null
+                && appearProgress == 1f && !exploding && explosionRate <= 0f;
+        final int densityBits = Float.floatToRawIntBits(AndroidUtilities.density);
+        final int scaleBits = Float.floatToRawIntBits(waveScaling);
+        final boolean reusePath = settled && settledPathValid && path != null
+                && settledPathWidth == width && settledPathHeight == height
+                && settledPathDensityBits == densityBits && settledPathScaleBits == scaleBits
+                && settledPathReverse == reverse;
         if (path == null) {
             path = new Path();
-        } else {
+        } else if (!reusePath) {
             path.reset();
         }
 
@@ -376,7 +392,6 @@ public class SeekBarWaveform {
             alphaPath.reset();
         }
 
-        final boolean reverse = delegate != null && delegate.reverseWaveform();
         if (fromHeights != null && toHeights != null) {
             float t = (width - fromWidth) / (float) (toWidth - fromWidth);
             int maxlen = Math.max(fromHeights.length, toHeights.length);
@@ -400,7 +415,7 @@ public class SeekBarWaveform {
                     alpha = T;
                 }
             }
-        } else if (heights != null) {
+        } else if (heights != null && !reusePath) {
             for (int barNum = 0; barNum < totalBarsCount; barNum++) {
                 if (barNum >= heights.length) {
                     break;
@@ -411,6 +426,15 @@ public class SeekBarWaveform {
                 h -= AndroidUtilities.dpf2(1) * (1f - bart);
                 addBar(path, x, h);
             }
+        }
+
+        settledPathValid = settled;
+        if (settled) {
+            settledPathWidth = width;
+            settledPathHeight = height;
+            settledPathDensityBits = densityBits;
+            settledPathScaleBits = scaleBits;
+            settledPathReverse = reverse;
         }
 
         if (exploding || explosionRate > 0) {

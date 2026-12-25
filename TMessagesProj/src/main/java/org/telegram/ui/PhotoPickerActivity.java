@@ -460,6 +460,14 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         isDocumentsPicker = value;
     }
 
+    private boolean canUseListSort() {
+        return isDocumentsPicker && selectedAlbum != null;
+    }
+
+    private boolean isListSortActive() {
+        return listSort && canUseListSort();
+    }
+
     @Override
     public boolean onFragmentCreate() {
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.closeChats);
@@ -502,6 +510,9 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                 if (id == -1) {
                     finishFragment();
                 } else if (id == change_sort) {
+                    if (!canUseListSort()) {
+                        return;
+                    }
                     listSort = !listSort;
                     if (listSort) {
                         listView.setPadding(0, 0, 0, AndroidUtilities.dp(48));
@@ -523,18 +534,20 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         if (isDocumentsPicker) {
             ActionBarMenu menu = actionBar.createMenu();
             ActionBarMenuItem menuItem = menu.addItem(0, R.drawable.ic_ab_other);
-            menuItem.setSubMenuDelegate(new ActionBarMenuItem.ActionBarSubMenuItemDelegate() {
-                @Override
-                public void onShowSubMenu() {
-                    showAsListItem.setText(listSort ? LocaleController.getString(R.string.ShowAsGrid) : LocaleController.getString(R.string.ShowAsList));
-                    showAsListItem.setIcon(listSort ? R.drawable.msg_media : R.drawable.msg_list);
-                }
+            if (canUseListSort()) {
+                showAsListItem = menuItem.addSubItem(change_sort, R.drawable.msg_list, LocaleController.getString(R.string.ShowAsList));
+                menuItem.setSubMenuDelegate(new ActionBarMenuItem.ActionBarSubMenuItemDelegate() {
+                    @Override
+                    public void onShowSubMenu() {
+                        showAsListItem.setText(listSort ? LocaleController.getString(R.string.ShowAsGrid) : LocaleController.getString(R.string.ShowAsList));
+                        showAsListItem.setIcon(listSort ? R.drawable.msg_media : R.drawable.msg_list);
+                    }
 
-                @Override
-                public void onHideSubMenu() {
-                }
-            });
-            showAsListItem = menuItem.addSubItem(change_sort, R.drawable.msg_list, LocaleController.getString(R.string.ShowAsList));
+                    @Override
+                    public void onHideSubMenu() {
+                    }
+                });
+            }
             menuItem.addSubItem(open_in, R.drawable.msg_openin, LocaleController.getString(R.string.OpenInExternalApp));
         }
 
@@ -620,7 +633,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                     lastItemSize = itemSize;
                     AndroidUtilities.runOnUIThread(() -> listAdapter.notifyDataSetChanged());
                 }
-                if (listSort) {
+                if (isListSortActive()) {
                     layoutManager.setSpanCount(1);
                 } else {
                     layoutManager.setSpanCount(Math.max(1, itemSize * itemsPerRow + dp(ChatAttachAlertPhotoLayout.GAP) * (itemsPerRow - 1)));
@@ -782,7 +795,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
             public int getSpanSize(int position) {
-                if (listAdapter.getItemViewType(position) == 1 || listSort || selectedAlbum == null && TextUtils.isEmpty(lastSearchString)) {
+                if (listAdapter.getItemViewType(position) == 1 || isListSortActive() || selectedAlbum == null && TextUtils.isEmpty(lastSearchString)) {
                     return layoutManager.getSpanCount();
                 } else {
                     return itemSize + (position % itemsPerRow != itemsPerRow - 1 ? dp(ChatAttachAlertPhotoLayout.GAP) : 0);
@@ -837,7 +850,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             if (searchItem != null) {
                 AndroidUtilities.hideKeyboard(searchItem.getSearchField());
             }
-            if (listSort) {
+            if (isListSortActive()) {
                 onListItemClick(view, arrayList.get(position));
             } else {
                 int type;
@@ -859,7 +872,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         });
         if (maxSelectedPhotos != 1) {
             listView.setOnItemLongClickListener((view, position) -> {
-                if (listSort) {
+                if (isListSortActive()) {
                     onListItemClick(view, selectedAlbum.photos.get(position));
                     return true;
                 } else {
@@ -1971,7 +1984,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
 
         @Override
         public int getItemViewType(int position) {
-            if (listSort) {
+            if (isListSortActive()) {
                 return 2;
             }
             if (selectedAlbum != null) {

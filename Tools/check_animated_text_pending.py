@@ -32,6 +32,19 @@ new_v='''        if (animated) {
             } else if (drawable.allowCancel) {'''
 assert s.count(new_d)==s.count(new_v)==1
 legacy=s.replace(new_d,old_d).replace(new_v,old_v)
+# If the later reset fix is present, preserve its nonanimated-only condition
+# when reconstructing the old combined animated-and-different-text branch.
+# Otherwise that reconstructed branch would clear the old queue even for an
+# animated same-target request, hiding the very ABA regression under test.
+reset_else = """        } else {
+            // The drawable's cancelled animation can invoke the view's finish listener.
+            toSetText = null;
+            toSetMoveDown = false;
+        }
+        int wasWidth"""
+if reset_else in s:
+    assert legacy.count(reset_else)==1
+    legacy=legacy.replace(reset_else,reset_else.replace("        } else {","        }\n        if (!animated) {",1))
 if len(sys.argv)>2:
     assert legacy==Path(sys.argv[2]).read_text(),'outside approved queue edits changed'
 sig='public void setText(CharSequence text, boolean animated, boolean moveDown)'

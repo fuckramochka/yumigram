@@ -90,6 +90,11 @@ python3 Tools/standard-tests/check_avatar_camera_lifecycle.py
 # O10: animated text pending owner, picker cap extension, unread pending request.
 python3 Tools/check_animated_text_pending.py
 python3 Tools/check_unread_pending_lifecycle.py
+# O11: settled waveform geometry, null album, reset queue and warm local cache.
+python3 Tools/standard-tests/check_waveform_settled_path.py .
+python3 Tools/standard-tests/check_picker_null_album_list_mode.py
+python3 Tools/check_animated_text_reset.py
+python3 Tools/check_localmarks_warm_cache.py
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py
