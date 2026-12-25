@@ -286,6 +286,16 @@
     <string name="YumiAvatarShape">Форма аватарів</string>
     <string name="YumiAvatarStyleCircle">Круглі аватари</string>
     <string name="YumiAvatarStyleSoftSquare">М’які квадратні аватари</string>
+    <string name="YumiTideAvatarMatchStyle">Як у стилі</string>
+    <string name="YumiTideAvatarCircle">Коло</string>
+    <string name="YumiTideAvatarSoftSquare">М’який квадрат</string>
+    <string name="YumiTideDensityCompact">Компактна</string>
+    <string name="YumiTideDensityComfortable">Звичайна</string>
+    <string name="YumiTideDensitySpacious">Простора</string>
+    <string name="YumiTideStyleTelegram">Telegram</string>
+    <string name="YumiTideStylePixel">Pixel</string>
+    <string name="YumiTideAccentTheme">Акцент і тема</string>
+    <string name="YumiTideCheckShort">Перевірити</string>
     <string name="YumiProfileHeader">Шапка профілю</string>
     <string name="YumiProfileHeaderDefault">Варіант цього інтерфейсу</string>
     <string name="YumiProfileHeaderCompact">Компактна ідентичність</string>

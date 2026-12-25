@@ -62,7 +62,9 @@ public final class YumiorStyle {
     }
 
     public static Drawable seam(YumiorTokens tokens, int mode, boolean rtl) {
-        return new ShapeDrawable(tokens.hero, tokens.seam, mode, rtl, false);
+        // A narrow semantic accent edge, decorative only; no extra strokes or layers.
+        int edge = YumiorTokens.mix(tokens.surface, tokens.accent, .32);
+        return new ShapeDrawable(tokens.hero, edge, mode, rtl, false);
     }
 
     public static Drawable drop(int fill) { return new ShapeDrawable(fill, 0, YumiorGeometry.HUB, false, true); }

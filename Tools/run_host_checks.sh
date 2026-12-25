@@ -47,6 +47,12 @@ python3 Tools/standard-tests/check_yumior_selector.py .
 python3 Tools/standard-tests/check_yumior_header.py .
 python3 Tools/standard-tests/check_yumior_dialogs.py .
 python3 Tools/check_dashboard_seek_actions.py .
+python3 Tools/standard-tests/check_yumior_deep_seam.py .
+python3 Tools/standard-tests/check_yumior_plum_undertone.py .
+python3 Tools/standard-tests/check_yumior_choice_group.py .
+python3 Tools/standard-tests/check_yumior_group_routes.py .
+python3 Tools/standard-tests/check_yumior_visual_polish.py .
+python3 Tools/standard-tests/check_yumior_registry_routes.py .
 python3 Tools/check_dashboard_quiet_visual.py
 # Retired custom privacy features: synthetic native semantics and old-settings
 # migration, no app data, media or live requests.

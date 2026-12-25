@@ -108,7 +108,14 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     }
 
     private View createAgentHero(Context context) {
-        return new TideAgentHero(context);
+        android.widget.FrameLayout inset = new android.widget.FrameLayout(context);
+        inset.setPaddingRelative(YumiorStyle.dp(YumiorTokens.EDGE_DP), YumiorStyle.dp(4),
+                YumiorStyle.dp(YumiorTokens.EDGE_DP), YumiorStyle.dp(6));
+        inset.setClickable(true); // suppress wrapper row gestures; only the native inner button has an action.
+        inset.setFocusable(false);
+        inset.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        inset.addView(new TideAgentHero(context), new android.widget.FrameLayout.LayoutParams(-1, -2));
+        return inset;
     }
 
     /** Built-in settings entry only. The AI workspace itself keeps its existing renderer. */
@@ -270,9 +277,9 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
             items.add(UItem.asButton(ID_AI_GET_KEY, R.drawable.msg_link,
                     YumiLocale.getString(R.string.YumiAiGetApiKey), "aistudio.google.com"));
-            items.add(UItem.asButton(ID_AI_API_KEY, String.format(YumiLocale.getString(R.string.YumiAiApiKey), keyMasked)));
-            items.add(UItem.asButton(ID_AI_PRIMARY_MODEL, String.format(YumiLocale.getString(R.string.YumiAiPrimaryModel), YumiConfig.getAiPrimaryModel())));
-            items.add(UItem.asButton(ID_AI_FALLBACK_MODEL, String.format(YumiLocale.getString(R.string.YumiAiFallbackModel), YumiConfig.getAiFallbackModel())));
+            items.add(UItem.asButton(ID_AI_API_KEY, YumiLocale.getString(R.string.YumiAiApiKeyTitle), keyMasked));
+            items.add(UItem.asButton(ID_AI_PRIMARY_MODEL, YumiLocale.getString(R.string.YumiAiSelectPrimaryModel), YumiConfig.getAiPrimaryModel()));
+            items.add(UItem.asButton(ID_AI_FALLBACK_MODEL, YumiLocale.getString(R.string.YumiAiSelectFallbackModel), YumiConfig.getAiFallbackModel()));
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiCloudModeDesc)));
         } else {
             // Local Hugging Face Settings
@@ -282,7 +289,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                 items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiLocalUnsupportedInfo)));
                 if (downloaded) items.add(UItem.asButton(ID_AI_DOWNLOAD_LOCAL, YumiLocale.getString(R.string.YumiAiRemoveLocalModel)));
             } else {
-                items.add(UItem.asButton(ID_AI_LOCAL_MODEL, String.format(YumiLocale.getString(R.string.YumiAiLocalModel), modelInfo.name, modelInfo.size)));
+                items.add(UItem.asButton(ID_AI_LOCAL_MODEL, YumiLocale.getString(R.string.YumiAiSelectLocalModel), modelInfo.name + " (" + modelInfo.size + ")"));
                 String btnText = downloadStatus != null ? downloadStatus : (downloaded ? YumiLocale.getString(R.string.YumiAiRemoveLocalModel) : YumiLocale.getString(R.string.YumiAiDownloadLocal));
                 items.add(UItem.asButton(ID_AI_DOWNLOAD_LOCAL, btnText));
                 items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiLocalModeDesc)));

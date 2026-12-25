@@ -40,12 +40,12 @@ public final class YumiorPageDecoration {
         } else {
             seam.updateColors();
         }
-        items.add(UItem.asCustomShadow(seam, 40).setEnabled(false));
+        items.add(UItem.asCustomShadow(seam, 52).setEnabled(false));
     }
 
     private static final class SeamView extends View implements Theme.Colorable {
         private final Theme.ResourcesProvider provider;
-        private int lastSurface, lastHero, lastSeam;
+        private int lastSurface, lastHero, lastSeam, lastAccent;
         private boolean lastRtl;
         private boolean colorsBound;
 
@@ -67,11 +67,12 @@ public final class YumiorPageDecoration {
             final boolean rtl = YumiorStyle.isRtl(this);
             YumiorTokens tokens = YumiorTokens.resolve(provider);
             if (colorsBound && lastSurface == tokens.surface && lastHero == tokens.hero
-                    && lastSeam == tokens.seam && lastRtl == rtl) return;
+                    && lastSeam == tokens.seam && lastAccent == tokens.accent && lastRtl == rtl) return;
             colorsBound = true;
             lastSurface = tokens.surface;
             lastHero = tokens.hero;
             lastSeam = tokens.seam;
+            lastAccent = tokens.accent;
             lastRtl = rtl;
             setBackground(new LayerDrawable(new android.graphics.drawable.Drawable[] {
                 new ColorDrawable(tokens.surface),

@@ -1660,6 +1660,16 @@
     <string name="YumiAvatarShape">Avatarform</string>
     <string name="YumiAvatarStyleCircle">Runde Avatare</string>
     <string name="YumiAvatarStyleSoftSquare">Abgerundete quadratische Avatare</string>
+    <string name="YumiTideAvatarMatchStyle">Wie im Stil</string>
+    <string name="YumiTideAvatarCircle">Kreis</string>
+    <string name="YumiTideAvatarSoftSquare">Weiches Quadrat</string>
+    <string name="YumiTideDensityCompact">Kompakt</string>
+    <string name="YumiTideDensityComfortable">Komfortabel</string>
+    <string name="YumiTideDensitySpacious">Geräumig</string>
+    <string name="YumiTideStyleTelegram">Telegram</string>
+    <string name="YumiTideStylePixel">Pixel</string>
+    <string name="YumiTideAccentTheme">Akzent und Design</string>
+    <string name="YumiTideCheckShort">Prüfen</string>
     <string name="YumiProfileHeaderIdentity">Profilkarte</string>
     <string name="YumiMessageShape">Form der Nachrichtenblasen</string>
     <string name="YumiMessageShapeDefault">Form dieser Oberfläche verwenden</string>

@@ -30,7 +30,10 @@ public final class YumiorTokens {
         // The board's near-black upper silhouette and muted tinted body, adapted to the active accent.
         hero = dark ? mix(background, 0xff000000, .80) : mix(background, primary, .075);
         int body = mix(background, over(dialog, background), .30);
-        surface = mix(body, brand, dark ? (oled ? .10 : .13) : .07);
+        int tinted = mix(body, brand, dark ? (oled ? .10 : .13) : .07);
+        // A restrained plum undertone belongs to the TIDE body, not the native accent.
+        // Leave light, OLED and distinctly saturated custom bases untouched.
+        surface = dark && !oled ? plumUndertone(tinted, body) : tinted;
         ink = ensure(over(primary, surface), surface, 4.5);
         secondaryInk = ensure(over(secondary, surface), surface, 4.5);
         heroInk = ensure(over(primary, hero), hero, 4.5);
@@ -46,6 +49,13 @@ public final class YumiorTokens {
         heroAccent = ensure(brand, hero, 4.5);
         quickAccent = ensure(brand, quickSurface, 4.5);
         seam = mix(surface, accent, dark ? .18 : .15);
+    }
+
+    static int plumUndertone(int tinted, int base) {
+        int r = base >> 16 & 255, g = base >> 8 & 255, b = base & 255;
+        int spread = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+        double strength = .20 * Math.max(0, 1 - spread / 64.0);
+        return mix(tinted, 0xff4b3348, strength);
     }
 
     static int opaque(int c) { return c | 0xff000000; }

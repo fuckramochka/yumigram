@@ -11,7 +11,8 @@ public final class YumiorGeometry {
     public static void heroPath(Path path, RectF bounds, int mode, boolean rtl) {
         path.reset();
         if (bounds.isEmpty()) return;
-        float wave = Math.min(bounds.height() * .44f, bounds.width() * (mode == HUB ? .23f : .15f));
+        // Stronger silhouette within the same dedicated seam; cap depth on very narrow widths.
+        float wave = Math.min(bounds.height() * .78f, bounds.width() * (mode == HUB ? .23f : .15f));
         float base = bounds.bottom - wave;
         float width = bounds.width();
         float start = rtl ? bounds.right : bounds.left;
@@ -19,17 +20,19 @@ public final class YumiorGeometry {
         path.moveTo(start, bounds.top);
         path.lineTo(start, base + wave * (mode == HUB ? .74f : 0f));
         if (mode == HUB) {
-            curve(path, start, direction, width, base, wave, .07f,.75f,.15f,.15f,.24f,.15f);
-            curve(path, start, direction, width, base, wave, .29f,.15f,.27f,1f,.34f,1f);
-            curve(path, start, direction, width, base, wave, .40f,1f,.49f,.38f,.55f,.38f);
-            curve(path, start, direction, width, base, wave, .57f,.62f,.62f,.77f,.66f,.72f);
-            curve(path, start, direction, width, base, wave, .73f,.66f,.79f,.12f,.86f,.10f);
-            curve(path, start, direction, width, base, wave, .94f,.08f,.98f,.09f,1f,0f);
+            // Align crests to the three fixed quick-slot centers (~.19/.50/.81).
+            curve(path, start, direction, width, base, wave, .08f,.71f,.13f,.16f,.20f,.14f);
+            curve(path, start, direction, width, base, wave, .25f,.12f,.25f,.98f,.34f,1f);
+            curve(path, start, direction, width, base, wave, .40f,1f,.44f,.26f,.50f,.21f);
+            curve(path, start, direction, width, base, wave, .55f,.21f,.56f,.85f,.64f,.84f);
+            curve(path, start, direction, width, base, wave, .71f,.82f,.75f,.10f,.82f,.08f);
+            curve(path, start, direction, width, base, wave, .89f,.06f,.96f,.13f,1f,0f);
         } else {
-            curve(path, start, direction, width, base, wave, .10f,.10f,.33f,.10f,.42f,.40f);
-            curve(path, start, direction, width, base, wave, .48f,.56f,.49f,.81f,.50f,1f);
-            curve(path, start, direction, width, base, wave, .51f,.81f,.52f,.56f,.58f,.40f);
-            curve(path, start, direction, width, base, wave, .67f,.10f,.90f,.10f,1f,0f);
+            // Broad shoulders and a slightly off-center cusp; direction mirrors in RTL.
+            curve(path, start, direction, width, base, wave, .12f,.04f,.27f,.08f,.38f,.25f);
+            curve(path, start, direction, width, base, wave, .45f,.35f,.495f,.63f,.52f,1f);
+            curve(path, start, direction, width, base, wave, .54f,.64f,.58f,.38f,.65f,.23f);
+            curve(path, start, direction, width, base, wave, .77f,.06f,.94f,.10f,1f,.02f);
         }
         path.lineTo(start + direction * width, bounds.top);
         path.close();

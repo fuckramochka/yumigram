@@ -35,12 +35,24 @@ t3_dispatch = {
  ('YumiDiagnosticsActivity', 'protected void onClick('): '682f2407791a86d51d833d146e8651fe2d7f18f7a5be61f3ef2156612560181f',
 }
 has_t3_dialogs = 'final org.telegram.ui.ActionBar.Theme.ResourcesProvider tideDialogProvider()' in src(candidate,'YumiSettingsPage')
+# T4 exact grouped-native wrapper guard. Original onClick dispatch unchanged
+# except for rejecting the synthetic wrapper row itself, never its original radios.
+# Existing action token sequence retains every old token, adding only five style
+# getters and one profile getter for owner/stale/fit checks, no setters.
+has_t4_groups = 'private void appendTideChoice(' in src(candidate,'YumiInterfaceSettingsActivity')
+t4_dispatch = {
+ ('YumiInterfaceSettingsActivity','protected void onClick('): '6df28f736bfbc1e3f95cd7eea66981a24b3e12467f4978d43bc21d0073a4bec3',
+}
+t4_config_tokens = {
+ 'YumiInterfaceSettingsActivity':'c199b16820fbf42a9d143da41b07892804f2c66e74f85971cccebc776453f5c4',
+}
 pages=['YumiInterfaceSettingsActivity','YumiPlayerSettingsActivity','YumiAiSettingsActivity','YumiUpdateActivity','YumiMusicFavoritesActivity','YumiDiagnosticsActivity']
 for p in pages:
  new=src(candidate,p)
  # Existing onClick/onLongClick dispatch and all declared ID constants are unmodified.
  for needle, fingerprint in contract[p]['methods'].items():
   expected=t3_dispatch.get((p,needle),fingerprint) if has_t3_dialogs else fingerprint
+  if has_t4_groups: expected=t4_dispatch.get((p,needle),expected)
   ck(digest(method(new,needle))==expected,p+' dispatch '+needle)
  ids=lambda x:re.findall(r'private static final int [A-Z][A-Z_0-9]+\s*=[^;]+;',x)
  ck(digest(ids(new))==contract[p]['ids'],p+' all IDs')
@@ -54,7 +66,8 @@ for p in pages:
  b=tokens(new)
  if p=='YumiInterfaceSettingsActivity':
   b.remove('UiStyleManager.getCurrent(')
- ck(digest(b)==contract[p]['tokens'],p+' config and actions')
+ expected=t4_config_tokens.get(p,contract[p]['tokens']) if has_t4_groups else contract[p]['tokens']
+ ck(digest(b)==expected,p+' config and actions')
  ck('whiteSectionStart(' not in new and 'whiteSectionEnd(' not in new,p+' no white sections')
 new=src(candidate,'YumiInterfaceSettingsActivity')
 ck('page.styleSelection.stage(style, UiStyleManager.getCurrent());' in method(new,'static YumiInterfaceSettingsActivity forStylePreview('),'picker-local stage')

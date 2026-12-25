@@ -36,6 +36,7 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
     private int accentColor;
     private final boolean tideSettings;
     private int tideOutline;
+    private int tideChartSurface, tideChartInk, tideChartAccent, tideChartOutline;
     private final Theme.ResourcesProvider tideProvider;
     private final java.util.ArrayList<TextView> tideLabels = new java.util.ArrayList<>();
     private final java.util.ArrayList<SeekBar> tideSliders = new java.util.ArrayList<>();
@@ -68,6 +69,7 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         this.tideSettings = tideSettings;
         this.tideOutline = tideOutline;
         this.tideProvider = tideProvider;
+        if (tideSettings) applyTideChartTokens(YumiorTokens.resolve(tideProvider));
         setOrientation(VERTICAL);
         int inset = UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
                 ? 12 : UiStyleManager.spacing().contentInset;
@@ -158,10 +160,25 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         }
     }
 
+    private boolean applyTideChartTokens(YumiorTokens t) {
+        int outline = YumiorTokens.ensure(t.controlOutline, t.quickSurface, 3);
+        boolean changed = tideChartSurface != t.quickSurface || tideChartInk != t.quickInk
+                || tideChartAccent != t.quickAccent || tideChartOutline != outline;
+        tideChartSurface = t.quickSurface;
+        tideChartInk = t.quickInk;
+        tideChartAccent = t.quickAccent;
+        tideChartOutline = outline;
+        return changed;
+    }
+
     @Override public void updateColors() {
         if (!tideSettings) return;
         YumiorTokens t = YumiorTokens.resolve(tideProvider);
-        if (textColor == t.ink && accentColor == t.accent && tideOutline == t.controlOutline) return;
+        boolean chartChanged = applyTideChartTokens(t);
+        if (textColor == t.ink && accentColor == t.accent && tideOutline == t.controlOutline) {
+            if (chartChanged) plot.invalidate();
+            return;
+        }
         textColor = t.ink;
         accentColor = t.accent;
         tideOutline = t.controlOutline;
@@ -193,27 +210,29 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
 
     private void render(Canvas c, int width, int height) {
         if (width <= 0 || height <= 0) return;
-        int inset = dp(UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+        int inset = dp(tideSettings ? 14 : UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
                 ? 14 : UiStyleManager.spacing().sectionInset);
+        int graphInk = tideSettings ? tideChartInk : textColor;
+        int graphAccent = tideSettings ? tideChartAccent : accentColor;
         float step = (width - 2f * inset) / Math.max(1, curve.gain.length - 1);
         float span = (height - 2f * inset) / Math.max(1, curve.max - curve.min);
         float baseline = inset + curve.max * span;
 
         ink.setStyle(Paint.Style.FILL);
-        ink.setColor(ColorUtils.setAlphaComponent(accentColor, 18));
-        float radius = dp(UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+        ink.setColor(tideSettings ? tideChartSurface : ColorUtils.setAlphaComponent(accentColor, 18));
+        float radius = dp(tideSettings ? 18 : UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
                 ? 18 : UiStyleManager.shapes().cardRadius);
         c.drawRoundRect(0, 0, width, height, radius, radius, ink);
 
         // Subtle border around graph surface
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeWidth(Math.max(1f, dp(0.75f)));
-        ink.setColor(ColorUtils.setAlphaComponent(textColor, 26));
+        ink.setColor(tideSettings ? tideChartOutline : ColorUtils.setAlphaComponent(textColor, 26));
         c.drawRoundRect(0.5f, 0.5f, width - 0.5f, height - 0.5f, radius, radius, ink);
 
         // 0 dB reference line
         ink.setStrokeWidth(dp(1));
-        ink.setColor(ColorUtils.setAlphaComponent(textColor, 46));
+        ink.setColor(ColorUtils.setAlphaComponent(graphInk, 46));
         c.drawLine(inset, baseline, width - inset, baseline, ink);
 
         line.rewind();
@@ -237,7 +256,7 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
             lastX = x;
             ink.setStyle(Paint.Style.STROKE);
             ink.setStrokeWidth(dp(1));
-            ink.setColor(ColorUtils.setAlphaComponent(textColor, 24));
+            ink.setColor(ColorUtils.setAlphaComponent(graphInk, 24));
             c.drawLine(x, inset, x, height - inset, ink);
         }
         fillPath.lineTo(lastX, baseline);
@@ -247,7 +266,7 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         // Soft glowing gradient fill under curve
         if (tideSettings) {
             fillPaint.setShader(null);
-            fillPaint.setColor(ColorUtils.setAlphaComponent(accentColor, 35));
+            fillPaint.setColor(ColorUtils.setAlphaComponent(graphAccent, 35));
         } else if (areaGrad == null || lastPlotH != height) {
             lastPlotH = height;
             areaGrad = new LinearGradient(0, inset, 0, height - inset,
@@ -262,7 +281,7 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeCap(Paint.Cap.ROUND);
         ink.setStrokeWidth(dp(2.5f));
-        ink.setColor(accentColor);
+        ink.setColor(graphAccent);
         c.drawPath(line, ink);
 
         // Luminous band nodes
@@ -271,10 +290,10 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
             float x = inset + i * step;
             float y = baseline - curve.gain[i] * span;
             if (selected == i) {
-                ink.setColor(ColorUtils.setAlphaComponent(accentColor, 64));
+                ink.setColor(ColorUtils.setAlphaComponent(graphAccent, 64));
                 c.drawCircle(x, y, dp(10), ink);
             }
-            ink.setColor(accentColor);
+            ink.setColor(graphAccent);
             c.drawCircle(x, y, dp(selected == i ? 5.5f : 3.5f), ink);
         }
     }

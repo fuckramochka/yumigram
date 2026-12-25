@@ -413,6 +413,14 @@ T3_HUB_CHROME_METHOD_HASHES = {
     ("YumiDashboard.java", "choose"): ["6cbd9a8904b5888e7f5ebbbd741130edc54097a8f6594c1ff6fb3aa846f28ba8"],
 }
 has_t3_hub_chrome = "Theme.ResourcesProvider tideProvider()" in (ROOT/"TMessagesProj/src/main/java/org/telegram/ui/YumiSettingsActivity.java").read_text()
+# T4 intentional registry exact-key correction: use targetKey when present,
+# otherwise preserve localized targetQuery. Reviewed one-line change and actual
+# 80/80 registry route fixture (before 76/80); no other method tokens changed.
+T4_AI_ROUTE_HASHES = [
+    "24f2f1c42f4c26f1edf7f3ff051a0ac3fcaab7486f7db66e4b66877bbaa06681",
+    "c5504d9ef20557346372322b9f764a07e168cebf38ad2910283fa73392a8ace0",
+]
+has_t4_groups = "private void appendTideChoice(" in (ROOT/"TMessagesProj/src/main/java/org/telegram/ui/YumiInterfaceSettingsActivity.java").read_text()
 for rel,expected in CONTRACT["methods"].items():
     src=(ROOT/rel).read_text()
     for name,hashes in expected.items():
@@ -420,6 +428,7 @@ for rel,expected in CONTRACT["methods"].items():
         key=(rel.split("/")[-1],name)
         expected_hashes=T3_DIALOG_METHOD_HASHES.get(key,hashes) if has_t3_dialogs else hashes
         if has_t3_hub_chrome: expected_hashes=T3_HUB_CHROME_METHOD_HASHES.get(key,expected_hashes)
+        if has_t4_groups and key==("YumiSettingsActivity.java","pageForSearch"): expected_hashes=T4_AI_ROUTE_HASHES
         check(actual==expected_hashes,"Protected action/lifecycle method: "+key[0]+"."+name)
 for rel,expected in CONTRACT["ids"].items():
     src=(ROOT/rel).read_text()

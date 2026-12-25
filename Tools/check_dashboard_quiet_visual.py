@@ -48,7 +48,7 @@ for source in (
     "tile.setOnClickListener(v -> owner.openShortcut(action, v));",
     "tile.setOnLongClickListener",
     "tile.setOnDragListener",
-    "tile.setMinimumHeight(dp(stacked ? 56 : 96))",
+    "tile.setMinimumHeight(dp(stacked ? 56 : 88))",
     "private final int[] slots = new int[3]",
     "nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48))",
     "new LayoutParams(LayoutParams.MATCH_PARENT, dp(48))",
@@ -80,8 +80,24 @@ assert "removeAllViews" not in method(now, "@Override public void updateColors()
 assert "refresh()" not in method(now, "@Override public void updateColors()")
 assert "for (Runnable apply : paletteBindings) apply.run()" in now
 assert "samePalette(tokens, next) && raw == activeThemeAccent" in now
-assert "hero.addView(quickHeader" in now
-assert "quickRowParams.topMargin = -dp(10)" in now
+assert "hero.addView(heroActions, heroActionsParams);" in now
+assert "heroActions.addView(edit, editParams);" in now
+assert "quickRowParams.topMargin = -dp(32)" in now
+assert "addView(seam, LayoutParams.MATCH_PARENT, dp(64))" in now
+assert "compactStyleRowFits(shortLabels, styles, active)" in now
+assert "widthDpForBounds(getWidth(), getResources().getDisplayMetrics().density" in now
+assert "renderedWidthDp = dashboardWidthDp();" in method(now, "void refresh()")
+assert "renderedWidthDp != dashboardWidthDp()) refresh();" in method(now, "@Override protected void onSizeChanged(")
+assert "widthRefreshPending" in method(now, "@Override protected void onSizeChanged(")
+assert "getString(compact ? shortLabels[i] : styleLabels[i])" in now
+assert "button.setContentDescription(getString(styleLabels[i])" in now
+assert 'simpleActionBar.setTitle("");' in owner
+assert "setAccessibilityHeading(brandTitle, true)" in now
+assert 'brandTitle.setContentDescription("Yumior · " + getString(R.string.YumiSettings))' in now
+assert "YumiTideAccentTheme" in now
+assert "YumiTideCheckShort" in now
+assert '+ ", " + fullStatus' in now
+assert "releaseFitsInline(available, measured, effectiveTextScale())" in now
 assert "ThemeRoles.resolve(owner.getResourceProvider()).accent" in now
 
 assert ".apply()" not in method(now, "private void addAppearance()")
@@ -98,7 +114,7 @@ if len(sys.argv) > 2:
         "private boolean canPollReleaseStatus()", "void stopReleaseStatusPolling()",
         "void updateReleaseStatusPolling(", "@Override protected void onVisibilityChanged(",
         "@Override protected void onWindowVisibilityChanged(",
-        "private void bindReleaseStatus()",
+
         "private void setNowPlayingCover(", "private void toggleNowPlaying()",
         "boolean toggleFavorite(", "boolean isFavorite(", "boolean hasCustomPreferences()",
         "void resetPreferences()", "boolean matchesPreferences(", "private void editSlot()",
@@ -110,6 +126,23 @@ if len(sys.argv) > 2:
             now_method = now_method.replace("new AlertDialog.Builder(getContext(), owner.tideProvider())",
                                             "new AlertDialog.Builder(getContext())")
         assert before_method == now_method, signature
+    # T4 alters only status presentation (idle short label with truthful full
+    # accessibility status and measured layout). Download/status source stays.
+    old_release = method(before, "private void bindReleaseStatus()")
+    new_release = method(now, "private void bindReleaseStatus()")
+    def between(s, start, end):
+        a=s.index(start)
+        return s[a:s.index(end,a+len(start))]
+    if "String fullStatus;" not in old_release:
+        assert between(old_release, "YumiUpdateManager.UpdateInfo latest", "if (download.active || download.paused)") == between(
+            new_release.replace("        String fullStatus;\n        String displayStatus;\n",""),
+            "YumiUpdateManager.UpdateInfo latest", "if (download.active || download.paused)")
+        assert between(old_release, "if (download.active || download.paused)", "releaseStatusView.setText(status);") == between(
+            new_release, "if (download.active || download.paused)", "fullStatus = displayStatus = status;")
+        assert between(old_release, "String status = latest", "releaseStatusView.setText(status);") == between(
+            new_release, "String status = latest", "fullStatus = status;")
+    else:
+        assert old_release == new_release
     # T3 adds exact bound track identity assignments only; the established
     # player binder's remaining presentation and state behavior must match.
     binder = method(now, "private void bindNowPlaying()")
@@ -158,9 +191,46 @@ java = """public class Check {
     int surface,hero,ink,secondaryInk,heroInk,accent,onAccent,divider,
         controlOutline,quickSurface,quickInk,heroAccent,quickAccent,seam;
   }
-""" + method(now, "static boolean samePalette(") + "\n" + method(now, "static int styleColumnsForWidth(") + "\n" + method(now, "static boolean stackShortcutsForWidth(") + """
+""" + method(now, "static int widthDpForBounds(") + "\n" + method(now, "static boolean compactStylesFit(") + "\n" + method(now, "static boolean releaseFitsInline(") + "\n" + method(now, "static boolean samePalette(") + "\n" + method(now, "static int styleColumnsForWidth(") + "\n" + method(now, "static boolean stackShortcutsForWidth(") + """
+  static class WidthBase {
+    protected void onSizeChanged(int w,int h,int oldw,int oldh) {}
+  }
+  static class WidthOwner {
+    boolean current=true;
+    boolean isDashboardPollingCurrent(WidthDashboard d){return current;}
+  }
+  static class WidthDashboard extends WidthBase {
+    int renderedWidthDp=393, actualWidth=393, refreshes;
+    boolean widthRefreshPending, attached=true;
+    WidthOwner owner=new WidthOwner();
+    java.util.ArrayList<Runnable> posts=new java.util.ArrayList<>();
+    int dashboardWidthDp(){return actualWidth;}
+    boolean isAttachedToWindow(){return attached;}
+    boolean post(Runnable r){posts.add(r);return true;}
+    void refresh(){refreshes++;renderedWidthDp=actualWidth;}
+    void change(int next){int previous=actualWidth;actualWidth=next;onSizeChanged(next,844,previous,844);}
+    void run(){var copy=new java.util.ArrayList<>(posts);posts.clear();for(var r:copy)r.run();}
+    """ + method(now, "@Override protected void onSizeChanged(") + """
+  }
   public static void main(String[] args) {
     int checks=0;
+    WidthDashboard dashboard=new WidthDashboard();
+    dashboard.change(393);
+    if(!dashboard.posts.isEmpty())throw new AssertionError("identical width");
+    dashboard.change(320);dashboard.change(360);
+    if(dashboard.posts.size()!=1)throw new AssertionError("coalesce size changes");
+    dashboard.run();
+    if(dashboard.refreshes!=1||dashboard.renderedWidthDp!=360||dashboard.widthRefreshPending)
+        throw new AssertionError("refresh once at final width");
+    dashboard.change(360);
+    if(!dashboard.posts.isEmpty())throw new AssertionError("no layout refresh loop");
+    dashboard.change(640);dashboard.owner.current=false;dashboard.run();
+    if(dashboard.refreshes!=1||dashboard.widthRefreshPending)throw new AssertionError("stale owner");
+    dashboard.owner.current=true;dashboard.change(393);dashboard.attached=false;dashboard.run();
+    if(dashboard.refreshes!=1||dashboard.widthRefreshPending)throw new AssertionError("detached");
+    dashboard.attached=true;dashboard.change(0);
+    if(!dashboard.posts.isEmpty())throw new AssertionError("zero width");
+    checks+=7;
     YumiorTokens p=new YumiorTokens(), q=new YumiorTokens();
     if(!samePalette(p,q) || samePalette(null,q) || samePalette(p,null))
       throw new AssertionError("palette equality");
@@ -174,6 +244,32 @@ java = """public class Check {
       } catch(IllegalAccessException ex) { throw new AssertionError(ex); }
     }
     checks+=3;
+    for(int w=160;w<=1200;w++){
+      for(float scale:new float[]{1f,1.1f,1.25f,1.3f,2f}) {
+        float[] widths={56*scale,30*scale,73*scale,39*scale};
+        boolean fits=compactStylesFit(w,52,16,widths);
+        if(fits) {
+          if(w/4<52) throw new AssertionError("compact target");
+          for(float v:widths) if(v+16>w/4) throw new AssertionError("compact overflow");
+        } else {
+          boolean all=w/4>=52;
+          for(float v:widths)all &= v+16<=w/4;
+          if(all)throw new AssertionError("unexpected compact fallback");
+        }
+        boolean release=releaseFitsInline(w,130*scale,scale);
+        if(release!=(scale<1.3f && 130*scale<=w))throw new AssertionError("release reflow");
+        checks+=2;
+      }
+    }
+    if(!compactStylesFit(361,52,16,new float[]{56,30,73,39}))throw new AssertionError("normal sample fits");
+    if(compactStylesFit(361,52,16,new float[]{56,30,121,39}))throw new AssertionError("long label fallback");
+    if(compactStylesFit(361,52,16,new float[]{56,30,Float.NaN,39}))throw new AssertionError("invalid width");
+    if(releaseFitsInline(200,Float.NaN,1f) || releaseFitsInline(200,100,1.5f))throw new AssertionError("invalid / large release");
+    checks+=4;
+    if(widthDpForBounds(480,2f,800)!=240 || widthDpForBounds(0,2f,800)!=800
+      || widthDpForBounds(1,Float.NaN,390)!=390 || widthDpForBounds(777,2f,390)!=388)
+        throw new AssertionError("actual pane bounds preference");
+    checks+=4;
     for (int w=240;w<=1200;w++) {
       for(float scale:new float[]{1f,1.1f,1.2f,1.299f,1.3f,1.5f,2f,2.6f}) {
         int c=styleColumnsForWidth(w,scale);

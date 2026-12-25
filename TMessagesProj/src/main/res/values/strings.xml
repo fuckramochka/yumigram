@@ -274,6 +274,16 @@
     <string name="YumiAvatarShape">Avatar shape</string>
     <string name="YumiAvatarStyleCircle">Circular avatars</string>
     <string name="YumiAvatarStyleSoftSquare">Soft square avatars</string>
+    <string name="YumiTideAvatarMatchStyle">Match style</string>
+    <string name="YumiTideAvatarCircle">Circle</string>
+    <string name="YumiTideAvatarSoftSquare">Soft square</string>
+    <string name="YumiTideDensityCompact">Compact</string>
+    <string name="YumiTideDensityComfortable">Comfortable</string>
+    <string name="YumiTideDensitySpacious">Spacious</string>
+    <string name="YumiTideStyleTelegram">Telegram</string>
+    <string name="YumiTideStylePixel">Pixel</string>
+    <string name="YumiTideAccentTheme">Accent &amp; theme</string>
+    <string name="YumiTideCheckShort">Check</string>
     <string name="YumiProfileHeader">Profile header</string>
     <string name="YumiProfileHeaderDefault">Use this interface’s profile header</string>
     <string name="YumiProfileHeaderCompact">Compact identity</string>

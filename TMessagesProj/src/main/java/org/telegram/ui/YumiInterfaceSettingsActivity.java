@@ -39,6 +39,11 @@ import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.yumior.YumiorChoiceGroup;
+import org.telegram.ui.Components.yumior.YumiorPageDecoration;
+import org.telegram.ui.Components.yumior.YumiorStyle;
+import org.telegram.ui.Components.yumior.YumiorTokens;
+import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -112,6 +117,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private int searchTargetPosition = -1;
     private long spaceOwner;
     private boolean spaceReorderMode;
+    private boolean tideExplicitStylePreview;
+    private int tideChoiceWidthPx;
+    private long tideChoiceGeneration;
+    private View tideStyleSummaryView;
     private int spaceReorderSectionId = -1;
 
     public YumiInterfaceSettingsActivity() {
@@ -125,6 +134,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     /** Hub preview is picker-local; only the existing Apply action persists it. */
     static YumiInterfaceSettingsActivity forStylePreview(InterfaceStyle style) {
         YumiInterfaceSettingsActivity page = new YumiInterfaceSettingsActivity();
+        page.tideExplicitStylePreview = true;
         page.styleSelection.stage(style, UiStyleManager.getCurrent());
         return page;
     }
@@ -168,12 +178,55 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        tideChoiceWidthPx = 0;
+        tideChoiceGeneration++;
         spaceOwner = UserConfig.getInstance(currentAccount).getClientUserId();
         fragmentView = super.createView(context);
         listView.setSections();
         org.telegram.ui.Components.yumior.YumiorPageDecoration.flatten(listView);
         listView.listenReorder(this::whenSpacesReordered);
         listView.allowReorder(spaceReorderMode && searchQuery.isEmpty());
+        listView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (v != listView) return;
+            int width = Math.max(0, right - left - v.getPaddingLeft() - v.getPaddingRight());
+            if (width == tideChoiceWidthPx || width == 0) return;
+            tideChoiceWidthPx = width;
+            tideChoiceGeneration++;
+            // First fill is intentionally the native rows until a real measured viewport exists.
+            final int account = currentAccount;
+            final long owner = UserConfig.getInstance(account).getClientUserId();
+            final InterfaceStyle style = UiStyleManager.getCurrent();
+            if (!isOrdinaryTideAppearanceRoute() || owner == 0 || owner != spaceOwner
+                    || UserConfig.selectedAccount != account || style == InterfaceStyle.STANDARD_TELEGRAM
+                    || styleSelection.selected(style) != style) return;
+            v.post(() -> {
+                if (v != listView || !v.isAttachedToWindow() || width != tideChoiceWidthPx
+                        || !isOrdinaryTideAppearanceRoute() || listView.adapter == null || listView.layoutManager == null
+                        || currentAccount != account || UserConfig.selectedAccount != account
+                        || UserConfig.getInstance(account).getClientUserId() != owner || owner != spaceOwner
+                        || UiStyleManager.getCurrent() != style || styleSelection.selected(style) != style) return;
+                int first = listView.layoutManager.findFirstVisibleItemPosition();
+                UItem anchor = first < 0 ? null : listView.adapter.getItem(first);
+                View child = first < 0 ? null : listView.layoutManager.findViewByPosition(first);
+                int anchorId = anchor == null ? 0 : anchor.id;
+                boolean wasStyleSummary = anchor != null && tideStyleSummaryView != null && anchor.view == tideStyleSummaryView;
+                int offset = child == null ? 0 : child.getTop() - listView.getPaddingTop();
+                listView.adapter.update(false);
+                int target = anchorId == 0 ? -1 : listView.findPositionByItemId(anchorId);
+                if (anchorId != 0 && target < 0) target = listView.findPositionByItemId(tideFirstChoiceId(anchorId));
+                if (wasStyleSummary) {
+                    if (tideStyleSummaryView != null) {
+                        for (int i = 0; i < listView.adapter.getItemCount(); i++) {
+                            UItem row = listView.adapter.getItem(i);
+                            if (row != null && row.view == tideStyleSummaryView) { target = i; break; }
+                        }
+                    }
+                    if (target < 0) target = listView.findPositionByItemId(ID_VARIANT_PREVIEW);
+                    if (target < 0) target = listView.findPositionByItemId(ID_STYLE_MD3);
+                }
+                if (target >= 0) listView.layoutManager.scrollToPositionWithOffset(target, offset);
+            });
+        });
         if (!searchQuery.isEmpty()) {
             listView.post(() -> {
                 if (searchTargetPosition >= 0 && listView.layoutManager != null) {
@@ -199,6 +252,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        tideChoiceGeneration++;
+        tideStyleSummaryView = null;
         addTideSeam(items);
         spaceReorderSectionId = -1;
         // --- 0. Interface style ---
@@ -208,63 +263,24 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             if (listView != null) listView.allowReorder(false);
         }
         InterfaceStyle selectedStyle = styleSelection.selected(currentStyle);
-        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiStyleTitle)));
-        markSearchTarget(items, "interface style design theme appearance оформление дизайн оформлення стиль зовнішній вигляд");
-        Context previewContext = getParentActivity();
-        if (previewContext != null) {
-            int previewHeight = previewCardHeight(previewContext);
-            UItem previewItem = UItem.asCustomShadow(
-                    createVariantPreview(previewContext, currentStyle, selectedStyle, previewHeight), previewHeight + 14);
-            previewItem.id = ID_VARIANT_PREVIEW;
-            items.add(previewItem);
-        }
-        markSearchTarget(items, "md3 pixel material android піксель пиксель матеріал");
-        items.add(radioStyle(ID_STYLE_MD3, InterfaceStyle.MD3_PIXEL, R.string.YumiStyleMd3Pixel, selectedStyle));
-        markSearchTarget(items, "glass liquid glass ios glass style скло прозорість");
-        items.add(radioStyle(ID_STYLE_GLASS, InterfaceStyle.LIQUID_GLASS_IOS, R.string.YumiStyleLiquidGlass, selectedStyle));
-        markSearchTarget(items, "yumi personal spaces yumi власний юми");
-        items.add(radioStyle(ID_STYLE_YUMI, InterfaceStyle.YUMI, R.string.YumiStyleYumi, selectedStyle));
-        markSearchTarget(items, "standard telegram original стандарт телеграм оригінальний");
-        items.add(radioStyle(ID_STYLE_STANDARD, InterfaceStyle.STANDARD_TELEGRAM, R.string.YumiStyleStandard, selectedStyle));
-        boolean pending = selectedStyle != currentStyle;
-        items.add(UItem.asButton(ID_APPLY_INTERFACE_STYLE, R.drawable.msg_check_s,
-                pending ? YumiLocale.formatString("YumiApplyNamedInterfaceStyle",
-                        R.string.YumiApplyNamedInterfaceStyle, styleTitle(selectedStyle))
-                        : YumiLocale.getString(R.string.YumiApplyInterfaceStyle)).setEnabled(pending));
-        if (pending) {
-            items.add(UItem.asButton(ID_DISCARD_INTERFACE_STYLE,
-                    YumiLocale.getString(R.string.YumiDiscardInterfaceSelection)));
-        }
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiStyleInfo)));
+        boolean compactTide = isOrdinaryTideAppearanceRoute()
+                && currentStyle != InterfaceStyle.STANDARD_TELEGRAM && selectedStyle == currentStyle
+                && allPrimaryChoicesFit(getParentActivity());
+        if (!compactTide) appendStyleRows(items, currentStyle, selectedStyle);
 
         if (selectedStyle != currentStyle) {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiStyleApplyBeforeCustomizing)));
         } else if (currentStyle != InterfaceStyle.STANDARD_TELEGRAM) {
             UiVariantProfile profile = UiStyleManager.profile();
+            if (compactTide) appendAppliedStyleSummary(items, currentStyle);
             items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiVariantCustomization)));
-            markSearchTarget(items, "reduced motion animation animations анимация анімація руху уменьшить движение зменшити рух");
-            items.add(UItem.asCheck(ID_REDUCED_MOTION, YumiLocale.getString(R.string.YumiReducedMotion)).setChecked(profile.reducedMotion));
-            items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiChatListDensity)));
-            markSearchTarget(items, "density spacing compact comfortable spacious плотность отступы щільність відступи");
-            items.add(radioStyle(ID_DENSITY_COMPACT, profile.density == UiVariantProfile.Density.COMPACT, R.string.YumiDensityCompact));
-            items.add(radioStyle(ID_DENSITY_COMFORTABLE, profile.density == UiVariantProfile.Density.COMFORTABLE, R.string.YumiDensityComfortable));
-            items.add(radioStyle(ID_DENSITY_SPACIOUS, profile.density == UiVariantProfile.Density.SPACIOUS, R.string.YumiDensitySpacious));
-            items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiInterfaceTextSize)));
-            markSearchTarget(items, "text size font scale font size размер текста масштаб шрифт розмір тексту масштаб шрифту");
-            items.add(radioStyle(ID_TEXT_SCALE_COMPACT,
-                    profile.textScale == UiVariantProfile.TextScale.COMPACT, R.string.YumiInterfaceTextSizeCompact));
-            items.add(radioStyle(ID_TEXT_SCALE_DEFAULT,
-                    profile.textScale == UiVariantProfile.TextScale.DEFAULT, R.string.YumiInterfaceTextSizeDefault));
-            items.add(radioStyle(ID_TEXT_SCALE_LARGE,
-                    profile.textScale == UiVariantProfile.TextScale.LARGE, R.string.YumiInterfaceTextSizeLarge));
-            items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiAvatarShape)));
-            markSearchTarget(items, "avatar shape avatar corners contact picture аватар форма аватара форма контакта");
-            items.add(radioStyle(ID_AVATAR_DEFAULT,
-                    profile.avatarShape == UiVariantProfile.AvatarShape.STYLE_DEFAULT, R.string.YumiAvatarStyleDefault));
-            items.add(radioStyle(ID_AVATAR_CIRCLE,
-                    profile.avatarShape == UiVariantProfile.AvatarShape.CIRCLE, R.string.YumiAvatarStyleCircle));
-            items.add(radioStyle(ID_AVATAR_SOFT_SQUARE,
-                    profile.avatarShape == UiVariantProfile.AvatarShape.SOFT_SQUARE, R.string.YumiAvatarStyleSoftSquare));
+            if (!compactTide) appendReducedMotion(items, profile);
+            appendPrimaryChoices(items, profile, compactTide);
+            if (compactTide) {
+                // Keep every native preview, radio and Apply/Discard action in the same scroll.
+                appendReducedMotion(items, profile);
+                appendStyleRows(items, currentStyle, selectedStyle);
+            }
             items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiProfileHeader)));
             markSearchTarget(items, "profile header profile layout identity cover обложка профиля шапка профиля заголовок профілю");
             items.add(radioStyle(ID_PROFILE_HEADER_DEFAULT,
@@ -374,6 +390,204 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             items.add(UItem.asCheck(ID_TIKTOK_CAROUSEL_AUDIO, YumiLocale.getString(R.string.YumiTikTokCarouselAudio)).setChecked(YumiConfig.isTikTokCarouselAudioEnabled()));
         }
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiTikTokMediaInfo)));
+    }
+
+    private boolean isOrdinaryTideAppearanceRoute() {
+        return !tideExplicitStylePreview && searchQuery.isEmpty() && searchTitle == 0 && searchItemId == 0;
+    }
+
+    private static CharSequence[] tideShortDensityLabels() {
+        return new CharSequence[] {
+                YumiLocale.getString(R.string.YumiTideDensityCompact),
+                YumiLocale.getString(R.string.YumiTideDensityComfortable),
+                YumiLocale.getString(R.string.YumiTideDensitySpacious)
+        };
+    }
+
+    private static CharSequence[] tideShortTextLabels() {
+        return new CharSequence[] {
+                YumiLocale.getString(R.string.YumiInterfaceTextSizeCompact),
+                YumiLocale.getString(R.string.YumiInterfaceTextSizeDefault),
+                YumiLocale.getString(R.string.YumiInterfaceTextSizeLarge)
+        };
+    }
+
+    private static CharSequence[] tideShortAvatarLabels() {
+        return new CharSequence[] {
+                YumiLocale.getString(R.string.YumiTideAvatarMatchStyle),
+                YumiLocale.getString(R.string.YumiTideAvatarCircle),
+                YumiLocale.getString(R.string.YumiTideAvatarSoftSquare)
+        };
+    }
+
+    private boolean allPrimaryChoicesFit(Context context) {
+        return tideChoiceWidthPx > 0 && UserConfig.selectedAccount == currentAccount
+                && spaceOwner != 0 && UserConfig.getInstance(currentAccount).getClientUserId() == spaceOwner
+                && tideDialogProvider() instanceof org.telegram.ui.Components.yumior.YumiorControls
+                && YumiorChoiceGroup.fits(context, tideChoiceWidthPx, tideShortDensityLabels())
+                && YumiorChoiceGroup.fits(context, tideChoiceWidthPx, tideShortTextLabels())
+                && YumiorChoiceGroup.fits(context, tideChoiceWidthPx, tideShortAvatarLabels());
+    }
+
+    private void appendStyleRows(ArrayList<UItem> items, InterfaceStyle currentStyle, InterfaceStyle selectedStyle) {
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiStyleTitle)));
+        markSearchTarget(items, "interface style design theme appearance оформление дизайн оформлення стиль зовнішній вигляд");
+        Context previewContext = getParentActivity();
+        if (previewContext != null) {
+            int previewHeight = previewCardHeight(previewContext);
+            UItem previewItem = UItem.asCustomShadow(
+                    createVariantPreview(previewContext, currentStyle, selectedStyle, previewHeight), previewHeight + 14);
+            previewItem.id = ID_VARIANT_PREVIEW;
+            items.add(previewItem);
+        }
+        markSearchTarget(items, "md3 pixel material android піксель пиксель матеріал");
+        items.add(radioStyle(ID_STYLE_MD3, InterfaceStyle.MD3_PIXEL, R.string.YumiStyleMd3Pixel, selectedStyle));
+        markSearchTarget(items, "glass liquid glass ios glass style скло прозорість");
+        items.add(radioStyle(ID_STYLE_GLASS, InterfaceStyle.LIQUID_GLASS_IOS, R.string.YumiStyleLiquidGlass, selectedStyle));
+        markSearchTarget(items, "yumi personal spaces yumi власний юми");
+        items.add(radioStyle(ID_STYLE_YUMI, InterfaceStyle.YUMI, R.string.YumiStyleYumi, selectedStyle));
+        markSearchTarget(items, "standard telegram original стандарт телеграм оригінальний");
+        items.add(radioStyle(ID_STYLE_STANDARD, InterfaceStyle.STANDARD_TELEGRAM, R.string.YumiStyleStandard, selectedStyle));
+        boolean pending = selectedStyle != currentStyle;
+        items.add(UItem.asButton(ID_APPLY_INTERFACE_STYLE, R.drawable.msg_check_s,
+                pending ? YumiLocale.formatString("YumiApplyNamedInterfaceStyle",
+                        R.string.YumiApplyNamedInterfaceStyle, styleTitle(selectedStyle))
+                        : YumiLocale.getString(R.string.YumiApplyInterfaceStyle)).setEnabled(pending));
+        if (pending) {
+            items.add(UItem.asButton(ID_DISCARD_INTERFACE_STYLE,
+                    YumiLocale.getString(R.string.YumiDiscardInterfaceSelection)));
+        }
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiStyleInfo)));
+
+    }
+
+    private void appendReducedMotion(ArrayList<UItem> items, UiVariantProfile profile) {
+        markSearchTarget(items, "reduced motion animation animations анимация анімація руху уменьшить движение зменшити рух");
+        items.add(UItem.asCheck(ID_REDUCED_MOTION, YumiLocale.getString(R.string.YumiReducedMotion)).setChecked(profile.reducedMotion));
+    }
+
+    private void appendAppliedStyleSummary(ArrayList<UItem> items, InterfaceStyle style) {
+        Context context = getParentActivity();
+        if (context == null) return;
+        TextCell summary = new TextCell(context, tideDialogProvider());
+        summary.setTextAndValueAndIcon(YumiLocale.getString(R.string.YumiStyleTitle), styleTitle(style),
+                R.drawable.yumi_category_interface, false);
+        summary.setFocusable(true);
+        YumiorTokens t = YumiorTokens.resolve(getResourceProvider());
+        org.telegram.ui.ActionBar.ThemeBind.backgroundColor(summary, Theme.key_windowBackgroundWhite, tideDialogProvider());
+        summary.setForeground(YumiorStyle.ripple(0x00000000, t.ink, 14));
+        final long generation = tideChoiceGeneration;
+        final int account = currentAccount;
+        final long owner = UserConfig.getInstance(account).getClientUserId();
+        tideStyleSummaryView = summary;
+        summary.setOnClickListener(v -> {
+            if (generation != tideChoiceGeneration || !v.isAttachedToWindow()
+                    || owner == 0 || owner != spaceOwner || currentAccount != account || UserConfig.selectedAccount != account
+                    || UserConfig.getInstance(account).getClientUserId() != owner
+                    || listView == null || listView.layoutManager == null || UiStyleManager.getCurrent() != style
+                    || styleSelection.selected(style) != style) return;
+            int target = listView.findPositionByItemId(ID_VARIANT_PREVIEW);
+            if (target < 0) target = listView.findPositionByItemId(ID_STYLE_MD3);
+            if (target >= 0) listView.layoutManager.scrollToPositionWithOffset(target, AndroidUtilities.dp(72));
+        });
+        items.add(UItem.asCustom(summary, LayoutHelper.WRAP_CONTENT));
+    }
+
+    private void appendPrimaryChoices(ArrayList<UItem> items, UiVariantProfile profile, boolean compactTide) {
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiChatListDensity)));
+        markSearchTarget(items, "density spacing compact comfortable spacious плотность отступы щільність відступи");
+        appendTideChoice(items, compactTide, tideShortDensityLabels(),
+                radioStyle(ID_DENSITY_COMPACT, profile.density == UiVariantProfile.Density.COMPACT, R.string.YumiDensityCompact),
+                radioStyle(ID_DENSITY_COMFORTABLE, profile.density == UiVariantProfile.Density.COMFORTABLE, R.string.YumiDensityComfortable),
+                radioStyle(ID_DENSITY_SPACIOUS, profile.density == UiVariantProfile.Density.SPACIOUS, R.string.YumiDensitySpacious));
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiInterfaceTextSize)));
+        markSearchTarget(items, "text size font scale font size размер текста масштаб шрифт розмір тексту масштаб шрифту");
+        appendTideChoice(items, compactTide, tideShortTextLabels(),
+                radioStyle(ID_TEXT_SCALE_COMPACT, profile.textScale == UiVariantProfile.TextScale.COMPACT, R.string.YumiInterfaceTextSizeCompact),
+                radioStyle(ID_TEXT_SCALE_DEFAULT, profile.textScale == UiVariantProfile.TextScale.DEFAULT, R.string.YumiInterfaceTextSizeDefault),
+                radioStyle(ID_TEXT_SCALE_LARGE, profile.textScale == UiVariantProfile.TextScale.LARGE, R.string.YumiInterfaceTextSizeLarge));
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiAvatarShape)));
+        markSearchTarget(items, "avatar shape avatar corners contact picture аватар форма аватара форма контакта");
+        appendTideChoice(items, compactTide, tideShortAvatarLabels(),
+                radioStyle(ID_AVATAR_DEFAULT, profile.avatarShape == UiVariantProfile.AvatarShape.STYLE_DEFAULT, R.string.YumiAvatarStyleDefault),
+                radioStyle(ID_AVATAR_CIRCLE, profile.avatarShape == UiVariantProfile.AvatarShape.CIRCLE, R.string.YumiAvatarStyleCircle),
+                radioStyle(ID_AVATAR_SOFT_SQUARE, profile.avatarShape == UiVariantProfile.AvatarShape.SOFT_SQUARE, R.string.YumiAvatarStyleSoftSquare));
+    }
+
+    private static int tideFirstChoiceId(int id) {
+        return switch (id) {
+            case ID_DENSITY_COMPACT, ID_DENSITY_COMFORTABLE, ID_DENSITY_SPACIOUS -> ID_DENSITY_COMPACT;
+            case ID_TEXT_SCALE_COMPACT, ID_TEXT_SCALE_DEFAULT, ID_TEXT_SCALE_LARGE -> ID_TEXT_SCALE_COMPACT;
+            case ID_AVATAR_DEFAULT, ID_AVATAR_CIRCLE, ID_AVATAR_SOFT_SQUARE -> ID_AVATAR_DEFAULT;
+            default -> id;
+        };
+    }
+
+    private static int tideSelectedChoiceId(int first, UiVariantProfile profile) {
+        return switch (first) {
+            case ID_DENSITY_COMPACT -> profile.density == UiVariantProfile.Density.COMPACT ? ID_DENSITY_COMPACT
+                    : profile.density == UiVariantProfile.Density.SPACIOUS ? ID_DENSITY_SPACIOUS : ID_DENSITY_COMFORTABLE;
+            case ID_TEXT_SCALE_COMPACT -> profile.textScale == UiVariantProfile.TextScale.COMPACT ? ID_TEXT_SCALE_COMPACT
+                    : profile.textScale == UiVariantProfile.TextScale.LARGE ? ID_TEXT_SCALE_LARGE : ID_TEXT_SCALE_DEFAULT;
+            case ID_AVATAR_DEFAULT -> profile.avatarShape == UiVariantProfile.AvatarShape.CIRCLE ? ID_AVATAR_CIRCLE
+                    : profile.avatarShape == UiVariantProfile.AvatarShape.SOFT_SQUARE ? ID_AVATAR_SOFT_SQUARE : ID_AVATAR_DEFAULT;
+            default -> 0;
+        };
+    }
+
+    private void appendTideChoice(ArrayList<UItem> items, boolean compactTide, CharSequence[] visibleLabels,
+                                  UItem first, UItem second, UItem third) {
+        // Exact original UItems preserve IDs, checked state and existing click dispatch.
+        UItem[] choices = {first, second, third};
+        Context context = getParentActivity();
+        if (compactTide && YumiorChoiceGroup.fits(context, tideChoiceWidthPx, visibleLabels)) {
+            int selectedId = first.checked ? first.id : second.checked ? second.id : third.checked ? third.id : 0;
+            int[] ids = {first.id, second.id, third.id};
+            CharSequence[] fullLabels = {first.text, second.text, third.text};
+            final int account = currentAccount;
+            final long owner = UserConfig.getInstance(account).getClientUserId();
+            final long generation = tideChoiceGeneration;
+            final InterfaceStyle style = UiStyleManager.getCurrent();
+            final View[] group = new View[1];
+            YumiorChoiceGroup.MarkerMode markerMode = switch (first.id) {
+                case ID_DENSITY_COMPACT -> YumiorChoiceGroup.MarkerMode.DENSITY;
+                case ID_TEXT_SCALE_COMPACT -> YumiorChoiceGroup.MarkerMode.TEXT_SIZE;
+                case ID_AVATAR_DEFAULT -> YumiorChoiceGroup.MarkerMode.AVATAR;
+                default -> YumiorChoiceGroup.MarkerMode.RADIO;
+            };
+            group[0] = YumiorChoiceGroup.create(context, getResourceProvider(), visibleLabels, fullLabels, ids,
+                    selectedId, markerMode, id -> {
+                        if (group[0] == null || !group[0].isAttachedToWindow() || listView == null
+                                || generation != tideChoiceGeneration || context != getParentActivity()
+                                || owner == 0 || owner != spaceOwner || currentAccount != account || UserConfig.selectedAccount != account
+                                || UserConfig.getInstance(account).getClientUserId() != owner
+                                || !isOrdinaryTideAppearanceRoute() || UiStyleManager.getCurrent() != style
+                                || style == InterfaceStyle.STANDARD_TELEGRAM || styleSelection.selected(style) != style
+                                || !YumiorChoiceGroup.fits(context, tideChoiceWidthPx, visibleLabels)) return;
+                        if (tideSelectedChoiceId(first.id, UiStyleManager.profile()) != selectedId) {
+                            updateList();
+                            return;
+                        }
+                        for (UItem choice : choices) {
+                            if (choice.id == id) {
+                                onClick(choice, group[0], -1, 0f, 0f);
+                                return;
+                            }
+                        }
+                    });
+            if (group[0] != null) {
+                // RecyclerListView checks direct children for clickability before row gestures.
+                // The group itself has no action; only its native RadioButtons are accessible/clickable.
+                group[0].setClickable(true);
+                group[0].setFocusable(false);
+                group[0].setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                UItem groupItem = UItem.asCustom(group[0], LayoutHelper.WRAP_CONTENT);
+                groupItem.id = first.id;
+                items.add(groupItem);
+                return;
+            }
+        }
+        for (UItem choice : choices) items.add(choice);
     }
 
     private void markSearchTarget(ArrayList<UItem> items, String terms) {
@@ -1577,6 +1791,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        // The custom wrapper keeps the first real ID for anchoring, never for a row click.
+        if (item.view instanceof YumiorChoiceGroup) return;
         if (item.id == ID_TOGGLE_SPACE_REORDER) {
             if (!canEditCurrentSpaces()) return;
             spaceReorderMode = !spaceReorderMode;

@@ -101,6 +101,9 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         dashboard = new YumiDashboard(context, this);
         dashboard.refresh();
         fragmentView = super.createView(context);
+        // The dashboard itself supplies the accessible localized heading;
+        // keep native back/search without repeating the product name above it.
+        simpleActionBar.setTitle("");
         if (listView != null) {
             if (listView.adapter != null) {
                 listView.adapter.setSettingsRowSurfacesEnabled(true);
@@ -563,7 +566,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (targetQuery.isEmpty() && page instanceof YumiInterfaceSettingsActivity)
             page.searchItemId = YumiInterfaceSettingsActivity.searchItemIdForHistoryTitle(title);
         if (!android.text.TextUtils.isEmpty(targetQuery) && page instanceof YumiAiSettingsActivity)
-            page.searchItemId = YumiAiSettingsActivity.searchItemIdForQuery(targetQuery);
+            page.searchItemId = YumiAiSettingsActivity.searchItemIdForQuery(targetKey.isEmpty() ? targetQuery : targetKey);
         else if (!targetKey.isEmpty() && page instanceof YumiInterfaceSettingsActivity)
             page.searchItemId = YumiInterfaceSettingsActivity.searchItemIdForSetting(targetKey);
         else if (!android.text.TextUtils.isEmpty(targetQuery) && page instanceof YumiPlayerSettingsActivity)

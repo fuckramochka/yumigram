@@ -364,14 +364,14 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         if (!TextUtils.isEmpty(otherDownloadInfo)) items.add(UItem.asShadow(otherDownloadInfo));
         if (otherPausedAsset != null) {
             items.add(UItem.asButton(ID_CANCEL_OTHER_DOWNLOAD, R.drawable.msg_cancel,
-                    YumiLocale.getString(R.string.YumiUpdateCancelDownload), otherPausedAsset.tagName));
+                    YumiLocale.getString(R.string.YumiUpdateCancelDownload), otherPausedAsset.tagName).red());
         }
 
         // 3. Action Section: Check button
         String checkTitle = isChecking ? YumiLocale.getString(R.string.YumiUpdateChecking)
                 : YumiLocale.getString(failed || downloadFailed ? R.string.YumiUpdateRetry : R.string.YumiUpdateCheckButton);
         if (downloadProgress == null && !downloadPaused && TextUtils.isEmpty(otherDownloadInfo))
-            items.add(UItem.asButton(ID_CHECK_NOW, R.drawable.msg_download_settings, checkTitle));
+            items.add(UItem.asButton(ID_CHECK_NOW, R.drawable.msg_download_settings, checkTitle).accent());
 
         // 4. Update status & Release Details
         if (hasUpdateAvailable != null && updateInfo != null) {
@@ -399,15 +399,15 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 }
 
                 if (downloadProgress == null && TextUtils.isEmpty(otherDownloadInfo))
-                    items.add(UItem.asButton(ID_DOWNLOAD_INSTALL, R.drawable.msg_download, buttonText, updateInfo.tagName));
+                    items.add(UItem.asButton(ID_DOWNLOAD_INSTALL, R.drawable.msg_download, buttonText, updateInfo.tagName).accent());
                 if (downloadProgress != null) {
                     if (!verifying) {
                         items.add(UItem.asButton(ID_PAUSE_DOWNLOAD, R.drawable.ic_pause,
                                 YumiLocale.getString(R.string.YumiUpdatePauseDownload)));
                     }
-                    items.add(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel, YumiLocale.getString(R.string.YumiUpdateCancelDownload)));
+                    items.add(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel, YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red());
                 } else if (downloadPaused) {
-                    items.add(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel, YumiLocale.getString(R.string.YumiUpdateCancelDownload)));
+                    items.add(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel, YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red());
                 }
 
                 if (!TextUtils.isEmpty(updateInfo.changelog)) {
@@ -428,7 +428,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                                 AndroidUtilities.formatFileSize(pausedDownloadTotal), pausedPercent)));
                     }
                     items.add(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel,
-                            YumiLocale.getString(R.string.YumiUpdateCancelDownload)));
+                            YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red());
                 }
             }
         }
@@ -471,7 +471,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             devTitle = YumiLocale.getString(R.string.YumiUpdateInstallNow)
                     + " (" + devRun.sha.substring(0, Math.min(7, devRun.sha.length())) + ")";
         }
-        items.add(UItem.asButton(ID_DEV_INSTALL, R.drawable.msg_download, devTitle).setEnabled(!verifyingInstall));
+        items.add(UItem.asButton(ID_DEV_INSTALL, R.drawable.msg_download, devTitle).accent().setEnabled(!verifyingInstall));
         if (devRun != null) items.add(UItem.asShadow(YumiLocale.formatString("YumiActionsBuildMetadata",
                 R.string.YumiActionsBuildMetadata, devRun.branch, devRun.sha, devRun.createdAt,
                 AndroidUtilities.formatFileSize(devRun.size))));

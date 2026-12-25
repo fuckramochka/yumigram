@@ -19,6 +19,7 @@ factory=block(iface,"static YumiInterfaceSettingsActivity forStylePreview(")
 discard=block(iface,"if (item.id == ID_DISCARD_INTERFACE_STYLE)")
 apply=block(iface,"if (item.id == ID_APPLY_INTERFACE_STYLE)")
 assert "styleSelection.stage" in factory and "UiStyleManager.setStyle" not in factory
+assert "page.tideExplicitStylePreview = true;" in factory
 assert "UiStyleManager.setStyle" in apply and "UiStyleManager.setStyle" not in discard
 hub=(ui/"YumiSettingsActivity.java").read_text()
 preview=block(hub,"void openStylePreview(")
@@ -62,6 +63,7 @@ class YumiLocale {static String getString(int v){return ""+v;}}
 class UItem{int id; UItem(int i){id=i;}}
 class YumiInterfaceSettingsActivity{
  final InterfaceStyleSelection styleSelection=new InterfaceStyleSelection();
+ boolean tideExplicitStylePreview;
  static final int ID_DISCARD_INTERFACE_STYLE=55, ID_APPLY_INTERFACE_STYLE=46;
  static int history, updates, anim;
  int styleTitleResource(InterfaceStyle s){return s.ordinal();}
@@ -82,6 +84,7 @@ class Test {
   var p=YumiInterfaceSettingsActivity.forStylePreview(requested);
   require(UiStyleManager.current==active&&UiStyleManager.writes==0,"opening preview must not write");
   require(p.styleSelection.selected(active)==requested,"requested preview staged");
+  require(p.tideExplicitStylePreview,"explicit route remains style-first even when already applied");
   discard(p);
   require(UiStyleManager.current==active&&UiStyleManager.writes==0,"discard must not write");
   require(p.styleSelection.selected(active)==active,"discard clears draft");
@@ -100,6 +103,7 @@ class Test {
   reset(active);p=YumiInterfaceSettingsActivity.forStylePreview(requested);
   var normal=new YumiInterfaceSettingsActivity();
   require(normal.styleSelection.selected(active)==active,"picker-local draft isolation");
+  require(!normal.tideExplicitStylePreview,"ordinary route does not inherit explicit preview");
   require(UiStyleManager.writes==0,"leaving page without apply never writes");
  }
  System.out.println("PASS "+checks+" source-extracted TIDE staging/apply/discard/isolation assertions; synthetic JVM");
