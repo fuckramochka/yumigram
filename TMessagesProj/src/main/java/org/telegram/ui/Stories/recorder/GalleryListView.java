@@ -1192,13 +1192,26 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
 
                 BitmapFactory.Options opts = new BitmapFactory.Options();
                 opts.inJustDecodeBounds = true;
-                readBitmap(photoEntry, opts);
+                Bitmap boundsBitmap = readBitmap(photoEntry, opts);
 
-                StoryEntry.setupScale(opts, rw, rh);
-                opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
-                opts.inDither = true;
-                opts.inJustDecodeBounds = false;
-                bitmap = readBitmap(photoEntry, opts);
+                // Android Q+ MediaStore MINI_KIND routes through loadThumbnail,
+                // which may return the entire bitmap and ignore decode bounds.
+                // Only reuse a complete result with untouched bounds and the
+                // same requested config; preserve the original second pass for
+                // files, older/OEM bounds-aware decoders and failed results.
+                if (Build.VERSION.SDK_INT >= 29 && photoEntry.thumbPath == null
+                        && boundsBitmap != null && !boundsBitmap.isRecycled()
+                        && opts.outWidth == 0 && opts.outHeight == 0
+                        && boundsBitmap.getConfig() == Bitmap.Config.ARGB_8888) {
+                    bitmap = boundsBitmap;
+                } else {
+                    boundsBitmap = null;
+                    StoryEntry.setupScale(opts, rw, rh);
+                    opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                    opts.inDither = true;
+                    opts.inJustDecodeBounds = false;
+                    bitmap = readBitmap(photoEntry, opts);
+                }
 
                 final boolean needGradient = bitmap != null && ((float) bitmap.getHeight() / bitmap.getWidth()) < aspectRatio;
                 if (needGradient) {

@@ -1549,6 +1549,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         private ArrayList<ListItem> searchResult = new ArrayList<>();
         private Runnable searchRunnable;
         private Runnable localSearchRunnable;
+        private long localSearchGeneration;
 
         private long currentSearchDialogId;
         private FiltersView.MediaFilterData currentSearchFilter;
@@ -1597,6 +1598,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         }
 
         public void search(final String query, boolean reset) {
+            final long generation = ++localSearchGeneration;
             if (localSearchRunnable != null) {
                 AndroidUtilities.cancelRunOnUIThread(localSearchRunnable);
                 localSearchRunnable = null;
@@ -1619,7 +1621,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     Utilities.searchQueue.postRunnable(() -> {
                         String search1 = query.trim().toLowerCase();
                         if (search1.length() == 0) {
-                            updateSearchResults(new ArrayList<>(), query);
+                            updateSearchResults(new ArrayList<>(), generation);
                             return;
                         }
                         String search2 = LocaleController.getInstance().getTranslitString(search1);
@@ -1655,7 +1657,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                             }
                         }
 
-                        updateSearchResults(resultArray, query);
+                        updateSearchResults(resultArray, generation);
                     });
                 }, 300);
             }
@@ -2064,12 +2066,13 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             loadingView.setViewType(FlickerLoadingView.FILES_TYPE);
         }
 
-        private void updateSearchResults(final ArrayList<ListItem> result, String query) {
+        private void updateSearchResults(final ArrayList<ListItem> result, long generation) {
             AndroidUtilities.runOnUIThread(() -> {
-                if (searching) {
-                    if (listView.getAdapter() != searchAdapter) {
-                        listView.setAdapter(searchAdapter);
-                    }
+                if (generation != localSearchGeneration || !searching) {
+                    return;
+                }
+                if (listView.getAdapter() != searchAdapter) {
+                    listView.setAdapter(searchAdapter);
                 }
                 searchResult = result;
                 notifyDataSetChanged();

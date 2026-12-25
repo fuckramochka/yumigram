@@ -77,6 +77,11 @@ python3 Tools/check_dialog_premium_membership.py
 python3 Tools/standard-tests/check_document_sort_metadata.py
 python3 Tools/standard-tests/check_story_thumbnail_generation.py
 python3 Tools/check_flow_grid_pass_cache.py
+# O8: local query generation, conservative thumbnail reuse, canceled tap and terminal pending ownership.
+python3 Tools/standard-tests/check_document_local_search_generation.py
+python3 Tools/standard-tests/check_story_thumbnail_decode.py
+python3 Tools/check_fastscroll_cancel_tap.py
+python3 Tools/check_reload_pending_lifecycle.py
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py

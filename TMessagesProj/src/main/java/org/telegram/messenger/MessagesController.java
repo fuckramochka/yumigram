@@ -5798,6 +5798,7 @@ public class MessagesController extends BaseController implements NotificationCe
             reloadingMessages.put(dialogId, arrayList);
         }
         arrayList.addAll(result);
+        final ArrayList<Integer> pendingOwner = arrayList;
         getConnectionsManager().sendRequest(request, (response, error) -> {
             if (error == null) {
                 TLRPC.messages_Messages messagesRes = (TLRPC.messages_Messages) response;
@@ -5839,13 +5840,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMessagesStorage().putMessages(messagesRes, dialogId, -1, 0, false, mode, 0);
 
                 AndroidUtilities.runOnUIThread(() -> {
-                    ArrayList<Integer> arrayList1 = reloadingMessages.get(dialogId);
-                    if (arrayList1 != null) {
-                        arrayList1.removeAll(result);
-                        if (arrayList1.isEmpty()) {
-                            reloadingMessages.remove(dialogId);
-                        }
-                    }
+                    finishReloadMessages(dialogId, pendingOwner, result);
                     ArrayList<MessageObject> dialogObjs = dialogMessage.get(dialogId);
                     if (dialogObjs != null) {
                         for (int i = 0; i < dialogObjs.size(); ++i) {
@@ -5869,8 +5864,21 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, dialogId, objects);
                 });
+            } else {
+                AndroidUtilities.runOnUIThread(() -> finishReloadMessages(dialogId, pendingOwner, result));
             }
         });
+    }
+
+    private void finishReloadMessages(long dialogId, ArrayList<Integer> pendingOwner, ArrayList<Integer> result) {
+        // A late response after cleanup must not remove IDs from a new request list.
+        if (reloadingMessages.get(dialogId) != pendingOwner) {
+            return;
+        }
+        pendingOwner.removeAll(result);
+        if (pendingOwner.isEmpty()) {
+            reloadingMessages.remove(dialogId);
+        }
     }
 
     // the user wrote first and the report/block bar is still shown: their emoji status is hidden

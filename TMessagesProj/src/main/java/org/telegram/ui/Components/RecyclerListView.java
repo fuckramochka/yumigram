@@ -738,7 +738,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     adapter = getAdapter();
-                    if (pressed && !isMoving && System.currentTimeMillis() - startTime < 150) {
+                    if (event.getAction() == MotionEvent.ACTION_UP && pressed && !isMoving && System.currentTimeMillis() - startTime < 150) {
                         if (adapter instanceof FastScrollAdapter) {
                             ((FastScrollAdapter)adapter).onFastScrollSingleTap();
                         }
