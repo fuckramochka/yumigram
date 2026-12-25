@@ -558,6 +558,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private ProfileBalanceView balanceView;
     private int profileV2WalletAccount = -1;
     private long profileV2WalletOwner;
+    private int profileV2RatingAccount;
+    private long profileV2RatingOwner;
     private AnimatedStatusView animatedStatusView;
     private AvatarImageView avatarImage;
     private View avatarOverlay;
@@ -1247,6 +1249,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int enable_no_forwards = 46;
     private final static int disable_no_forwards = 47;
     private final static int send_money = 48;
+    private final static int view_rating = 49;
 
     private Rect rect = new Rect();
 
@@ -2973,6 +2976,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         profileV2ChannelOwner = getUserConfig().getClientUserId();
         profileV2WalletAccount = currentAccount;
         profileV2WalletOwner = getUserConfig().getClientUserId();
+        profileV2RatingAccount = currentAccount;
+        profileV2RatingOwner = getUserConfig().getClientUserId();
         banFromGroup = arguments.getLong("ban_chat_id", 0);
         reportReactionMessageId = arguments.getInt("report_reaction_message_id", 0);
         reportReactionFromDialogId = arguments.getLong("report_reaction_from_dialog_id", 0);
@@ -3288,6 +3293,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     public void onFragmentDestroy() {
         profileV2ChannelOwner = 0;
         profileV2WalletOwner = 0;
+        profileV2RatingOwner = 0;
         cancelProfileV2LayoutFix();
         profileV2NotificationOwner = 0;
         profileV2CallPermission = null;
@@ -3753,6 +3759,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     openDiscussion();
                 } else if (id == gift_premium) {
                     onGiftPermiumClicked();
+                } else if (id == view_rating) {
+                    if (isProfileV2RatingCurrent()) showStarRatingBottomSheet(null);
                 } else if (id == send_money) {
                     presentFragment(new WalletSendEnterAmount(getMessagesController().getUser(userId)).setAllowOpenChat());
                 } else if (id == channel_stories) {
@@ -6466,6 +6474,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             public boolean onInterceptTouchEvent(MotionEvent ev) {
+                // The fallback-photo canvas button covers the subtitle group. On V2,
+                // a visible rating is its own native touch target, not a photo tap.
+                if (ev.getActionMasked() == MotionEvent.ACTION_DOWN
+                        && hitProfileV2RatingInHeader(ev.getX(), ev.getY())) {
+                    return super.onInterceptTouchEvent(ev);
+                }
                 return (customAvatarProgress == 0 && canvasButton != null && canvasButton.checkTouchEvent(ev)) || super.onInterceptTouchEvent(ev);
             }
 
@@ -6801,7 +6815,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         checkPhotoDescriptionAlpha();
         avatarContainer2.addView(animatedStatusView);
 
-        ratingView = new StarRatingView(context);
+        ratingView = new StarRatingView(context) {
+            @Override
+            public boolean onTouchEvent(MotionEvent event) {
+                if (isProfileV2User() && event.getActionMasked() == MotionEvent.ACTION_DOWN
+                        && (this != ratingView || !hitProfileV2RatingInHeader(getX() + event.getX(), getY() + event.getY()))) {
+                    return false;
+                }
+                return super.onTouchEvent(event);
+            }
+        };
         ratingView.setLayoutParams(LayoutHelper.createFrame(32, 32, Gravity.LEFT, 109 - 6, -2, 0, 0));
         ratingView.setResourcesProvider(resourcesProvider);
         checkStarRatingVisible();
@@ -6822,10 +6845,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
             scheduleProfileV2RatingLayout(ratingOwner);
         });
-        ratingView.setOnClickListener(this::showStarRatingBottomSheet);
-        if (userInfo != null) {
-            ratingView.set(userInfo.stars_rating);
-        }
+        ratingView.setOnClickListener(view -> {
+            if (!isProfileV2User() || view == ratingView && isProfileV2RatingCurrent()
+                    && ratingView.isEnabled() && headerTitlesAlpha > 0f) {
+                showStarRatingBottomSheet(view);
+            }
+        });
+        refreshProfileRating();
 
         avatarContainer2.addView(ratingView);
 
@@ -6884,6 +6910,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         bindProfileMusicGroove();
         giftsView.setMusicPulse(profileMusicBass, profileMusicBeat, profileMusicEnergy);
         avatarContainer2.addView(giftsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        if (isProfileV2User()) {
+            // The orbit layer owns blank DOWN gestures as well as actual gifts.
+            // Keeping the native badge above it preserves the rating click and focus.
+            ratingView.bringToFront();
+        }
         updateProfileGiftsMusicState();
         updateProfileData(true);
 
@@ -10416,8 +10447,46 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private void checkStarRatingVisible() {
         if (ratingView != null) {
-            ratingView.setVisibility(!mediaHeaderVisible && isStarRatingVisible1);
+            final boolean visible = !mediaHeaderVisible && isStarRatingVisible1
+                    && (!isProfileV2User() || isProfileV2RatingCurrent());
+            ratingView.setVisibility(visible);
+            if (isProfileV2User()) {
+                ratingView.setFocusable(visible);
+                ratingView.setImportantForAccessibility(visible
+                        ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            }
         }
+    }
+
+    private boolean isProfileV2RatingCurrent() {
+        return isProfileV2User() && profileV2RatingAccount == currentAccount
+                && profileV2RatingOwner != 0L && profileV2RatingOwner == getUserConfig().getClientUserId()
+                && userId != 0L && userInfo != null && userInfo.id == userId
+                && userInfo.stars_rating != null;
+    }
+
+    private void refreshProfileRating() {
+        if (ratingView != null) {
+            ratingView.set(userInfo != null && (!isProfileV2User() || isProfileV2RatingCurrent())
+                    ? userInfo.stars_rating : null);
+            checkStarRatingVisible();
+        }
+        if (otherItem != null && otherItem.hasSubItem(view_rating)) {
+            otherItem.setSubItemShown(view_rating, isProfileV2RatingCurrent());
+        }
+    }
+
+    private boolean hitProfileV2RatingInHeader(float x, float y) {
+        final StarRatingView badge = ratingView;
+        if (!isProfileV2RatingCurrent() || badge == null || !badge.isEnabled() || !badge.isClickable()
+                || !badge.isShown() || badge.getAlpha() <= 0f || headerTitlesAlpha <= 0f
+                || badge.getVisibilityFactor() <= 0f) return false;
+        // The event is already in the common avatarContainer2 coordinate space.
+        if (profileV2DockedTitleClip && !openAnimationInProgress && !isPulledDown
+                && currentExpandAnimatorValue == 0f
+                && (x < getProfileV2TitleRoomLeft() || x >= getProfileV2TitleRoomRight(avatarContainer2.getWidth()))) return false;
+        return x >= badge.getX() && x < badge.getX() + badge.getWidth()
+                && y >= badge.getY() && y < badge.getY() + badge.getHeight();
     }
 
     private void requestAvatarRelayoutAfterTransition() {
@@ -10661,7 +10730,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         float diff = calculateHeaderExtraDiff();
         boolean writeButtonVisible = false;
 
-        isStarRatingVisible1 = diff > 0.2f && !searchMode && (imageUpdater == null || setAvatarRow == -1);
+        isStarRatingVisible1 = diff > 0.2f && !searchMode
+                && (isProfileV2User() || imageUpdater == null || setAvatarRow == -1);
         checkStarRatingVisible();
         if (writeButtonVisible && chatId != 0) {
             writeButtonVisible = ChatObject.isChannel(currentChat) && !currentChat.megagroup && chatInfo != null && chatInfo.linked_chat_id != 0 && infoHeaderRow != -1;
@@ -11864,9 +11934,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 userInfo = (TLRPC.UserFull) args[1];
                 invalidateProfileV2RowMeasurements();
                 if (account == currentAccount) reconcileProfileV2ExpandedNote();
-                if (ratingView != null) {
-                    ratingView.set(userInfo.stars_rating);
-                }
+                refreshProfileRating();
                 if (storyView != null) {
                     storyView.setStories(userInfo.stories);
                 }
@@ -13203,9 +13271,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (v2UserEntry && (currentAccount != UserConfig.selectedAccount
                 || channelMessageFetcher != null && channelMessageFetcher.currentAccount != currentAccount)) return;
         userInfo = value;
-        if (ratingView != null) {
-            ratingView.set(userInfo.stars_rating);
-        }
+        refreshProfileRating();
         if (storyView != null) {
             storyView.setStories(userInfo.stories);
         }
@@ -15425,6 +15491,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 otherItem.addSubItem(leave_group, R.drawable.msg_leave, LocaleController.getString(R.string.DeleteAndExit));
                 leaveAction = true;
             }
+        }
+
+        if (isProfileV2User()) {
+            // A native More-menu fallback also works when the header is collapsed
+            // or contains no photograph. Only expose server-provided ratings.
+            otherItem.addSubItem(view_rating, R.drawable.filled_rating_crown, getString(R.string.StarRatingTitle));
+            otherItem.setSubItemShown(view_rating, isProfileV2RatingCurrent());
         }
 
         if (imageUpdater != null) {
@@ -20649,7 +20722,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private void showStarRatingBottomSheet(View ignoreView) {
         final Context context = getContext();
         final TLRPC.UserFull userFull = getUserInfo();
-        if (userFull == null || userFull.stars_rating == null) {
+        if (userFull == null || userFull.stars_rating == null || context == null
+                || isProfileV2User() && !isProfileV2RatingCurrent()) {
             return;
         }
 
