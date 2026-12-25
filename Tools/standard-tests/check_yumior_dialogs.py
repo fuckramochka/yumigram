@@ -45,4 +45,11 @@ ck("return provider instanceof YumiorControls ? provider : fallback;" in decor,"
 ai=src(prefix+"org/telegram/ui/YumiAiSettingsActivity.java")
 for text in ["YumiConfig.getAiApiKey(), tideDialogProvider(), key ->","models, initialIndex, tideDialogProvider(), (index, value) ->","names, initialIndex, tideDialogProvider(), (index, value) ->"]:
  ck(text in ai,"AI scoped entry")
+# Android platform AlertDialog.Builder has Context/int overload, not Telegram's provider.
+update=src(prefix+"org/telegram/ui/YumiUpdateActivity.java")
+ck("import android.app.AlertDialog;" in update,"update uses platform AlertDialog")
+ck(update.count("new AlertDialog.Builder(")==2,"both platform dialogs retained")
+ck("new AlertDialog.Builder(ctx)" in update,"developer-token dialog uses platform constructor")
+ck("new AlertDialog.Builder(getParentActivity())" in update,"invalid-token dialog uses platform constructor")
+ck("tideDialogProvider()" not in update,"no Telegram provider argument in platform dialogs")
 print(f"PASS {checks} pinned behavior/ABI/explicit-provider source checks")
