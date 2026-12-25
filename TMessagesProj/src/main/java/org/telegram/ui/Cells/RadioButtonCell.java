@@ -36,22 +36,26 @@ public class RadioButtonCell extends FrameLayout {
     }
 
     public RadioButtonCell(Context context, boolean dialog) {
+        this(context, dialog, null);
+    }
+
+    public RadioButtonCell(Context context, boolean dialog, Theme.ResourcesProvider resourcesProvider) {
         super(context);
 
         radioButton = new RadioButton(context);
         radioButton.setSize(AndroidUtilities.dp(20));
         if (dialog) {
-            ThemeBind.radioColors(radioButton, Theme.key_dialogRadioBackground, Theme.key_dialogRadioBackgroundChecked);
+            ThemeBind.radioColors(radioButton, Theme.key_dialogRadioBackground, Theme.key_dialogRadioBackgroundChecked, resourcesProvider);
         } else {
-            ThemeBind.radioColors(radioButton, Theme.key_radioBackground, Theme.key_radioBackgroundChecked);
+            ThemeBind.radioColors(radioButton, Theme.key_radioBackground, Theme.key_radioBackgroundChecked, resourcesProvider);
         }
         addView(radioButton, LayoutHelper.createFrame(22, 22, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, (LocaleController.isRTL ? 0 : 20), 10, (LocaleController.isRTL ? 20 : 0), 0));
 
         textView = new TextView(context);
         if (dialog) {
-            ThemeBind.textColor(textView, Theme.key_dialogTextBlack);
+            ThemeBind.textColor(textView, Theme.key_dialogTextBlack, resourcesProvider);
         } else {
-            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText);
+            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         }
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         textView.setLines(1);
@@ -62,9 +66,9 @@ public class RadioButtonCell extends FrameLayout {
 
         valueTextView = new TextView(context);
         if (dialog) {
-            ThemeBind.textColor(valueTextView, Theme.key_dialogTextGray2);
+            ThemeBind.textColor(valueTextView, Theme.key_dialogTextGray2, resourcesProvider);
         } else {
-            ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteGrayText2);
+            ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
         }
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);

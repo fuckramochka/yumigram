@@ -21,6 +21,7 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
+import android.text.Layout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -78,6 +79,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     private AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable emojiDrawable;
 
     private int lastWidth;
+    private boolean tideStackedValue;
 
     public TextCell(Context context) {
         this(context, 20, false, false, null);
@@ -182,9 +184,95 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         }
     }
 
+    private boolean usesTideTextLayout() {
+        return resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls
+                && valueSpoilersTextView.getVisibility() != VISIBLE && valueImageView.getVisibility() != VISIBLE
+                && (checkBox == null || checkBox.getVisibility() != VISIBLE);
+    }
+
+    private int tideTextSize(float sp) {
+        return Math.round(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp,
+                getResources().getDisplayMetrics()));
+    }
+
+    /** Reflow native title/value views without replacing their identities or click handling. */
+    private void measureTideText(int width) {
+        textView.setTextSizePx(tideTextSize(16));
+        textView.setMaxLines(Integer.MAX_VALUE);
+        subtitleView.setTextSizePx(tideTextSize(13));
+        subtitleView.setMaxLines(Integer.MAX_VALUE);
+        valueTextView.setTextSize(tideTextSize(14));
+        valueTextView.setPadding(0, 0, 0, 0);
+        valueTextView.setTranslationY(0);
+
+        final int start = dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
+        final int end = dp(leftPadding);
+        final int content = Math.max(1, width - start - end);
+        final boolean withValue = valueTextView.getVisibility() == VISIBLE && !TextUtils.isEmpty(valueText);
+        final int valueHeight = Math.max(dp(18), valueTextView.getTextHeight() + dp(2));
+        final int desiredValueWidth = withValue
+                ? (int) Math.ceil(Layout.getDesiredWidth(valueText, valueTextView.getPaint())) : 0;
+        final CharSequence title = textView.getText();
+        final float desiredTitleWidth = title == null ? 0 : Layout.getDesiredWidth(title, textView.getTextPaint());
+        org.telegram.ui.Components.yumior.YumiorRowLayout widths =
+                org.telegram.ui.Components.yumior.YumiorRowLayout.plan(content, desiredTitleWidth, desiredValueWidth, dp(12), withValue);
+        tideStackedValue = widths.stackedValue;
+        final int valueWidth = widths.valueWidth;
+        final int titleWidth = widths.titleWidth;
+        textView.measure(MeasureSpec.makeMeasureSpec(titleWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        subtitleView.measure(MeasureSpec.makeMeasureSpec(titleWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        if (withValue) {
+            CharSequence displayValue = TextUtils.ellipsize(valueText, valueTextView.getPaint(),
+                    Math.max(1, valueWidth), TextUtils.TruncateAt.END);
+            if (!TextUtils.equals(displayValue, valueTextView.getText())) valueTextView.setText(displayValue, false);
+        }
+        valueTextView.measure(MeasureSpec.makeMeasureSpec(Math.max(1, valueWidth), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(valueHeight, MeasureSpec.EXACTLY));
+        valueSpoilersTextView.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY));
+        int textHeight = textView.getMeasuredHeight();
+        if (subtitleView.getVisibility() == VISIBLE) textHeight += dp(4) + subtitleView.getMeasuredHeight();
+        if (withValue) textHeight = tideStackedValue ? textHeight + dp(4) + valueHeight : Math.max(textHeight, valueHeight);
+        final int height = Math.max(dp(Math.max(50, heightDp)), textHeight + dp(16));
+        if (imageView.getVisibility() == VISIBLE) {
+            imageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+        }
+        setMeasuredDimension(width, height + (needDivider ? 1 : 0));
+    }
+
+    private void layoutTideValue(int width, int height) {
+        if (!tideStackedValue || valueTextView.getVisibility() != VISIBLE) return;
+        final int start = dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
+        final int textHeight = textView.getMeasuredHeight();
+        final int subtitleHeight = subtitleView.getVisibility() == VISIBLE ? dp(4) + subtitleView.getMeasuredHeight() : 0;
+        final int valueHeight = valueTextView.getMeasuredHeight();
+        int y = (height - textHeight - subtitleHeight - dp(4) - valueHeight) / 2;
+        int x = LocaleController.isRTL ? width - start - textView.getMeasuredWidth() : start;
+        textView.layout(x, y, x + textView.getMeasuredWidth(), y + textHeight);
+        y += textHeight;
+        if (subtitleHeight > 0) {
+            y += dp(4);
+            x = LocaleController.isRTL ? width - start - subtitleView.getMeasuredWidth() : start;
+            subtitleView.layout(x, y, x + subtitleView.getMeasuredWidth(), y + subtitleView.getMeasuredHeight());
+            y += subtitleView.getMeasuredHeight();
+        }
+        y += dp(4);
+        x = LocaleController.isRTL ? width - start - valueTextView.getMeasuredWidth() : start;
+        valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        valueTextView.layout(x, y, x + valueTextView.getMeasuredWidth(), y + valueHeight);
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
+        if (usesTideTextLayout()) {
+            valueTextView.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
+            measureTideText(width);
+            return;
+        }
         int height = dp(heightDp);
 
         if (lastWidth != 0 && lastWidth != width && valueText != null) {
@@ -295,6 +383,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             viewLeft = LocaleController.isRTL ? dp(22) : width - checkBox.getMeasuredWidth() - dp(22);
             checkBox.layout(viewLeft, viewTop, viewLeft + checkBox.getMeasuredWidth(), viewTop + checkBox.getMeasuredHeight());
         }
+        if (usesTideTextLayout()) layoutTideValue(width, height);
     }
 
     public void setTextColor(int color) {
@@ -905,7 +994,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         super.onInitializeAccessibilityNodeInfo(info);
         CharSequence text = textView.getText();
         if (!TextUtils.isEmpty(text)) {
-            final CharSequence valueText = valueTextView.getText();
+            final CharSequence valueText = usesTideTextLayout() && valueTextView.getVisibility() == VISIBLE && this.valueText != null ? this.valueText : valueTextView.getText();
             if (!TextUtils.isEmpty(valueText)) {
                 text = TextUtils.concat(text, ": ", valueText);
             }

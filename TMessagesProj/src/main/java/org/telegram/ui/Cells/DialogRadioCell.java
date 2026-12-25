@@ -40,6 +40,7 @@ public class DialogRadioCell extends FrameLayout {
     private RadioButton radioButton;
     private boolean needDivider;
     private boolean scalableText;
+    private final boolean tideText;
     private int padding = 23;
 
     public DialogRadioCell(Context context) {
@@ -47,13 +48,18 @@ public class DialogRadioCell extends FrameLayout {
     }
 
     public DialogRadioCell(Context context, boolean dialog) {
+        this(context, dialog, null);
+    }
+
+    public DialogRadioCell(Context context, boolean dialog, Theme.ResourcesProvider resourcesProvider) {
         super(context);
+        tideText = resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
 
         textView = new TextView(context);
         if (dialog) {
-            ThemeBind.textColor(textView, Theme.key_dialogTextBlack);
+            ThemeBind.textColor(textView, Theme.key_dialogTextBlack, resourcesProvider);
         } else {
-            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText);
+            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         }
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         textView.setLines(1);
@@ -65,9 +71,9 @@ public class DialogRadioCell extends FrameLayout {
 
         valueTextView = new TextView(context);
         if (dialog) {
-            ThemeBind.textColor(valueTextView, Theme.key_dialogTextBlue2);
+            ThemeBind.textColor(valueTextView, Theme.key_dialogTextBlue2, resourcesProvider);
         } else {
-            ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteValueText);
+            ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
         }
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         valueTextView.setLines(1);
@@ -81,9 +87,9 @@ public class DialogRadioCell extends FrameLayout {
         radioButton = new RadioButton(context);
         radioButton.setSize(dp(20));
         if (dialog) {
-            ThemeBind.radioColors(radioButton, Theme.key_dialogRadioBackground, Theme.key_dialogRadioBackgroundChecked);
+            ThemeBind.radioColors(radioButton, Theme.key_dialogRadioBackground, Theme.key_dialogRadioBackgroundChecked, resourcesProvider);
         } else {
-            ThemeBind.radioColors(radioButton, Theme.key_radioBackground, Theme.key_radioBackgroundChecked);
+            ThemeBind.radioColors(radioButton, Theme.key_radioBackground, Theme.key_radioBackgroundChecked, resourcesProvider);
         }
         addView(radioButton, LayoutHelper.createFrame(22, 22, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, 20, 15, 20, 0));
 
@@ -106,7 +112,7 @@ public class DialogRadioCell extends FrameLayout {
             textView.setSingleLine(!scalableText);
             updateLayout();
         }
-        textView.setTextSize(scalableText ? UiStyleManager.textSizeUnit() : TypedValue.COMPLEX_UNIT_DIP,
+        textView.setTextSize(tideText ? TypedValue.COMPLEX_UNIT_SP : scalableText ? UiStyleManager.textSizeUnit() : TypedValue.COMPLEX_UNIT_DIP,
                 scalableText ? UiStyleManager.scaledTextSize(16) : 16);
     }
 

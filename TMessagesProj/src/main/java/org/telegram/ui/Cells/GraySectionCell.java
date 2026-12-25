@@ -52,11 +52,13 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
     public GraySectionCell(Context context, int padding, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        final boolean tide = resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
+        if (tide) layerHeight = 48;
 
         ThemeBind.backgroundColor(this, Theme.key_graySection, resourcesProvider);
 
         textView = new AnimatedEmojiSpan.TextViewEmojis(getContext());
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        textView.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 14);
         textView.setTypeface(AndroidUtilities.bold());
         ThemeBind.textColor(textView, Theme.key_graySectionText, resourcesProvider);
         textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
@@ -70,7 +72,8 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
         };
         rightTextView.setPadding(dp(2), 0, dp(2), 0);
         rightTextView.setAnimationProperties(.9f, 0, 420, CubicBezierInterpolator.EASE_OUT_QUINT);
-        rightTextView.setTextSize(dp(14));
+        rightTextView.setTextSize(tide ? TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14, getResources().getDisplayMetrics()) : dp(14));
+        if (tide) rightTextView.setMinimumWidth(dp(48));
         ThemeBind.textColor(rightTextView, Theme.key_graySectionText, resourcesProvider);
         rightTextView.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
         addView(rightTextView, rightTextViewLayoutParams = LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, padding, 0, padding, 0));

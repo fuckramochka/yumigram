@@ -55,6 +55,7 @@ import org.telegram.ui.Cells.UserCell;
 import org.telegram.ui.ChannelMonetizationLayout;
 import org.telegram.ui.Charts.BaseChartView;
 import org.telegram.ui.Components.ListView.AdapterWithDiffUtils;
+import org.telegram.ui.Components.yumior.YumiorControls;
 import org.telegram.ui.StatisticActivity;
 import org.telegram.ui.Stories.recorder.HintView2;
 import org.telegram.ui.Stories.recorder.StoryPrivacyBottomSheet;
@@ -132,6 +133,8 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     private boolean applyBackground = true;
     private boolean compactTextCells;
     private boolean settingsRowSurfacesEnabled;
+    private YumiorControls yumiTideControls;
+    private boolean holderCreated;
     protected Utilities.Callback2<ArrayList<UItem>, UniversalAdapter> fillItems;
     private final Theme.ResourcesProvider resourcesProvider;
 
@@ -349,6 +352,39 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         notifyDataSetChanged();
     }
 
+    /**
+     * Explicit opt-in for a native Yumigram settings adapter, before its first layout.
+     * Different from settingsRowSurfacesEnabled, which is also used by stock Telegram.
+     * No existing constructor or external adapter behavior changes.
+     */
+    public void setYumiTideControlsEnabled(boolean enabled) {
+        if (enabled == (yumiTideControls != null)) return;
+        // Theme-bound cells capture their provider at construction; replacing an attached
+        // adapter's presentation would lend stale providers to recycled holders.
+        if (holderCreated || (listView != null && listView.isComputingLayout())) {
+            return;
+        }
+        yumiTideControls = enabled ? new YumiorControls(resourcesProvider) : null;
+        notifyDataSetChanged();
+    }
+
+    public Theme.ResourcesProvider getYumiTideControlsProvider() {
+        return yumiTideControls == null ? resourcesProvider : yumiTideControls;
+    }
+
+    private boolean shouldUseYumiTideControls(int viewType) {
+        return yumiTideControls != null && switch (viewType) {
+            case VIEW_TYPE_HEADER, VIEW_TYPE_BLACK_HEADER, VIEW_TYPE_LARGE_HEADER,
+                    VIEW_TYPE_ANIMATED_HEADER, VIEW_TYPE_GRAY_SECTION,
+                    VIEW_TYPE_TEXT, VIEW_TYPE_TEXT_SETTINGS, VIEW_TYPE_CHECK,
+                    VIEW_TYPE_TEXT_CHECK, VIEW_TYPE_ICON_TEXT_CHECK, VIEW_TYPE_RADIO, VIEW_TYPE_RADIO_2,
+                    VIEW_TYPE_RIGHT_ICON_TEXT, VIEW_TYPE_SWITCH, VIEW_TYPE_EXPANDABLE_SWITCH,
+                    VIEW_TYPE_SLIDE, VIEW_TYPE_INTSLIDE, VIEW_TYPE_SHADOW, VIEW_TYPE_LARGE_SHADOW,
+                    VIEW_TYPE_ROUND_CHECKBOX, VIEW_TYPE_ROUND_GROUP_CHECKBOX -> true;
+            default -> false;
+        };
+    }
+
     private boolean shouldStyleAsSettingsRow(int viewType) {
         return switch (viewType) {
             case VIEW_TYPE_TEXT, VIEW_TYPE_TEXT_SETTINGS, VIEW_TYPE_CHECK, VIEW_TYPE_CHECKRIPPLE,
@@ -418,6 +454,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view;
+        holderCreated = true;
+        final boolean tide = shouldUseYumiTideControls(viewType);
+        final Theme.ResourcesProvider resourcesProvider = tide ? yumiTideControls : this.resourcesProvider;
         final int key_background = dialog ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite;
         if (viewType >= UItem.factoryViewTypeStartsWith) {
             UItem.UItemFactory<?> factory = UItem.findFactory(viewType);
@@ -467,12 +506,12 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 view = cell;
                 break;
             case VIEW_TYPE_RADIO:
-                final DialogRadioCell radioCell = new DialogRadioCell(context);
+                final DialogRadioCell radioCell = tide ? new DialogRadioCell(context, false, resourcesProvider) : new DialogRadioCell(context);
                 radioCell.setHorizontalPadding(21);
                 view = radioCell;
                 break;
             case VIEW_TYPE_RADIO_2:
-                view = new RadioButtonCell(context);
+                view = tide ? new RadioButtonCell(context, false, resourcesProvider) : new RadioButtonCell(context);
                 break;
             case VIEW_TYPE_TEXT_CHECK:
             case VIEW_TYPE_ICON_TEXT_CHECK:
@@ -612,10 +651,12 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 break;
             case VIEW_TYPE_SWITCH:
             case VIEW_TYPE_EXPANDABLE_SWITCH:
-                view = new TextCheckCell2(context);
+                view = tide ? new TextCheckCell2(context, resourcesProvider) : new TextCheckCell2(context);
                 break;
         }
-        if (shouldApplyBackground(viewType)) {
+        if (tide) {
+            yumiTideControls.applySurface(view);
+        } else if (shouldApplyBackground(viewType)) {
             ThemeBind.backgroundColor(view, key_background, themedColors);
         }
         return new RecyclerListView.Holder(view);
@@ -659,6 +700,8 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         if (item == null) return;
         final int viewType = holder.getItemViewType();
         final boolean divider = hasDivider(position);
+        final boolean tide = shouldUseYumiTideControls(viewType);
+        if (tide) yumiTideControls.refresh();
         updateColors(holder);
         if (viewType >= UItem.factoryViewTypeStartsWith) {
             UItem.UItemFactory<?> factory = UItem.findFactory(viewType);
@@ -740,7 +783,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                     cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
                 }
                 cell.setDrawLoading(item.locked, 45, true);
-                cell.setEnabled(item.enabled, true);
+                cell.setEnabled(item.enabled, !tide || org.telegram.ui.Components.yumior.YumiorStyle.motionAllowed());
                 break;
             case VIEW_TYPE_CHECK:
             case VIEW_TYPE_CHECKRIPPLE:
@@ -757,10 +800,10 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 break;
             case VIEW_TYPE_RADIO: {
                 DialogRadioCell radioCell = (DialogRadioCell) holder.itemView;
-                radioCell.setScalableText(item.scalableRadio && TextUtils.isEmpty(item.textValue));
+                radioCell.setScalableText((tide || item.scalableRadio) && TextUtils.isEmpty(item.textValue));
                 if (radioCell.itemId == item.id) {
-                    radioCell.setChecked(item.checked, true);
-                    radioCell.setEnabled(item.enabled, true);
+                    radioCell.setChecked(item.checked, !tide || org.telegram.ui.Components.yumior.YumiorStyle.motionAllowed());
+                    radioCell.setEnabled(item.enabled, !tide || org.telegram.ui.Components.yumior.YumiorStyle.motionAllowed());
                 } else {
                     radioCell.setEnabled(item.enabled, false);
                 }
@@ -1110,10 +1153,25 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 }
                 break;
         }
+        if (tide) {
+            if (holder.itemView instanceof TextCheckCell check) {
+                check.getCheckBox().setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked,
+                        Theme.key_switchTrackBlueThumb, Theme.key_switchTrackBlueThumbChecked);
+            } else if (holder.itemView instanceof NotificationsCheckCell check) {
+                check.getCheckBox().setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked,
+                        Theme.key_switchTrackBlueThumb, Theme.key_switchTrackBlueThumbChecked);
+            } else if (holder.itemView instanceof TextCheckCell2 check) {
+                // Preserve the native special/error off-track semantics of icon switches.
+                check.getCheckBox().setColors(item.intValue == 0 ? Theme.key_switchTrack : Theme.key_fill_RedNormal,
+                        Theme.key_switchTrackChecked, item.intValue == 0 ? Theme.key_switchTrackBlueThumb : Theme.key_windowBackgroundWhite,
+                        Theme.key_switchTrackBlueThumbChecked);
+            }
+            yumiTideControls.applySurface(holder.itemView);
+        }
         if (item.bind != null) {
             item.bind.run(holder.itemView);
         }
-        if (settingsRowSurfacesEnabled && shouldStyleAsSettingsRow(viewType)) {
+        if (!tide && settingsRowSurfacesEnabled && shouldStyleAsSettingsRow(viewType)) {
             StyleComponentFactory.applySettingsRowSurface(holder.itemView, resourcesProvider);
         }
     }
@@ -1144,6 +1202,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     public void onViewAttachedToWindow(@NonNull RecyclerView.ViewHolder holder) {
         updateReorder(holder, allowReorder);
         updateColors(holder);
+
     }
 
     /** ColorDrawable filled with a theme color, re-read on draw (follows theme changes) */
@@ -1168,6 +1227,15 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     }
 
     private void updateColors(RecyclerView.ViewHolder holder) {
+        if (shouldUseYumiTideControls(holder.getItemViewType())) {
+            final int generation = Theme.getThemeGenerationId();
+            if (!Integer.valueOf(generation).equals(holder.itemView.getTag(R.id.theme_generation))) {
+                // A cached row may attach after a theme change. Refresh native controls as well as text/background binds.
+                ThemeBind.updateTree(holder.itemView, false);
+                holder.itemView.setTag(R.id.theme_generation, generation);
+            }
+            return;
+        }
         if (holder.itemView instanceof Theme.Colorable) {
             ((Theme.Colorable) holder.itemView).updateColors();
             // re-apply the background only if the theme changed since this item view was last colored

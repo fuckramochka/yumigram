@@ -108,7 +108,7 @@ public class TextCheckCell extends FrameLayout {
 
         textView = new TextView(context);
         ThemeBind.textColor(textView, dialog ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
+        textView.setTextSize(usesTideTextLayout() ? android.util.TypedValue.COMPLEX_UNIT_SP : org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(16));
         textView.setLines(1);
         textView.setMaxLines(1);
@@ -119,7 +119,7 @@ public class TextCheckCell extends FrameLayout {
 
         valueTextView = new TextView(context);
         ThemeBind.textColor(valueTextView, dialog ? Theme.key_dialogIcon : Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-        valueTextView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
+        valueTextView.setTextSize(usesTideTextLayout() ? android.util.TypedValue.COMPLEX_UNIT_SP : org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         valueTextView.setLines(1);
@@ -138,12 +138,16 @@ public class TextCheckCell extends FrameLayout {
         isRTL = LocaleController.isRTL;
         if (usesAdaptiveTextLayout()) {
             textView.setSingleLine(false);
-            textView.setMaxLines(2);
+            textView.setMaxLines(usesTideTextLayout() ? Integer.MAX_VALUE : 2);
         }
     }
 
+    private boolean usesTideTextLayout() {
+        return resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
+    }
+
     private boolean usesAdaptiveTextLayout() {
-        return adaptiveTextLayout && UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM;
+        return adaptiveTextLayout && (usesTideTextLayout() || UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM);
     }
 
     /** For subclasses that control the text block and its animated height themselves. */
@@ -239,7 +243,7 @@ public class TextCheckCell extends FrameLayout {
         textView.setText(text);
         isMultiline = false;
         checkBox.setVisibility(View.VISIBLE);
-        checkBox.setChecked(checked, attached);
+        checkBox.setChecked(checked, attached && (!usesTideTextLayout() || org.telegram.ui.Components.yumior.YumiorStyle.motionAllowed()));
         needDivider = divider;
         valueTextView.setVisibility(GONE);
         LayoutParams layoutParams = (LayoutParams) textView.getLayoutParams();
