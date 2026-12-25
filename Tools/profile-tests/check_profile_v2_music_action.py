@@ -24,7 +24,7 @@ assert 'if (clicked) performClick();' in music
 assert 'giftsView.setProfileV2PillHitTest((x, y) -> giftsView == boundGifts' in profile
 assert 'boundMusic.hitVisibleProfileV2Pill(x, y)' in profile and 'boundBalance.hitVisibleProfileV2Pill(x, y)' in profile
 methods='\n'.join(method(profile,x) for x in ('private boolean isProfileV2MusicCardCurrent(', 'private boolean isProfileV2SavedMusicListCurrent(', 'private boolean handleProfileV2MusicAction(', 'private boolean isProfileMusicTrackInScope('))
-queue='\n'.join(method(media,x) for x in ('private boolean isValidProfileSavedMusicQueue(', 'private void reconcileProfileSavedMusicQueue(', 'public boolean playProfileSavedMusic(', 'private void clearPlaylist()', 'private void buildShuffledPlayList()'))
+queue='\n'.join(method(media,x) for x in ('private boolean isValidProfileSavedMusicQueue(', 'private void reconcileProfileSavedMusicQueue(', 'public boolean playProfileSavedMusic(', 'private void clearPlaylist()', 'private void buildShuffledPlayList()', 'private static class SavedMusicPlaylistState {', 'private boolean saveMusicPlaylistStateIfNeeded()', 'private boolean restoreMusicPlaylistState()'))
 hit='\n'.join(method(music,x) for x in ('public boolean hitVisibleProfileV2Pill(', 'private boolean hasVisibleProfileV2Pill()'))
 assert 'cleanup(' not in method(media,'public boolean playProfileSavedMusic(')
 assert 'playMessage(first)' in queue
@@ -35,9 +35,9 @@ class ProfileV2MusicActionCheck {
  static int checks,seq=1;
  static class TLRPC { static class Document {long id; Document(long id){this.id=id;}} }
  static class MessageObject {
-   int currentAccount,id;long peer;TLRPC.Document doc;boolean music=true;
+   int currentAccount,id;long peer;TLRPC.Document doc;boolean music=true,voice,roundVideo,video;float audioProgress,forceSeekTo;int audioProgressMs,audioProgressSec;
    MessageObject(int account,long peer,TLRPC.Document doc){currentAccount=account;this.peer=peer;this.doc=doc;id=seq++;}
-   int getId(){return id;} long getDialogId(){return peer;} TLRPC.Document getDocument(){return doc;} boolean isMusic(){return music;}
+   int getId(){return id;} long getDialogId(){return peer;} TLRPC.Document getDocument(){return doc;} boolean isMusic(){return music;} boolean isVoice(){return voice;} boolean isRoundVideo(){return roundVideo;} boolean isVideo(){return video;}
  }
  static class MessagesController {static class SavedMusicList {
    final int currentAccount;final long dialogId;final ArrayList<MessageObject> list=new ArrayList<>(); boolean ownerCurrent=true; boolean isOwnerCurrent(){return ownerCurrent;}
@@ -57,13 +57,13 @@ class ProfileV2MusicActionCheck {
    boolean[] playlistEndReached={true,true};int[] playlistMaxId={7,9};
    int playlistClassGuid=12,currentPlaylistNum=321,plays,pauses;
    long playlistMergeDialogId=3,playlistTopicId=9;
-   Object playlistGlobalSearchParams=new Object(),savedMusicPlaylistState=new Object();
+   Object playlistGlobalSearchParams=new Object();SavedMusicPlaylistState savedMusicPlaylistState;
    MessageObject getPlayingMessageObject(){return playingMessageObject;}
    boolean isPlayingMessage(MessageObject item){return active&&!downloading&&item==playingMessageObject;}
    boolean isDownloadingCurrentMessage(){return downloading;}
    boolean isMessagePaused(){return paused||downloading;}
    boolean playMessage(MessageObject item){plays++;if(fail){active=false;playingMessageObject=null;return false;}playingMessageObject=item;active=true;paused=false;downloading=false;return true;}
-   boolean pauseMessage(MessageObject item){if(item!=playingMessageObject)throw new AssertionError("wrong pause");pauses++;paused=true;return true;}
+   boolean pauseMessage(MessageObject item){if(item!=playingMessageObject)throw new AssertionError("wrong pause");pauses++;paused=true;return true;}boolean pauseMessage(MessageObject item,boolean stop){return pauseMessage(item);}
    QUEUE
  }
  static class View {boolean attached=true;boolean isAttachedToWindow(){return attached;}}
@@ -159,6 +159,40 @@ class ProfileV2MusicActionCheck {
   check(!m.playProfileSavedMusic(retired),"old owner list cannot play");
   p.userInfo.id=8;check(!p.tap(),"wrong UserFull peer cannot start any track");
   p.userInfo.id=7;p.profileV2WalletOwner=0;check(!p.tap(),"retired fragment owner cannot play");
+  // Native voice/round-video/video interruption saves a resume track and
+  // progress; a later pagination callback must not clear that resume state.
+  for(int mode=0;mode<6;mode++){
+   m=reset();list=new MessagesController.SavedMusicList(2,7);list.setup(new TLRPC.Document(500));
+   MessageObject track=list.list.get(0);list.list.add(new MessageObject(2,7,new TLRPC.Document(501)));
+   SharedConfig.shuffleMusic=mode%2==1;check(m.playProfileSavedMusic(list),"start profile for interruption");
+   track.audioProgress=.43f;track.audioProgressMs=4321;track.audioProgressSec=4;
+   check(m.saveMusicPlaylistStateIfNeeded(),"native state records interruption");
+   MessageObject interruption=new MessageObject(3,99,new TLRPC.Document(600));
+   interruption.music=false;
+   if(mode/2==0)interruption.voice=true;else if(mode/2==1)interruption.roundVideo=true;else interruption.video=true;
+   m.playingMessageObject=interruption;int before=m.plays, beforePauses=m.pauses;
+   MessageObject extra=new MessageObject(2,7,new TLRPC.Document(502));list.list.add(0,extra);
+   m.reconcileProfileSavedMusicQueue(list,2);
+   check(m.savedMusicPlaylistState!=null&&m.savedMusicPlaylistState.playingMessage==track,"pagination preserves exact interrupted music state");
+   check(m.playingMessageObject==interruption&&m.plays==before&&m.pauses==beforePauses,"pagination does not start/pause active interruption");
+   check(m.playlist.equals(list.list)&&m.playlistMap.get(extra.getId())==extra,"pagination updates saved playlist and index map while interrupted");
+   check((SharedConfig.shuffleMusic?m.shuffledPlaylist:m.playlist).get(m.currentPlaylistNum)==track,"resume index points at exact saved track");
+   track.audioProgress=0;track.audioProgressMs=0;track.audioProgressSec=0;
+   check(m.restoreMusicPlaylistState()&&m.playingMessageObject==track&&m.plays==before+1&&m.pauses==beforePauses+1&&m.paused,"native restore resumes exact track paused");
+   check(track.forceSeekTo==.43f&&track.audioProgress==.43f&&track.audioProgressMs==4321&&track.audioProgressSec==4,"resume restores saved position");
+  }
+  // Mismatched interruption must not keep a stale resume target or play a replacement.
+  m=reset();list=new MessagesController.SavedMusicList(2,7);list.setup(new TLRPC.Document(700));chosen=list.list.get(0);
+  check(m.playProfileSavedMusic(list)&&m.saveMusicPlaylistStateIfNeeded(),"prepare removed interrupted seed");
+  MessageObject voice=new MessageObject(2,7,new TLRPC.Document(701));voice.music=false;voice.voice=true;m.playingMessageObject=voice;
+  list.list.clear();list.list.add(new MessageObject(2,7,new TLRPC.Document(702)));plays=m.plays;
+  m.reconcileProfileSavedMusicQueue(list,2);
+  check(m.savedMusicPlaylistState==null&&m.currentSavedMusicList==null&&!m.restoreMusicPlaylistState()&&m.plays==plays&&m.playingMessageObject==voice,"removed interrupted seed cannot resume another track");
+  // A slot retired after pagination must also refuse explicit restoration.
+  m=reset();list=new MessagesController.SavedMusicList(2,7);list.setup(new TLRPC.Document(800));
+  check(m.playProfileSavedMusic(list)&&m.saveMusicPlaylistStateIfNeeded(),"prepare owner change during interruption");
+  m.playingMessageObject=voice;list.ownerCurrent=false;plays=m.plays;
+  check(!m.restoreMusicPlaylistState()&&m.currentSavedMusicList==null&&m.plays==plays,"retired owner cannot resume stale music");
   // Actual visible pill bounds, including collapsed/disabled/transparent state.
   Pill pill=new Pill();check(pill.hitVisibleProfileV2Pill(10,20)&&pill.hitVisibleProfileV2Pill(89.9f,43.9f),"exact visible capsule boundary");
   check(!pill.hitVisibleProfileV2Pill(90,30)&&!pill.hitVisibleProfileV2Pill(9.9f,30)&&!pill.hitVisibleProfileV2Pill(50,44),"outside rectangle/gap never excluded");

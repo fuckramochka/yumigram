@@ -3037,7 +3037,14 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     /** Updates a scoped profile queue without changing the selected playback or shuffle index. */
     private void reconcileProfileSavedMusicQueue(MessagesController.SavedMusicList list, int account) {
         if (list == null || list != profileScopedSavedMusicList || list != currentSavedMusicList || account != list.currentAccount) return;
-        final MessageObject current = playingMessageObject;
+        final MessageObject active = playingMessageObject;
+        // A voice note or video can temporarily interrupt music while the
+        // native resume state still owns the exact selected saved track.
+        // Pagination must reconcile that track, not the interruption.
+        final SavedMusicPlaylistState interruption = savedMusicPlaylistState;
+        final MessageObject current = active != null && !active.isMusic()
+                && (active.isVoice() || active.isRoundVideo() || active.isVideo()) && interruption != null
+                ? interruption.playingMessage : active;
         if (!list.isOwnerCurrent()) {
             clearPlaylist();
             currentPlaylistNum = 0;
@@ -3050,9 +3057,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 || !isValidProfileSavedMusicQueue(list) || !list.list.contains(current)) {
             clearPlaylist();
             currentPlaylistNum = 0;
-            if (current != null && current.currentAccount == account) {
+            if (active != null && active.currentAccount == account) {
                 NotificationCenter.getInstance(account).postNotificationName(
-                        NotificationCenter.messagePlayingPlayStateChanged, current.getId());
+                        NotificationCenter.messagePlayingPlayStateChanged, active.getId());
             }
             return;
         }
@@ -7815,6 +7822,19 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         final SavedMusicPlaylistState state = savedMusicPlaylistState;
         savedMusicPlaylistState = null;
 
+        if (profileScopedSavedMusicList != null) {
+            if (currentSavedMusicList != profileScopedSavedMusicList) {
+                // Another queue has taken ownership. Do not disturb it.
+                profileScopedSavedMusicList = null;
+                return false;
+            }
+            if (!isValidProfileSavedMusicQueue(profileScopedSavedMusicList)
+                    || !profileScopedSavedMusicList.list.contains(state.playingMessage)) {
+                clearPlaylist();
+                currentPlaylistNum = 0;
+                return false;
+            }
+        }
 
         final ArrayList<MessageObject> currentPlayList = SharedConfig.shuffleMusic ? shuffledPlaylist : playlist;
         if (currentPlayList == null) {
@@ -7830,7 +7850,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         }
 
         if (messageObject.getDialogId() != state.playingMessage.getDialogId()
-                || messageObject.getId() != state.playingMessage.getId()) {
+                || messageObject.getId() != state.playingMessage.getId()
+                || profileScopedSavedMusicList != null && messageObject != state.playingMessage) {
             return false;
         }
 

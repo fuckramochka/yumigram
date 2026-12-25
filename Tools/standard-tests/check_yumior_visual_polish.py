@@ -19,6 +19,14 @@ expected=[('YumiAiSettingsActivity.java', 'protected void onClick(', '5e1165c054
 
 for f,n,h in expected:
  z=block((p/f).read_text(),n)
+ if f=='YumiUpdateActivity.java' and n=='protected void onClick(':
+  route='            case ID_OPEN_PATCH:\n                org.telegram.messenger.yumigram.update.YumiPatchImportActivity.openPicker(getParentActivity());\n                break;\n'
+  ck(z.count(route)==1,'T8 exact patch route unique')
+  z=z.replace(route,'',1)
+ if f=='YumiUpdateActivity.java' and n=='protected void fillItems(':
+  row='        items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));\n'
+  ck(z.count(row)==1,'T8 exact patch row unique')
+  z=z.replace(row,'',1)
  if f=='YumiUpdateActivity.java' and n in ['protected void fillItems(','private void fillActions(']: z=z.replace('.accent()','').replace('.red()','')
  # T5 exact presentation-only Update fill: truthful existing-file status,
  # primary action ink, native explained switch, one existing section header.

@@ -15,20 +15,25 @@ names=sorted(set(re.findall(r'R.string.(\w+)',body)))
 defs='static class R {static class string {'+''.join(f'static final int {n}={i};' for i,n in enumerate(names))+'}}'
 java=r'''
 import java.util.*;
+import org.telegram.ui.Components.yumior.YumiorDashboardLayout;
 class Motion {
  static final int HORIZONTAL=0,VERTICAL=1;
- static class View {static final int VISIBLE=0,GONE=8; String desc=""; int changes,vis;
+ static class View {static final int VISIBLE=0,GONE=8; String desc=""; int changes,vis,width,paddingLeft,paddingRight;
    void setContentDescription(String v){desc=v;changes++;} String getContentDescription(){return desc;}
-   void setVisibility(int v){vis=v;}}
+   void setVisibility(int v){vis=v;}
+   int getWidth(){return width;} int getPaddingLeft(){return paddingLeft;} int getPaddingRight(){return paddingRight;}}
  static class Paint {float measureText(String x){return x.length()*6f;}}
  static class TV extends View {String txt=""; int writes; Paint paint=new Paint();
    String getText(){return txt;} void setText(String t){txt=t;writes++;} Paint getPaint(){return paint;}
    void setLayoutParams(LayoutParams p){}}
- static class Bar extends View {int progress,writes; int getProgress(){return progress;}
-   void setProgress(int v){progress=v;writes++;}}
+ static class Bar extends View {int progress,writes,layoutWrites; LayoutParams params=new LayoutParams(120,3);
+   int getProgress(){return progress;} void setProgress(int v){progress=v;writes++;}
+   LayoutParams getLayoutParams(){return params;} void setLayoutParams(LayoutParams p){params=p;layoutWrites++;}}
  static class Copy {int orientation=VERTICAL,changes;int getOrientation(){return orientation;}
-   void setOrientation(int v){orientation=v;changes++;}}
- static class LayoutParams {static final int WRAP_CONTENT=-2;LayoutParams(int a,int b){} void setMarginStart(int v){}}
+   void setOrientation(int v){orientation=v;changes++;}
+   int getPaddingLeft(){return 14;} int getPaddingRight(){return 14;}}
+ static class LayoutParams {static final int WRAP_CONTENT=-2;int width,height;
+   LayoutParams(int a,int b){width=a;height=b;} void setMarginStart(int v){}}
  static class TextUtils {static boolean equals(Object a,Object b){return Objects.equals(a,b);}static boolean isEmpty(String s){return s==null||s.isEmpty();}}
  static class AndroidUtilities {static String formatFileSize(long n){return n+" B";}}
  static class YumiUpdateManager {
@@ -54,13 +59,23 @@ class Motion {
  View releasePanel=new View(),nowPlayingPanel=new View(),nowPlayingToggle=new View();
  Copy releaseCopy=new Copy();Owner owner=new Owner();Glyph nowPlayingGlyph=new Glyph();
  MessageObject nowPlayingBoundTrack,nowPlayingSeekTrack;boolean nowPlayingSeeking;
- int width=400;float scale=1;int dashboardWidthDp(){return width;}float effectiveTextScale(){return scale;}int dp(int n){return n;}
+ int width=400;float scale=1;int dashboardWidthDp(){return width;}int getWidth(){return width;}
+ float effectiveTextScale(){return scale;}int dp(int n){return n;}
  String getString(int id){return id==R.string.YumiTideCheckShort?"Перевірити":id==R.string.YumiNowPlaying?"Now playing":id==R.string.AccActionPlay?"Play":id==R.string.AccActionPause?"Pause":"Label"+id;}
  void setNowPlayingCover(Bitmap c){}
  static void ck(boolean x,String s){if(!x)throw new AssertionError(s);}
  void run(){
  releaseNameView.txt="v1.0.38";
  width=393;bindReleaseStatus();ck(releaseCopy.orientation==HORIZONTAL,"normal 393dp idle release fits single line");
+ // A measured weighted slot is narrower than the fallback screen estimate.
+ // Exercise the real binder and real layout helper, including no-op rebind.
+ releasePanel.width=100;releasePanel.paddingLeft=4;releasePanel.paddingRight=6;
+ bindReleaseStatus();ck(releaseCopy.orientation==VERTICAL,"measured narrow release stacks");
+ ck(releaseProgressView.params.width==90,"progress width fits physical slot and padding");
+ int widthWrites=releaseProgressView.layoutWrites;bindReleaseStatus();
+ ck(releaseProgressView.layoutWrites==widthWrites,"unchanged measured width not rewritten");
+ releasePanel.width=0;releasePanel.paddingLeft=releasePanel.paddingRight=0;
+ bindReleaseStatus();ck(releaseCopy.orientation==HORIZONTAL&&releaseProgressView.params.width==120,"fallback width recovers");
  scale=1.5f;bindReleaseStatus();ck(releaseCopy.orientation==VERTICAL,"large font idle release stacks");
  scale=1;width=400;
  var d=YumiUpdateManager.d;d.active=true;d.total=1000000;
@@ -86,5 +101,6 @@ class Motion {
 '''
 with tempfile.TemporaryDirectory() as tmp:
  p=Path(tmp)/'Motion.java';p.write_text(java+defs+'\n'+body+'\n}')
- subprocess.run([os.environ.get('JAVAC','javac'),'-d',tmp,str(p)],check=True)
+ layout=root/'TMessagesProj/src/main/java/org/telegram/ui/Components/yumior/YumiorDashboardLayout.java'
+ subprocess.run([os.environ.get('JAVAC','javac'),'-d',tmp,str(layout),str(p)],check=True)
  subprocess.run([os.environ.get('JAVA','java'),'-cp',tmp,'Motion'],check=True)

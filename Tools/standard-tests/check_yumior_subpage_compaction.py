@@ -69,7 +69,12 @@ for folder in ["values","values-uk","values-ru","values-de"]:
 
 ck("R.drawable.yumior_tide_ai" in ai and "R.drawable.msg_arrowright" in ai and
    "mark.setBackground(" not in ai and "mark.setColorFilter(t.quickAccent," in ai and
-   "setScaleX(YumiorStyle.isRtl(this) ? -1f : 1f)" in ai,"native brand and mirrored chevron")
+   "applyDirection(org.telegram.messenger.LocaleController.isRTL);" in ai and
+   "if (rtl != org.telegram.messenger.LocaleController.isRTL)" in ai and
+   "arrow.setScaleX(rtl ? -1f : 1f);" in ai and
+   "if (rtl && getLayoutDirection() != View.LAYOUT_DIRECTION_RTL)" in ai and
+   "child.layout(width - child.getRight(), child.getTop(), width - child.getLeft(), child.getBottom());" in ai,
+   "native brand, locale refresh, mirrored chevron and explicit RTL fallback")
 ck('setOnClickListener(v -> presentFragment(new YumiAiCopilotActivity()))' in ai,"existing workspace route")
 ck("boolean ready = available && readyApkFile != null && readyApkFile.isFile();" in update and
     "ready ? UpdateHero.State.READY" in update and
