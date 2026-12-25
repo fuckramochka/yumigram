@@ -63,6 +63,11 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
         return fragmentView;
     }
 
+    @Override protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.install(simpleActionBar, getResourceProvider());
+    }
+
     @Override public void onResume() {
         super.onResume();
         YumiMusicLibrary.listen(libraryChanged);
@@ -187,7 +192,7 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
         if (item.id != TRACK || !(item.object instanceof MessageObject)) return false;
         if (!ownerCurrent()) { reload(); return true; }
         MessageObject track = (MessageObject) item.object;
-        showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+        showDialog(new AlertDialog.Builder(getParentActivity(), YumiorPageDecoration.providerFor(listView, getResourceProvider()))
                 .setTitle(YumiLocale.getString(R.string.YumiMusicFavoritesRemove))
                 .setMessage(track.getMusicTitle())
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)

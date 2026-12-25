@@ -1756,7 +1756,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 showImportProfileDialog();
                 break;
             case ID_RESET_PROFILE:
-                new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                         .setTitle(YumiLocale.getString(R.string.YumiResetInterfaceProfile))
                         .setMessage(YumiLocale.getString(R.string.YumiResetInterfaceProfileConfirm))
                         .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
@@ -1832,7 +1832,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         if (item.id >= ID_PRESET_BASE && item.object instanceof UiStylePreset) {
             UiStylePreset preset = (UiStylePreset) item.object;
-            new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
+            new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                     .setTitle(preset.name)
                     .setItems(new CharSequence[] {
                             YumiLocale.getString(R.string.YumiRenameInterfacePreset),
@@ -1841,7 +1841,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                         if (which == 0) {
                             showRenamePresetDialog(preset);
                         } else {
-                            new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                            new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                                     .setTitle(YumiLocale.getString(R.string.Delete))
                                     .setMessage(YumiLocale.getString(R.string.YumiDeleteInterfacePresetConfirm))
                                     .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
@@ -1873,7 +1873,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 options.add(YumiLocale.getString(R.string.YumiSpaceMoveLater));
                 actions.add(1);
             }
-            new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
+            new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                     .setTitle(YumiLocale.formatString("YumiSpaceOptionsTitle", R.string.YumiSpaceOptionsTitle, filter.name))
                     .setItems(options.toArray(new CharSequence[0]), (dialog, which) -> {
                         if (!canEditSpace(filter.id) || which < 0 || which >= actions.size()) return;
@@ -1985,7 +1985,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         input.setTextSize(14);
         input.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8),
                 org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, getResourceProvider())
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                 .setTitle(YumiLocale.getString(R.string.YumiImportInterfaceProfile))
                 .setView(input)
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
@@ -2000,13 +2000,13 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                     UiVariantProfile imported = UiVariantProfile.fromJson(current, json);
                     String preview = profileImportPreview(before, imported);
                     if (preview.isEmpty()) {
-                        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, getResourceProvider())
+                        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                                 .setTitle(YumiLocale.getString(R.string.YumiImportInterfaceProfile))
                                 .setMessage(YumiLocale.getString(R.string.YumiProfileNoChanges))
                                 .setPositiveButton(YumiLocale.getString(R.string.OK), null).show();
                         return;
                     }
-                    new org.telegram.ui.ActionBar.AlertDialog.Builder(context, getResourceProvider())
+                    new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                             .setTitle(YumiLocale.getString(R.string.YumiImportInterfaceProfile))
                             .setMessage(preview)
                             .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
@@ -2107,7 +2107,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         input.setTextSize(16);
         input.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8),
                 org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, getResourceProvider())
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                 .setTitle(YumiLocale.getString(R.string.YumiSaveInterfacePreset))
                 .setView(input)
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
@@ -2131,7 +2131,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         input.setTextSize(16);
         input.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8),
                 org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, getResourceProvider())
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                 .setTitle(YumiLocale.getString(R.string.YumiRenameInterfacePreset))
                 .setView(input)
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
@@ -2157,7 +2157,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         input.setTextSize(16);
         input.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8),
                 org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, getResourceProvider())
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                 .setTitle(YumiLocale.formatString("YumiRenameSpace", R.string.YumiRenameSpace, filter.name))
                 .setView(input)
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
@@ -2190,7 +2190,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         for (int i = 1; i < icons.length; i++) {
             choices[i] = icons[i];
         }
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, getResourceProvider())
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                 .setTitle(YumiLocale.formatString("YumiSpaceIconTitle", R.string.YumiSpaceIconTitle, filter.name))
                 .setItems(choices, (dialog, which) -> {
                     if (canEditSpace(filter.id) && which >= 0 && which < icons.length) {

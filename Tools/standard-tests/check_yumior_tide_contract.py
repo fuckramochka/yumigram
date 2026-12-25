@@ -384,11 +384,43 @@ def check(condition,label):
 for rel,expected in CONTRACT["hashes"].items():
     path=ROOT/rel
     check(path.is_file() and digest(path.read_bytes())==expected,"Protected O19 persistence/runtime/ABI: "+rel)
+# T3 scoped dialog visual-only alternatives, reviewed against exact O19 bodies and
+# patch SHA 41a5c669d380d1744bc4cc9ca3858e28720e1eb343c0cc5d3d049c64e76b5db0.
+# The only token changes are native AlertDialog.Builder provider arguments:
+# Interface onLongClick: replace getResourceProvider() in three constructors.
+# Player sleep timer and AI local model download: add tideDialogProvider() in
+# one existing constructor each. Do not strip provider or other tokens globally.
+T3_DIALOG_METHOD_HASHES = {
+    ("YumiInterfaceSettingsActivity.java", "onLongClick"): [
+        "9607e2d112ccac83af1c29dce6a981f736514d187403780dd536f7d142b49914"],
+    ("YumiPlayerSettingsActivity.java", "startSleepTimer"): [
+        "1adc52d384c0fd59c1df77ea1e8c8dcf457f9b4ede69b8406dbfaf09914a05db"],
+    ("YumiAiSettingsActivity.java", "startLocalModelDownload"): [
+        "14d5f042098bfd77d9724bd88367147da98369fd4a11f0c1aa4148f935837147",
+        "26a06e41ffd4014fa0aa65843e24beb95f35e58dd65f8bca444f406be7f83030"],
+}
+has_t3_dialogs = "final org.telegram.ui.ActionBar.Theme.ResourcesProvider tideDialogProvider()" in (ROOT/"TMessagesProj/src/main/java/org/telegram/ui/YumiSettingsPage.java").read_text()
+# T3 hub chrome patch SHA 36ed72e064514bca1570418833c96b59762c08ba229528c2abb1940ba597fad8.
+# Independently diffed against O19: only native Builder or badge gallery provider
+# arguments change. No callback body, account check, persistence or action changed.
+T3_HUB_CHROME_METHOD_HASHES = {
+    ("YumiSettingsActivity.java", "openShortcut"): ["8cef8f8ec25f9ae016f6914cfa0a002391df2ec91aca08eaa405e1c489cfa6c3"],
+    ("YumiSettingsActivity.java", "onActivityResultFragment"): ["08ebb93f5c6d49d43450ab6fe64a51c7e700abc7b196e92d64067ba46bca95df"],
+    ("YumiSettingsActivity.java", "showBackupPreview"): ["76107470e9b32f7fe1ecda0ed2364df09c431a65d5d2f23d4b5c7afd3347fc63"],
+    ("YumiSettingsActivity.java", "confirmResetSection"): ["cea721356f028dc1fe5303ef7eb3fb95e9e0422e4d0f9e06eaddc560357b2e8b"],
+    ("YumiSettingsActivity.java", "onLongClick"): ["0715baa8071c7f36babea9066fb545237bc92b561bdcd183cd6822a8e33f9463"],
+    ("YumiDashboard.java", "editSlot"): ["9cac7d66bc6d0b9d547d960a3628ed520e974d92ade3b17de87667ddba18da05"],
+    ("YumiDashboard.java", "choose"): ["6cbd9a8904b5888e7f5ebbbd741130edc54097a8f6594c1ff6fb3aa846f28ba8"],
+}
+has_t3_hub_chrome = "Theme.ResourcesProvider tideProvider()" in (ROOT/"TMessagesProj/src/main/java/org/telegram/ui/YumiSettingsActivity.java").read_text()
 for rel,expected in CONTRACT["methods"].items():
     src=(ROOT/rel).read_text()
     for name,hashes in expected.items():
         actual=[digest("\0".join(b).encode()) for b in bodies(src,name)]
-        check(actual==hashes,"Protected action/lifecycle method: "+rel.split("/")[-1]+"."+name)
+        key=(rel.split("/")[-1],name)
+        expected_hashes=T3_DIALOG_METHOD_HASHES.get(key,hashes) if has_t3_dialogs else hashes
+        if has_t3_hub_chrome: expected_hashes=T3_HUB_CHROME_METHOD_HASHES.get(key,expected_hashes)
+        check(actual==expected_hashes,"Protected action/lifecycle method: "+key[0]+"."+name)
 for rel,expected in CONTRACT["ids"].items():
     src=(ROOT/rel).read_text()
     found=dict(re.findall(r"\b(?:static\s+final|final\s+static)\s+int\s+(ID_[A-Z0-9_]+)\s*=\s*([^;]+);",src))

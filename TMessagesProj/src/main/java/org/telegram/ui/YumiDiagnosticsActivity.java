@@ -62,6 +62,11 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         return fragmentView;
     }
 
+    @Override protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.install(simpleActionBar, getResourceProvider());
+    }
+
     private String[] components() {
         return new String[]{getString(R.string.YumiLogAll), getString(R.string.YumiLogApp),
                 getString(R.string.YumiMenuUpdate), getString(R.string.YumiMenuAI),
@@ -169,7 +174,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             case ERRORS -> errors = !errors;
             case CATEGORY, PERIOD -> {
                 boolean group = item.id == CATEGORY;
-                showDialog(new AlertDialog.Builder(getContext()).setItems(group ? components() : periods(), (d,index) -> {
+                showDialog(new AlertDialog.Builder(getContext(), YumiorPageDecoration.providerFor(listView, getResourceProvider())).setItems(group ? components() : periods(), (d,index) -> {
                     if (group) category = index; else period = index;
                     refresh();
                 }).create());
@@ -177,7 +182,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             }
             case SDK -> { presentFragment(new PluginsInfoActivity()); return; }
             case CLEAR -> {
-                showDialog(new AlertDialog.Builder(getContext()).setTitle(getString(R.string.YumiLogClear))
+                showDialog(new AlertDialog.Builder(getContext(), YumiorPageDecoration.providerFor(listView, getResourceProvider())).setTitle(getString(R.string.YumiLogClear))
                         .setNegativeButton(getString(R.string.Cancel),null)
                         .setPositiveButton(getString(R.string.Clear),(d,index) -> {
                             YumiDiagnostics.clear();
@@ -187,7 +192,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             }
             case EXPORT -> {
                 String snapshot = preview;
-                showDialog(new AlertDialog.Builder(getContext()).setTitle(getString(R.string.YumiLogPreview))
+                showDialog(new AlertDialog.Builder(getContext(), YumiorPageDecoration.providerFor(listView, getResourceProvider())).setTitle(getString(R.string.YumiLogPreview))
                         .setMessage(snapshot).setNegativeButton(getString(R.string.Cancel),null)
                         .setPositiveButton(getString(R.string.Save),(d,index) -> {
                             pending = snapshot;

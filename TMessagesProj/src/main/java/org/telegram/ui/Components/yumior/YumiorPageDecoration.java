@@ -26,6 +26,13 @@ public final class YumiorPageDecoration {
         ThemeBind.listSelectorColor(listView, Theme.key_settings_listSelector, scoped);
     }
 
+    /** Only a caller's explicitly enabled native settings adapter may supply TIDE dialog colors. */
+    public static Theme.ResourcesProvider providerFor(UniversalRecyclerView listView, Theme.ResourcesProvider fallback) {
+        Theme.ResourcesProvider provider = listView == null || listView.adapter == null
+                ? null : listView.adapter.getYumiTideControlsProvider();
+        return provider instanceof YumiorControls ? provider : fallback;
+    }
+
     public void addTo(ArrayList<UItem> items, Context context, Theme.ResourcesProvider provider) {
         if (context == null) return;
         if (seam == null || seam.getContext() != context || seam.provider != provider) {

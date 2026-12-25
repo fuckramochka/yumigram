@@ -27,6 +27,8 @@ import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.TextView;
+import android.util.TypedValue;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -80,6 +82,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
     private int lastWidth;
     private boolean tideStackedValue;
+    // Only TIDE settings receive this visual fallback. The original native
+    // value view remains the canonical animation/API target; the row speaks the full value.
+    private final TextView tideWrappedValueView;
+    private static final int TIDE_MAX_VALUE_LINES = 6;
 
     public TextCell(Context context) {
         this(context, 20, false, false, null);
@@ -121,6 +127,25 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         valueTextView.setTranslationY(dp(-2));
         addView(valueTextView);
+
+        if (resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls) {
+            tideWrappedValueView = new TextView(context);
+            tideWrappedValueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            tideWrappedValueView.setSingleLine(false);
+            tideWrappedValueView.setMaxLines(TIDE_MAX_VALUE_LINES);
+            tideWrappedValueView.setEllipsize(TextUtils.TruncateAt.END);
+            tideWrappedValueView.setIncludeFontPadding(false);
+            tideWrappedValueView.setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY);
+            tideWrappedValueView.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
+            tideWrappedValueView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            tideWrappedValueView.setFocusable(false);
+            tideWrappedValueView.setClickable(false);
+            ThemeBind.textColor(tideWrappedValueView, dialog ? Theme.key_dialogTextBlue2 : Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
+            tideWrappedValueView.setVisibility(GONE);
+            addView(tideWrappedValueView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        } else {
+            tideWrappedValueView = null;
+        }
 
         valueSpoilersTextView = new SimpleTextView(context);
         valueSpoilersTextView.setEllipsizeByGradient(18, false);
@@ -209,13 +234,14 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         final int end = dp(leftPadding);
         final int content = Math.max(1, width - start - end);
         final boolean withValue = valueTextView.getVisibility() == VISIBLE && !TextUtils.isEmpty(valueText);
-        final int valueHeight = Math.max(dp(18), valueTextView.getTextHeight() + dp(2));
+        final int nativeValueHeight = Math.max(dp(18), valueTextView.getTextHeight() + dp(2));
         final int desiredValueWidth = withValue
                 ? (int) Math.ceil(Layout.getDesiredWidth(valueText, valueTextView.getPaint())) : 0;
         final CharSequence title = textView.getText();
         final float desiredTitleWidth = title == null ? 0 : Layout.getDesiredWidth(title, textView.getTextPaint());
         org.telegram.ui.Components.yumior.YumiorRowLayout widths =
-                org.telegram.ui.Components.yumior.YumiorRowLayout.plan(content, desiredTitleWidth, desiredValueWidth, dp(12), withValue);
+                org.telegram.ui.Components.yumior.YumiorRowLayout.plan(content, desiredTitleWidth, desiredValueWidth, dp(12), withValue,
+                        withValue && TextUtils.indexOf(valueText, '\n') >= 0);
         tideStackedValue = widths.stackedValue;
         final int valueWidth = widths.valueWidth;
         final int titleWidth = widths.titleWidth;
@@ -229,7 +255,21 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             if (!TextUtils.equals(displayValue, valueTextView.getText())) valueTextView.setText(displayValue, false);
         }
         valueTextView.measure(MeasureSpec.makeMeasureSpec(Math.max(1, valueWidth), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(valueHeight, MeasureSpec.EXACTLY));
+                MeasureSpec.makeMeasureSpec(nativeValueHeight, MeasureSpec.EXACTLY));
+        int valueHeight = nativeValueHeight;
+        if (widths.wrappedValue) {
+            tideWrappedValueView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+            tideWrappedValueView.setTextDirection(LocaleController.isRTL
+                    ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+            tideWrappedValueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            if (!TextUtils.equals(tideWrappedValueView.getText(), valueText)) tideWrappedValueView.setText(valueText);
+            tideWrappedValueView.setVisibility(VISIBLE);
+            tideWrappedValueView.measure(MeasureSpec.makeMeasureSpec(valueWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            valueHeight = tideWrappedValueView.getMeasuredHeight();
+        } else {
+            resetTideWrappedValue();
+        }
         valueSpoilersTextView.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY));
         int textHeight = textView.getMeasuredHeight();
@@ -248,7 +288,9 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         final int start = dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
         final int textHeight = textView.getMeasuredHeight();
         final int subtitleHeight = subtitleView.getVisibility() == VISIBLE ? dp(4) + subtitleView.getMeasuredHeight() : 0;
-        final int valueHeight = valueTextView.getMeasuredHeight();
+        final View shownValue = tideWrappedValueView != null && tideWrappedValueView.getVisibility() == VISIBLE
+                ? tideWrappedValueView : valueTextView;
+        final int valueHeight = shownValue.getMeasuredHeight();
         int y = (height - textHeight - subtitleHeight - dp(4) - valueHeight) / 2;
         int x = LocaleController.isRTL ? width - start - textView.getMeasuredWidth() : start;
         textView.layout(x, y, x + textView.getMeasuredWidth(), y + textHeight);
@@ -260,9 +302,9 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             y += subtitleView.getMeasuredHeight();
         }
         y += dp(4);
-        x = LocaleController.isRTL ? width - start - valueTextView.getMeasuredWidth() : start;
+        x = LocaleController.isRTL ? width - start - shownValue.getMeasuredWidth() : start;
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        valueTextView.layout(x, y, x + valueTextView.getMeasuredWidth(), y + valueHeight);
+        shownValue.layout(x, y, x + shownValue.getMeasuredWidth(), y + valueHeight);
     }
 
     @Override
@@ -273,6 +315,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             measureTideText(width);
             return;
         }
+        resetTideWrappedValue();
         int height = dp(heightDp);
 
         if (lastWidth != 0 && lastWidth != width && valueText != null) {
@@ -466,6 +509,19 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
     private CharSequence valueText;
 
+    private void resetTideWrappedValue() {
+        if (tideWrappedValueView == null) return;
+        tideWrappedValueView.setVisibility(GONE);
+        if (tideWrappedValueView.length() != 0) tideWrappedValueView.setText(null);
+    }
+
+    private void rebindTideValue() {
+        if (tideWrappedValueView == null) return;
+        resetTideWrappedValue();
+        requestLayout();
+        invalidate();
+    }
+
     public void setText(CharSequence text, boolean divider) {
         imageLeft = getDefaultImageLeft();
         textView.setText(text);
@@ -480,6 +536,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setLockLevel(boolean plus, int level) {
@@ -508,6 +565,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setTextAndColorfulIcon(CharSequence text, int resId, int color, boolean divider) {
@@ -524,6 +582,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setTextAndIcon(CharSequence text, Drawable drawable, boolean divider) {
@@ -547,6 +606,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setTextAndValueAndIcon(CharSequence text, CharSequence value, Drawable drawable, boolean divider) {
@@ -570,6 +630,8 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        if (tideWrappedValueView != null) valueText = value;
+        rebindTideValue();
     }
 
     public void setOffsetFromImage(int value) {
@@ -603,10 +665,13 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setValue(CharSequence value, boolean animated) {
         valueTextView.setText(value == null ? "" : TextUtils.ellipsize(valueText = value, valueTextView.getPaint(), AndroidUtilities.displaySize.x / 2.5f, TextUtils.TruncateAt.END), animated);
+        if (tideWrappedValueView != null) valueText = value;
+        rebindTideValue();
     }
 
     public void setTextAndValueAndColorfulIcon(String text, CharSequence value, boolean animated, int resId, int colorTop, int colorBottom, boolean divider) {
@@ -627,6 +692,8 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        if (tideWrappedValueView != null) valueText = value;
+        rebindTideValue();
     }
 
     public void setTextAndCheckAndColorfulIcon(CharSequence text, boolean checked, int resId, int color, boolean divider) {
@@ -652,6 +719,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setTextAndSpoilersValueAndIcon(String text, CharSequence value, int resId, boolean divider) {
@@ -676,6 +744,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setTextAndSpoilersValueAndColorfulIcon(String text, CharSequence value, int resId, int color, boolean divider) {
@@ -696,6 +765,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setTextAndValueAndIcon(CharSequence text, CharSequence value, int resId, boolean divider) {
@@ -729,6 +799,8 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        if (tideWrappedValueView != null) valueText = value;
+        rebindTideValue();
     }
 
     public static CharSequence applyNewSpan(CharSequence str) {
@@ -785,6 +857,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setTextAndCheckAndIcon(CharSequence text, boolean checked, int resId, boolean divider) {
@@ -807,6 +880,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setTextAndCheckAndIcon(String text, boolean checked, Drawable resDrawable, boolean divider) {
@@ -829,6 +903,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setTextAndValueDrawable(CharSequence text, Drawable drawable, boolean divider) {
@@ -851,6 +926,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
+        rebindTideValue();
     }
 
     public void setTextAndSticker(CharSequence text, TLRPC.Document document, boolean divider) {
@@ -870,6 +946,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             checkBox.setVisibility(GONE);
         }
         setValueSticker(document);
+        rebindTideValue();
     }
 
     public void setTextAndSticker(CharSequence text, String localPath, boolean divider) {
@@ -889,6 +966,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             checkBox.setVisibility(GONE);
         }
         setValueSticker(localPath);
+        rebindTideValue();
     }
 
     public void setValueSticker(TLRPC.Document document) {
@@ -1065,6 +1143,13 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     private int changeProgressStartDelay;
 
     @Override
+    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (child == valueTextView && tideWrappedValueView != null
+                && tideWrappedValueView.getVisibility() == VISIBLE) return false;
+        return super.drawChild(canvas, child, drawingTime);
+    }
+
+    @Override
     protected void dispatchDraw(Canvas canvas) {
         if (drawLoading || drawLoadingProgress != 0) {
             if (paint == null) {
@@ -1118,6 +1203,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         }
         valueTextView.setAlpha((1f - drawLoadingProgress) * (emojiDrawable == null ? 1f : 1f - emojiDrawable.isNotEmpty()) * (isEnabled() ? 1.0f : 0.5f));
         valueSpoilersTextView.setAlpha((1f - drawLoadingProgress) * (emojiDrawable == null ? 1f : 1f - emojiDrawable.isNotEmpty()) * (isEnabled() ? 1.0f : 0.5f));
+        if (tideWrappedValueView != null && tideWrappedValueView.getVisibility() == VISIBLE) {
+            // Same disabled/loading alpha as the existing value; no second visible or accessible value.
+            tideWrappedValueView.setAlpha(valueTextView.getAlpha());
+        }
         super.dispatchDraw(canvas);
         if (emojiDrawable != null) {
             updateEmojiBounds();
@@ -1132,5 +1221,6 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         } else {
             subtitleView.setVisibility(View.GONE);
         }
+        rebindTideValue();
     }
 }

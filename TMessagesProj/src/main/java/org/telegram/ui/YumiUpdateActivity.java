@@ -592,13 +592,13 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 input.setHint("ghp_...");
                 input.setSingleLine(true);
                 input.setSaveEnabled(false);
-                new AlertDialog.Builder(ctx)
+                new AlertDialog.Builder(ctx, tideDialogProvider())
                         .setTitle(YumiLocale.getString(R.string.YumiActionsTokenTitle))
                         .setMessage(YumiLocale.getString(R.string.YumiActionsSecure))
                         .setView(input)
                         .setPositiveButton(YumiLocale.getString(R.string.Save), (dialog, which) -> {
                             if (!YumiDevUpdateManager.setToken(input.getText().toString())) {
-                                showDialog(new AlertDialog.Builder(getParentActivity())
+                                showDialog(new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                                         .setMessage(YumiLocale.getString(R.string.YumiActionsTokenInvalid))
                                         .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
                                 return;

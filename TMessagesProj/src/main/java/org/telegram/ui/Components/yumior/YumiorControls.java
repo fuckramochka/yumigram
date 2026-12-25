@@ -67,7 +67,7 @@ public final class YumiorControls implements Theme.ResourcesProvider {
         if (key == Theme.key_switchTrackBlueThumb) return YumiorTokens.ensure(c.ink, c.controlOutline, 3);
         if (key == Theme.key_switchTrackBlueThumbChecked || key == Theme.key_checkboxCheck) return c.onAccent;
         if (key == Theme.key_text_RedRegular || key == Theme.key_text_RedBold || key == Theme.key_fill_RedNormal) return c.error;
-        if (key == Theme.key_listSelector || key == Theme.key_switchTrackBlueSelector
+        if (key == Theme.key_listSelector || key == Theme.key_settings_listSelector || key == Theme.key_switchTrackBlueSelector
                 || key == Theme.key_switchTrackBlueSelectorChecked) return Theme.multAlpha(c.accent, .16f);
         return Theme.getColor(key, base);
     }

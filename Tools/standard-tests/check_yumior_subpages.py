@@ -22,12 +22,26 @@ def method(s,needle):
   level += (s[j]=='{') - (s[j]=='}')
   if level==0: return s[start:j+1]
  raise AssertionError(needle)
+# T3 wave4 SHA41a5c669… verified provider-only replacements/additions in
+# native AlertDialog.Builder calls. No callback statements, keys, confirmation text,
+# or account/mutation actions changed. Exact source hashes, not broad normalization.
+t3_dispatch = {
+ ('YumiInterfaceSettingsActivity', 'protected void onClick('): '157f2d2dd53726b4dd88b3592488a97e5d8895bed9c99acf77762333d5103323',
+ ('YumiInterfaceSettingsActivity', 'protected boolean onLongClick('): '3a2053a222de1cf074b1768e6c6ab5c216c4f4fc970b806571e22fe375eeef7d',
+ ('YumiPlayerSettingsActivity', 'protected void onClick('): '6140f76de8d0cb8e761d46d7cf572a07127a357216d9667a0678606e7742180e',
+ ('YumiAiSettingsActivity', 'protected void onClick('): '87ffbe7e92f6ca54986aea8d922bd1825d34764a8e78d59e7881a42eb877a331',
+ ('YumiUpdateActivity', 'protected void onClick('): '8c797b262de386b6c3042f7f04dd7a90fa4c57ccfe6cc7ac2ebddb6fc1b7d6dc',
+ ('YumiMusicFavoritesActivity', 'protected boolean onLongClick('): '581f9c2a4779d7e9a1e78377530fbe4ab7c5e355c434d2055c43032cfe29b59a',
+ ('YumiDiagnosticsActivity', 'protected void onClick('): '682f2407791a86d51d833d146e8651fe2d7f18f7a5be61f3ef2156612560181f',
+}
+has_t3_dialogs = 'final org.telegram.ui.ActionBar.Theme.ResourcesProvider tideDialogProvider()' in src(candidate,'YumiSettingsPage')
 pages=['YumiInterfaceSettingsActivity','YumiPlayerSettingsActivity','YumiAiSettingsActivity','YumiUpdateActivity','YumiMusicFavoritesActivity','YumiDiagnosticsActivity']
 for p in pages:
  new=src(candidate,p)
  # Existing onClick/onLongClick dispatch and all declared ID constants are unmodified.
  for needle, fingerprint in contract[p]['methods'].items():
-  ck(digest(method(new,needle))==fingerprint,p+' dispatch '+needle)
+  expected=t3_dispatch.get((p,needle),fingerprint) if has_t3_dialogs else fingerprint
+  ck(digest(method(new,needle))==expected,p+' dispatch '+needle)
  ids=lambda x:re.findall(r'private static final int [A-Z][A-Z_0-9]+\s*=[^;]+;',x)
  ck(digest(ids(new))==contract[p]['ids'],p+' all IDs')
  ck('YumiorPageDecoration.flatten(listView)' in new,p+' flattened local body')

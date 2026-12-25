@@ -173,7 +173,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                     String[] options = curve.presets.clone();
                     if (curve.currentPreset >= 0 && curve.currentPreset < options.length)
                         options[curve.currentPreset] = "✓  " + options[curve.currentPreset];
-                    showDialog(new AlertDialog.Builder(getParentActivity())
+                    showDialog(new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                             .setTitle(YumiLocale.getString(R.string.YumiEqPresets))
                             .setItems(options, (d, index) -> {
                                 int previous = curve.currentPreset;
@@ -217,7 +217,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                 YumiLocale.getString(R.string.YumiSleepTimerCustom),
                 YumiLocale.getString(R.string.YumiSleepTimerOff)
         };
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), tideDialogProvider());
         builder.setTitle(YumiLocale.getString(R.string.YumiSleepTimer));
         builder.setItems(labels, (dialog, which) -> {
             if (which >= 0 && which < 4) startSleepTimer((which + 1) * 15);
@@ -237,7 +237,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
         android.widget.EditText input = new android.widget.EditText(getParentActivity());
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setHint(YumiLocale.getString(R.string.YumiSleepTimerCustomHint));
-        showDialog(new AlertDialog.Builder(getParentActivity())
+        showDialog(new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                 .setTitle(YumiLocale.getString(R.string.YumiSleepTimerCustom))
                 .setView(input)
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
@@ -246,7 +246,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                     try { minutes = Integer.parseInt(input.getText().toString()); }
                     catch (NumberFormatException error) { minutes = 0; }
                     if (minutes < 1 || minutes > 10080) {
-                        showDialog(new AlertDialog.Builder(getParentActivity())
+                        showDialog(new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                                 .setMessage(YumiLocale.getString(R.string.YumiSleepTimerRange))
                                 .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
                         return;
@@ -262,7 +262,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                 ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.SLEEP_TIMER_STARTED
                 : org.telegram.messenger.yumigram.YumiDiagnostics.Event.SLEEP_TIMER_FAILED);
         if (!started && getParentActivity() != null) {
-            showDialog(new AlertDialog.Builder(getParentActivity())
+            showDialog(new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                     .setMessage(YumiLocale.getString(R.string.YumiSleepTimerSaveFailed))
                     .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
         }

@@ -62,6 +62,8 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
     private TextView nowPlayingTitle, nowPlayingArtist;
     private SeekBar nowPlayingProgress;
     private boolean nowPlayingSeeking;
+    private MessageObject nowPlayingBoundTrack;
+    private MessageObject nowPlayingSeekTrack;
     private ImageView nowPlayingIcon;
     private ImageView nowPlayingToggle;
     private PlayPauseDrawable nowPlayingGlyph;
@@ -439,6 +441,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         addView(seam, LayoutParams.MATCH_PARENT, dp(44));
 
         nowPlayingSeeking = false;
+        nowPlayingBoundTrack = nowPlayingSeekTrack = null;
         nowPlayingPanel = panel(true);
         nowPlayingPanel.setPadding(dp(9), dp(8), dp(10), dp(8));
         LinearLayout nowPlayingRow = new LinearLayout(getContext());
@@ -493,20 +496,26 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         nowPlayingProgress.setContentDescription(getString(R.string.YumiNowPlaying));
         nowPlayingProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (fromUser) nowPlayingSeeking = true;
+                // Keyboard and accessibility actions produce user progress
+                // without touch tracking. Commit each distinct callback once.
+                if (fromUser && seekBar == nowPlayingProgress && !nowPlayingSeeking) {
+                    seekNowPlaying(nowPlayingBoundTrack, progress);
+                }
             }
 
             @Override public void onStartTrackingTouch(SeekBar seekBar) {
+                if (seekBar != nowPlayingProgress) return;
                 nowPlayingSeeking = true;
+                nowPlayingSeekTrack = nowPlayingBoundTrack;
             }
 
             @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                if (seekBar != nowPlayingProgress) return;
+                MessageObject expected = nowPlayingSeekTrack;
                 nowPlayingSeeking = false;
-                if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
-                MessageObject track = MediaController.getInstance().getPlayingMessageObject();
-                if (track != null && track.currentAccount == owner.getCurrentAccount() && track.isMusic()) {
-                    MediaController.getInstance().seekToProgress(track, seekBar.getProgress() / 1000f);
-                }
+                nowPlayingSeekTrack = null;
+                if (expected != null) seekNowPlaying(expected, seekBar.getProgress());
+                else if (owner.isDashboardPollingCurrent(YumiDashboard.this)) bindNowPlaying();
             }
         });
         LayoutParams nowPlayingProgressParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(48));
@@ -749,15 +758,43 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         }
     }
 
+    private void seekNowPlaying(MessageObject expected, int progress) {
+        if (!owner.isSettingsAccountCurrent()) {
+            owner.showSettingsAccountChanged();
+            return;
+        }
+        if (!owner.isDashboardPollingCurrent(this)) return;
+        MediaController controller = MediaController.getInstance();
+        MessageObject current = controller.getPlayingMessageObject();
+        // Only the track that the slider was bound to may receive the action.
+        // A newly selected song or replaced account must not inherit a drag.
+        if (expected == null || current != expected || current.currentAccount != owner.getCurrentAccount()
+                || !current.isMusic()) {
+            bindNowPlaying();
+            return;
+        }
+        if (!controller.seekToProgress(current, Math.max(0, Math.min(1000, progress)) / 1000f)) {
+            bindNowPlaying();
+        }
+    }
+
     private void bindNowPlaying() {
         if (nowPlayingPanel == null || nowPlayingTitle == null || nowPlayingArtist == null
                 || nowPlayingProgress == null || nowPlayingToggle == null || nowPlayingGlyph == null) return;
         MessageObject track = MediaController.getInstance().getPlayingMessageObject();
         if (track == null || track.currentAccount != owner.getCurrentAccount() || !track.isMusic()) {
+            nowPlayingBoundTrack = null;
+            nowPlayingSeekTrack = null;
             setNowPlayingCover(null);
             nowPlayingPanel.setVisibility(View.GONE);
             return;
         }
+        // Invalidate the original drag even if the playlist later cycles
+        // back to precisely the same MessageObject before touch release.
+        // Keep the tracking flag until release so remaining touch moves
+        // cannot be mistaken for direct accessibility/keyboard actions.
+        if (nowPlayingSeeking && nowPlayingBoundTrack != track) nowPlayingSeekTrack = null;
+        nowPlayingBoundTrack = track;
         String title = track.getMusicTitle();
         String artist = track.getMusicAuthor();
         String trackLabel = TextUtils.isEmpty(title) ? artist : TextUtils.isEmpty(artist) ? title : title + " · " + artist;
@@ -859,7 +896,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
         String[] titles = new String[slots.length];
         for (int i = 0; i < slots.length; i++) titles[i] = getString(labels[slots[i]]);
-        owner.showDialog(new AlertDialog.Builder(getContext()).setTitle(getString(R.string.YumiQuickAccess))
+        owner.showDialog(new AlertDialog.Builder(getContext(), owner.tideProvider()).setTitle(getString(R.string.YumiQuickAccess))
                 .setItems(titles, (d, slot) -> {
                     if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
                     choose(slot);
@@ -870,7 +907,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
         String[] choices = new String[labels.length - 1];
         for (int i = 0; i < choices.length; i++) choices[i] = getString(labels[i + 1]);
-        owner.showDialog(new AlertDialog.Builder(getContext()).setTitle(getString(R.string.YumiQuickAccess))
+        owner.showDialog(new AlertDialog.Builder(getContext(), owner.tideProvider()).setTitle(getString(R.string.YumiQuickAccess))
                 .setItems(choices, (dialog, selected) -> {
                     int action = selected + 1;
                     if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }

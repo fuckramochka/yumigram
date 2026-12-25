@@ -27,6 +27,15 @@ abstract class YumiSettingsPage extends UniversalFragment {
         return result;
     }
 
+    @Override protected void onViewCreated(android.view.View view) {
+        super.onViewCreated(view);
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.install(simpleActionBar, getResourceProvider());
+    }
+
+    final org.telegram.ui.ActionBar.Theme.ResourcesProvider tideDialogProvider() {
+        return YumiorPageDecoration.providerFor(listView, getResourceProvider());
+    }
+
     final void addTideSeam(ArrayList<UItem> items) {
         tideDecoration.addTo(items, getParentActivity(), getResourceProvider());
     }

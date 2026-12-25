@@ -40,6 +40,8 @@ public class CASE {
  void openTarget(String section,int title,String query){
    opened=section; row=pageForSearch(section,title,query).searchItemId;
  }
+ static final Object TIDE_PROVIDER=new Object();
+ Object tideProvider(){return TIDE_PROVIDER;}
  Object getParentActivity(){return null;}
  String getString(int title){return "";}
  void showDialog(Object dialog){opened="details";}
@@ -47,6 +49,7 @@ public class CASE {
    static class AlertDialog {
      static class Builder {
        Builder(Object x){}
+       Builder(Object x,Object provider){if(provider!=TIDE_PROVIDER)throw new AssertionError("wrong scoped provider");}
        Builder setTitle(String x){return this;}
        Builder setMessage(String x){return this;}
        Builder setPositiveButton(String x,Object y){return this;}

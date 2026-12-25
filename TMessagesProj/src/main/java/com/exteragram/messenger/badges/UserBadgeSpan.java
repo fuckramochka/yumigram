@@ -93,6 +93,10 @@ public final class UserBadgeSpan extends ReplacementSpan {
     }
 
     public static void showInfo(View host, int badge) {
+        showInfo(host, badge, null);
+    }
+
+    private static void showInfo(View host, int badge, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
         if (host == null || host.getContext() == null) return;
         badge = Math.max(1, Math.min(3, badge));
         String name = LocaleController.getString(TITLES[badge]);
@@ -111,14 +115,14 @@ public final class UserBadgeSpan extends ReplacementSpan {
         TextView label = new TextView(host.getContext());
         label.setText(LocaleController.getString(R.string.YumigramBadgeInlineLabel));
         label.setTextSize(13);
-        label.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+        label.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack, provider));
         label.setGravity(Gravity.START);
         inline.addView(label, new LinearLayout.LayoutParams(-1, -2));
 
         String exampleName = LocaleController.getString(R.string.YumigramBadgeExampleName);
         TextView example = new TextView(host.getContext());
         example.setTextSize(16);
-        example.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+        example.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack, provider));
         example.setGravity(Gravity.START);
         example.setTextDirection(LocaleController.isRTL ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
         // Deliberately unassigned: preview the chosen mark and the same
@@ -130,7 +134,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
         inline.addView(example, exampleParams);
         content.addView(inline, new LinearLayout.LayoutParams(-1, -2));
 
-        new AlertDialog.Builder(host.getContext()).setTitle(name)
+        new AlertDialog.Builder(host.getContext(), provider).setTitle(name)
                 .setView(content)
                 .setMessage(LocaleController.getString(DESCRIPTIONS[badge]))
                 .setPositiveButton(LocaleController.getString(R.string.OK), null)
@@ -138,6 +142,10 @@ public final class UserBadgeSpan extends ReplacementSpan {
     }
 
     public static void showGallery(View host) {
+        showGallery(host, null);
+    }
+
+    public static void showGallery(View host, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
         if (host == null || host.getContext() == null) return;
         android.content.SharedPreferences prefs = host.getContext().getSharedPreferences("yumigram_config", 0);
         int selected = Math.max(0, Math.min(2, prefs.getInt("badgeMotion", 2)));
@@ -163,22 +171,22 @@ public final class UserBadgeSpan extends ReplacementSpan {
             title.setText(LocaleController.getString(TITLES[badgeId]));
             title.setTextSize(16);
             title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-            title.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+            title.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack, provider));
             labels.addView(title, new LinearLayout.LayoutParams(-1, -2));
             TextView description = new TextView(host.getContext());
             description.setText(LocaleController.getString(DESCRIPTIONS[badgeId]));
             description.setTextSize(13);
-            description.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextGray2));
+            description.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextGray2, provider));
             LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(-1, -2);
             descriptionParams.topMargin = AndroidUtilities.dp(3);
             labels.addView(description, descriptionParams);
             row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
             row.setContentDescription(title.getText() + ". " + description.getText());
-            row.setOnClickListener(v -> showInfo(host, badgeId));
+            row.setOnClickListener(v -> showInfo(host, badgeId, provider));
             content.addView(row, new LinearLayout.LayoutParams(-1, -2));
             if (badge < 3) {
                 View divider = new View(host.getContext());
-                divider.setBackgroundColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogLineProgress));
+                divider.setBackgroundColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogLineProgress, provider));
                 LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(1));
                 content.addView(divider, dividerParams);
             }
@@ -186,7 +194,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
         TextView motionTitle = new TextView(host.getContext());
         motionTitle.setText(LocaleController.getString(R.string.YumiBadgeMotionTitle));
         motionTitle.setTextSize(14);
-        motionTitle.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+        motionTitle.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack, provider));
         motionTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         motionTitle.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(2));
         content.addView(motionTitle, new LinearLayout.LayoutParams(-1, -2));
@@ -196,8 +204,16 @@ public final class UserBadgeSpan extends ReplacementSpan {
             RadioButton choice = new RadioButton(host.getContext());
             choice.setId(100 + i);
             choice.setText(LocaleController.getString(MOTION[i]));
-            choice.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
-            choice.setMinimumHeight(AndroidUtilities.dp(44));
+            choice.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack, provider));
+            choice.setMinimumHeight(AndroidUtilities.dp(provider instanceof org.telegram.ui.Components.yumior.YumiorControls ? 48 : 44));
+            if (provider instanceof org.telegram.ui.Components.yumior.YumiorControls) {
+                choice.setButtonTintList(new android.content.res.ColorStateList(
+                        new int[][] { new int[] {android.R.attr.state_checked}, new int[] {} },
+                        new int[] {
+                                org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogRadioBackgroundChecked, provider),
+                                org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogRadioBackground, provider)
+                        }));
+            }
             motionChoices.addView(choice, new RadioGroup.LayoutParams(-1, -2));
         }
         motionChoices.check(100 + selected);
@@ -218,7 +234,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
         content.addView(motionChoices, new LinearLayout.LayoutParams(-1, -2));
         // Message dialogs already measure and scroll this content under the
         // title and buttons; a nested fixed-height scroll view wastes space.
-        new AlertDialog.Builder(host.getContext()).setTitle(LocaleController.getString(TITLES[0]))
+        new AlertDialog.Builder(host.getContext(), provider).setTitle(LocaleController.getString(TITLES[0]))
                 .setView(content)
                 .setPositiveButton(LocaleController.getString(R.string.OK), null)
                 .show();

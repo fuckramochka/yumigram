@@ -33,6 +33,18 @@ assert 'Theme.dividerPaint' not in controls.read_text()
 text_cell=(base/'org/telegram/ui/Cells/TextCell.java').read_text()
 assert 'if (usesTideTextLayout()) {' in text_cell and 'YumiorRowLayout.plan(content' in text_cell
 assert 'this.valueText != null ? this.valueText : valueTextView.getText()' in text_cell
+assert 'tideWrappedValueView = new TextView(context);' in text_cell
+assert 'tideWrappedValueView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO)' in text_cell
+assert 'tideWrappedValueView.setClickable(false);' in text_cell
+assert 'tideWrappedValueView.setFocusable(false);' in text_cell
+assert 'tideWrappedValueView.setText(valueText)' in text_cell
+assert 'tideWrappedValueView.setMaxLines(TIDE_MAX_VALUE_LINES)' in text_cell
+assert 'tideWrappedValueView.length() != 0) tideWrappedValueView.setText(null)' in text_cell
+assert 'child == valueTextView && tideWrappedValueView != null' in text_cell
+assert 'tideWrappedValueView.setAlpha(valueTextView.getAlpha())' in text_cell
+assert 'if (tideWrappedValueView == null) return;' in text_cell
+assert 'return valueTextView;' in text_cell
+
 theme_real=(base/'org/telegram/ui/ActionBar/Theme.java').read_text()
 roles=base/'org/telegram/messenger/yumigram/style/ThemeRoles.java'
 keys=set(re.findall(r'Theme\.(key_\w+)', roles.read_text()+controls.read_text()))
@@ -89,14 +101,22 @@ public static void main(String[] x){
    YumiorRowLayout p=YumiorRowLayout.plan(w,t,v,gap,has);
    int width=Math.max(1,w);
    ok(p.titleWidth>=1&&p.titleWidth<=width&&p.valueWidth>=0&&p.valueWidth<=width);
-   if(!has){ok(!p.stackedValue&&p.titleWidth==width&&p.valueWidth==0);}
-   else if(!p.stackedValue){ok(p.titleWidth+p.valueWidth+gap<=width);}
+   if(!has){ok(!p.stackedValue&&!p.wrappedValue&&p.titleWidth==width&&p.valueWidth==0);}
+   else if(!p.stackedValue){ok(!p.wrappedValue&&p.titleWidth+p.valueWidth+gap<=width);}
    else ok(p.titleWidth==width);
+   ok(p.wrappedValue==(has&&v>width));
+   YumiorRowLayout explicit=YumiorRowLayout.plan(w,t,v,gap,has,true);
+   ok(explicit.wrappedValue==has);
+   ok(!has||explicit.stackedValue&&explicit.titleWidth==width&&explicit.valueWidth==width);
  }
  YumiorRowLayout narrow=YumiorRowLayout.plan(120,160,350,12,true);
- ok(narrow.stackedValue&&narrow.titleWidth==120&&narrow.valueWidth==120);
+ ok(narrow.stackedValue&&narrow.wrappedValue&&narrow.titleWidth==120&&narrow.valueWidth==120);
+ YumiorRowLayout stacked=YumiorRowLayout.plan(200,170,160,12,true);
+ ok(stacked.stackedValue&&!stacked.wrappedValue&&stacked.titleWidth==200&&stacked.valueWidth==160);
+ YumiorRowLayout paragraph=YumiorRowLayout.plan(200,30,40,12,true,true);
+ ok(paragraph.stackedValue&&paragraph.wrappedValue&&paragraph.titleWidth==200&&paragraph.valueWidth==200);
  YumiorRowLayout wide=YumiorRowLayout.plan(500,160,120,12,true);
- ok(!wide.stackedValue&&wide.titleWidth==368&&wide.valueWidth==120);
+ ok(!wide.stackedValue&&!wide.wrappedValue&&wide.titleWidth==368&&wide.valueWidth==120);
  System.out.println("PASS Yumior controls: "+n+" assertions for scoped fallback, private divider, live generation, contrast and responsive row widths");
 }}
 ''')

@@ -10,7 +10,7 @@ src=src[start:]
 anchor=("        final boolean spacesAccountMismatch =" if "        final boolean spacesAccountMismatch =" in src else "        if (backup.hasSpaces && !YumiSettingsRegistry.spaceOwnerMatchesCurrent(backup))")
 i=src.index(anchor)
 j=src.index('        if (changes.length() == 0)',i)
-k=src.index('        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())\n                .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())',j)
+k=src.index('        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())\n                .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())',j)
 left=src[i:j]
 # Unrelated preview providers are modeled as the incoming change count.
 left=left.split('        if (backup.hasBadgeMotion')[0]
@@ -19,8 +19,10 @@ t='''
  public class CASE {
   static class R { static class string { static final int YumiBackupNoChanges=1,YumiBackupSpacesAccountMismatch=2,YumiBackupPreview=3,OK=4; } }
   static String getString(int k){return "label"+k;}
+  static final Object TIDE_PROVIDER=new Object();
+  static Object tideProvider(){return TIDE_PROVIDER;}
   static Object getParentActivity(){return null;}
-  static class AlertDialog {static class Builder {String message; Builder(Object x){} Builder setTitle(String s){return this;} Builder setMessage(String s){message=s;return this;} Builder setPositiveButton(String s,Object x){return this;} String create(){return message;} }}
+  static class AlertDialog {static class Builder {String message; Builder(Object x){} Builder(Object x,Object provider){if(provider!=TIDE_PROVIDER)throw new AssertionError("wrong scoped provider");} Builder setTitle(String s){return this;} Builder setMessage(String s){message=s;return this;} Builder setPositiveButton(String s,Object x){return this;} String create(){return message;} }}
   static String shown; static boolean canApply;
   static void showDialog(String s){shown=s;}
   record Data(boolean hasSpaces,boolean owner) {}

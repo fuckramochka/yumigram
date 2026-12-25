@@ -39,6 +39,9 @@ public class YumiWheelPickerDialog extends BottomSheet {
         void onSelected(int index, String value);
     }
 
+    private final Theme.ResourcesProvider tideProvider;
+    private final boolean tide;
+    private final int rowHeightDp;
     private final List<String> items;
     private int selectedIndex;
     private final OnItemSelectedListener listener;
@@ -54,7 +57,19 @@ public class YumiWheelPickerDialog extends BottomSheet {
             int initialIndex,
             OnItemSelectedListener listener
     ) {
-        super(context, false);
+        this(context, title, items, initialIndex, null, listener);
+    }
+
+    public YumiWheelPickerDialog(Context context, String title, List<String> items,
+                                 int initialIndex, Theme.ResourcesProvider provider, OnItemSelectedListener listener) {
+        super(context, false, provider);
+        tideProvider = provider;
+        tide = provider instanceof org.telegram.ui.Components.yumior.YumiorControls;
+        final int accent = Theme.getColor(tide ? Theme.key_dialogTextBlue2 : Theme.key_featuredStickers_addButton, provider);
+        rowHeightDp = tide ? Math.max(48, Math.min(112,
+                Math.round(56 * context.getResources().getConfiguration().fontScale))) : 46;
+        final int viewportDp = tide ? rowHeightDp * 3 : 174;
+        final int paddingDp = (viewportDp - rowHeightDp) / 2;
         this.items = items;
         this.selectedIndex = Math.max(0, Math.min(initialIndex, items.size() - 1));
         this.listener = listener;
@@ -62,22 +77,22 @@ public class YumiWheelPickerDialog extends BottomSheet {
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, dp(12), 0, dp(16));
-        root.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground));
+        root.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground, tideProvider));
 
         // Drag pill handle
         View pill = new View(context);
         GradientDrawable pillBg = new GradientDrawable();
         pillBg.setCornerRadius(dp(3));
-        pillBg.setColor(Theme.getColor(Theme.key_sheet_scrollUp));
+        pillBg.setColor(Theme.getColor(Theme.key_sheet_scrollUp, tideProvider));
         pill.setBackground(pillBg);
         root.addView(pill, LayoutHelper.createLinear(36, 4, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 12));
 
         // Header Title
         TextView titleView = new TextView(context);
         titleView.setText(title);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
+        titleView.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 19);
         titleView.setTypeface(AndroidUtilities.bold());
-        titleView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        titleView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, tideProvider));
         titleView.setGravity(Gravity.CENTER);
         root.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 16));
 
@@ -88,17 +103,17 @@ public class YumiWheelPickerDialog extends BottomSheet {
         View selectionBar = new View(context);
         GradientDrawable barBg = new GradientDrawable();
         barBg.setCornerRadius(dp(12));
-        barBg.setColor(Theme.getColor(Theme.key_featuredStickers_addButton) & 0x1FFFFFFF);
-        barBg.setStroke(dp(1), Theme.getColor(Theme.key_featuredStickers_addButton));
+        barBg.setColor(tide ? Theme.multAlpha(accent, .12f) : accent & 0x1FFFFFFF);
+        barBg.setStroke(dp(1), accent);
         selectionBar.setBackground(barBg);
-        wheelContainer.addView(selectionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 46, Gravity.CENTER, 20, 0, 20, 0));
+        wheelContainer.addView(selectionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, rowHeightDp, Gravity.CENTER, 20, 0, 20, 0));
 
         // Recycler List
         recyclerView = new RecyclerView(context);
         layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false);
         recyclerView.setLayoutManager(layoutManager);
         recyclerView.setClipToPadding(false);
-        recyclerView.setPadding(0, dp(64), 0, dp(64));
+        recyclerView.setPadding(0, dp(paddingDp), 0, dp(paddingDp));
 
         LinearSnapHelper snapHelper = new LinearSnapHelper();
         snapHelper.attachToRecyclerView(recyclerView);
@@ -127,22 +142,23 @@ public class YumiWheelPickerDialog extends BottomSheet {
             }
         });
 
-        wheelContainer.addView(recyclerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 174));
-        root.addView(wheelContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 174, 0, 0, 0, 16));
+        wheelContainer.addView(recyclerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, viewportDp));
+        root.addView(wheelContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, viewportDp, 0, 0, 0, 16));
 
         // Confirm Button
         TextView confirmButton = new TextView(context);
         confirmButton.setText(YumiLocale.getString(R.string.OK));
-        confirmButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        confirmButton.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 15);
         confirmButton.setTypeface(AndroidUtilities.bold());
-        confirmButton.setTextColor(Color.WHITE);
+        confirmButton.setTextColor(tide ? org.telegram.ui.Components.yumior.YumiorTokens.ensure(Color.WHITE, accent, 4.5) : Color.WHITE);
         confirmButton.setGravity(Gravity.CENTER);
 
         GradientDrawable btnBg = new GradientDrawable();
         btnBg.setCornerRadius(dp(10));
-        btnBg.setColor(Theme.getColor(Theme.key_featuredStickers_addButton));
+        btnBg.setColor(accent);
         confirmButton.setBackground(btnBg);
         confirmButton.setPadding(0, dp(12), 0, dp(12));
+        if (tide) confirmButton.setMinimumHeight(dp(48));
 
         confirmButton.setOnClickListener(v -> {
             if (listener != null && selectedIndex >= 0 && selectedIndex < items.size()) {
@@ -172,9 +188,10 @@ public class YumiWheelPickerDialog extends BottomSheet {
             float maxDist = dp(75);
             float factor = Math.max(0.0f, Math.min(1.0f, dist / maxDist));
 
-            float scale = 1.0f - (factor * 0.18f); // 1.0 -> 0.82
-            float alpha = 1.0f - (factor * 0.55f); // 1.0 -> 0.45
+            float scale = tide ? 1f : 1.0f - (factor * 0.18f); // 1.0 -> 0.82
+            float alpha = tide ? 1f : 1.0f - (factor * 0.55f); // 1.0 -> 0.45
 
+            if (tide) child.setSelected(layoutManager.getPosition(child) == selectedIndex);
             child.setScaleX(scale);
             child.setScaleY(scale);
             child.setAlpha(alpha);
@@ -187,12 +204,24 @@ public class YumiWheelPickerDialog extends BottomSheet {
         @Override
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             FrameLayout frame = new FrameLayout(parent.getContext());
-            frame.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, dp(46)));
+            if (tide) {
+                frame.setFocusable(true);
+                frame.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                    @Override public void onInitializeAccessibilityNodeInfo(View host,
+                            android.view.accessibility.AccessibilityNodeInfo info) {
+                        super.onInitializeAccessibilityNodeInfo(host, info);
+                        info.setClassName(android.widget.RadioButton.class.getName());
+                        info.setCheckable(true);
+                        info.setChecked(host.isSelected());
+                    }
+                });
+            }
+            frame.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, dp(rowHeightDp)));
 
             TextView text = new TextView(parent.getContext());
-            text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            text.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 16);
             text.setGravity(Gravity.CENTER);
-            text.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+            text.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, tideProvider));
             text.setTypeface(AndroidUtilities.bold());
             frame.addView(text, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -202,6 +231,11 @@ public class YumiWheelPickerDialog extends BottomSheet {
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
             holder.textView.setText(items.get(position));
+            if (tide) {
+                holder.itemView.setSelected(position == selectedIndex);
+                holder.itemView.setContentDescription(items.get(position));
+                holder.textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            }
             holder.itemView.setOnClickListener(v -> {
                 selectedIndex = position;
                 recyclerView.smoothScrollToPosition(position);

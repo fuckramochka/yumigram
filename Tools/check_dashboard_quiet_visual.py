@@ -68,6 +68,12 @@ for source in (
 for route in ("void openDashboardUpdate()", "void openStylePreview(", "void openThemeSettings()"):
     body = method(owner, route)
     assert body.index("isSettingsAccountCurrent()") < body.index("presentFragment("), route
+assert "YumiorHeaderContinuity.install(simpleActionBar, getResourceProvider());" in owner
+assert "return YumiorPageDecoration.providerFor(listView, getResourceProvider());" in owner
+assert "UserBadgeSpan.showGallery(host, tideProvider())" in owner
+assert "UserBadgeSpan.showGallery(view, tideProvider())" in owner
+assert "new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())" not in owner
+assert "new AlertDialog.Builder(getContext())" not in now
 assert ".whiteSectionStart(" not in owner and ".whiteSectionEnd(" not in owner
 assert "setCurrent(" not in method(now, "private void addAppearance()")
 assert "removeAllViews" not in method(now, "@Override public void updateColors()")
@@ -92,13 +98,33 @@ if len(sys.argv) > 2:
         "private boolean canPollReleaseStatus()", "void stopReleaseStatusPolling()",
         "void updateReleaseStatusPolling(", "@Override protected void onVisibilityChanged(",
         "@Override protected void onWindowVisibilityChanged(",
-        "private void bindReleaseStatus()", "private void bindNowPlaying()",
+        "private void bindReleaseStatus()",
         "private void setNowPlayingCover(", "private void toggleNowPlaying()",
         "boolean toggleFavorite(", "boolean isFavorite(", "boolean hasCustomPreferences()",
         "void resetPreferences()", "boolean matchesPreferences(", "private void editSlot()",
         "private void choose(",
     ):
-        assert method(before, signature) == method(now, signature), signature
+        before_method = method(before, signature)
+        now_method = method(now, signature)
+        if "owner.tideProvider()" not in before_method:
+            now_method = now_method.replace("new AlertDialog.Builder(getContext(), owner.tideProvider())",
+                                            "new AlertDialog.Builder(getContext())")
+        assert before_method == now_method, signature
+    # T3 adds exact bound track identity assignments only; the established
+    # player binder's remaining presentation and state behavior must match.
+    binder = method(now, "private void bindNowPlaying()")
+    assert "            nowPlayingBoundTrack = null;\n            nowPlayingSeekTrack = null;\n" in binder
+    assert "        nowPlayingBoundTrack = track;\n" in binder
+    old_binder = method(before, "private void bindNowPlaying()")
+    if "nowPlayingBoundTrack" not in old_binder:
+        binder = binder.replace("            nowPlayingBoundTrack = null;\n            nowPlayingSeekTrack = null;\n", "").replace(
+            "        // Invalidate the original drag even if the playlist later cycles\n"
+            "        // back to precisely the same MessageObject before touch release.\n"
+            "        // Keep the tracking flag until release so remaining touch moves\n"
+            "        // cannot be mistaken for direct accessibility/keyboard actions.\n"
+            "        if (nowPlayingSeeking && nowPlayingBoundTrack != track) nowPlayingSeekTrack = null;\n"
+            "        nowPlayingBoundTrack = track;\n", "")
+    assert binder == old_binder
     def drag_actions(source):
         start = source.index("            tile.setOnLongClickListener")
         end = source.index("            LayoutParams lp = stacked", start)
@@ -116,7 +142,14 @@ if len(sys.argv) > 2:
             "@Override public void onPause()", "private void confirmResetSection(",
             "private void updateSettingsList()",
         ):
-            assert method(old_owner, signature) == method(owner, signature), signature
+            old_method = method(old_owner, signature)
+            new_method = method(owner, signature)
+            if "tideProvider()" not in old_method:
+                new_method = new_method.replace("Builder(getParentActivity(), tideProvider())",
+                                                "Builder(getParentActivity())").replace(
+                    "UserBadgeSpan.showGallery(host, tideProvider())", "UserBadgeSpan.showGallery(host)").replace(
+                    "UserBadgeSpan.showGallery(view, tideProvider())", "UserBadgeSpan.showGallery(view)")
+            assert old_method == new_method, signature
 
 # Compile and exercise the precise production reflow functions, not a Python
 # duplicate. Widths are dp, fontScale includes Android and Yumi profile scale.

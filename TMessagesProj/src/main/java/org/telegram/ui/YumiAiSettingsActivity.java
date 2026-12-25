@@ -350,7 +350,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                     }
                     YumiLocalAiManager.LocalModelInfo model = YumiLocalAiManager.getModelInfo(YumiConfig.getAiLocalModelId());
                     if (!YumiLocalAiManager.isModelDownloaded(model.id)) {
-                        new AlertDialog.Builder(getParentActivity())
+                        new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                                 .setTitle(YumiLocale.getString(R.string.YumiAiSwitchLocalRequiresDownloadTitle))
                                 .setMessage(String.format(YumiLocale.getString(R.string.YumiAiSwitchLocalRequiresDownloadMessage), model.name, model.size))
                                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
@@ -401,7 +401,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     private void showApiKeySheet() {
         if (getParentActivity() == null) return;
-        new YumiApiKeyBottomSheet(getParentActivity(), YumiConfig.getAiApiKey(), key -> {
+        new YumiApiKeyBottomSheet(getParentActivity(), YumiConfig.getAiApiKey(), tideDialogProvider(), key -> {
             updateList();
             if (!TextUtils.isEmpty(key)) {
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip,
@@ -417,7 +417,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         int initialIndex = Math.max(0, models.indexOf(current));
 
         String title = YumiLocale.getString(isPrimary ? R.string.YumiAiSelectPrimaryModel : R.string.YumiAiSelectFallbackModel);
-        new YumiWheelPickerDialog(getParentActivity(), title, models, initialIndex, (index, value) -> {
+        new YumiWheelPickerDialog(getParentActivity(), title, models, initialIndex, tideDialogProvider(), (index, value) -> {
             if (isPrimary) {
                 setAiModelWithHistory(R.string.YumiAiSelectPrimaryModel,
                         YumiConfig.getAiPrimaryModel(), value, YumiConfig::setAiPrimaryModel);
@@ -445,11 +445,11 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             }
         }
 
-        new YumiWheelPickerDialog(getParentActivity(), YumiLocale.getString(R.string.YumiAiSelectLocalModel), names, initialIndex, (index, value) -> {
+        new YumiWheelPickerDialog(getParentActivity(), YumiLocale.getString(R.string.YumiAiSelectLocalModel), names, initialIndex, tideDialogProvider(), (index, value) -> {
             if (index >= 0 && index < list.size()) {
                 YumiLocalAiManager.LocalModelInfo selected = list.get(index);
                 if (!YumiLocalAiManager.isModelDownloaded(selected.id)) {
-                    new AlertDialog.Builder(getParentActivity())
+                    new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                             .setTitle(YumiLocale.getString(R.string.YumiAiSwitchLocalRequiresDownloadTitle))
                             .setMessage(String.format(YumiLocale.getString(R.string.YumiAiSwitchLocalRequiresDownloadMessage), selected.name, selected.size))
                             .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
@@ -491,7 +491,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                 updateList();
                 return;
             }
-            new AlertDialog.Builder(getParentActivity())
+            new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                     .setTitle(YumiLocale.getString(R.string.YumiAiDeleteLocalModelTitle))
                     .setMessage(String.format(YumiLocale.getString(R.string.YumiAiDeleteLocalModelMessage), info.name, info.size))
                     .setNegativeButton(YumiLocale.getString(R.string.YumiAiDeleteLocalModelCancel), null)

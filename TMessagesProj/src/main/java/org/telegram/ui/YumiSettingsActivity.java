@@ -29,6 +29,8 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.Components.yumior.YumiorPageDecoration;
+import org.telegram.ui.Components.yumior.YumiorHeaderContinuity;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
 import java.util.ArrayList;
@@ -156,6 +158,16 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 org.telegram.messenger.NotificationCenter.pluginSettingsUnregistered);
         loadMissingPluginSettings();
         return fragmentView;
+    }
+
+    @Override
+    protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        YumiorHeaderContinuity.install(simpleActionBar, getResourceProvider());
+    }
+
+    Theme.ResourcesProvider tideProvider() {
+        return YumiorPageDecoration.providerFor(listView, getResourceProvider());
     }
 
     @Override
@@ -442,12 +454,12 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (badgeMotionChanged) appendBadgeMotionResetPreview(preview);
         if (equalizerCurveChanged) preview.append(getString(R.string.YumiResetEqualizerChange)).append('\n');
         if (changes.isEmpty() && profiles.isEmpty() && !dashboardChanged && !dockChanged && !spacesChanged && !badgeMotionChanged && !equalizerCurveChanged) {
-            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                     .setTitle(getString(R.string.YumiResetSection)).setMessage(getString(R.string.YumiResetNoChanges))
                     .setPositiveButton(getString(R.string.OK), null).create());
             return;
         }
-        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                 .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview.toString())
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .setPositiveButton(getString(R.string.Reset), (dialog, which) -> {
@@ -511,7 +523,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             case 1 -> presentFragment(new YumiAiSettingsActivity());
             case 2 -> presentFragment(new YumiInterfaceSettingsActivity());
             case 3 -> presentFragment(new YumiPlayerSettingsActivity());
-            case 4 -> com.exteragram.messenger.badges.UserBadgeSpan.showGallery(host);
+            case 4 -> com.exteragram.messenger.badges.UserBadgeSpan.showGallery(host, tideProvider());
             case 5 -> presentFragment(new PluginsActivity());
         }
     }
@@ -597,7 +609,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 showHistory();
                 break;
             case ID_RESET:
-                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                         .setTitle(getString(R.string.YumiResetAll))
                         .setMessage(getString(R.string.YumiResetConfirm))
                         .setNegativeButton(getString(R.string.Cancel), null)
@@ -619,13 +631,13 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                             if (org.telegram.messenger.yumigram.player.YumiPlayerController.hasSavedCurve())
                                 preview.append(getString(R.string.YumiResetEqualizerChange)).append('\n');
                             if (preview.length() == 0) {
-                                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                                         .setTitle(getString(R.string.YumiResetAll))
                                         .setMessage(getString(R.string.YumiResetNoChanges))
                                         .setPositiveButton(getString(R.string.OK), null).create());
                                 return;
                             }
-                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                                     .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview.toString())
                                     .setNegativeButton(getString(R.string.Cancel), null)
                                     .setPositiveButton(getString(R.string.Reset), (confirm, button) -> {
@@ -642,7 +654,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 presentFragment(new YumiDiagnosticsActivity());
                 break;
             case ID_BACKUPS:
-                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                         .setTitle(getString(R.string.YumiStorageBackup))
                         .setMessage(getString(R.string.YumiBackupDescription))
                         .setItems(new String[]{getString(R.string.YumiBackupExport), getString(R.string.YumiBackupImport)}, (d, index) -> {
@@ -660,7 +672,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 presentFragment(new YumiInterfaceSettingsActivity(settingsQuery));
                 break;
             case ID_BADGES:
-                com.exteragram.messenger.badges.UserBadgeSpan.showGallery(view);
+                com.exteragram.messenger.badges.UserBadgeSpan.showGallery(view, tideProvider());
                 break;
             case ID_MENU_PLAYER:
             {
@@ -683,7 +695,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 presentFragment(new PluginsActivity());
                 break;
             case ID_EXTERAGRAM_ATTRIBUTION:
-                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                         .setTitle("Yumigram " + YumiUpdateManager.CURRENT_VERSION)
                         .setItems(new String[]{getString(R.string.YumiExteraGramAttribution), "GitHub", "GPL-2.0"},
                                 (d, index) -> Browser.openUrl(getParentActivity(), index == 0
@@ -751,7 +763,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         java.util.List<String> rows = YumiSettingsRegistry.recentChanges();
         java.util.List<String> namedRows = YumiSettingsRegistry.recentNamedChanges();
         if (rows.isEmpty() && namedRows.isEmpty()) {
-            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                     .setTitle(getString(R.string.YumiSettingsHistory)).setMessage(getString(R.string.YumiHistoryEmpty))
                     .setPositiveButton(getString(R.string.OK), null).create());
             return;
@@ -777,7 +789,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         displayRows.sort((first, second) -> Long.compare(Long.parseLong(second[0]), Long.parseLong(first[0])));
         String[] labels = new String[displayRows.size()];
         for (int i = 0; i < displayRows.size(); i++) labels[i] = displayRows.get(i)[1];
-        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                 .setTitle(getString(R.string.YumiSettingsHistory)).setItems(labels, (d, index) -> {
                     if (index < 0 || index >= displayRows.size()) return;
                     String key = displayRows.get(index)[2];
@@ -823,7 +835,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 || title == R.string.YumiAiSelectPrimaryModel || title == R.string.YumiAiSelectFallbackModel) {
             openTarget("ai", title, "");
         } else {
-            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                     .setTitle(getString(R.string.YumiSettingsHistory))
                     .setMessage(details)
                     .setPositiveButton(getString(R.string.OK), null).create());
@@ -878,7 +890,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 final boolean success = saved;
                 org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
                     if (isPaused()) return;
-                    if (success) showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                    if (success) showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                             .setMessage(getString(R.string.YumiBackupExported)).setPositiveButton(getString(R.string.OK), null).create());
                     else showBackupError();
                 });
@@ -912,12 +924,12 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     }
 
     private void showBackupError() {
-        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                 .setTitle(getString(R.string.YumiBackupInvalid)).setPositiveButton(getString(R.string.OK), null).create());
     }
 
     void showSettingsAccountChanged() {
-        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                 .setMessage(getString(R.string.YumiSettingsAccountChanged))
                 .setPositiveButton(getString(R.string.OK), null).create());
     }
@@ -975,14 +987,14 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             String message = getString(R.string.YumiBackupNoChanges);
             if (spacesAccountMismatch)
                 message += "\n\n" + getString(R.string.YumiBackupSpacesAccountMismatch);
-            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                     .setTitle(getString(R.string.YumiBackupPreview)).setMessage(message)
                     .setPositiveButton(getString(R.string.OK), null).create());
             return;
         }
         if (spacesAccountMismatch)
             changes.append(getString(R.string.YumiBackupSpacesAccountMismatch)).append('\n');
-        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                 .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .setPositiveButton(getString(R.string.YumiBackupApply), (d, which) -> {
@@ -990,7 +1002,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     YumiSettingsRegistry.applyBackup(backup);
                     if (dashboard != null) dashboard.refresh();
                     updateSettingsList();
-                    showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                    showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                             .setMessage(getString(R.string.YumiBackupApplied)).setPositiveButton(getString(R.string.OK), null).create());
                 }).create());
     }
@@ -1023,13 +1035,13 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     getString(favorite ? R.string.YumiFavoriteRemoveAction : R.string.YumiFavoriteAddAction),
                     getString(R.string.YumiResetThisSetting)
             };
-            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                     .setTitle(getString(entry.title))
                     .setItems(actions, (dialog, action) -> {
                         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
                         if (action == 0) {
                             boolean added = dashboard.toggleFavorite(entry.key);
-                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                                     .setMessage(YumiLocale.formatString(added ? "YumiFavoriteAdded" : "YumiFavoriteRemoved",
                                             added ? R.string.YumiFavoriteAdded : R.string.YumiFavoriteRemoved, getString(entry.title)))
                                     .setPositiveButton(getString(R.string.OK), null).create());
@@ -1039,7 +1051,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                         boolean before = Boolean.TRUE.equals(YumiSettingsRegistry.getBoolean(entry.key));
                         boolean after = YumiSettingsRegistry.defaultValue(entry.key);
                         if (before == after) {
-                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                                     .setTitle(getString(R.string.YumiResetThisSetting))
                                     .setMessage(getString(R.string.YumiResetNoChanges))
                                     .setPositiveButton(getString(R.string.OK), null).create());
@@ -1047,7 +1059,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                         }
                         String preview = getString(entry.title) + "\n" + getString(before ? R.string.YumiOn : R.string.YumiOff)
                                 + " → " + getString(after ? R.string.YumiOn : R.string.YumiOff);
-                        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                                 .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview)
                                 .setNegativeButton(getString(R.string.Cancel), null)
                                 .setPositiveButton(getString(R.string.Reset), (confirm, which) -> {
