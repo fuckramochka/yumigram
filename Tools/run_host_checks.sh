@@ -95,6 +95,11 @@ python3 Tools/standard-tests/check_waveform_settled_path.py .
 python3 Tools/standard-tests/check_picker_null_album_list_mode.py
 python3 Tools/check_animated_text_reset.py
 python3 Tools/check_localmarks_warm_cache.py
+# O12: storyboard handle, native picker token, cache generation and waveform timer.
+python3 Tools/standard-tests/check_storyboard_file_close.py .
+python3 Tools/standard-tests/check_picker_search_result_token.py .
+python3 Tools/check_wallpaper_thumb_cache_generation.py
+python3 Tools/standard-tests/check_waveform_clear_timer.py .
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py

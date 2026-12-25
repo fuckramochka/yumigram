@@ -33,6 +33,7 @@ public class ChatThemeController extends BaseController {
     public static volatile DispatchQueue2 chatThemeQueue = new DispatchQueue2("chatThemeQueue");
 
     private final HashMap<Long, Bitmap> themeIdWallpaperThumbMap = new HashMap<>();
+    private long wallpaperThumbCacheGeneration;
     private List<EmojiThemes> allChatThemes;
     private volatile long themesHash;
     private volatile long lastReloadTimeMs;
@@ -395,6 +396,7 @@ public class ChatThemeController extends BaseController {
     }
 
     public void preloadAllWallpaperThumbs(boolean isDark) {
+        final long generation = wallpaperThumbCacheGeneration;
         for (EmojiThemes chatTheme : allChatThemes) {
             long themeId = chatTheme.getThemeId(isDark ? 1 : 0);
             if (themeId == 0) {
@@ -404,7 +406,7 @@ public class ChatThemeController extends BaseController {
                 continue;
             }
             chatTheme.loadWallpaperThumb(isDark ? 1 : 0, result -> {
-                if (result != null) {
+                if (result != null && generation == wallpaperThumbCacheGeneration) {
                     themeIdWallpaperThumbMap.put(result.first, result.second);
                 }
             });
@@ -413,6 +415,7 @@ public class ChatThemeController extends BaseController {
 
 
     public void clearWallpaperThumbImages() {
+        ++wallpaperThumbCacheGeneration;
         themeIdWallpaperThumbMap.clear();
     }
 

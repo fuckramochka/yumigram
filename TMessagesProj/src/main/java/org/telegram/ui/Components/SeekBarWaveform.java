@@ -59,7 +59,6 @@ public class SeekBarWaveform {
     private int selectedColor;
     private float alpha = 1f;
 
-    private float clearProgress = 1f;
     private boolean isUnread;
     private AnimatedFloat appearFloat = new AnimatedFloat(125, 600, CubicBezierInterpolator.EASE_OUT_QUINT);
 
@@ -225,12 +224,6 @@ public class SeekBarWaveform {
             return;
         }
         this.progress = isUnread ? 1f : progress;
-        int currentThumbX = isUnread ? width : thumbX;
-        if (animated && currentThumbX != 0 && progress == 0) {
-            clearProgress = 0f;
-        } else if (!animated) {
-            clearProgress = 1f;
-        }
         thumbX = (int) Math.ceil(width * progress);
         if (thumbX < 0) {
             thumbX = 0;
@@ -358,15 +351,6 @@ public class SeekBarWaveform {
         if (totalBarsCount <= 0.1f) {
             return;
         }
-        if (clearProgress != 1f) {
-            clearProgress += 16 / 150f;
-            if (clearProgress > 1f) {
-                clearProgress = 1f;
-            } else {
-                parentView.invalidate();
-            }
-        }
-
         float appearProgress = appearFloat.set(1f);
 
         final boolean reverse = delegate != null && delegate.reverseWaveform();

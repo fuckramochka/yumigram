@@ -143,6 +143,8 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     private String nextImagesSearchOffset;
     private int imageReqId;
     private int lastSearchToken;
+    private boolean searchResultsDestroyed;
+    private boolean imageSearchDebouncing;
     private boolean allowCaption;
     private boolean searchingUser;
     private String lastSearchImageString;
@@ -476,6 +478,9 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
 
     @Override
     public void onFragmentDestroy() {
+        // A response may already be posted to the UI even after request cancellation.
+        searchResultsDestroyed = true;
+        lastSearchToken++;
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.closeChats);
         if (imageReqId != 0) {
             ConnectionsManager.getInstance(currentAccount).cancelRequest(imageReqId, true);
@@ -567,7 +572,10 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
 
                 @Override
                 public void onTextChanged(EditText editText) {
-                    if (editText.getText().length() == 0) {
+                    // Retire results for the previous text now, before the next search debounce.
+                    lastSearchToken++;
+                    imageSearchDebouncing = editText.getText().length() != 0;
+                    if (!imageSearchDebouncing) {
                         searchResult.clear();
                         searchResultKeys.clear();
                         lastSearchString = null;
@@ -977,7 +985,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                     if (visibleItemCount > 0) {
                         int totalItemCount = layoutManager.getItemCount();
                         if (firstVisibleItem + visibleItemCount > totalItemCount - 2 && !searching) {
-                            if (!imageSearchEndReached) {
+                            if (!imageSearchEndReached && isCurrentImageSearch(lastSearchString)) {
                                 searchImages(type == 1, lastSearchString, nextImagesSearchOffset, true);
                             }
                         }
@@ -1378,10 +1386,17 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         saveRecentSearch();
     }
 
+    private boolean isCurrentImageSearch(String query) {
+        return !searchResultsDestroyed && !imageSearchDebouncing && !TextUtils.isEmpty(query)
+                && searchItem != null && searchItem.getSearchField() != null
+                && TextUtils.equals(query, searchItem.getSearchField().getText());
+    }
+
     private void processSearch(EditText editText) {
-        if (editText.getText().length() == 0) {
+        if (searchResultsDestroyed || editText.getText().length() == 0) {
             return;
         }
+        imageSearchDebouncing = false;
         String text = editText.getText().toString();
         searchResult.clear();
         searchResultKeys.clear();
@@ -1631,13 +1646,18 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                     MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, true, true);
                     String str = lastSearchImageString;
                     lastSearchImageString = null;
-                    searchImages(gif, str, "", false);
+                    if (isCurrentImageSearch(str)) {
+                        searchImages(gif, str, "", false);
+                    }
                 });
             }
         });
     }
 
     private void searchImages(boolean gif, final String query, final String offset, boolean searchUser) {
+        if (searchResultsDestroyed) {
+            return;
+        }
         if (searching) {
             searching = false;
             if (imageReqId != 0) {
@@ -1676,10 +1696,10 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
 
         final int token = ++lastSearchToken;
         imageReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            addToRecentSearches(query);
-            if (token != lastSearchToken) {
+            if (searchResultsDestroyed || token != lastSearchToken) {
                 return;
             }
+            addToRecentSearches(query);
             int addedCount = 0;
             int oldCount = searchResult.size();
             if (response != null) {
