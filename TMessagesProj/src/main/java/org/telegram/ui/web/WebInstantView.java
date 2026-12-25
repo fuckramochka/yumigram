@@ -169,7 +169,7 @@ public class WebInstantView {
                     if (photo.w <= 0 || photo.h <= 0) {
                         final BitmapFactory.Options opts = new BitmapFactory.Options();
                         opts.inJustDecodeBounds = true;
-                        BitmapFactory.decodeStream(entry.getInputStream(), null, opts);
+                        decodeArchiveRaster(entry, opts);
 
                         if (photo.w == 0 && photo.h == 0) {
                             photo.w = opts.outWidth;
@@ -187,7 +187,7 @@ public class WebInstantView {
                             receivedSize.run();
                         }
                     }
-                    bitmap = BitmapFactory.decodeStream(entry.getInputStream());
+                    bitmap = decodeArchiveRaster(entry, null);
                 }
                 imageReceiver.setImageBitmap(bitmap);
                 return;
@@ -245,6 +245,21 @@ public class WebInstantView {
             })).execute(photo.url);
         } catch (Exception e) {
             FileLog.e(e);
+        }
+    }
+
+    private static Bitmap decodeArchiveRaster(MHTML.Entry entry, BitmapFactory.Options options) throws IOException {
+        final InputStream input = entry.getInputStream();
+        try {
+            return options == null ? BitmapFactory.decodeStream(input) : BitmapFactory.decodeStream(input, null, options);
+        } finally {
+            if (input != null) {
+                try {
+                    input.close();
+                } catch (Exception closeError) {
+                    FileLog.e(closeError);
+                }
+            }
         }
     }
 

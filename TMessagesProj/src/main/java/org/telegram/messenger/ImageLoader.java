@@ -803,11 +803,14 @@ public class ImageLoader {
                     }
                 }
                 FileOutputStream stream = new FileOutputStream(thumbFile);
-                originalBitmap.compress(Bitmap.CompressFormat.JPEG, info.big ? 83 : 60, stream);
                 try {
-                    stream.close();
-                } catch (Exception e) {
-                    FileLog.e(e);
+                    originalBitmap.compress(Bitmap.CompressFormat.JPEG, info.big ? 83 : 60, stream);
+                } finally {
+                    try {
+                        stream.close();
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
                 }
                 final BitmapDrawable bitmapDrawable = new BitmapDrawable(originalBitmap);
                 final ArrayList<ImageReceiver> finalImageReceiverArray = new ArrayList<>(info.imageReceiverArray);
@@ -840,7 +843,9 @@ public class ImageLoader {
         if (file == null) {
             return "";
         }
-        try (GZIPInputStream gis = new GZIPInputStream(new FileInputStream(file)); BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(gis, "UTF-8"))) {
+        try (FileInputStream input = new FileInputStream(file);
+             GZIPInputStream gis = new GZIPInputStream(input);
+             BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(gis, "UTF-8"))) {
             String line;
             while ((line = bufferedReader.readLine()) != null) {
                 outStr.append(line);
@@ -4224,12 +4229,12 @@ public class ImageLoader {
 //        if (compressFormat == Bitmap.CompressFormat.JPEG && progressive && BuildVars.DEBUG_VERSION) {
 //            photoSize.size = Utilities.saveProgressiveJpeg(scaledBitmap, scaledBitmap.getWidth(), scaledBitmap.getHeight(), scaledBitmap.getRowBytes(), quality, cacheFile.getAbsolutePath());
 //        } else {
-        FileOutputStream stream = new FileOutputStream(cacheFile);
-        scaledBitmap.compress(compressFormat, quality, stream);
-        if (!cache) {
-            photoSize.size = (int) stream.getChannel().size();
+        try (FileOutputStream stream = new FileOutputStream(cacheFile)) {
+            scaledBitmap.compress(compressFormat, quality, stream);
+            if (!cache) {
+                photoSize.size = (int) stream.getChannel().size();
+            }
         }
-        stream.close();
         // }
         if (cache) {
             ByteArrayOutputStream stream2 = new ByteArrayOutputStream();

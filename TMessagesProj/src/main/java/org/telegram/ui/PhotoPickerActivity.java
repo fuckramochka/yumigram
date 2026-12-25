@@ -1637,21 +1637,34 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         searchingUser = true;
         TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
         req.username = gif ? MessagesController.getInstance(currentAccount).gifSearchBot : MessagesController.getInstance(currentAccount).imageSearchBot;
-        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-            if (response != null) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
-                    MessagesController.getInstance(currentAccount).putUsers(res.users, false);
-                    MessagesController.getInstance(currentAccount).putChats(res.chats, false);
-                    MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, true, true);
-                    String str = lastSearchImageString;
-                    lastSearchImageString = null;
-                    if (isCurrentImageSearch(str)) {
-                        searchImages(gif, str, "", false);
-                    }
-                });
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (response instanceof TLRPC.TL_contacts_resolvedPeer) {
+                TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
+                MessagesController.getInstance(currentAccount).putUsers(res.users, false);
+                MessagesController.getInstance(currentAccount).putChats(res.chats, false);
+                MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, true, true);
             }
-        });
+            searchingUser = false;
+            String str = lastSearchImageString;
+            lastSearchImageString = null;
+            if (!isCurrentImageSearch(str)) {
+                return;
+            }
+            if (response instanceof TLRPC.TL_contacts_resolvedPeer) {
+                searchImages(gif, str, "", false);
+            } else {
+                finishUnresolvedImageSearch(str);
+            }
+        }));
+    }
+
+    private void finishUnresolvedImageSearch(String query) {
+        if (isCurrentImageSearch(query)) {
+            searching = false;
+            if (searchResult.isEmpty()) {
+                emptyView.showProgress(false);
+            }
+        }
     }
 
     private void searchImages(boolean gif, final String query, final String offset, boolean searchUser) {
@@ -1666,16 +1679,22 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             }
         }
 
-        lastSearchImageString = query;
         searching = true;
 
         TLObject object = MessagesController.getInstance(currentAccount).getUserOrChat(gif ? MessagesController.getInstance(currentAccount).gifSearchBot : MessagesController.getInstance(currentAccount).imageSearchBot);
         if (!(object instanceof TLRPC.User)) {
+            // Only unresolved searches own the pending resolver continuation.
+            lastSearchToken++;
             if (searchUser) {
+                lastSearchImageString = query;
                 searchBotUser(gif);
+            } else {
+                lastSearchImageString = null;
+                finishUnresolvedImageSearch(query);
             }
             return;
         }
+        lastSearchImageString = null;
         TLRPC.User user = (TLRPC.User) object;
 
         TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();

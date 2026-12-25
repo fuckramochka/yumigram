@@ -49,10 +49,10 @@ public class RecyclerViewItemRangeSelector implements RecyclerView.OnItemTouchLi
             }
             if (inTopHotspot) {
                 recyclerView.scrollBy(0, -autoScrollVelocity);
-                AndroidUtilities.runOnUIThread(this);
+                AndroidUtilities.runOnUIThread(this, AUTO_SCROLL_DELAY);
             } else if (inBottomHotspot) {
                 recyclerView.scrollBy(0, autoScrollVelocity);
-                AndroidUtilities.runOnUIThread(this);
+                AndroidUtilities.runOnUIThread(this, AUTO_SCROLL_DELAY);
             }
         }
     };

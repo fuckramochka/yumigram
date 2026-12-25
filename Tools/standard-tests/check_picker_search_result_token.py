@@ -28,10 +28,11 @@ text_change = method("public void onTextChanged(EditText editText)")
 destroy = method("public void onFragmentDestroy()")
 process = method("private void processSearch(EditText editText)")
 search_images = method("private void searchImages(boolean gif, final String query, final String offset, boolean searchUser)")
-search_prefix = search_images[search_images.index("{")+1:search_images.index("TLObject object =")]
+search_prefix = search_images[search_images.index("{")+1:search_images.index("TLRPC.User user =")]
 scroll = method("public void onScrolled(RecyclerView recyclerView, int dx, int dy)")
 submit = method("public void onSearchPressed(EditText editText)")
 resolver = method("private void searchBotUser(boolean gif)")
+failure = method("private void finishUnresolvedImageSearch(String query)") if "private void finishUnresolvedImageSearch(" in source else ""
 active_query = method("private boolean isCurrentImageSearch(String query)") if "private boolean isCurrentImageSearch(" in source else "private boolean isCurrentImageSearch(String query){return true;}"
 
 
@@ -42,7 +43,74 @@ admission = source[a:b]
 # Assert a whole-file inverse if supplied the exact prior source.
 if len(sys.argv) > 2:
     baseline = (Path(sys.argv[2]) / "TMessagesProj/src/main/java/org/telegram/ui/PhotoPickerActivity.java").read_text()
-    restored = source.replace(
+    restored = source
+    if failure:
+        restored = restored.replace(resolver, """private void searchBotUser(boolean gif) {
+        if (searchingUser) {
+            return;
+        }
+        searchingUser = true;
+        TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+        req.username = gif ? MessagesController.getInstance(currentAccount).gifSearchBot : MessagesController.getInstance(currentAccount).imageSearchBot;
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
+            if (response != null) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
+                    MessagesController.getInstance(currentAccount).putUsers(res.users, false);
+                    MessagesController.getInstance(currentAccount).putChats(res.chats, false);
+                    MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, true, true);
+                    String str = lastSearchImageString;
+                    lastSearchImageString = null;
+                    if (isCurrentImageSearch(str)) {
+                        searchImages(gif, str, "", false);
+                    }
+                });
+            }
+        });
+    }""", 1).replace("\n\n    " + failure, "", 1).replace(
+        """        searching = true;
+
+        TLObject object = MessagesController.getInstance(currentAccount).getUserOrChat(gif ? MessagesController.getInstance(currentAccount).gifSearchBot : MessagesController.getInstance(currentAccount).imageSearchBot);
+        if (!(object instanceof TLRPC.User)) {
+            // Only unresolved searches own the pending resolver continuation.
+            lastSearchToken++;
+            if (searchUser) {
+                lastSearchImageString = query;
+                searchBotUser(gif);
+            } else {
+                lastSearchImageString = null;
+                finishUnresolvedImageSearch(query);
+            }
+            return;
+        }
+        lastSearchImageString = null;""",
+        """        lastSearchImageString = query;
+        searching = true;
+
+        TLObject object = MessagesController.getInstance(currentAccount).getUserOrChat(gif ? MessagesController.getInstance(currentAccount).gifSearchBot : MessagesController.getInstance(currentAccount).imageSearchBot);
+        if (!(object instanceof TLRPC.User)) {
+            if (searchUser) {
+                searchBotUser(gif);
+            }
+            return;
+        }""", 1)
+    if "boolean hadLoadingRow" in baseline:
+        assert restored == baseline, "unrelated O14 parser, result, or UI code changed"
+        # Prove exact O16 inverse first, then skip the earlier O12 inverse for O14 baseline.
+        baseline = None
+    else:
+        restored = restored.replace("            boolean hadLoadingRow = oldCount > 0 && !imageSearchEndReached;\n", "", 1).replace(
+            """            }
+            boolean hasLoadingRow = !searchResult.isEmpty() && !imageSearchEndReached;
+            // New results are inserted before an existing loading row, which moves to the end.
+            if (hadLoadingRow && !hasLoadingRow) {
+                listAdapter.notifyItemRemoved(searchResult.size());
+            } else if (!hadLoadingRow && hasLoadingRow) {
+                listAdapter.notifyItemInserted(searchResult.size());""",
+            """            } else if (imageSearchEndReached) {
+                listAdapter.notifyItemRemoved(searchResult.size() - 1);""", 1)
+    if baseline is not None:
+        restored = restored.replace(
         "    private boolean searchResultsDestroyed;\n    private boolean imageSearchDebouncing;\n", "", 1
     ).replace(
         "        // A response may already be posted to the UI even after request cancellation.\n        searchResultsDestroyed = true;\n        lastSearchToken++;\n", "", 1
@@ -72,7 +140,7 @@ if len(sys.argv) > 2:
                 return;
             }""", 1
     )
-    assert restored == baseline, "unrelated provider/response/history code changed"
+        assert restored == baseline, "unrelated provider/response/history code changed"
 
 fixture = r"""
 import java.util.*;
@@ -109,8 +177,8 @@ class PickerSearchTokenFixture extends FixtureBase {
     static class LocaleController {static String getString(int id){return "No recent searches";}static String formatString(String name,int id,String query){return name+query;}}
     static class Label {String text;void setText(String text){this.text=text;}}
     static class EmptyView {
-        final Label title=new Label();int progressCalls;
-        void showProgress(boolean show){progressCalls++;}
+        final Label title=new Label();int progressCalls;boolean progress;
+        void showProgress(boolean show){progressCalls++;progress=show;}
     }
     static class CommentView {int destroys;void onDestroy(){destroys++;}}
     static class NotificationCenter {
@@ -128,9 +196,11 @@ class PickerSearchTokenFixture extends FixtureBase {
     }
     static class Response {final String synthetic;Response(String s){synthetic=s;}}
     interface Callback {void done(Object response,Object error);}
+    static class TLObject {}
     static class TLRPC {
+        static class User extends TLObject {}
         static class TL_contacts_resolveUsername {String username;}
-        static class TL_contacts_resolvedPeer {Object users=new Object(),chats=new Object();}
+        static class TL_contacts_resolvedPeer {Object users=Boolean.TRUE,chats=new Object();}
     }
     static boolean botResolved=true;
     static class MessagesController {
@@ -138,7 +208,8 @@ class PickerSearchTokenFixture extends FixtureBase {
         String gifSearchBot="gif",imageSearchBot="images";
         int users,chats;
         static MessagesController getInstance(int account){return instance;}
-        void putUsers(Object users,boolean cache){this.users++;botResolved=true;}
+        TLObject getUserOrChat(String username){require(username.equals("gif")||username.equals("images"),"native bot name");return botResolved?new TLRPC.User():null;}
+        void putUsers(Object users,boolean cache){this.users++;if(Boolean.TRUE.equals(users))botResolved=true;}
         void putChats(Object chats,boolean cache){this.chats++;}
     }
     static class MessagesStorage {
@@ -151,11 +222,14 @@ class PickerSearchTokenFixture extends FixtureBase {
         static final ConnectionsManager instance=new ConnectionsManager();
         int next,cancels;
         final Map<Integer,Callback> callbacks=new HashMap<>();
+        final ArrayList<String> resolvedNames=new ArrayList<>();
         static ConnectionsManager getInstance(int account){return instance;}
-        int sendRequest(Object req,Callback callback){callbacks.put(++next,callback);return next;}
+        int sendRequest(Object req,Callback callback){if(req instanceof TLRPC.TL_contacts_resolveUsername)resolvedNames.add(((TLRPC.TL_contacts_resolveUsername)req).username);callbacks.put(++next,callback);return next;}
         void cancelRequest(int id,boolean notify){require(id>0&&notify,"native cancel");cancels++;}
         void complete(int id,String synthetic){Callback c=callbacks.get(id);require(c!=null,"known synthetic request");c.done(synthetic==null?null:new Response(synthetic),synthetic==null?new Object():null);}
-        void resolve(int id){Callback c=callbacks.get(id);require(c!=null,"known synthetic resolver");c.done(new TLRPC.TL_contacts_resolvedPeer(),null);}
+        void resolve(int id){resolve(id,true);}
+        void resolve(int id,boolean usable){Callback c=callbacks.get(id);require(c!=null,"known synthetic resolver");var r=new TLRPC.TL_contacts_resolvedPeer();r.users=usable;c.done(r,null);}
+        void failResolver(int id){Callback c=callbacks.get(id);require(c!=null,"known synthetic resolver failure");c.done(null,new Object());}
     }
 
     int currentAccount=0,lastSearchToken,imageReqId,type=0;
@@ -170,7 +244,7 @@ class PickerSearchTokenFixture extends FixtureBase {
     final CommentView commentTextView=new CommentView();
     final EditText editText=new EditText();
     SearchItem searchItem=new SearchItem(editText);
-    int interfaceUpdates,acceptedResponses;
+    int interfaceUpdates,acceptedResponses;String lastIssuedQuery;boolean lastIssuedGif;
     void addToRecentSearches(String query){history.add(query);} // synthetic record of the actual admitted history call
     void updateSearchInterface(){interfaceUpdates++;}
     final Runnable updateSearch=()->processSearch(editText);
@@ -179,17 +253,16 @@ ACTIVE_QUERY
 SCROLL
 SUBMIT
 RESOLVER
+FAILURE
     // Exact production request-entry/cancellation/pending-query prefix, fake provider only.
     void searchImages(boolean gif,String query,String offset,boolean searchUser){
 SEARCH_PREFIX
-        if(!botResolved){
-            if(searchUser)searchBotUser(gif);
-            return;
-        }
+        lastIssuedGif=gif;
         issueForFixture(query);
     }
     // Synthetic-only forced request, to test a post-teardown matching token too.
     void issueForFixture(String query){
+        lastIssuedQuery=query;
         Object req=new Object();
 ADMISSION
             // Stub only the unchanged result parsing after the exact token guard.
@@ -203,7 +276,7 @@ DESTROY
     static PickerSearchTokenFixture fresh(){
         var p=new PickerSearchTokenFixture();
         AndroidUtilities.ui.clear();AndroidUtilities.delayed.clear();
-        ConnectionsManager.instance.callbacks.clear();ConnectionsManager.instance.next=0;ConnectionsManager.instance.cancels=0;
+        ConnectionsManager.instance.callbacks.clear();ConnectionsManager.instance.resolvedNames.clear();ConnectionsManager.instance.next=0;ConnectionsManager.instance.cancels=0;
         NotificationCenter.instance.removes=0;
         MessagesController.instance.users=MessagesController.instance.chats=MessagesStorage.instance.writes=0;botResolved=true;
         return p;
@@ -242,23 +315,23 @@ DESTROY
         p=fresh();botResolved=false;p.type("A");p.debounce();int resolverId=ConnectionsManager.instance.next;require(resolverId==1,"native unresolved A resolver request");
         p.type("B");ConnectionsManager.instance.resolve(resolverId);deliver(0);resolverCache("stale A resolver");
         require(ConnectionsManager.instance.next==1&&p.lastSearchImageString==null,"stale resolver A before B debounce cannot dispatch");
-        p.debounce();require(ConnectionsManager.instance.next==2&&"B".equals(p.lastSearchImageString),"B debounce uses cached bot normally");
+        p.debounce();require(ConnectionsManager.instance.next==2&&"B".equals(p.lastIssuedQuery),"B debounce uses cached bot normally");
         p.complete(p.imageReqId,"B-result");deliver(0);require(p.history.equals(List.of("B")),"only B accepted");
         // B actually processed while original resolver is pending: latest B continuation is valid.
         p=fresh();botResolved=false;p.type("A");p.debounce();resolverId=ConnectionsManager.instance.next;
         p.type("B");p.debounce();require(ConnectionsManager.instance.next==1&&"B".equals(p.lastSearchImageString),"pending resolver reused for latest B");
         ConnectionsManager.instance.resolve(resolverId);deliver(0);resolverCache("latest B resolver");
-        require(ConnectionsManager.instance.next==2&&"B".equals(p.lastSearchImageString),"valid B continuation dispatched");
+        require(ConnectionsManager.instance.next==2&&"B".equals(p.lastIssuedQuery),"valid B continuation dispatched");
         p.complete(p.imageReqId,"B-result");deliver(0);require(p.history.equals(List.of("B")),"valid B results");
         // Same text ABA filter: matching raw text is insufficient while debounce is pending.
         p=fresh();botResolved=false;p.type("A");p.debounce();resolverId=ConnectionsManager.instance.next;p.type("B");p.type("A");
         ConnectionsManager.instance.resolve(resolverId);deliver(0);resolverCache("ABA resolver");
         require(ConnectionsManager.instance.next==1,"ABA pending old A continuation rejected");
-        p.debounce();require(ConnectionsManager.instance.next==2&&"A".equals(p.lastSearchImageString),"new A dispatched after actual debounce");
+        p.debounce();require(ConnectionsManager.instance.next==2&&"A".equals(p.lastIssuedQuery),"new A dispatched after actual debounce");
         // Valid same-query resolution remains unchanged, including exact case/whitespace query.
         p=fresh();botResolved=false;p.type(" A ");p.debounce();resolverId=ConnectionsManager.instance.next;
         ConnectionsManager.instance.resolve(resolverId);deliver(0);resolverCache("same raw query");
-        require(ConnectionsManager.instance.next==2&&" A ".equals(p.lastSearchImageString),"native exact raw query continuation");
+        require(ConnectionsManager.instance.next==2&&" A ".equals(p.lastIssuedQuery),"native exact raw query continuation");
         // Clearing or terminal destruction must not turn resolver result into new request.
         p=fresh();botResolved=false;p.type("A");p.debounce();resolverId=ConnectionsManager.instance.next;p.type("");
         ConnectionsManager.instance.resolve(resolverId);deliver(0);resolverCache("clear resolver");
@@ -270,7 +343,81 @@ DESTROY
         ConnectionsManager.instance.resolve(resolverId);deliver(0);resolverCache("null field resolver");
         require(ConnectionsManager.instance.next==1,"null field conservative");
     }
+    static void resolverFailureOwnership(){
+        var m=ConnectionsManager.instance;
+        // A failed resolve retires only its pending owner and permits another explicit attempt.
+        var p=fresh();botResolved=false;p.type(" A ");p.debounce();int r=m.next;
+        require(p.searchingUser&&p.searching&&" A ".equals(p.lastSearchImageString),"unresolved raw pending owner");
+        int progress=p.emptyView.progressCalls;m.failResolver(r);
+        require(AndroidUtilities.ui.size()==1&&p.searchingUser&&p.searching,"failed resolver completion posted to UI");
+        deliver(0);require(!p.searchingUser&&!p.searching&&p.lastSearchImageString==null,"failed active resolve released");
+        require(p.emptyView.progressCalls==progress+1&&!p.emptyView.progress&&m.next==1&&p.history.isEmpty(),"failed active spinner off, no automatic retry/history");
+        p.onSearchPressed(p.editText);require(m.next==2&&p.searchingUser&&p.searching,"explicit keyboard retry sends next resolver");
+        m.resolve(2);deliver(0);resolverCache("retry success");
+        require(m.next==3&&!p.searchingUser&&p.lastSearchImageString==null&&" A ".equals(p.lastIssuedQuery),"retry valid inline continuation");
+        p.complete(3,"row");deliver(0);require(p.history.equals(List.of(" A ")),"only accepted inline writes history");
+
+        // A resolver completion while newer B is only debounced (or same-text ABA) cannot clear newer UI state.
+        for(boolean aba:new boolean[]{false,true}){
+            p=fresh();botResolved=false;p.type("A");p.debounce();r=m.next;
+            p.type("B");if(aba)p.type("A");progress=p.emptyView.progressCalls;
+            m.failResolver(r);deliver(0);
+            require(!p.searchingUser&&p.lastSearchImageString==null&&p.searching&&p.emptyView.progressCalls==progress,"stale failed resolver during debounce leaves UI owner");
+            p.debounce();require(m.next==2&&p.searchingUser,"new debounced query resolves after older failure");
+        }
+        // B already processed while resolver pending owns the genuine failure.
+        p=fresh();botResolved=false;p.type("A");p.debounce();r=m.next;p.type("B");p.debounce();
+        require(m.next==1&&"B".equals(p.lastSearchImageString),"latest unresolved B owns existing resolver");
+        progress=p.emptyView.progressCalls;m.failResolver(r);deliver(0);
+        require(!p.searching&&!p.searchingUser&&p.emptyView.progressCalls==progress+1&&p.history.isEmpty(),"active B failure released");
+
+        // Resolver pending while independently cached bot starts a newer inline request.
+        for(boolean success:new boolean[]{false,true}){
+            p=fresh();botResolved=false;p.type("A");p.debounce();r=m.next;
+            botResolved=true;p.type("B");p.debounce();int in=p.imageReqId;
+            int token=p.lastSearchToken;progress=p.emptyView.progressCalls;int cancels=m.cancels;
+            require(p.lastSearchImageString==null&&in==2&&p.searchingUser,"known bot inline has no pending resolver owner");
+            if(success)m.resolve(r);else m.failResolver(r);deliver(0);
+            require(!p.searchingUser&&p.searching&&m.next==2&&m.cancels==cancels&&p.lastSearchToken==token&&p.imageReqId==in&&p.emptyView.progressCalls==progress,"old resolver cannot cancel or clear newer cache-hit inline");
+            if(success)resolverCache("independent cache still writes native");
+            p.complete(in,"B-row");deliver(0);require(p.history.equals(List.of("B")),"new inline response still accepted");
+        }
+        // A queued old inline response cancelled by same-query keyboard submit must not win unresolved owner.
+        p=fresh();p.type("A");p.debounce();int old=p.imageReqId;p.complete(old,"stale");
+        botResolved=false;p.onSearchPressed(p.editText);r=m.next;
+        require(r==2&&m.cancels==1&&p.searchingUser,"same-query inline cancelled for unresolved");
+        p.stale(0,"queued inline while same query unresolved");
+        require(p.searching&&p.history.isEmpty(),"pending owner still searching");
+        m.failResolver(r);deliver(0);require(!p.searching&&!p.searchingUser&&m.next==2,"failed current pending released without retry");
+
+        // Missing usable bot on nominal resolver response must also stop, not recursively retry.
+        p=fresh();botResolved=false;p.type("A");p.debounce();r=m.next;progress=p.emptyView.progressCalls;
+        m.resolve(r,false);deliver(0);resolverCache("nominal but missing bot");
+        require(!p.searching&&!p.searchingUser&&m.next==1&&p.lastSearchImageString==null&&p.emptyView.progressCalls==progress+1&&p.history.isEmpty(),"no usable resolved bot terminal spinner");
+
+        // Failure after clear/destroy/missing field may clear internal pending flag, never touch UI/data.
+        for(int mode=0;mode<3;mode++){
+            p=fresh();botResolved=false;p.type("A");p.debounce();r=m.next;
+            if(mode==0)p.type("");else if(mode==1)p.onFragmentDestroy();else p.searchItem.field=null;
+            progress=p.emptyView.progressCalls;boolean searching=p.searching;
+            m.failResolver(r);deliver(0);
+            require(!p.searchingUser&&p.lastSearchImageString==null&&p.searching==searching&&p.emptyView.progressCalls==progress&&m.next==1&&p.history.isEmpty(),"obsolete failure leaves UI untouched mode "+mode);
+        }
+        // Active pagination resolver failure retains existing rows, footer and native scroll-triggered retry.
+        p=fresh();p.type("A");p.debounce();p.complete(p.imageReqId,"row");deliver(0);p.pageAvailable();
+        botResolved=false;p.scroll();r=m.next;progress=p.emptyView.progressCalls;
+        m.failResolver(r);deliver(0);
+        require(!p.searching&&!p.searchingUser&&p.searchResult.equals(List.of("row"))&&!p.imageSearchEndReached&&p.emptyView.progressCalls==progress&&p.history.equals(List.of("A")),"failed pagination keeps loaded rows/footer, no history");
+        p.scroll();require(m.next==r+1&&p.searchingUser,"native scroll can naturally retry unresolved page");
+
+        // GIF bot uses unchanged resolver username and continuation type.
+        p=fresh();p.type=1;botResolved=false;p.type("gif query");p.debounce();r=m.next;
+        require(m.resolvedNames.equals(List.of("gif")),"native GIF resolver name");
+        m.resolve(r);deliver(0);
+        require(p.lastIssuedGif&&"gif query".equals(p.lastIssuedQuery)&&!p.searchingUser&&m.next==2,"native GIF continuation");
+    }
     public static void main(String[]args){
+        resolverFailureOwnership();
         // Response posted before clear must be rejected even if native cancel cannot retract it.
         var p=fresh();p.searchImages(false,"old","",true);int old=p.imageReqId;p.complete(old,"old-row");
         p.type("");require(p.imageReqId==0&&p.searchResult.isEmpty()&&!p.searching,"native clear state");
@@ -316,7 +463,7 @@ DESTROY
         System.out.println("Picker search result token: "+assertions+" actual text/teardown/admission/pagination/resolver assertions passed");
     }
 """
-fixture = fixture.replace("ADMISSION",admission).replace("TEXT_CHANGE",text_change).replace("DESTROY",destroy).replace("PROCESS",process).replace("ACTIVE_QUERY",active_query).replace("SCROLL",scroll).replace("SUBMIT",submit).replace("RESOLVER",resolver).replace("SEARCH_PREFIX",search_prefix)
+fixture = fixture.replace("ADMISSION",admission).replace("TEXT_CHANGE",text_change).replace("DESTROY",destroy).replace("PROCESS",process).replace("ACTIVE_QUERY",active_query).replace("SCROLL",scroll).replace("SUBMIT",submit).replace("RESOLVER",resolver).replace("FAILURE",failure).replace("SEARCH_PREFIX",search_prefix)
 with tempfile.TemporaryDirectory() as tmp:
     java = Path(tmp,"PickerSearchTokenFixture.java")
     java.write_text(fixture + "\n}\n")
