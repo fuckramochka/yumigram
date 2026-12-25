@@ -18,7 +18,7 @@ import static org.junit.Assert.*;
 /** Exercises the production quick-access button without opening an authenticated destination. */
 public class YumiDockHubAccessibilityTest {
     @Test
-    public void nativeHubExposesIndependentPrimaryAndLongClickActionsInBothDirections() throws Exception {
+    public void nativeHubExposesOnlyPrimaryClickInBothDirections() throws Exception {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         try (AttachedInterfaceTestHost host = AttachedInterfaceTestHost.launch(instrumentation)) {
             FutureTask<Void> checks = new FutureTask<>(() -> {
@@ -42,17 +42,18 @@ public class YumiDockHubAccessibilityTest {
         Constructor<?> constructor = compositionType.getDeclaredConstructor(styleType, providerType, boolean.class);
         constructor.setAccessible(true);
         Object composition = constructor.newInstance(yumi, null, false);
-        Method createHub = compositionType.getDeclaredMethod("createHub", Context.class, Runnable.class, Runnable.class);
+        Method createHub = compositionType.getDeclaredMethod("createHub", Context.class, Runnable.class);
         createHub.setAccessible(true);
-        int[] routed = {0, 0};
+        int[] routed = {0};
         View hub = (View) createHub.invoke(composition, context,
-                (Runnable) () -> routed[0]++, (Runnable) () -> routed[1]++);
+                (Runnable) () -> routed[0]++);
         hub.setLayoutDirection(direction);
         host.attach(hub);
 
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, hub.getImportantForAccessibility());
         // Focusability is a contract; taking focus still depends on system touch mode.
         assertTrue("DPAD focus target", hub.isFocusable());
+        assertFalse("No retired long-press route", hub.isLongClickable());
 
         AccessibilityNodeInfo node = hub.createAccessibilityNodeInfo();
         try {
@@ -60,19 +61,22 @@ public class YumiDockHubAccessibilityTest {
             assertTrue(node.isEnabled());
             assertTrue(node.isFocusable());
             assertTrue(node.isClickable());
-            assertTrue(node.isLongClickable());
+            assertFalse(node.isLongClickable());
             assertNotNull(node.getContentDescription());
             assertFalse(node.getContentDescription().toString().trim().isEmpty());
             assertTrue(node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK));
-            assertTrue(node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK));
+            assertFalse(node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK));
         } finally {
             node.recycle();
         }
 
-        assertArrayEquals(new int[]{0, 0}, routed);
+        assertArrayEquals(new int[]{0}, routed);
         assertTrue(hub.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null));
-        assertArrayEquals(new int[]{1, 0}, routed);
-        assertTrue(hub.performAccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, null));
-        assertArrayEquals(new int[]{1, 1}, routed);
+        assertArrayEquals(new int[]{1}, routed);
+        assertFalse(hub.performAccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, null));
+        assertFalse(hub.performLongClick());
+        assertArrayEquals(new int[]{1}, routed);
+        assertTrue(hub.performClick());
+        assertArrayEquals(new int[]{2}, routed);
     }
 }
