@@ -4087,8 +4087,7 @@ public class ImageLoader {
             return;
         }
         File file = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(photoSize, true);
-        try {
-            RandomAccessFile f = new RandomAccessFile(file, "r");
+        try (RandomAccessFile f = new RandomAccessFile(file, "r")) {
             int len = (int) f.length();
             if (len < 20000) {
                 photoSize.bytes = new byte[(int) f.length()];

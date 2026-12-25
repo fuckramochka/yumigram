@@ -2193,18 +2193,28 @@ public class MessagesStorage extends BaseController {
                 SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT data FROM messages_v2 WHERE uid = %s AND group_id = %s ORDER BY date DESC", topicsToUpdate.get(0).dialogId, groupId));
 
                 ArrayList<MessageObject> messageObjects = null;
-                while (cursor.next()) {
-                    NativeByteBuffer data = cursor.byteBufferValue(0);
-                    TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                    if (message != null) {
-                        message.readAttachPath(data, UserConfig.getInstance(currentAccount).clientUserId);
+                try {
+                    while (cursor.next()) {
+                        NativeByteBuffer data = cursor.byteBufferValue(0);
+                        TLRPC.Message message;
+                        try {
+                            message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                            if (message != null) {
+                                message.readAttachPath(data, UserConfig.getInstance(currentAccount).clientUserId);
+                            }
+                        } finally {
+                            if (data != null) {
+                                data.reuse();
+                            }
+                        }
+                        if (messageObjects == null) {
+                            messageObjects = new ArrayList<>();
+                        }
+                        messageObjects.add(new MessageObject(currentAccount, message, false, false));
                     }
-                    if (messageObjects == null) {
-                        messageObjects = new ArrayList<>();
-                    }
-                    messageObjects.add(new MessageObject(currentAccount, message, false, false));
+                } finally {
+                    cursor.dispose();
                 }
-                cursor.dispose();
                 for (int k = 0; k < topicsToUpdate.size(); k++) {
                     topicsToUpdate.get(k).groupedMessages = messageObjects;
                 }
@@ -2243,18 +2253,28 @@ public class MessagesStorage extends BaseController {
                 SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT data FROM messages_v2 WHERE uid = %s AND group_id = %s ORDER BY date DESC", dialogId, groupId));
 
                 ArrayList<MessageObject> messageObjects = null;
-                while (cursor.next()) {
-                    NativeByteBuffer data = cursor.byteBufferValue(0);
-                    TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                    if (message != null) {
-                        message.readAttachPath(data, UserConfig.getInstance(currentAccount).clientUserId);
+                try {
+                    while (cursor.next()) {
+                        NativeByteBuffer data = cursor.byteBufferValue(0);
+                        TLRPC.Message message;
+                        try {
+                            message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                            if (message != null) {
+                                message.readAttachPath(data, UserConfig.getInstance(currentAccount).clientUserId);
+                            }
+                        } finally {
+                            if (data != null) {
+                                data.reuse();
+                            }
+                        }
+                        if (messageObjects == null) {
+                            messageObjects = new ArrayList<>();
+                        }
+                        messageObjects.add(new MessageObject(currentAccount, message, false, false));
                     }
-                    if (messageObjects == null) {
-                        messageObjects = new ArrayList<>();
-                    }
-                    messageObjects.add(new MessageObject(currentAccount, message, false, false));
+                } finally {
+                    cursor.dispose();
                 }
-                cursor.dispose();
                 for (int k = 0; k < topicsToUpdate.size(); k++) {
                     topicsToUpdate.get(k).groupedMessages = messageObjects;
                 }

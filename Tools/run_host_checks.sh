@@ -109,6 +109,11 @@ python3 Tools/check_animated_text_direction.py .
 python3 Tools/check_instant_menu_listener_lifecycle.py .
 python3 Tools/standard-tests/check_picker_search_footer.py .
 python3 Tools/standard-tests/check_paint_slice_inflater.py .
+# O15: exact reviewed host lifecycle regression fixtures.
+python3 Tools/standard-tests/check_range_selector_cancel.py .
+python3 Tools/standard-tests/check_range_selector_selectable.py . .
+python3 Tools/check_grouped_topic_buffer_lifecycle.py .
+python3 Tools/standard-tests/check_image_pipeline_handles.py .
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py
