@@ -285,21 +285,37 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
                     height = bitmapSize;
                     width /= scale;
                 }
+                // getFrameAtTime returns a fresh caller-owned bitmap, not a decoder buffer.
+                final Bitmap decodedBitmap = bitmap;
+                Bitmap backgroundBitmap = null;
                 try {
-                    Bitmap backgroundBitmap = Bitmaps.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                    backgroundBitmap = Bitmaps.createBitmap(width, height, Bitmap.Config.ARGB_8888);
                     dstR.set(0, 0, width, height);
                     Canvas canvas = new Canvas(backgroundBitmap);
-                    canvas.drawBitmap(bitmap, null, dstR, paint);
-                    canvas.setBitmap(null);
+                    try {
+                        canvas.drawBitmap(decodedBitmap, null, dstR, paint);
+                    } finally {
+                        canvas.setBitmap(null);
+                    }
                     bitmap = backgroundBitmap;
                 } catch (Throwable ignore) {
                     bitmap = null;
+                    if (backgroundBitmap != null && backgroundBitmap != decodedBitmap && !backgroundBitmap.isRecycled()) {
+                        backgroundBitmap.recycle();
+                    }
+                } finally {
+                    if (decodedBitmap != bitmap && !decodedBitmap.isRecycled()) {
+                        decodedBitmap.recycle();
+                    }
                 }
             }
             Bitmap bitmapFinal = bitmap;
             AndroidUtilities.runOnUIThread(() -> {
                 // A cancelled in-flight seek can finish after closing or reopening the preview.
                 if (closeGeneration != previewCloseGeneration) {
+                    if (bitmapFinal != null && !bitmapFinal.isRecycled()) {
+                        bitmapFinal.recycle();
+                    }
                     return;
                 }
                 if (bitmapFinal != null) {

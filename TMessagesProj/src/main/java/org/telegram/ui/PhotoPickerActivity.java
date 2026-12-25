@@ -192,6 +192,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     private RectF rect = new RectF();
     private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private AnimatorSet animatorSet;
+    private PhotoPickerActivity sharedLayoutOwner;
 
     private boolean isDocumentsPicker;
 
@@ -1251,12 +1252,13 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         }
     }
 
-    public void setLayoutViews(FrameLayout f2, FrameLayout button, View count, View s, EditTextEmoji emoji) {
-        frameLayout2 = f2;
-        writeButtonContainer = button;
-        commentTextView = emoji;
-        selectedCountView = count;
-        shadow = s;
+    public void setLayoutViews(PhotoPickerActivity owner) {
+        sharedLayoutOwner = owner;
+        frameLayout2 = owner.frameLayout2;
+        writeButtonContainer = owner.writeButtonContainer;
+        commentTextView = owner.commentTextView;
+        selectedCountView = owner.selectedCountView;
+        shadow = owner.shadow;
         needsBottomLayout = false;
     }
 
@@ -1425,6 +1427,10 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     }
 
     private boolean showCommentTextView(boolean show, boolean animated) {
+        // The image and GIF tabs share one panel; its visibility animation must have one owner.
+        if (sharedLayoutOwner != null) {
+            return sharedLayoutOwner.showCommentTextView(show, animated);
+        }
         if (commentTextView == null) {
             return false;
         }

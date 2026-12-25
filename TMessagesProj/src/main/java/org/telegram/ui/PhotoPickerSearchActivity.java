@@ -580,7 +580,7 @@ public class PhotoPickerSearchActivity extends BaseFragment {
             ViewGroup parent = (ViewGroup) view.getParent();
             parent.removeView(view);
         }
-        gifsSearch.setLayoutViews(imagesSearch.frameLayout2, imagesSearch.writeButtonContainer, imagesSearch.selectedCountView, imagesSearch.shadow, imagesSearch.commentTextView );
+        gifsSearch.setLayoutViews(imagesSearch);
         gifsSearch.setParentFragment(this);
 
         for (int a = 0; a < viewPages.length; a++) {

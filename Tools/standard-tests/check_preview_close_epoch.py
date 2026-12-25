@@ -11,6 +11,13 @@ edits=[
                 }
 """,""),
  ("    public void close() {\n        previewCloseGeneration++;","    public void close() {")]
+# O18 adds only disposal of the unadmitted output to the existing rejection.
+# Remove that disposal with the historical close guard when reconstructing O13.
+if "if (bitmapFinal != null && !bitmapFinal.isRecycled())" in candidate:
+    edits[2] = (edits[2][0].replace("                    return;", """                    if (bitmapFinal != null && !bitmapFinal.isRecycled()) {
+                        bitmapFinal.recycle();
+                    }
+                    return;"""), edits[2][1])
 legacy=candidate
 for new,old in edits:
     assert legacy.count(new)==1
@@ -59,7 +66,7 @@ class PreviewRepro {
  static class StoryBoardFrame{double pts;int left,top;StoryBoardFrame(double p,int l,int t){pts=p;left=l;top=t;}}
 
  static class Bitmap{static class Config{static final Config ARGB_8888=new Config();}int frame;int w,h;boolean recycled;
-   Bitmap(int w,int h,int f){this.w=w;this.h=h;frame=f;}int getWidth(){return w;}int getHeight(){return h;}void recycle(){recycled=true;}}
+   Bitmap(int w,int h,int f){this.w=w;this.h=h;frame=f;}int getWidth(){return w;}int getHeight(){return h;}boolean isRecycled(){return recycled;}void recycle(){recycled=true;}}
  static class Bitmaps{static Bitmap createBitmap(int w,int h,Bitmap.Config c){allocs++;return new Bitmap(w,h,0);}}
  static class AnimatedFileDrawable{static List<AnimatedFileDrawable> all=new ArrayList<>();String path;boolean recycled,returnNull;AnimatedFileDrawable(){this(new File("initial"));}
  AnimatedFileDrawable(File file,Object... ignored){path=file.path;all.add(this);}void resetStream(boolean b){}void recycle(){recycled=true;}long getDurationMs(){return 100000;}Bitmap getFrameAtTime(long t,boolean b){decodes++;return returnNull?null:new Bitmap(640,480,(int)t);}}

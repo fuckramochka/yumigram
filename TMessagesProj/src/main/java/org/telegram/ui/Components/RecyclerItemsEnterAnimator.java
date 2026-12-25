@@ -114,7 +114,6 @@ public class RecyclerItemsEnterAnimator {
                     }
                 }
                 currentAnimations.add(animatorSet);
-                animatorSet.start();
                 animatorSet.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
@@ -127,6 +126,7 @@ public class RecyclerItemsEnterAnimator {
                         }
                     }
                 });
+                animatorSet.start();
                 return false;
             }
         };
