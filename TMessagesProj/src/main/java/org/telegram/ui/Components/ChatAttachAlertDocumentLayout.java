@@ -86,6 +86,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.StringTokenizer;
@@ -1013,14 +1014,17 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     private void sortRecentItems() {
+        final boolean byName = sortByName;
+        // Cache only metadata actually requested by this sort, never across refreshes.
+        final IdentityHashMap<File, Long> modified = byName ? null : new IdentityHashMap<>();
         Collections.sort(listAdapter.recentItems, (o1, o2) -> {
-            if (sortByName) {
+            if (byName) {
                 String lm = o1.file.getName();
                 String rm = o2.file.getName();
                 return lm.compareToIgnoreCase(rm);
             } else {
-                long lm = o1.file.lastModified();
-                long rm = o2.file.lastModified();
+                long lm = modified.computeIfAbsent(o1.file, File::lastModified);
+                long rm = modified.computeIfAbsent(o2.file, File::lastModified);
                 if (lm == rm) {
                     return 0;
                 } else if (lm > rm) {
@@ -1036,21 +1040,25 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         if (currentDir == null) {
             return;
         }
+        final boolean byName = sortByName;
+        // Lazy snapshots avoid repeated filesystem metadata calls in the comparator.
+        final IdentityHashMap<File, Boolean> directories = new IdentityHashMap<>();
+        final IdentityHashMap<File, Long> modified = byName ? null : new IdentityHashMap<>();
         Collections.sort(listAdapter.items, (lhs, rhs) -> {
             if (lhs.file == null) {
                 return -1;
             } else if (rhs.file == null) {
                 return 1;
             }
-            boolean isDir1 = lhs.file.isDirectory();
-            boolean isDir2 = rhs.file.isDirectory();
+            boolean isDir1 = directories.computeIfAbsent(lhs.file, File::isDirectory);
+            boolean isDir2 = directories.computeIfAbsent(rhs.file, File::isDirectory);
             if (isDir1 != isDir2) {
                 return isDir1 ? -1 : 1;
-            } else if (isDir1 || sortByName) {
+            } else if (isDir1 || byName) {
                 return lhs.file.getName().compareToIgnoreCase(rhs.file.getName());
             } else {
-                long lm = lhs.file.lastModified();
-                long rm = rhs.file.lastModified();
+                long lm = modified.computeIfAbsent(lhs.file, File::lastModified);
+                long rm = modified.computeIfAbsent(rhs.file, File::lastModified);
                 if (lm == rm) {
                     return 0;
                 } else if (lm > rm) {

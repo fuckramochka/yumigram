@@ -72,6 +72,11 @@ python3 Tools/check_fastscroll_date_fade.py
 # O6: delayed native decoder ownership and null-label reappearance.
 python3 Tools/check_delayed_speed_resume_owner.py
 python3 Tools/check_fastscroll_label_lifecycle.py
+# O7: native membership lookup, sort-local metadata, thumbnail ownership and grid pass sizing.
+python3 Tools/check_dialog_premium_membership.py
+python3 Tools/standard-tests/check_document_sort_metadata.py
+python3 Tools/standard-tests/check_story_thumbnail_generation.py
+python3 Tools/check_flow_grid_pass_cache.py
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py

@@ -1230,12 +1230,33 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
         }
 
         private Runnable loadingBitmap;
+        private long bitmapLoadGeneration;
+        // currentKey is a requested key, not proof that this cell owns a cache retain.
+        private String retainedBitmapKey;
+
+        private void releaseRetainedBitmap() {
+            final String key = retainedBitmapKey;
+            retainedBitmapKey = null;
+            bitmap = null;
+            if (key != null) {
+                releaseBitmap(key);
+            }
+        }
+
+        private long cancelBitmapLoad() {
+            final long generation = ++bitmapLoadGeneration;
+            if (loadingBitmap != null) {
+                getQueue().cancelRunnable(loadingBitmap);
+                loadingBitmap = null;
+            }
+            return generation;
+        }
 
         private void loadBitmap(Object entry) {
             if (entry == null) {
-                releaseBitmap(currentKey);
+                cancelBitmapLoad();
+                releaseRetainedBitmap();
                 currentKey = null;
-                bitmap = null;
                 invalidate();
                 return;
             }
@@ -1251,9 +1272,10 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
             if (TextUtils.equals(key, currentKey)) {
                 return;
             }
+            // Cancel obsolete work before either cache-hit or decode paths.
+            final long generation = cancelBitmapLoad();
             if (currentKey != null) {
-                bitmap = null;
-                releaseBitmap(currentKey);
+                releaseRetainedBitmap();
                 invalidate();
             }
             currentKey = key;
@@ -1267,28 +1289,28 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                 }
             }
             if ((bitmap = getBitmap(key)) != null) {
+                retainedBitmapKey = key;
                 invalidate();
                 return;
             }
-            if (loadingBitmap != null) {
-                getQueue().cancelRunnable(loadingBitmap);
-                loadingBitmap = null;
-            }
             getQueue().postRunnable(loadingBitmap = () -> {
                 Pair<Bitmap, int[]> result = getThumbnail(entry);
-                AndroidUtilities.runOnUIThread(() -> afterLoad(key, result.first, result.second));
+                AndroidUtilities.runOnUIThread(() -> afterLoad(generation, key, result.first, result.second));
             });
         }
 
-        private void afterLoad(String key, Bitmap bitmap, int[] colors) {
+        private void afterLoad(long generation, String key, Bitmap bitmap, int[] colors) {
+            // The same key may have been selected again while a prior decode
+            // was running. Only the current request may retain a cache entry.
+            if (generation != bitmapLoadGeneration || loadingBitmap == null || !TextUtils.equals(key, currentKey)) {
+                return;
+            }
+            loadingBitmap = null;
             if (bitmap == null) {
                 return;
             }
             putBitmap(key, bitmap);
-            if (!TextUtils.equals(key, currentKey)) {
-                releaseBitmap(key);
-                return;
-            }
+            retainedBitmapKey = key;
             this.bitmap = bitmap;
             if (colors == null) {
                 gradientPaint.setShader(null);

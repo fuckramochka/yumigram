@@ -24,6 +24,10 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
     private SparseIntArray itemSpans = new SparseIntArray();
     private SparseIntArray itemsToRow = new SparseIntArray();
     private int lastSpanCount;
+    private int lastFlowItemCount;
+    private int flowPassDepth;
+    private long flowLayoutGeneration;
+    private long preparedFlowLayoutGeneration = -1;
     private int firstRowMax;
     private int rowsCount;
     private int calculatedWidth;
@@ -47,7 +51,97 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
         return false;
     }
 
+    private void invalidateFlowLayout() {
+        flowLayoutGeneration++;
+    }
+
+    private void beginFlowLayoutPass() {
+        // Cache only for a known synchronous native pass. Content may change
+        // without a count change between passes, including via shared objects.
+        if (flowPassDepth++ == 0) invalidateFlowLayout();
+    }
+
+    private void endFlowLayoutPass() {
+        flowPassDepth--;
+    }
+
+    @Override
+    public void onLayoutChildren(RecyclerView.Recycler recycler, RecyclerView.State state) {
+        beginFlowLayoutPass();
+        try {
+            super.onLayoutChildren(recycler, state);
+        } finally {
+            endFlowLayoutPass();
+        }
+    }
+
+    @Override
+    public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+        beginFlowLayoutPass();
+        try {
+            return super.scrollVerticallyBy(dy, recycler, state);
+        } finally {
+            endFlowLayoutPass();
+        }
+    }
+
+    @Override
+    public int scrollHorizontallyBy(int dx, RecyclerView.Recycler recycler, RecyclerView.State state) {
+        beginFlowLayoutPass();
+        try {
+            return super.scrollHorizontallyBy(dx, recycler, state);
+        } finally {
+            endFlowLayoutPass();
+        }
+    }
+
+    @Override
+    public void onAdapterChanged(RecyclerView.Adapter oldAdapter, RecyclerView.Adapter newAdapter) {
+        invalidateFlowLayout();
+        super.onAdapterChanged(oldAdapter, newAdapter);
+    }
+
+    @Override
+    public void onItemsChanged(RecyclerView recyclerView) {
+        invalidateFlowLayout();
+        super.onItemsChanged(recyclerView);
+    }
+
+    @Override
+    public void onItemsAdded(RecyclerView recyclerView, int positionStart, int itemCount) {
+        invalidateFlowLayout();
+        super.onItemsAdded(recyclerView, positionStart, itemCount);
+    }
+
+    @Override
+    public void onItemsRemoved(RecyclerView recyclerView, int positionStart, int itemCount) {
+        invalidateFlowLayout();
+        super.onItemsRemoved(recyclerView, positionStart, itemCount);
+    }
+
+    @Override
+    public void onItemsUpdated(RecyclerView recyclerView, int positionStart, int itemCount) {
+        invalidateFlowLayout();
+        super.onItemsUpdated(recyclerView, positionStart, itemCount);
+    }
+
+    @Override
+    public void onItemsUpdated(RecyclerView recyclerView, int positionStart, int itemCount, Object payload) {
+        invalidateFlowLayout();
+        super.onItemsUpdated(recyclerView, positionStart, itemCount, payload);
+    }
+
+    @Override
+    public void onItemsMoved(RecyclerView recyclerView, int from, int to, int itemCount) {
+        invalidateFlowLayout();
+        super.onItemsMoved(recyclerView, from, to, itemCount);
+    }
+
     private void prepareLayout(float viewPortAvailableSize) {
+        final long generation = flowLayoutGeneration;
+        // A failed/partial calculation must not become reusable on a retry.
+        preparedFlowLayoutGeneration = -1;
+        calculatedWidth = (int) viewPortAvailableSize;
         if (viewPortAvailableSize == 0) {
             viewPortAvailableSize = 100;
         }
@@ -57,13 +151,15 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
         firstRowMax = 0;
 
         final int itemsCount = getFlowItemCount();
-        lastSpanCount = itemsCount;
+        final int spanCount = getSpanCount();
+        lastFlowItemCount = itemsCount;
+        lastSpanCount = spanCount;
         if (itemsCount == 0) {
+            preparedFlowLayoutGeneration = generation;
             return;
         }
 
         final int preferredRowSize = AndroidUtilities.dp(100);
-        final int spanCount = getSpanCount();
 
         int spanLeft = spanCount;
         int currentItemsInRow = 0;
@@ -134,6 +230,7 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
             itemSpans.put(a, requiredSpan);
         }
         rowsCount++;
+        preparedFlowLayoutGeneration = generation;
     }
 
     private Size sizeForItem(int i) {
@@ -162,9 +259,14 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
     }
 
     private void checkLayout() {
-        if (itemSpans.size() != getFlowItemCount() || calculatedWidth != getWidth() || lastSpanCount != getSpanCount()) {
-            calculatedWidth = getWidth();
-            prepareLayout(getWidth());
+        checkLayout(getWidth());
+    }
+
+    private void checkLayout(int width) {
+        if (flowPassDepth == 0 || preparedFlowLayoutGeneration != flowLayoutGeneration
+                || lastFlowItemCount != getFlowItemCount() || calculatedWidth != width
+                || lastSpanCount != getSpanCount()) {
+            prepareLayout(width);
         }
     }
 
@@ -174,9 +276,7 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
     }
 
     public int getRowsCount(int width) {
-        if (rowsCount == 0) {
-            prepareLayout(width);
-        }
+        checkLayout(width);
         return rowsCount;
     }
 

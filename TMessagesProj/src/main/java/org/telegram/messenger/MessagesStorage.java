@@ -17647,12 +17647,17 @@ public class MessagesStorage extends BaseController {
                 }
                 ArrayList<TLRPC.UserFull> fullUsers = null;
                 if (!dialogUsers.isEmpty()) {
+                    HashSet<Long> premiumDialogIds = new HashSet<>();
+                    for (TLRPC.User user : dialogs.users) {
+                        if (user.premium && dialogUsers.contains(user.id)) {
+                            premiumDialogIds.add(user.id);
+                        }
+                    }
                     HashSet<Long> fullUsersToLoad = new HashSet<>();
+                    // Preserve the original dialog-ID insertion order for the existing lookup.
                     for (Long did : dialogUsers) {
-                        for (int i = 0; i < dialogs.users.size(); i++) {
-                            if (dialogs.users.get(i).id == did && dialogs.users.get(i).premium) {
-                                fullUsersToLoad.add(did);
-                            }
+                        if (premiumDialogIds.contains(did)) {
+                            fullUsersToLoad.add(did);
                         }
                     }
                     if (!fullUsersToLoad.isEmpty()) {
