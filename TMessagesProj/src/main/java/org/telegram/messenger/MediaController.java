@@ -3017,6 +3017,29 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return setPlaylistInternal(messageObjects, current, mergeDialogId, loadMusic, params, topicId, false);
     }
 
+    /** Starts the scoped saved-music island without cleaning unrelated account downloads. */
+    public boolean playProfileSavedMusic(MessagesController.SavedMusicList list) {
+        if (list == null || list.list.isEmpty()) return false;
+        final MessageObject first = list.list.get(0);
+        for (MessageObject message : list.list) {
+            if (message == null || !message.isMusic() || message.getDocument() == null
+                    || message.currentAccount != list.currentAccount || message.getDialogId() != list.dialogId) {
+                return false;
+            }
+        }
+        forceLoopCurrentPlaylist = false;
+        playMusicAgain = !playlist.isEmpty();
+        clearPlaylist();
+        currentSavedMusicList = list;
+        for (MessageObject message : list.list) {
+            playlist.add(message);
+            playlistMap.put(message.getId(), message);
+        }
+        currentPlaylistNum = 0;
+        if (SharedConfig.shuffleMusic) buildShuffledPlayList();
+        return playMessage(first);
+    }
+
     /** Starts an owner-managed queue whose explicit order must be preserved. */
     public boolean setPlaylistPreservingOrder(ArrayList<MessageObject> messageObjects, MessageObject current, long mergeDialogId) {
         return setPlaylistInternal(messageObjects, current, mergeDialogId, false, null, 0, true);

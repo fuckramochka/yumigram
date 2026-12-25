@@ -30,11 +30,24 @@ for f,n,digest in expected:
   digest="14ebf7343dde661c30ff435dbab59ef40ddc9b3a2ffe7fa10a774a40764c5232"
  ck(hashlib.sha256(normalize(body).encode()).hexdigest()==digest,f+" "+n+" dispatch/mutation unchanged")
 key=src(prefix+"org/telegram/ui/Components/YumiApiKeyBottomSheet.java")
-for text in ["this(context, currentKey, null, listener);","provider instanceof org.telegram.ui.Components.yumior.YumiorControls","TYPE_TEXT_VARIATION_PASSWORD","inputField.setText(currentKey != null ? currentKey : \"\");","if (!YumiConfig.setAiApiKey(key))","visibilityButton.setMinimumHeight(dp(48))","keyActions.addView(visibilityButton","keyActions.addView(pasteButton"]:
+for text in ["this(context, currentKey, null, listener);","provider instanceof org.telegram.ui.Components.yumior.YumiorControls","TYPE_TEXT_VARIATION_PASSWORD","inputField.setText(currentKey != null ? currentKey : \"\");","if (!YumiConfig.setAiApiKey(key))","styleTideKeyAction(visibilityButton, tokens)","keyActions.addView(visibilityButton","keyActions.addView(pasteButton"]:
  ck(text in key,"key dialog "+text)
+# T6 presentation changes must stay explicit to the TIDE provider and retain native actions.
+for text in ["(tide ? \"\" : \"🔑 \")", "(tide ? \"\" : \"📋 \")", "(tide ? \"\" : \"🔗 \")",
+             "tokens.rowSurface", "((YumiorControls) provider).getTokens()", "styleTideKeyAction(pasteButton, tokens)",
+             "styleTideAction(saveBtn, tokens, true)", "styleTideAction(cancelBtn, tokens, false)",
+             "YumiorStyle.isRtl(root)", "YumiorTokens.MIN_TARGET_DP", "YumiorTokens.PILL_RADIUS_DP",
+             "inputField.setSingleLine(true);", "cancelBtn.setOnClickListener(v -> dismiss());"]:
+ ck(text in key,"TIDE form control "+text)
 wheel=src(prefix+"org/telegram/ui/Components/YumiWheelPickerDialog.java")
 for text in ["this(context, title, items, initialIndex, null, listener);","provider instanceof org.telegram.ui.Components.yumior.YumiorControls","listener.onSelected(selectedIndex, items.get(selectedIndex));","Math.max(48, Math.min(112,","final int viewportDp = tide ? rowHeightDp * 3 : 174;","final int paddingDp = (viewportDp - rowHeightDp) / 2;","super(context, false, provider);","info.setChecked(host.isSelected());"]:
  ck(text in wheel,"wheel "+text)
+for text in ["((YumiorControls) provider).getTokens()", "tide ? tokens.rowSurface : accent & 0x1FFFFFFF", "tide ? tokens.divider : accent",
+             "YumiorStyle.ripple(tokens.accent, tokens.onAccent, YumiorTokens.PILL_RADIUS_DP)",
+             "confirmButton.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP))", "YumiorStyle.isRtl(root)",
+             "text.setDuplicateParentStateEnabled(true)", "android.R.attr.state_selected", "tokens.secondaryInk",
+             "float scale = tide ? 1f", "float alpha = tide ? 1f"]:
+ ck(text in wheel,"TIDE wheel control "+text)
 badge=src(prefix+"com/exteragram/messenger/badges/UserBadgeSpan.java")
 for text in ["showGallery(host, null);","showInfo(host, badge, null);","public static void showGallery(View host, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider)","prefs.edit().putInt(\"badgeMotion\", next).apply();","provider instanceof org.telegram.ui.Components.yumior.YumiorControls ? 48 : 44","row.setOnClickListener(v -> showInfo(host, badgeId, provider));"]:
  ck(text in badge,"badge "+text)

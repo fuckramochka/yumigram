@@ -556,6 +556,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private MessagesController.SavedMusicList savedMusicList;
     private ProfileMusicView musicView;
     private ProfileBalanceView balanceView;
+    private int profileV2WalletAccount = -1;
+    private long profileV2WalletOwner;
     private AnimatedStatusView animatedStatusView;
     private AvatarImageView avatarImage;
     private View avatarOverlay;
@@ -2969,6 +2971,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         // legacy; a retained fragment can rebuild its UI into USER_V2.
         profileV2ChannelAccount = currentAccount;
         profileV2ChannelOwner = getUserConfig().getClientUserId();
+        profileV2WalletAccount = currentAccount;
+        profileV2WalletOwner = getUserConfig().getClientUserId();
         banFromGroup = arguments.getLong("ban_chat_id", 0);
         reportReactionMessageId = arguments.getInt("report_reaction_message_id", 0);
         reportReactionFromDialogId = arguments.getLong("report_reaction_from_dialog_id", 0);
@@ -3283,6 +3287,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onFragmentDestroy() {
         profileV2ChannelOwner = 0;
+        profileV2WalletOwner = 0;
         cancelProfileV2LayoutFix();
         profileV2NotificationOwner = 0;
         profileV2CallPermission = null;
@@ -4889,6 +4894,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 musicView.setGlassFactory(buttonsGlass.actionsFactory);
             }
             balanceView.setOnClickListener(v -> {
+                if (isProfileV2User() && (v != balanceView || !isProfileV2WalletCardCurrent())) return;
                 if (userInfo != null && userInfo.wallet_card != null && getParentActivity() != null) {
                     showDialog(new ProfileWalletCardDialog(this, balanceView,
                             getMessagesController().getUser(userId), userInfo.wallet_card));
@@ -4898,7 +4904,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (userInfo != null && userInfo.saved_music != null) {
                 musicView.setMusicDocument(userInfo.saved_music);
             }
+            final int musicActionAccount = currentAccount;
+            final long musicActionOwner = getUserConfig().getClientUserId();
+            final long musicActionPeer = getDialogId();
             musicView.setOnClickListener(v -> {
+                if (isProfileV2User()) {
+                    handleProfileV2MusicAction(v, false, musicActionAccount, musicActionOwner, musicActionPeer);
+                    return;
+                }
                 if (savedMusicList == null) {
                     if (
                         MediaController.getInstance().currentSavedMusicList != null &&
@@ -4915,25 +4928,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (!savedMusicList.list.isEmpty()) {
                     final MediaController mediaController = MediaController.getInstance();
                     final MessageObject currentMessage = mediaController.getPlayingMessageObject();
-                    if (isProfileV2User()) {
-                        final boolean sameList = mediaController.currentSavedMusicList == savedMusicList
-                                && currentMessage != null
-                                && mediaController.isPlayingMessage(currentMessage);
-                        if (sameList) {
-                            if (mediaController.isMessagePaused()) {
-                                mediaController.playMessage(currentMessage);
-                            } else {
-                                mediaController.pauseMessage(currentMessage);
-                            }
-                        } else {
-                            mediaController.cleanup();
-                            mediaController.currentSavedMusicList = savedMusicList;
-                            mediaController.getPlaylist().clear();
-                            mediaController.getPlaylist().addAll(savedMusicList.list);
-                            mediaController.playMessage(savedMusicList.list.get(0));
-                        }
-                        return;
-                    }
                     boolean sameList = false;
                     if (
                         mediaController.currentSavedMusicList != savedMusicList ||
@@ -4950,28 +4944,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     showDialog(org.telegram.ui.music.YumiMusicPlayer.open(getContext(), getResourceProvider()));
                 }
             });
-            musicView.setOnLongClickListener(v -> {
-                if (!isProfileV2User()) return false;
-                if (savedMusicList == null) {
-                    final MessagesController.SavedMusicList currentList = MediaController.getInstance().currentSavedMusicList;
-                    if (currentList != null && currentList.currentAccount == currentAccount && currentList.dialogId == getDialogId()) {
-                        savedMusicList = currentList;
-                    } else {
-                        savedMusicList = new MessagesController.SavedMusicList(currentAccount, getDialogId());
-                        if (userInfo != null && userInfo.saved_music != null) savedMusicList.setup(userInfo.saved_music);
-                    }
-                }
-                if (savedMusicList == null || savedMusicList.list.isEmpty()) return false;
-                final MediaController mediaController = MediaController.getInstance();
-                mediaController.currentSavedMusicList = savedMusicList;
-                mediaController.getPlaylist().clear();
-                mediaController.getPlaylist().addAll(savedMusicList.list);
-                if (mediaController.getPlayingMessageObject() == null || !mediaController.isPlayingMessage(mediaController.getPlayingMessageObject())) {
-                    mediaController.playMessage(savedMusicList.list.get(0));
-                }
-                showDialog(org.telegram.ui.music.YumiMusicPlayer.open(getContext(), getResourceProvider()));
-                return true;
-            });
+            musicView.setOnLongClickListener(v -> isProfileV2User()
+                    && handleProfileV2MusicAction(v, true, musicActionAccount, musicActionOwner, musicActionPeer));
 
             actionsView = new ProfileActionsView(context, getActionsRowHeight(),
                     ProfileLayoutSelector.useUserV2Actions(getProfileLayout()));
@@ -6896,6 +6870,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             giftsView.setProfileV2SplitLayerParent(avatarContainer2);
         }
         giftsView.setActionsView(actionsView);
+        if (isProfileV2User() && musicView != null) {
+            final ProfileGiftsView boundGifts = giftsView;
+            final ProfileMusicView boundMusic = musicView;
+            final ProfileBalanceView boundBalance = balanceView;
+            giftsView.setProfileV2PillHitTest((x, y) -> giftsView == boundGifts
+                    && musicView == boundMusic && balanceView == boundBalance
+                    && (boundMusic.hitVisibleProfileV2Pill(x, y)
+                        || (boundBalance != null && boundBalance.hitVisibleProfileV2Pill(x, y))));
+        }
         giftsView.setProfileGiftOrbitsEnabled(allowGiftOrbits);
         bindProfileMusicGroove();
         giftsView.setMusicPulse(profileMusicBass, profileMusicBeat, profileMusicEnergy);
@@ -13334,6 +13317,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 && !UserObject.isService(user.id);
     }
 
+    private boolean isProfileV2WalletCardCurrent() {
+        // Use Telegram Android's published wallet-card presence, including
+        // zero and small balances. Never infer a card from a balance or
+        // expose one retained by another account incarnation or peer.
+        return isProfileV2User() && profileV2WalletAccount == currentAccount
+                && profileV2WalletOwner != 0L
+                && profileV2WalletOwner == getUserConfig().getClientUserId()
+                && userId != 0 && userInfo != null && userInfo.id == userId
+                && userInfo.wallet_card != null && (imageUpdater == null || myProfile);
+    }
+
     private void updateRowsIds() {
         reconcileProfileV2ExpandedNote();
         reconcileProfileV2ExpandedBio();
@@ -13452,9 +13446,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         channelBalanceRow = -1;
         balanceDividerRow = -1;
         hasMusic = false;
-        hasBalance = userId != 0 && userInfo != null && userInfo.wallet_card != null
-                && (!isProfileV2User() || userInfo.wallet_card.balance >= 100_000_000L)
-                && (imageUpdater == null || myProfile);
+        hasBalance = isProfileV2User() ? isProfileV2WalletCardCurrent()
+                : userId != 0 && userInfo != null && userInfo.wallet_card != null
+                        && (imageUpdater == null || myProfile);
 
         unblockRow = -1;
         joinRow = -1;
@@ -14153,6 +14147,55 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 ((ActionBarMenuItem) callToActionItem.getTag()).setAlpha(1f);
             }
         }
+    }
+
+    private boolean isProfileV2SavedMusicListCurrent(MessagesController.SavedMusicList list,
+            TLRPC.Document document) {
+        if (list == null || list.currentAccount != currentAccount || list.dialogId != getDialogId()
+                || document == null || list.list.isEmpty()) return false;
+        final TLRPC.Document first = list.getFirstDocument();
+        return first != null && first.id == document.id;
+    }
+
+    private boolean handleProfileV2MusicAction(View source, boolean openPlayer,
+            int account, long owner, long peer) {
+        if (!isProfileV2User() || source == null || source != musicView || !source.isAttachedToWindow()
+                || fragmentView == null || account != currentAccount || owner == 0
+                || owner != getUserConfig().getClientUserId() || peer != getDialogId()
+                || userInfo == null || userInfo.saved_music == null) return false;
+        final MediaController mediaController = MediaController.getInstance();
+        final MessagesController.SavedMusicList activeList = mediaController.currentSavedMusicList;
+        final MessageObject current = mediaController.getPlayingMessageObject();
+        // A list reference alone is not a playing session: an old overlay may
+        // have assigned this list while music from a different peer/account
+        // (or an ordinary chat track from the same peer) is still playing.
+        final boolean ownTrack = isProfileMusicTrackInScope(activeList, current)
+                && current.isMusic() && activeList.list.contains(current);
+        final boolean handled;
+        if (ownTrack && mediaController.isDownloadingCurrentMessage()) {
+            // Native fileLoaded resumes this exact item. Do not cancel/restart
+            // an in-flight first-track download on another tap.
+            savedMusicList = activeList;
+            handled = true;
+        } else if (ownTrack && mediaController.isPlayingMessage(current)) {
+            savedMusicList = activeList;
+            handled = openPlayer || (mediaController.isMessagePaused()
+                    ? mediaController.playMessage(current) : mediaController.pauseMessage(current));
+        } else {
+            final TLRPC.Document document = userInfo.saved_music;
+            if (isProfileV2SavedMusicListCurrent(activeList, document)) {
+                savedMusicList = activeList;
+            } else if (!isProfileV2SavedMusicListCurrent(savedMusicList, document)) {
+                savedMusicList = new MessagesController.SavedMusicList(currentAccount, getDialogId());
+                savedMusicList.setup(document);
+            }
+            handled = mediaController.playProfileSavedMusic(savedMusicList);
+        }
+        updateProfileGiftsMusicState();
+        if (openPlayer && handled && getContext() != null) {
+            showDialog(org.telegram.ui.music.YumiMusicPlayer.open(getContext(), getResourceProvider()));
+        }
+        return handled;
     }
 
     private boolean isProfileMusicTrackInScope(MessagesController.SavedMusicList list, MessageObject message) {

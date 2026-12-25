@@ -45,6 +45,7 @@ public class HeaderCell extends FrameLayout {
     private int height = org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().sectionHeaderHeight;
     private final Theme.ResourcesProvider resourcesProvider;
     private final boolean animated;
+    private final boolean tidePlain;
 
     public HeaderCell(Context context) {
         this(context, Theme.key_windowBackgroundWhiteBlueHeader, 20, 7, false, null);
@@ -77,6 +78,16 @@ public class HeaderCell extends FrameLayout {
     public HeaderCell(Context context, int textColorKey, int padding, int topMargin, int bottomMargin, boolean text2, boolean animated, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        tidePlain = resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls
+                && !animated && !text2 && textColorKey == Theme.key_windowBackgroundWhiteBlueHeader;
+        if (tidePlain) {
+            // Ordinary settings headings share Yumior spacing and a quieter
+            // section role, not the currently selected chat-style metrics.
+            height = 36;
+            padding = org.telegram.ui.Components.yumior.YumiorTokens.EDGE_DP;
+            topMargin = 8;
+            textColorKey = Theme.key_graySectionText;
+        }
         this.padding = padding;
         this.bottomMargin = bottomMargin;
         this.animated = animated;
@@ -92,15 +103,26 @@ public class HeaderCell extends FrameLayout {
             addView(animatedTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, height - topMargin, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, padding, topMargin, padding, text2 ? 0 : bottomMargin));
         } else {
             textView = new TextView(getContext());
-            textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
-                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(14));
-            textView.setTypeface(AndroidUtilities.bold());
-            textView.setEllipsize(TextUtils.TruncateAt.END);
+            textView.setTextSize(tidePlain ? android.util.TypedValue.COMPLEX_UNIT_SP
+                            : org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
+                    tidePlain ? org.telegram.ui.Components.yumior.YumiorTokens.SECTION_SP
+                            : org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(14));
+            textView.setTypeface(tidePlain ? android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                    : AndroidUtilities.bold());
+            if (tidePlain) {
+                textView.setSingleLine(false);
+                textView.setMaxLines(Integer.MAX_VALUE);
+            } else {
+                textView.setEllipsize(TextUtils.TruncateAt.END);
+            }
             textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
             textView.setMinHeight(AndroidUtilities.dp(height - topMargin));
             ThemeBind.textColor(textView, textColorKey, resourcesProvider);
             textView.setTag(textColorKey);
-            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, padding, topMargin, padding, text2 ? 0 : bottomMargin));
+            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
+                    tidePlain ? LayoutHelper.WRAP_CONTENT : LayoutHelper.MATCH_PARENT,
+                    (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP,
+                    padding, topMargin, padding, text2 ? 0 : bottomMargin));
         }
 
         if (text2) {
@@ -167,8 +189,9 @@ public class HeaderCell extends FrameLayout {
         if (animated) {
             animatedTextView.setTextSize(Math.round(org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSizePx(getContext(), dip)));
         } else {
-            textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
-                    org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(dip));
+            textView.setTextSize(tidePlain ? android.util.TypedValue.COMPLEX_UNIT_SP
+                            : org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
+                    tidePlain ? dip : org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(dip));
         }
     }
 

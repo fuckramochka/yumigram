@@ -11,7 +11,6 @@ import android.view.animation.LinearInterpolator;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.yumior.YumiorStyle;
 import org.telegram.ui.Components.yumior.YumiorTokens;
@@ -21,6 +20,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 final class UpdateHero extends LinearLayout implements Theme.Colorable {
     enum State { IDLE, CHECKING, AVAILABLE, DOWNLOADING, PAUSED, VERIFYING, READY, ERROR }
     private final TextView title, subtitle, detail;
+    private final LinearLayout statusCard;
     private final Logo logo;
     private final Theme.ResourcesProvider provider;
 
@@ -32,34 +32,47 @@ final class UpdateHero extends LinearLayout implements Theme.Colorable {
         super(context);
         this.provider = provider;
         setOrientation(VERTICAL);
-        setGravity(Gravity.CENTER);
-        setPadding(dp(16), dp(12), dp(16), dp(20));
-        addView(logo = new Logo(context), dp(92), dp(92));
-        title = label(21, Theme.key_windowBackgroundWhiteBlackText);
-        title.setTypeface(AndroidUtilities.bold());
-        subtitle = label(14, Theme.key_windowBackgroundWhiteGrayText4);
-        detail = label(15, Theme.key_featuredStickers_addButton);
+        setPaddingRelative(dp(YumiorTokens.EDGE_DP), dp(2), dp(YumiorTokens.EDGE_DP), dp(8));
+        setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+
+        statusCard = new LinearLayout(context);
+        statusCard.setOrientation(HORIZONTAL);
+        statusCard.setLayoutDirection(YumiorStyle.isRtl(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        statusCard.setGravity(Gravity.CENTER_VERTICAL);
+        statusCard.setPaddingRelative(dp(12), dp(10), dp(12), dp(10));
+        statusCard.addView(logo = new Logo(context), dp(52), dp(52));
+
+        LinearLayout labels = new LinearLayout(context);
+        labels.setOrientation(VERTICAL);
+        labels.setPaddingRelative(dp(10), 0, 0, 0);
+        title = label(labels, Theme.key_windowBackgroundWhiteBlackText);
+        subtitle = label(labels, Theme.key_windowBackgroundWhiteGrayText4);
+        detail = label(labels, Theme.key_featuredStickers_addButton);
+        detail.setVisibility(GONE);
+        statusCard.addView(labels, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        addView(statusCard, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         updateColors();
     }
 
     @Override public void updateColors() {
         YumiorTokens tokens = YumiorTokens.resolve(provider);
-        YumiorStyle.text(title, 21, tokens.ink, true);
-        YumiorStyle.text(subtitle, 14, tokens.secondaryInk, false);
-        YumiorStyle.text(detail, 15, tokens.accent, false);
-        logo.accent = tokens.accent;
-        logo.error = tokens.error;
-        logo.secondary = tokens.secondaryInk;
+        statusCard.setBackground(YumiorStyle.rounded(tokens.quickSurface, 24));
+        final int mutedInk = YumiorTokens.ensure(tokens.secondaryInk, tokens.quickSurface, 4.5);
+        YumiorStyle.text(title, 17, tokens.quickInk, true);
+        YumiorStyle.text(subtitle, 13, mutedInk, false);
+        YumiorStyle.text(detail, 13, tokens.quickAccent, false);
+        logo.accent = tokens.quickAccent;
+        logo.error = YumiorTokens.ensure(tokens.error, tokens.quickSurface, 4.5);
+        logo.secondary = mutedInk;
         logo.invalidate();
     }
 
-    private TextView label(int size, int key) {
+    private TextView label(LinearLayout parent, int key) {
         TextView label = new TextView(getContext());
-        label.setTextSize(size);
         label.setTextColor(Theme.getColor(key));
-        label.setGravity(Gravity.CENTER);
-        label.setPadding(0, dp(5), 0, 0);
-        addView(label, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        label.setGravity(Gravity.START);
+        label.setPadding(0, dp(2), 0, 0);
+        parent.addView(label, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         return label;
     }
 
@@ -116,6 +129,7 @@ final class UpdateHero extends LinearLayout implements Theme.Colorable {
         @Override protected void onDetachedFromWindow() { animation.cancel(); super.onDetachedFromWindow(); }
         @Override protected void onVisibilityChanged(View changedView, int visibility) {
             super.onVisibilityChanged(changedView, visibility);
+            if (animation == null) return;
             if (!isShown()) animation.cancel();
             else if (!animation.isRunning()) play();
         }

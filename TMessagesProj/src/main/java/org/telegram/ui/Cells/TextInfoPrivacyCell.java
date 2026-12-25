@@ -52,7 +52,8 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
     }
 
     public TextInfoPrivacyCell(Context context, Theme.ResourcesProvider resourcesProvider) {
-        this(context, 24, resourcesProvider);
+        this(context, resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls
+                ? org.telegram.ui.Components.yumior.YumiorTokens.EDGE_DP : 24, resourcesProvider);
     }
 
     public TextInfoPrivacyCell(Context context, int padding) {
@@ -79,9 +80,16 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
                 return super.overrideColor();
             }
         };
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        boolean tide = resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
+        if (tide) {
+            topPadding = 6;
+            bottomPadding = 8;
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, org.telegram.ui.Components.yumior.YumiorTokens.CAPTION_SP);
+        } else {
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        }
         textView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        textView.setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(17));
+        textView.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
         textView.setMovementMethod(LinkMovementMethod.getInstance());
         ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider);
         textView.setEmojiColor(emojiColor = getThemedColor(Theme.key_windowBackgroundWhiteGrayText4));

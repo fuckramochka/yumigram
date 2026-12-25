@@ -14,7 +14,12 @@ source = (root / relative).read_text() if len(sys.argv) == 1 else subprocess.che
 marker = "    private boolean shouldShowAddToContactsRow(TLRPC.User user)"
 if marker in source:
     begin = source.index(marker)
-    end = source.index("    private void updateRowsIds()", begin)
+    brace = source.index("{", begin)
+    level = 1
+    end = brace + 1
+    while level:
+        level += (source[end] == "{") - (source[end] == "}")
+        end += 1
     eligibility = source[begin:end]
     assert "if (shouldShowAddToContactsRow(user)) {\n                    addToContactsRow = rowCount++;" in source
 else:

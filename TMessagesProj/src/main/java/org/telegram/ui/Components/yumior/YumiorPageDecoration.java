@@ -22,7 +22,7 @@ public final class YumiorPageDecoration {
         listView.disableSections();
         listView.adapter.setApplyBackground(false);
         Theme.ResourcesProvider scoped = listView.adapter.getYumiTideControlsProvider();
-        ThemeBind.backgroundColor(listView, Theme.key_windowBackgroundWhite, scoped);
+        ThemeBind.backgroundColor(listView, Theme.key_windowBackgroundGray, scoped);
         ThemeBind.listSelectorColor(listView, Theme.key_settings_listSelector, scoped);
     }
 
@@ -40,7 +40,7 @@ public final class YumiorPageDecoration {
         } else {
             seam.updateColors();
         }
-        items.add(UItem.asCustomShadow(seam, 52).setEnabled(false));
+        items.add(UItem.asCustomShadow(seam, YumiorTokens.DETAIL_SEAM_DP).setEnabled(false));
     }
 
     private static final class SeamView extends View implements Theme.Colorable {

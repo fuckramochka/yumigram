@@ -147,6 +147,9 @@ class GiftLayerSyncCheck {
   void drawProfileGiftLightOverlay(Canvas c){}
   void clear(){gifts.clear();invalidate();}
   boolean orbitsAllowed;
+  interface PillHitTest { boolean hit(float x, float y); }
+  PillHitTest pillHitTest;
+  void setProfileV2PillHitTest(PillHitTest h){pillHitTest=h;}
   void setActionsView(Object actions){}
   void setProfileGiftOrbitsEnabled(boolean value){orbitsAllowed=value;}
   METHODS
@@ -156,12 +159,22 @@ class GiftLayerSyncCheck {
   enum Layout {LEGACY,USER_V2,VARIANT_CHAT}
   ALLOW
  }
+ static class ProfileMusicView {
+  boolean visible;
+  boolean hitVisibleProfileV2Pill(float x,float y){return visible&&x>=10&&x<=30&&y>=10&&y<=30;}
+ }
+ static class ProfileBalanceView {
+  boolean visible;
+  boolean hitVisibleProfileV2Pill(float x,float y){return visible&&x>=40&&x<=60&&y>=10&&y<=30;}
+ }
  static class GateProbe {
   long userId; boolean isBot;
   ProfileLayoutSelector.Layout layout;
   Header avatarContainer2=new Header(true);
   ProfileGiftsView giftsView=new ProfileGiftsView();
   Object actionsView;
+  ProfileMusicView musicView=new ProfileMusicView();
+  ProfileBalanceView balanceView=new ProfileBalanceView();
   ProfileLayoutSelector.Layout getProfileLayout(){return layout;}
   PREDICATE
   void configure(){GATE}
@@ -242,10 +255,44 @@ class GiftLayerSyncCheck {
     boolean expectSync=expected&&layout==ProfileLayoutSelector.Layout.USER_V2;
     req((probe.giftsView.profileV2SplitLayerParent==probe.avatarContainer2)==expectSync,"only actual eligible V2 parent sync");
    }
+  PILL_TESTS
   System.out.println("PASS: "+checks+" extracted split-layer invalidation, actual orbit gate / synthetic AOSP cache sequence assertions");
  }
 }
 '''.replace("METHODS",methods).replace("OPT_IN","setProfileV2SplitLayerParent(p);" if has_scope else "").replace("ALLOW",allow).replace("PREDICATE",v2_predicate).replace("GATE",gate)
+# Callback is present only after the actual profile-music tap fix. Preserve
+# the original baseline fixture as well as the new captured-view gate tests.
+if "setProfileV2PillHitTest" in gate:
+    pill_tests=r'''
+    GateProbe probe=new GateProbe(); probe.userId=42; probe.layout=ProfileLayoutSelector.Layout.USER_V2;
+    probe.configure();
+    ProfileGiftsView.PillHitTest hit=probe.giftsView.pillHitTest;
+    req(hit!=null,"V2 present music and balance binds pill exclusion");
+    req(!hit.hit(20,20)&&!hit.hit(50,20),"hidden pills cannot claim decorative overlay coordinates");
+    probe.musicView.visible=true;probe.balanceView.visible=true;
+    req(hit.hit(20,20)&&hit.hit(50,20)&&!hit.hit(80,20),"visible capsule geometry delegated, blank not excluded");
+    ProfileMusicView oldMusic=probe.musicView;
+    probe.musicView=new ProfileMusicView();
+    req(!hit.hit(20,20)&&!hit.hit(50,20),"retired music view invalidates captured callback");
+    probe.musicView=oldMusic;
+    ProfileBalanceView oldBalance=probe.balanceView;
+    probe.balanceView=null;
+    req(!hit.hit(20,20)&&!hit.hit(50,20),"retired balance view invalidates captured callback");
+    probe.giftsView=new ProfileGiftsView();
+    probe.configure();
+    ProfileGiftsView.PillHitTest rebound=probe.giftsView.pillHitTest;
+    req(rebound!=null&&rebound.hit(20,20)&&!rebound.hit(50,20),"same V2 route permits null balance and rebinds music");
+    req(!hit.hit(20,20),"old captured gift layer cannot delegate after rebind");
+    probe.balanceView=oldBalance;
+    req(!rebound.hit(20,20),"new balance identity invalidates older callback");
+    GateProbe legacy=new GateProbe();legacy.userId=42;legacy.layout=ProfileLayoutSelector.Layout.LEGACY;legacy.configure();
+    req(legacy.giftsView.pillHitTest==null,"legacy route installs no pill exclusion");
+    GateProbe absent=new GateProbe();absent.userId=42;absent.layout=ProfileLayoutSelector.Layout.USER_V2;absent.musicView=null;absent.configure();
+    req(absent.giftsView.pillHitTest==null,"absent music view does not install callback");
+'''
+else:
+    pill_tests=""
+source=source.replace("PILL_TESTS",pill_tests)
 with tempfile.TemporaryDirectory() as out:
     file=Path(out)/"GiftLayerSyncCheck.java"
     file.write_text(source)

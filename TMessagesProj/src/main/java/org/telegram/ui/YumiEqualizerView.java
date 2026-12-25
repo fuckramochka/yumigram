@@ -10,6 +10,7 @@ import android.graphics.Shader;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -20,6 +21,7 @@ import org.telegram.messenger.yumigram.player.YumiPlayerController.Curve;
 import org.telegram.messenger.yumigram.style.InterfaceStyle;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.yumior.YumiorStyle;
 import org.telegram.ui.Components.yumior.YumiorTokens;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -79,7 +81,7 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
             @Override protected void onDraw(Canvas canvas) { render(canvas, getWidth(), getHeight()); }
         };
         if (tideSettings) plot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams plotLp = new LayoutParams(MATCH_PARENT, dp(tideSettings ? 108 : 122));
+        LinearLayout.LayoutParams plotLp = new LayoutParams(MATCH_PARENT, dp(tideSettings ? 92 : 122));
         plotLp.bottomMargin = dp(8);
         addView(plot, plotLp);
         for (int i = 0; i < curve.gain.length; i++) {
@@ -142,15 +144,11 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
                 }
             });
             if (tideSettings) {
-                // Full-width real SeekBar: narrow screens and large localized labels cannot steal its target.
-                LinearLayout bandGroup = new LinearLayout(context);
-                bandGroup.setOrientation(VERTICAL);
-                row.addView(frequency, new LayoutParams(0, WRAP_CONTENT, 1));
-                row.addView(gain, new LayoutParams(0, WRAP_CONTENT, 1));
-                bandGroup.addView(row, MATCH_PARENT, WRAP_CONTENT);
+                // Measure real labels before choosing a one-line band. A 48dp
+                // SeekBar remains full-width below the labels when they cannot fit.
                 seek.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
-                bandGroup.addView(seek, new LayoutParams(MATCH_PARENT, dp(YumiorTokens.MIN_TARGET_DP)));
-                addView(bandGroup, MATCH_PARENT, WRAP_CONTENT);
+                addView(new TideBandLayout(context, frequency, seek, gain,
+                        new String[]{db(curve.min), db(curve.max), db(0)}), MATCH_PARENT, WRAP_CONTENT);
             } else {
                 row.addView(frequency, new LayoutParams(0, WRAP_CONTENT, 1));
                 row.addView(seek, new LayoutParams(0, dp(44), 2.2f));
@@ -160,8 +158,103 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         }
     }
 
+    /** Widths are actual measured pixels; the slider keeps a usable width and 48dp height. */
+    static boolean fitsTideBand(int width, int frequencyWidth, int gainWidth,
+                                int gap, int minimumSlider, float fontScale) {
+        return width > 0 && frequencyWidth >= 0 && gainWidth >= 0 && gap >= 0 && minimumSlider > 0
+                && fontScale > 0 && fontScale <= 1.30f
+                && (long) frequencyWidth + gainWidth + 2L * gap + minimumSlider <= width;
+    }
+
+    /** One set of native children: no reparenting or synthetic slider value. */
+    private static final class TideBandLayout extends ViewGroup {
+        private final TextView frequency, gain;
+        private final SeekBar seek;
+        private final String[] gainBounds;
+        private boolean horizontal, rtl;
+        private int gap, labelHeight;
+
+        TideBandLayout(Context context, TextView frequency, SeekBar seek, TextView gain, String[] gainBounds) {
+            super(context);
+            this.frequency = frequency;
+            this.seek = seek;
+            this.gain = gain;
+            this.gainBounds = gainBounds;
+            // The native SeekBar's contentDescription includes both labels and current dB.
+            frequency.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            gain.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setClipChildren(false);
+            addView(frequency, new ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+            addView(seek, new ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+            addView(gain, new ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            final int width = Math.max(0, MeasureSpec.getSize(widthSpec));
+            final int natural = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            final int target = dp(YumiorTokens.MIN_TARGET_DP);
+            rtl = YumiorStyle.isRtl(this);
+            final int startGravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
+            final int endGravity = rtl ? Gravity.LEFT : Gravity.RIGHT;
+            if (frequency.getGravity() != startGravity) frequency.setGravity(startGravity);
+            if (gain.getGravity() != endGravity) gain.setGravity(endGravity);
+            frequency.measure(natural, natural);
+            // Reserve the signed dB extrema even while crossing zero or decimal
+            // digit boundaries. A changing gain must not move the native slider.
+            int gainWidth = 0;
+            for (String bound : gainBounds) {
+                gainWidth = Math.max(gainWidth, (int) Math.ceil(gain.getPaint().measureText(bound)));
+            }
+            gainWidth += gain.getCompoundPaddingLeft() + gain.getCompoundPaddingRight();
+            gap = dp(8);
+            float scale = Math.max(1f, getResources().getConfiguration().fontScale)
+                    * Math.max(1f, UiStyleManager.scaledTextSize(1f));
+            horizontal = fitsTideBand(width, frequency.getMeasuredWidth(), gainWidth,
+                    gap, dp(112), scale);
+            if (horizontal) {
+                gain.measure(MeasureSpec.makeMeasureSpec(gainWidth, MeasureSpec.EXACTLY), natural);
+                int sliderWidth = width - frequency.getMeasuredWidth() - gainWidth - gap * 2;
+                seek.measure(MeasureSpec.makeMeasureSpec(sliderWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(target, MeasureSpec.EXACTLY));
+                labelHeight = Math.max(frequency.getMeasuredHeight(), gain.getMeasuredHeight());
+                setMeasuredDimension(width, Math.max(target, labelHeight));
+            } else {
+                int first = width / 2;
+                frequency.measure(MeasureSpec.makeMeasureSpec(first, MeasureSpec.EXACTLY), natural);
+                gain.measure(MeasureSpec.makeMeasureSpec(width - first, MeasureSpec.EXACTLY), natural);
+                seek.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(target, MeasureSpec.EXACTLY));
+                labelHeight = Math.max(frequency.getMeasuredHeight(), gain.getMeasuredHeight());
+                setMeasuredDimension(width, labelHeight + target);
+            }
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            final int width = Math.max(0, r - l), height = Math.max(0, b - t);
+            final int fw = frequency.getMeasuredWidth(), gw = gain.getMeasuredWidth();
+            final int fh = frequency.getMeasuredHeight(), gh = gain.getMeasuredHeight();
+            final int sh = seek.getMeasuredHeight();
+            if (horizontal) {
+                final int fLeft = rtl ? width - fw : 0;
+                final int gLeft = rtl ? 0 : width - gw;
+                final int sLeft = (rtl ? gw : fw) + gap;
+                frequency.layout(fLeft, (height - fh) / 2, fLeft + fw, (height + fh) / 2);
+                gain.layout(gLeft, (height - gh) / 2, gLeft + gw, (height + gh) / 2);
+                final int top = (height - sh) / 2;
+                seek.layout(sLeft, top, sLeft + seek.getMeasuredWidth(), top + sh);
+            } else {
+                final int fLeft = rtl ? width - fw : 0;
+                final int gLeft = rtl ? 0 : width - gw;
+                frequency.layout(fLeft, 0, fLeft + fw, fh);
+                gain.layout(gLeft, 0, gLeft + gw, gh);
+                seek.layout(0, labelHeight, width, labelHeight + sh);
+            }
+        }
+    }
+
     private boolean applyTideChartTokens(YumiorTokens t) {
-        int outline = YumiorTokens.ensure(t.controlOutline, t.quickSurface, 3);
+        int outline = YumiorTokens.mix(t.quickSurface,
+                YumiorTokens.ensure(t.controlOutline, t.quickSurface, 3), .42);
         boolean changed = tideChartSurface != t.quickSurface || tideChartInk != t.quickInk
                 || tideChartAccent != t.quickAccent || tideChartOutline != outline;
         tideChartSurface = t.quickSurface;
@@ -193,7 +286,7 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
 
     private TextView label() {
         TextView text = new TextView(getContext());
-        text.setTextSize(12.5f);
+        text.setTextSize(tideSettings ? UiStyleManager.scaledTextSize(12.5f) : 12.5f);
         text.setTextColor(tideSettings ? textColor : ColorUtils.setAlphaComponent(textColor, 220));
         if (Build.VERSION.SDK_INT >= 21) text.setFontFeatureSettings("tnum");
         return text;
@@ -263,7 +356,7 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         fillPath.lineTo(firstX, baseline);
         fillPath.close();
 
-        // Soft glowing gradient fill under curve
+        // TIDE uses a restrained flat fill; the existing player gradient is unchanged.
         if (tideSettings) {
             fillPaint.setShader(null);
             fillPaint.setColor(ColorUtils.setAlphaComponent(graphAccent, 35));
@@ -284,7 +377,7 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         ink.setColor(graphAccent);
         c.drawPath(line, ink);
 
-        // Luminous band nodes
+        // Band nodes follow the real gain values.
         ink.setStyle(Paint.Style.FILL);
         for (int i = 0; i < curve.gain.length; i++) {
             float x = inset + i * step;

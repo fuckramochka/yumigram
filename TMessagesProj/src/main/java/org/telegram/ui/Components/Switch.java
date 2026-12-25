@@ -33,6 +33,9 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.annotation.Keep;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import org.telegram.ui.Components.yumior.YumiorControls;
+import org.telegram.ui.Components.yumior.YumiorTokens;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.BaseCell;
 
@@ -376,12 +379,89 @@ public class Switch extends View implements Theme.Colorable {
         invalidate();
     }
 
+    private boolean usesTidePlainRenderer() {
+        // The native settings adapter passes this scoped provider only to its
+        // approved rows. Leave subclass/custom/error/icon/override paints on
+        // their exact stock rendering path (including animated icon changes).
+        return resourcesProvider instanceof YumiorControls && getClass() == Switch.class
+                && drawIconType == 0 && iconDrawable == null && iconAnimator == null
+                && overrideColorProgress == 0
+                && tidePlainColors(trackColorKey, trackCheckedColorKey, thumbColorKey, thumbCheckedColorKey);
+    }
+
+    static boolean tidePlainColors(int track, int checked, int thumb, int checkedThumb) {
+        // The scoped adapter rebinds normal controls to the contrasting blue
+        // thumb pair. Initial cell constructors use the legacy white pair.
+        // Mixed pairs or other tracks are intentional custom/error states.
+        return track == Theme.key_switchTrack && checked == Theme.key_switchTrackChecked
+                && ((thumb == Theme.key_switchTrackBlueThumb && checkedThumb == Theme.key_switchTrackBlueThumbChecked)
+                || (thumb == Theme.key_windowBackgroundWhite && checkedThumb == Theme.key_windowBackgroundWhite));
+    }
+
+    static float tideThumbRadius(float width, float height, float inset) {
+        return Math.max(0f, Math.min(width, height) * .5f - Math.max(0f, inset));
+    }
+
+    static float tideThumbCenter(float width, float height, float inset, float progress, boolean rtl) {
+        float p = Float.isFinite(progress) ? Math.max(0f, Math.min(1f, progress)) : 0f;
+        float radius = tideThumbRadius(width, height, inset);
+        float edge = Math.min(width * .5f, radius + Math.max(0f, inset));
+        return edge + Math.max(0f, width - 2f * edge) * (rtl ? 1f - p : p);
+    }
+
+    static int tideThumbColor(int offThumb, int onThumb, int track, float progress) {
+        int thumbColor = YumiorTokens.mix(offThumb, onThumb, progress);
+        // Keep intermediate animated colors legible as well as endpoints.
+        if (YumiorTokens.contrast(thumbColor, track) < 3) {
+            return YumiorTokens.contrast(0xff000000, track) >= YumiorTokens.contrast(0xffffffff, track)
+                    ? 0xff000000 : 0xffffffff;
+        }
+        return thumbColor;
+    }
+
+    private void drawTidePlainSwitch(Canvas canvas) {
+        // A filled capsule with an inset thumb, inside the existing 37x20dp
+        // native view. No new click target, values, animation or stored state.
+        float width = Math.min(getMeasuredWidth(), AndroidUtilities.dpf2(36));
+        float height = Math.min(getMeasuredHeight(), AndroidUtilities.dpf2(20));
+        if (width <= 0 || height <= 0) return;
+        float x = (getMeasuredWidth() - width) * .5f;
+        float y = (getMeasuredHeight() - height) * .5f;
+        float inset = Math.min(AndroidUtilities.dpf2(3), Math.min(width, height) * .25f);
+        float p = Float.isFinite(progress) ? Math.max(0f, Math.min(1f, progress)) : (isChecked ? 1f : 0f);
+        float tx = x + tideThumbCenter(width, height, inset, p, LocaleController.isRTL);
+        float ty = getMeasuredHeight() * .5f;
+        int off = Theme.getColor(trackColorKey, resourcesProvider);
+        int on = Theme.getColor(trackCheckedColorKey, resourcesProvider);
+        int track = YumiorTokens.mix(off, on, p);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(track);
+        rectF.set(x, y, x + width, y + height);
+        float corner = Math.min(width, height) * .5f;
+        canvas.drawRoundRect(rectF, corner, corner, paint);
+
+        // Keep native press ripple centered on the same moving thumb.
+        if (rippleDrawable != null) {
+            int cx = Math.round(tx), cy = Math.round(ty), r = AndroidUtilities.dp(18);
+            rippleDrawable.setBounds(cx - r, cy - r, cx + r, cy + r);
+            rippleDrawable.draw(canvas);
+        }
+        int offThumb = Theme.getColor(Theme.key_switchTrackBlueThumb, resourcesProvider);
+        int onThumb = Theme.getColor(Theme.key_switchTrackBlueThumbChecked, resourcesProvider);
+        paint.setColor(tideThumbColor(offThumb, onThumb, track, p));
+        canvas.drawCircle(tx, ty, tideThumbRadius(width, height, inset), paint);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         if (getVisibility() != VISIBLE) {
             return;
         }
 
+        if (usesTidePlainRenderer()) {
+            drawTidePlainSwitch(canvas);
+            return;
+        }
         int width = AndroidUtilities.dp(31);
         int thumb = AndroidUtilities.dp(20);
         int x = (getMeasuredWidth() - width) / 2;

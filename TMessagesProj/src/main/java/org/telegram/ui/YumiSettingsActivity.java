@@ -93,6 +93,11 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     }
 
     @Override
+    protected boolean useFadeDrawableForActionBar() {
+        return false;
+    }
+
+    @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
         settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
@@ -101,13 +106,20 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         dashboard = new YumiDashboard(context, this);
         dashboard.refresh();
         fragmentView = super.createView(context);
-        // The dashboard itself supplies the accessible localized heading;
-        // keep native back/search without repeating the product name above it.
-        simpleActionBar.setTitle("");
+        // Keep the native opaque app bar concise and the brand in the
+        // dashboard. The full localized fragment title remains the pane name
+        // for accessibility/navigation, including when the hero is offscreen.
+        simpleActionBar.setTitle(YumiLocale.getString(R.string.Settings));
+        androidx.core.view.ViewCompat.setAccessibilityPaneTitle(fragmentView, getTitle());
         if (listView != null) {
             if (listView.adapter != null) {
                 listView.adapter.setSettingsRowSurfacesEnabled(true);
                 listView.adapter.setYumiTideControlsEnabled(true);
+                listView.adapter.setYumiTideNavigationIds(ID_MENU_INTERFACE, ID_MENU_PLAYER,
+                        ID_MENU_FAVORITES, ID_MENU_AI, ID_PLUGINS,
+                        ID_MENU_UPDATE, ID_DIAGNOSTICS);
+                listView.adapter.setYumiTideResetHeadersEnabled(true);
+                listView.adapter.setYumiTideGroupedRowsEnabled(true);
             }
             YumiorPageDecoration.flatten(listView);
         }
@@ -166,7 +178,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     @Override
     protected void onViewCreated(View view) {
         super.onViewCreated(view);
-        YumiorHeaderContinuity.install(simpleActionBar, getResourceProvider());
+        YumiorHeaderContinuity.install(simpleActionBar, listView, getResourceProvider());
     }
 
     Theme.ResourcesProvider tideProvider() {
@@ -270,16 +282,16 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         }
         if (!searching) addResettableHeader(items, getString(R.string.YumiPersonalGroup), "personalization");
         if (matches("interface style glass pixel yumi design theme density text size avatar profile message shape дизайн интерфейс стиль щільність розмір профіль аватар", R.string.YumiMenuInterface))
-            items.add(UItem.asButton(ID_MENU_INTERFACE, R.drawable.yumi_category_interface, getString(R.string.YumiMenuInterface), YumiDashboard.style()));
+            items.add(UItem.asButton(ID_MENU_INTERFACE, R.drawable.yumior_tide_interface, getString(R.string.YumiMenuInterface), YumiDashboard.style()));
         if (matches("player music spotify audio sleep timer equalizer presets preset dynamic color enhanced плеер музыка таймер сна таймер сну эквалайзер пресеты пресет динамический цвет расширенный", R.string.YumiMusicShort))
-            items.add(UItem.asButton(ID_MENU_PLAYER, R.drawable.yumi_category_player, getString(R.string.YumiMusicShort)));
+            items.add(UItem.asButton(ID_MENU_PLAYER, R.drawable.yumior_tide_music, getString(R.string.YumiMusicShort)));
         if (matches("favorites favorite saved music избранное избранные обране улюблене улюблені", R.string.YumiMusicFavorites))
-            items.add(UItem.asButton(ID_MENU_FAVORITES, R.drawable.outline_saved_24, getString(R.string.YumiMusicFavorites)));
+            items.add(UItem.asButton(ID_MENU_FAVORITES, R.drawable.yumior_tide_favorite, getString(R.string.YumiMusicFavorites)));
         if (matches("badge badges frame layers pixel animation бейджі бейджики значки анімація анимация", R.string.YumigramBadgeTitle))
-            items.add(UItem.asButton(ID_BADGES, R.drawable.yumi_category_badge, getString(R.string.YumigramBadgeTitle)));
+            items.add(UItem.asButton(ID_BADGES, R.drawable.yumior_tide_badge, getString(R.string.YumigramBadgeTitle)));
         if (!searching) addResettableHeader(items, getString(R.string.YumiToolsGroup), "ai");
         if (matches("ai agent assistant copilot gemini model models primary fallback local api key token settings artificial intelligence искусственный интеллект ии агент перевод ответ суммаризация модель основная резервная локальная ключ api токен", R.string.YumiMenuAI))
-            items.add(UItem.asButton(ID_MENU_AI, R.drawable.yumi_category_ai, getString(R.string.YumiMenuAI)));
+            items.add(UItem.asButton(ID_MENU_AI, R.drawable.yumior_tide_ai, getString(R.string.YumiMenuAI)));
 
         try {
             pluginMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
@@ -334,25 +346,25 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             }
         }
         if (matches("plugin plugins extension плагин плагины расширения", R.string.YumiSectionPlugins))
-            items.add(UItem.asButton(ID_PLUGINS, R.drawable.yumi_category_plugins, getString(R.string.YumiSectionPlugins)));
+            items.add(UItem.asButton(ID_PLUGINS, R.drawable.yumior_tide_plugins, getString(R.string.YumiSectionPlugins)));
         if (!searching) addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates");
         if (matches("update release notes version versions history changelog download install stable apk developer builds token github actions automatic auto check automatically background scheduled проверка обновлений автоматическая проверка обновлений автоматически фоновая автоматична перевірка оновлень оновлення", R.string.YumiMenuUpdate))
-            items.add(UItem.asButton(ID_MENU_UPDATE, R.drawable.yumi_category_update, getString(R.string.YumiMenuUpdate), YumiUpdateManager.CURRENT_VERSION));
+            items.add(UItem.asButton(ID_MENU_UPDATE, R.drawable.yumior_tide_update, getString(R.string.YumiMenuUpdate), YumiUpdateManager.CURRENT_VERSION));
         if (matches("diagnostic diagnostics debug sdk testing test logs log crash crashes crash log crash report fatal exception logcat логи журнал журналы падения падение упало краш крашлог сбой авария помилка помилки збій падіння аварійний звіт", R.string.YumiDiagnosticsTitle))
-            items.add(UItem.asButton(ID_DIAGNOSTICS, R.drawable.msg_customize, getString(R.string.YumiDiagnosticsTitle)));
+            items.add(UItem.asButton(ID_DIAGNOSTICS, R.drawable.yumior_tide_diagnostics, getString(R.string.YumiDiagnosticsTitle)));
         if (matches("about version app yumigram exteragram о приложении версия", R.string.YumiAboutApp))
-            items.add(UItem.asButton(ID_EXTERAGRAM_ATTRIBUTION, R.drawable.msg_info, getString(R.string.YumiAboutApp)));
+            items.add(UItem.asButton(ID_EXTERAGRAM_ATTRIBUTION, R.drawable.yumior_tide_about, getString(R.string.YumiAboutApp)));
         if (!searching) {
-            items.add(UItem.asButton(ID_BACKUPS, R.drawable.msg_download, getString(R.string.YumiStorageBackup)));
-            items.add(UItem.asButton(ID_HISTORY, R.drawable.msg_recent, getString(R.string.YumiSettingsHistory)));
-            items.add(UItem.asButton(ID_RESET, R.drawable.msg_delete, getString(R.string.YumiResetAll)));
+            items.add(UItem.asButton(ID_BACKUPS, R.drawable.yumior_tide_backup, getString(R.string.YumiStorageBackup)));
+            items.add(UItem.asButton(ID_HISTORY, R.drawable.yumior_tide_history, getString(R.string.YumiSettingsHistory)));
+            items.add(UItem.asButton(ID_RESET, R.drawable.yumior_tide_reset, getString(R.string.YumiResetAll)).red());
         } else {
             if (matches("backup export import settings резервная копия экспорт импорт настройки резервна копія експорт імпорт налаштування", R.string.YumiStorageBackup))
-                items.add(UItem.asButton(ID_BACKUPS, R.drawable.msg_download, getString(R.string.YumiStorageBackup)));
+                items.add(UItem.asButton(ID_BACKUPS, R.drawable.yumior_tide_backup, getString(R.string.YumiStorageBackup)));
             if (matches("history recent changes settings history история изменений последние изменения історія змін останні зміни", R.string.YumiSettingsHistory))
-                items.add(UItem.asButton(ID_HISTORY, R.drawable.msg_recent, getString(R.string.YumiSettingsHistory)));
+                items.add(UItem.asButton(ID_HISTORY, R.drawable.yumior_tide_history, getString(R.string.YumiSettingsHistory)));
             if (matches("reset settings restore defaults clear configuration сброс сбросить настройки восстановить значения по умолчанию скинути налаштування відновити типові", R.string.YumiResetAll))
-                items.add(UItem.asButton(ID_RESET, R.drawable.msg_delete, getString(R.string.YumiResetAll)));
+                items.add(UItem.asButton(ID_RESET, R.drawable.yumior_tide_reset, getString(R.string.YumiResetAll)).red());
         }
         if (!settingsQuery.trim().isEmpty() && items.size() == firstResult) {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSettingsNoResults)));

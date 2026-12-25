@@ -37,6 +37,12 @@ assert "STYLE_DEFAULT follows whichever style is applied" in text
 assert "if (index == 1)" in text and "canvas.drawRoundRect" in text
 assert "if (checked)" in text and "canvas.drawCircle(bx, by, radius, paint)" in text
 
+assert "boolean densityRail = horizontal && markerMode == MarkerMode.DENSITY;" in text
+assert "new InsetDrawable(rail," in text and "button.setCompoundDrawables(null, null, null, null);" in text
+assert "new SculptedMarker(markerMode, i, t.ink, t.accent, t.onAccent," in text
+assert "marker.setBounds(0, 0, YumiorStyle.dp(48), YumiorStyle.dp(44));" in text
+assert "b.setIncludeFontPadding(!horizontal);" in text
+assert "markerMode != MarkerMode.DENSITY" in text
 assert "YumiConfig" not in text and "SharedPreferences" not in text
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -50,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
 public class Theme { public interface ResourcesProvider {} public interface Colorable { void updateColors(); } }""")
     locale=put("org/telegram/messenger/LocaleController.java", "package org.telegram.messenger; public class LocaleController { public static boolean isRTL; }")
     tokens=put("org/telegram/ui/Components/yumior/YumiorTokens.java", """package org.telegram.ui.Components.yumior; import org.telegram.ui.ActionBar.Theme;
-public class YumiorTokens { public int surface,accent,ink,onAccent,controlOutline; public static final int MIN_TARGET_DP=48;
+public class YumiorTokens { public int surface,accent,ink,onAccent,controlOutline,divider; public static final int MIN_TARGET_DP=48;
 public static YumiorTokens resolve(Theme.ResourcesProvider p){return new YumiorTokens();} }""")
     style=put("org/telegram/ui/Components/yumior/YumiorStyle.java", """package org.telegram.ui.Components.yumior; import android.graphics.drawable.Drawable; import android.view.View; import android.widget.TextView;
 public class YumiorStyle { public static int dp(float d){return (int)Math.ceil(d);} public static boolean isRtl(View v){return false;}

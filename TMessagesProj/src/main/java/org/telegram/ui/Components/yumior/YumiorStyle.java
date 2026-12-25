@@ -63,7 +63,7 @@ public final class YumiorStyle {
 
     public static Drawable seam(YumiorTokens tokens, int mode, boolean rtl) {
         // A narrow semantic accent edge, decorative only; no extra strokes or layers.
-        int edge = YumiorTokens.mix(tokens.surface, tokens.accent, .32);
+        int edge = tokens.seam;
         return new ShapeDrawable(tokens.hero, edge, mode, rtl, false);
     }
 
@@ -91,7 +91,7 @@ public final class YumiorStyle {
             else {
                 YumiorGeometry.heroPath(path, bounds, mode, rtl);
                 YumiorGeometry.heroPath(behind, bounds, mode, rtl);
-                behind.offset(0, Math.min(dp(4), bounds.height() * .05f));
+                behind.offset(0, Math.min(dp(1), bounds.height() * .025f));
             }
         }
         @Override public void draw(Canvas canvas) {

@@ -4,7 +4,8 @@ from pathlib import Path
 import subprocess, tempfile, sys
 root=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[2]
 pkg=root/"TMessagesProj/src/main/java/org/telegram/ui/Components/yumior"
-assert "YumiorTokens.mix(tokens.surface, tokens.accent, .32)" in (pkg/"YumiorStyle.java").read_text()
+assert "int edge = tokens.seam;" in (pkg/"YumiorStyle.java").read_text()
+assert "Math.min(dp(1), bounds.height() * .025f)" in (pkg/"YumiorStyle.java").read_text()
 with tempfile.TemporaryDirectory() as tmp:
  d=Path(tmp)
  def put(path,s):
@@ -32,18 +33,18 @@ public class Test {
     for(int i=0;i<l.coords.size();i+=2){float x=l.coords.get(i),y=l.coords.get(i+1);
      ok(x>=r.left-.001&&x<=r.right+.001&&y>=r.top-.001&&y<=r.bottom+.001);
      close(x+m.coords.get(i),r.left+r.right);close(y,m.coords.get(i+1));}
-    float wave=Math.min(.78f*height,width*(mode==YumiorGeometry.HUB?.23f:.15f));float base=r.bottom-wave;
+    float wave=Math.min((mode==YumiorGeometry.HUB?.50f:.55f)*height,width*(mode==YumiorGeometry.HUB?.13f:.11f));float base=r.bottom-wave;
     if(mode==YumiorGeometry.HUB){
-      close(l.ends.get(0),r.left+width*.20f);close(l.ends.get(1),base+wave*.14f);
-      close(l.ends.get(2),r.left+width*.34f);close(l.ends.get(3),r.bottom);
-      close(l.ends.get(4),r.left+width*.50f);close(l.ends.get(5),base+wave*.21f);
-      close(l.ends.get(8),r.left+width*.82f);close(l.ends.get(9),base+wave*.08f);
-    }else{close(l.ends.get(2),r.left+width*.52f);close(l.ends.get(3),r.bottom);}
+      close(l.ends.get(0),r.left+width*.20f);close(l.ends.get(1),base+wave*.20f);
+      close(l.ends.get(2),r.left+width*.36f);close(l.ends.get(3),base+wave*.98f);
+      close(l.ends.get(4),r.left+width*.50f);close(l.ends.get(5),base+wave*.30f);
+      close(l.ends.get(8),r.left+width*.81f);close(l.ends.get(9),base+wave*.14f);
+    }else{close(l.ends.get(2),r.left+width*.53f);close(l.ends.get(3),base+wave*.94f);}
     YumiorGeometry.heroPath(l,new RectF(0,0,0,0),mode,false);ok(l.coords.isEmpty()&&!l.closed);
    }
-  // Exact 390dp proposed dedicated seam sizes: ~50dp hub depth, ~41dp detail.
-  close(Math.min(64*.78f,390*.23f),49.92f);close(Math.min(52*.78f,390*.15f),40.56f);
-  System.out.println("PASS "+checks+" deeper seam assertions: fixed-slot crests/cusp, width caps, bounded coordinates, RTL, empty reuse.");
+  // Exact T5 dedicated seam sizes: ~24dp for both, thin edge.
+  close(Math.min(48*.50f,390*.13f),24f);close(Math.min(44*.55f,390*.11f),24.2f);
+  System.out.println("PASS "+checks+" smooth seam assertions: fixed-slot crests/soft valley, width caps, bounded coordinates, RTL, empty reuse.");
  }
 }''')
  subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-d",str(d),rect,path,test,str(pkg/"YumiorGeometry.java")],check=True)

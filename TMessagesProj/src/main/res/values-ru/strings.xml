@@ -296,6 +296,16 @@
     <string name="YumiTideStylePixel">Pixel</string>
     <string name="YumiTideAccentTheme">Акцент и тема</string>
     <string name="YumiTideCheckShort">Проверить</string>
+    <string name="YumiTideDownloadingPercent">Загрузка · %1$d%%</string>
+    <string name="YumiTidePausedPercent">Пауза · %1$d%%</string>
+    <string name="YumiTideDownloadingBytes">Загрузка · %1$s</string>
+    <string name="YumiTidePausedBytes">Пауза · %1$s</string>
+    <string name="YumiTideQuickAI">ИИ</string>
+    <string name="YumiTideQuickCloud">Облачный ИИ</string>
+    <string name="YumiTideQuickEqualizer">EQ</string>
+    <string name="YumiTideQuickBadgeStyles">Стили значков</string>
+    <string name="YumiTideQuickBadges">Значки</string>
+    <string name="YumiTideQuickManage">Настроить</string>
     <string name="YumiProfileHeader">Шапка профиля</string>
     <string name="YumiProfileHeaderDefault">Вариант этого интерфейса</string>
     <string name="YumiProfileHeaderCompact">Компактная идентичность</string>
@@ -378,6 +388,7 @@
     <string name="YumiUpdateRate"> · %1$s/с</string>
     <string name="YumiUpdateEta"> · осталось около %1$d %2$s</string>
     <string name="YumiUpdateInstallNow">Установить обновление</string>
+    <string name="YumiUpdateApkReadyTitle">Готово к установке</string>
     <string name="YumiUpdateChangelog">Что нового в %1$s</string>
     <string name="YumiUpdateHistory">История версий</string>
     <string name="YumiUpdateError">Ошибка проверки обновлений: %1$s</string>

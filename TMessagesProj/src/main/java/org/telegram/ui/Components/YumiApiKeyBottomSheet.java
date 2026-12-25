@@ -25,6 +25,9 @@ import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.yumior.YumiorStyle;
+import org.telegram.ui.Components.yumior.YumiorControls;
+import org.telegram.ui.Components.yumior.YumiorTokens;
 
 /**
  * Modern, beautiful Gemini API Key input BottomSheet.
@@ -47,12 +50,13 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
                                  Theme.ResourcesProvider provider, OnKeySavedListener listener) {
         super(context, true, provider);
         final boolean tide = provider instanceof org.telegram.ui.Components.yumior.YumiorControls;
-        final int accent = Theme.getColor(tide ? Theme.key_dialogTextBlue2 : Theme.key_featuredStickers_addButton, provider);
+        final YumiorTokens tokens = tide ? ((YumiorControls) provider).getTokens() : null;
+        final int accent = tide ? tokens.accent : Theme.getColor(tide ? Theme.key_dialogTextBlue2 : Theme.key_featuredStickers_addButton, provider);
 
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(16), dp(20), dp(20));
-        root.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground, provider));
+        root.setPadding(dp(tide ? YumiorTokens.EDGE_DP : 20), dp(16), dp(tide ? YumiorTokens.EDGE_DP : 20), dp(20));
+        root.setBackgroundColor(tide ? tokens.surface : Theme.getColor(Theme.key_dialogBackground, provider));
 
         // Top drag pill
         View pill = new View(context);
@@ -64,11 +68,15 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
 
         // Title
         TextView titleView = new TextView(context);
-        titleView.setText("🔑 " + YumiLocale.getString(R.string.YumiAiApiKeyTitle));
-        titleView.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 20);
+        titleView.setText((tide ? "" : "🔑 ") + YumiLocale.getString(R.string.YumiAiApiKeyTitle));
+        titleView.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, tide ? YumiorTokens.TITLE_SP : 20);
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
-        titleView.setGravity(Gravity.CENTER);
+        titleView.setGravity(tide ? (YumiorStyle.isRtl(root) ? Gravity.RIGHT : Gravity.LEFT) : Gravity.CENTER);
+        if (tide) {
+            YumiorStyle.text(titleView, YumiorTokens.TITLE_SP, tokens.ink, true);
+            if (android.os.Build.VERSION.SDK_INT >= 28) titleView.setAccessibilityHeading(true);
+        }
         root.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
 
         // Subtitle
@@ -76,7 +84,8 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         descView.setText(YumiLocale.getString(R.string.YumiAiApiKeyDescription));
         descView.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 13);
         descView.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, provider));
-        descView.setGravity(Gravity.CENTER);
+        descView.setGravity(tide ? (YumiorStyle.isRtl(root) ? Gravity.RIGHT : Gravity.LEFT) : Gravity.CENTER);
+        if (tide) YumiorStyle.text(descView, YumiorTokens.CAPTION_SP, tokens.secondaryInk, false);
         root.addView(descView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 16));
 
         // Input container with Paste button
@@ -84,18 +93,18 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         inputContainer.setOrientation(tide ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         inputContainer.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setCornerRadius(dp(12));
-        inputBg.setColor(Theme.getColor(Theme.key_windowBackgroundGray, provider));
-        inputBg.setStroke(dp(1), Theme.getColor(tide ? Theme.key_dialogRadioBackground : Theme.key_divider, provider));
+        inputBg.setCornerRadius(dp(tide ? 20 : 12));
+        inputBg.setColor(tide ? tokens.rowSurface : Theme.getColor(Theme.key_windowBackgroundGray, provider));
+        inputBg.setStroke(dp(1), tide ? tokens.controlOutline : Theme.getColor(Theme.key_divider, provider));
         inputContainer.setBackground(inputBg);
-        inputContainer.setPadding(dp(14), dp(4), dp(6), dp(4));
+        inputContainer.setPadding(dp(tide ? 12 : 14), dp(tide ? 8 : 4), dp(tide ? 12 : 6), dp(tide ? 8 : 4));
 
         inputField = new EditText(context);
         inputField.setHint("AIzaSy...");
         inputField.setText(currentKey != null ? currentKey : "");
         inputField.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 15);
-        inputField.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
-        inputField.setHintTextColor(Theme.getColor(Theme.key_dialogTextGray2, provider));
+        inputField.setTextColor(tide ? tokens.ink : Theme.getColor(Theme.key_dialogTextBlack, provider));
+        inputField.setHintTextColor(tide ? tokens.secondaryInk : Theme.getColor(Theme.key_dialogTextGray2, provider));
         inputField.setBackground(null);
         inputField.setSingleLine(true);
         inputField.setInputType(android.text.InputType.TYPE_CLASS_TEXT
@@ -129,7 +138,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
             visibilityButton.setText(YumiLocale.getString(reveal ? R.string.YumiConcealSecret : R.string.YumiRevealSecret));
         });
         if (tide) {
-            visibilityButton.setMinimumHeight(dp(48));
+            styleTideKeyAction(visibilityButton, tokens);
             visibilityButton.setGravity(Gravity.CENTER);
             keyActions.addView(visibilityButton, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f));
         } else {
@@ -138,7 +147,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
 
         // Paste button
         TextView pasteButton = new TextView(context);
-        pasteButton.setText("📋 " + YumiLocale.getString(R.string.YumiPaste));
+        pasteButton.setText((tide ? "" : "📋 ") + YumiLocale.getString(R.string.YumiPaste));
         pasteButton.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 13);
         pasteButton.setTypeface(AndroidUtilities.bold());
         pasteButton.setTextColor(accent);
@@ -160,7 +169,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
             } catch (Exception ignored) {}
         });
         if (tide) {
-            pasteButton.setMinimumHeight(dp(48));
+            styleTideKeyAction(pasteButton, tokens);
             pasteButton.setGravity(Gravity.CENTER);
             keyActions.addView(pasteButton, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f));
         } else {
@@ -171,12 +180,16 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
 
         // Direct link to get API Key
         TextView getKeyLink = new TextView(context);
-        getKeyLink.setText("🔗 " + YumiLocale.getString(R.string.YumiAiGetFreeKey));
+        getKeyLink.setText((tide ? "" : "🔗 ") + YumiLocale.getString(R.string.YumiAiGetFreeKey));
         getKeyLink.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 13);
         getKeyLink.setTextColor(tide ? accent : Theme.getColor(Theme.key_chat_messageLinkIn, provider));
-        if (tide) getKeyLink.setMinimumHeight(dp(48));
-        getKeyLink.setGravity(Gravity.CENTER);
-        getKeyLink.setPadding(0, dp(4), 0, dp(16));
+        if (tide) getKeyLink.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+        getKeyLink.setGravity(tide ? (YumiorStyle.isRtl(root) ? Gravity.RIGHT : Gravity.LEFT) : Gravity.CENTER);
+        getKeyLink.setPadding(0, dp(4), 0, dp(tide ? 8 : 16));
+        if (tide) {
+            YumiorStyle.text(getKeyLink, YumiorTokens.CAPTION_SP, tokens.accent, true);
+            getKeyLink.setBackground(YumiorStyle.ripple(android.graphics.Color.TRANSPARENT, tokens.accent, 12));
+        }
         getKeyLink.setOnClickListener(v -> {
             try {
                 Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"));
@@ -200,7 +213,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         cancelBg.setColor(Theme.getColor(Theme.key_windowBackgroundGray, provider));
         cancelBtn.setBackground(cancelBg);
         cancelBtn.setPadding(0, dp(12), 0, dp(12));
-        if (tide) cancelBtn.setMinimumHeight(dp(48));
+        if (tide) styleTideAction(cancelBtn, tokens, false);
         cancelBtn.setOnClickListener(v -> dismiss());
         buttonsRow.addView(cancelBtn, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, 0, 0, 8, 0));
 
@@ -215,7 +228,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         saveBg.setColor(accent);
         saveBtn.setBackground(saveBg);
         saveBtn.setPadding(0, dp(12), 0, dp(12));
-        if (tide) saveBtn.setMinimumHeight(dp(48));
+        if (tide) styleTideAction(saveBtn, tokens, true);
         saveBtn.setOnClickListener(v -> {
             String key = inputField.getText().toString().trim();
             if (!YumiConfig.setAiApiKey(key)) {
@@ -233,5 +246,23 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         root.addView(buttonsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         setCustomView(root);
+    }
+
+    private static void styleTideKeyAction(TextView button, YumiorTokens tokens) {
+        YumiorStyle.text(button, YumiorTokens.ROW_VALUE_SP, tokens.accent, true);
+        button.setBackground(YumiorStyle.ripple(tokens.rowSurface, tokens.accent, YumiorTokens.PILL_RADIUS_DP));
+        button.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+        button.setPadding(dp(8), dp(10), dp(8), dp(10));
+        button.setGravity(Gravity.CENTER);
+    }
+
+    private static void styleTideAction(TextView button, YumiorTokens tokens, boolean primary) {
+        int fill = primary ? tokens.accent : tokens.rowSurface;
+        int ink = primary ? tokens.onAccent : tokens.ink;
+        YumiorStyle.text(button, YumiorTokens.ROW_LABEL_SP, ink, true);
+        button.setBackground(YumiorStyle.ripple(fill, ink, YumiorTokens.PILL_RADIUS_DP));
+        button.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+        button.setPadding(dp(10), dp(10), dp(10), dp(10));
+        button.setGravity(Gravity.CENTER);
     }
 }

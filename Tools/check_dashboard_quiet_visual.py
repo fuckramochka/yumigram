@@ -25,9 +25,8 @@ for source in (
     "setBackgroundColor(tokens.surface);",
     "hero.setBackgroundColor(tokens.hero)",
     "YumiorStyle.seam(tokens, YumiorGeometry.HUB, LocaleController.isRTL)",
-    "YumiorStyle.drop(tokens.quickSurface)",
     "paintTarget(release, () -> tokens.heroInk, 24)",
-    "paintTarget(tile, () -> stacked ? tokens.quickAccent : tokens.accent, 28)",
+    "paintTarget(tile, () -> tokens.accent, 18)",
     "paintTarget(edit, () -> tokens.heroInk, 24)",
     "target.setMinimumHeight(dp(48));",
     "android.R.attr.state_focused",
@@ -48,7 +47,7 @@ for source in (
     "tile.setOnClickListener(v -> owner.openShortcut(action, v));",
     "tile.setOnLongClickListener",
     "tile.setOnDragListener",
-    "tile.setMinimumHeight(dp(stacked ? 56 : 88))",
+    "tile.setMinimumHeight(dp(stacked ? 56 : 80))",
     "private final int[] slots = new int[3]",
     "nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48))",
     "new LayoutParams(LayoutParams.MATCH_PARENT, dp(48))",
@@ -68,7 +67,7 @@ for source in (
 for route in ("void openDashboardUpdate()", "void openStylePreview(", "void openThemeSettings()"):
     body = method(owner, route)
     assert body.index("isSettingsAccountCurrent()") < body.index("presentFragment("), route
-assert "YumiorHeaderContinuity.install(simpleActionBar, getResourceProvider());" in owner
+assert "YumiorHeaderContinuity.install(simpleActionBar, listView, getResourceProvider());" in owner
 assert "return YumiorPageDecoration.providerFor(listView, getResourceProvider());" in owner
 assert "UserBadgeSpan.showGallery(host, tideProvider())" in owner
 assert "UserBadgeSpan.showGallery(view, tideProvider())" in owner
@@ -82,8 +81,8 @@ assert "for (Runnable apply : paletteBindings) apply.run()" in now
 assert "samePalette(tokens, next) && raw == activeThemeAccent" in now
 assert "hero.addView(heroActions, heroActionsParams);" in now
 assert "heroActions.addView(edit, editParams);" in now
-assert "quickRowParams.topMargin = -dp(32)" in now
-assert "addView(seam, LayoutParams.MATCH_PARENT, dp(64))" in now
+assert "quickRowParams.topMargin" not in now
+assert "addView(seam, LayoutParams.MATCH_PARENT, dp(48))" in now
 assert "compactStyleRowFits(shortLabels, styles, active)" in now
 assert "widthDpForBounds(getWidth(), getResources().getDisplayMetrics().density" in now
 assert "renderedWidthDp = dashboardWidthDp();" in method(now, "void refresh()")
@@ -91,13 +90,47 @@ assert "renderedWidthDp != dashboardWidthDp()) refresh();" in method(now, "@Over
 assert "widthRefreshPending" in method(now, "@Override protected void onSizeChanged(")
 assert "getString(compact ? shortLabels[i] : styleLabels[i])" in now
 assert "button.setContentDescription(getString(styleLabels[i])" in now
-assert 'simpleActionBar.setTitle("");' in owner
+assert 'simpleActionBar.setTitle(YumiLocale.getString(R.string.Settings));' in owner
+assert 'androidx.core.view.ViewCompat.setAccessibilityPaneTitle(fragmentView, getTitle());' in owner
+assert 'return YumiLocale.getString(R.string.YumiSettings);' in method(owner, "protected CharSequence getTitle()")
+assert "protected boolean useFadeDrawableForActionBar() {\n        return false;" in owner
+assert "setYumiTideNavigationIds(ID_MENU_INTERFACE, ID_MENU_PLAYER," in owner
+assert "listView.adapter.setYumiTideResetHeadersEnabled(true);" in owner
+assert "listView.adapter.setYumiTideGroupedRowsEnabled(true);" in owner
 assert "setAccessibilityHeading(brandTitle, true)" in now
 assert 'brandTitle.setContentDescription("Yumior · " + getString(R.string.YumiSettings))' in now
 assert "YumiTideAccentTheme" in now
 assert "YumiTideCheckShort" in now
+assert "hero.addView(brand, dp(28), dp(28));" in now
+assert 'text("Yumior", 24, false)' in now
+assert "YumiorStyle.drop(tokens.quickSurface)" not in now
+assert "tile.setBackground(" not in now
+assert "stacked ? getString(labels[action]) : compactLabel(action), 14" in now
+assert "effectiveTextScale()) || !compactQuickLabelsFit()" in now
+assert "quickLabelsFit(available, dp(6) + dp(2), widths)" in now
+assert "measure.measureText(compactLabel(slots[i]))" in now
+assert "new LayoutParams(dp(76), dp(30))" in now
+assert "dp(24), dp(24), Gravity.CENTER" in now
+assert "glyphRow.addView(dragHandle, handleBounds)" in now
+assert "handleBounds.leftMargin = dp(4)" in now
+assert "handleBounds.rightMargin = dp(4)" in now
+assert "tile.addView(label, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)" in now
+assert "text(stacked ? value(action) : compactValue(action), 12, false)" in now
+assert 'tile.setContentDescription(getString(labels[action]) + ", " + value(action)' in now
+assert "new android.graphics.drawable.InsetDrawable(fill, 0, dp(4), 0, dp(4))" in now
+assert "button.setIncludeFontPadding(!compact);" in now
+assert "label.setIncludeFontPadding(stacked);" in now
+compact_state = method(now, "private String compactValue(")
+for source in ("YumiConfig.isAiEnabled()", "YumiConfig.isLocalAi()", "UiStyleManager.getCurrent()",
+               "YumiConfig.isEqualizerEnabled()", "R.string.YumiTideQuickBadgeStyles"):
+    assert source in compact_state, source
+for locale in ("values", "values-uk", "values-ru", "values-de"):
+    strings = (root / "TMessagesProj/src/main/res" / locale / "strings.xml").read_text()
+    assert strings.count('name="Settings"') == 1, locale
+    for name in ("YumiTideQuickAI", "YumiTideQuickCloud", "YumiTideQuickEqualizer", "YumiTideQuickBadgeStyles", "YumiTideQuickBadges", "YumiTideQuickManage"):
+        assert strings.count('name="' + name + '"') == 1, (locale, name)
 assert '+ ", " + fullStatus' in now
-assert "releaseFitsInline(available, measured, effectiveTextScale())" in now
+assert "releaseFitsInline(available, measured, textScale)" in now
 assert "ThemeRoles.resolve(owner.getResourceProvider()).accent" in now
 
 assert ".apply()" not in method(now, "private void addAppearance()")
@@ -133,16 +166,12 @@ if len(sys.argv) > 2:
     def between(s, start, end):
         a=s.index(start)
         return s[a:s.index(end,a+len(start))]
-    if "String fullStatus;" not in old_release:
-        assert between(old_release, "YumiUpdateManager.UpdateInfo latest", "if (download.active || download.paused)") == between(
-            new_release.replace("        String fullStatus;\n        String displayStatus;\n",""),
-            "YumiUpdateManager.UpdateInfo latest", "if (download.active || download.paused)")
-        assert between(old_release, "if (download.active || download.paused)", "releaseStatusView.setText(status);") == between(
-            new_release, "if (download.active || download.paused)", "fullStatus = displayStatus = status;")
-        assert between(old_release, "String status = latest", "releaseStatusView.setText(status);") == between(
-            new_release, "String status = latest", "fullStatus = status;")
-    else:
-        assert old_release == new_release
+    # Compare only unchanged update selection and idle release resolution.
+    # Active progress presentation now has independent executable source coverage.
+    assert between(old_release, "YumiUpdateManager.UpdateInfo latest", "        }\n") == between(
+        new_release, "YumiUpdateManager.UpdateInfo latest", "        }\n")
+    assert between(old_release, "String status = latest", "releaseStatusView.setText(status);" if "String fullStatus;" not in old_release else "fullStatus = status;") == between(
+        new_release, "String status = latest", "fullStatus = status;")
     # T3 adds exact bound track identity assignments only; the established
     # player binder's remaining presentation and state behavior must match.
     binder = method(now, "private void bindNowPlaying()")
@@ -157,7 +186,21 @@ if len(sys.argv) > 2:
             "        // cannot be mistaken for direct accessibility/keyboard actions.\n"
             "        if (nowPlayingSeeking && nowPlayingBoundTrack != track) nowPlayingSeekTrack = null;\n"
             "        nowPlayingBoundTrack = track;\n", "")
-    assert binder == old_binder
+    # Preserve account/track eligibility, cover selection, seek progress and
+    # native pause glyph. Only identical-text rebinding is intentionally changed.
+    for statement in (
+        "track == null || track.currentAccount != owner.getCurrentAccount() || !track.isMusic()",
+        "setNowPlayingCover(null);",
+        "nowPlayingPanel.setVisibility(View.GONE);",
+        "String title = track.getMusicTitle();",
+        "String artist = track.getMusicAuthor();",
+        "setNowPlayingCover(cover);",
+        "if (!nowPlayingSeeking) nowPlayingProgress.setProgress(",
+        "boolean paused = MediaController.getInstance().isMessagePaused();",
+        "nowPlayingGlyph.setPause(!paused",
+        "nowPlayingPanel.setVisibility(View.VISIBLE);",
+    ):
+        assert statement in binder and statement in old_binder, statement
     def drag_actions(source):
         start = source.index("            tile.setOnLongClickListener")
         end = source.index("            LayoutParams lp = stacked", start)
@@ -191,7 +234,7 @@ java = """public class Check {
     int surface,hero,ink,secondaryInk,heroInk,accent,onAccent,divider,
         controlOutline,quickSurface,quickInk,heroAccent,quickAccent,seam;
   }
-""" + method(now, "static int widthDpForBounds(") + "\n" + method(now, "static boolean compactStylesFit(") + "\n" + method(now, "static boolean releaseFitsInline(") + "\n" + method(now, "static boolean samePalette(") + "\n" + method(now, "static int styleColumnsForWidth(") + "\n" + method(now, "static boolean stackShortcutsForWidth(") + """
+""" + method(now, "static int widthDpForBounds(") + "\n" + method(now, "static boolean compactStylesFit(") + "\n" + method(now, "static boolean quickLabelsFit(") + "\n" + method(now, "static boolean releaseFitsInline(") + "\n" + method(now, "static boolean samePalette(") + "\n" + method(now, "static int styleColumnsForWidth(") + "\n" + method(now, "static boolean stackShortcutsForWidth(") + """
   static class WidthBase {
     protected void onSizeChanged(int w,int h,int oldw,int oldh) {}
   }
@@ -261,6 +304,14 @@ java = """public class Check {
         checks+=2;
       }
     }
+    if(!quickLabelsFit(349,8,new float[]{74,40,91}))throw new AssertionError("localized full labels");
+    if(!quickLabelsFit(349,8,new float[]{108,10,0}))throw new AssertionError("exact safe tile boundary");
+    if(quickLabelsFit(349,8,new float[]{108.01f,40,51}) || quickLabelsFit(349,8,new float[]{18,40,Float.NaN})
+       || quickLabelsFit(349,8,new float[]{18,40,51,10}) || quickLabelsFit(8,8,new float[]{0,0,0}))
+       throw new AssertionError("uniform stacked fallback");
+    if(!quickLabelsFit(306,8,new float[]{94,40,51}) || quickLabelsFit(306,8,new float[]{94.01f,40,51}))
+       throw new AssertionError("narrow phone boundary");
+    checks+=7;
     if(!compactStylesFit(361,52,16,new float[]{56,30,73,39}))throw new AssertionError("normal sample fits");
     if(compactStylesFit(361,52,16,new float[]{56,30,121,39}))throw new AssertionError("long label fallback");
     if(compactStylesFit(361,52,16,new float[]{56,30,Float.NaN,39}))throw new AssertionError("invalid width");

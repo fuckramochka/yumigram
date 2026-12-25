@@ -19,6 +19,7 @@ def ck(b,msg):
 factory=block(src,'static YumiInterfaceSettingsActivity forStylePreview(');ck('page.tideExplicitStylePreview = true;' in factory,'explicit route flag');ck('styleSelection.stage' in factory and 'setStyle' not in factory,'stage only')
 fill=block(src,'protected void fillItems(')
 ck('if (!compactTide) appendStyleRows(items, currentStyle, selectedStyle);' in fill,'fallback full picker')
+ck('if (!compactTide) items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiVariantCustomization)));' in fill,'compact primary headings stand alone, full fallback retains umbrella')
 ck(fill.index('appendPrimaryChoices(items, profile, compactTide);') < fill.index('if (compactTide) {\n                // Keep every native preview'),'compact group-before-full-picker')
 ck('currentStyle != InterfaceStyle.STANDARD_TELEGRAM && selectedStyle == currentStyle' in fill,'only applied nonstandard')
 compact=fill[fill.index('if (compactTide) {\n                // Keep every native preview'):]

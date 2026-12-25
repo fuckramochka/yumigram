@@ -185,6 +185,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private final View avatarContainer;
     private final ProfileActivity.AvatarImageView avatarImage;
     private ProfileActionsView actionsView;
+    public interface ProfileV2PillHitTest {
+        boolean hit(float screenX, float screenY);
+    }
+    private ProfileV2PillHitTest profileV2PillHitTest;
     private final Theme.ResourcesProvider resourcesProvider;
 
     private boolean active = true;
@@ -256,6 +260,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     public void setActionsView(ProfileActionsView actionsView) {
         this.actionsView = actionsView;
+    }
+    public void setProfileV2PillHitTest(ProfileV2PillHitTest hitTest) {
+        profileV2PillHitTest = hitTest;
     }
     public void setMusicPlaying(boolean playing) {
         if (!ensureProfileGiftOwnerCurrent()) return;
@@ -2157,6 +2164,14 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 cancelProfileGiftGesture();
             }
             pressedGift = getGiftUnder(event.getX(), event.getY());
+            // The gift layer is drawn above the real music/balance Views.
+            // Its blank orbit-spin surface must yield DOWN on an actual pill,
+            // while a visibly hit gift still owns its own tap/drag.
+            if (pressedGift == null && profileV2PillHitTest != null
+                    && profileV2PillHitTest.hit(event.getRawX(), event.getRawY())) {
+                cancelProfileGiftGesture();
+                return false;
+            }
             gestureOwned = pressedGift != null;
             gestureDragged = false;
             spinGesture = pressedGift == null && hasRenderedLiveOrbitGift() && event.getY() >= 0f && event.getY() <= spinAreaBottom;

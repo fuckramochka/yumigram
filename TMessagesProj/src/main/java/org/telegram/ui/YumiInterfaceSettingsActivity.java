@@ -273,7 +273,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         } else if (currentStyle != InterfaceStyle.STANDARD_TELEGRAM) {
             UiVariantProfile profile = UiStyleManager.profile();
             if (compactTide) appendAppliedStyleSummary(items, currentStyle);
-            items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiVariantCustomization)));
+            // The compact primary groups already have their own accessible
+            // headings. Preserve the umbrella label on the full native fallback.
+            if (!compactTide) items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiVariantCustomization)));
             if (!compactTide) appendReducedMotion(items, profile);
             appendPrimaryChoices(items, profile, compactTide);
             if (compactTide) {

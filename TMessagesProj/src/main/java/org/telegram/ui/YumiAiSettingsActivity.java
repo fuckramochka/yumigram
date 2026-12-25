@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -109,7 +110,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     private View createAgentHero(Context context) {
         android.widget.FrameLayout inset = new android.widget.FrameLayout(context);
-        inset.setPaddingRelative(YumiorStyle.dp(YumiorTokens.EDGE_DP), YumiorStyle.dp(4),
+        inset.setPaddingRelative(YumiorStyle.dp(YumiorTokens.EDGE_DP), YumiorStyle.dp(2),
                 YumiorStyle.dp(YumiorTokens.EDGE_DP), YumiorStyle.dp(6));
         inset.setClickable(true); // suppress wrapper row gestures; only the native inner button has an action.
         inset.setFocusable(false);
@@ -120,47 +121,49 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     /** Built-in settings entry only. The AI workspace itself keeps its existing renderer. */
     private final class TideAgentHero extends LinearLayout implements org.telegram.ui.ActionBar.Theme.Colorable {
-        private final TextView mark, title, subtitle, status, arrow;
-        private int previousSurface, previousInk, previousAccent, previousOnAccent;
+        private final ImageView mark, arrow;
+        private final TextView title, subtitle, status;
+        private int previousSurface, previousInk, previousAccent, previousSecondary;
         private boolean colored;
 
         TideAgentHero(Context context) {
             super(context);
             setOrientation(LinearLayout.HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
-            setPaddingRelative(YumiorStyle.dp(16), YumiorStyle.dp(12), YumiorStyle.dp(16), YumiorStyle.dp(12));
-            setMinimumHeight(YumiorStyle.dp(64));
+            setPaddingRelative(YumiorStyle.dp(12), YumiorStyle.dp(9), YumiorStyle.dp(12), YumiorStyle.dp(9));
+            setMinimumHeight(YumiorStyle.dp(56));
             setLayoutDirection(YumiorStyle.isRtl(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
 
-            mark = new TextView(context);
-            mark.setText("✦");
-            mark.setGravity(Gravity.CENTER);
+            mark = new ImageView(context);
+            mark.setImageResource(R.drawable.yumior_tide_ai);
+            mark.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(mark, org.telegram.ui.Components.LayoutHelper.createLinear(44, 52));
+            addView(mark, org.telegram.ui.Components.LayoutHelper.createLinear(32, 44));
 
             LinearLayout labels = new LinearLayout(context);
             labels.setOrientation(LinearLayout.VERTICAL);
-            labels.setPaddingRelative(YumiorStyle.dp(12), 0, YumiorStyle.dp(6), 0);
+            labels.setPaddingRelative(YumiorStyle.dp(10), 0, YumiorStyle.dp(6), 0);
             title = new TextView(context);
             title.setText(YumiLocale.getString(R.string.YumiAiWorkspaceTitle));
             labels.addView(title, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2));
             subtitle = new TextView(context);
             subtitle.setText(YumiLocale.getString(R.string.YumiAiSettingsHeroSubtitle));
-            labels.addView(subtitle, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 4, 0, 0));
+            labels.addView(subtitle, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
             status = new TextView(context);
             String modelName = YumiConfig.isLocalAi()
                     ? YumiLocalAiManager.getModelInfo(YumiConfig.getAiLocalModelId()).name
                     : YumiConfig.getAiPrimaryModel();
             status.setText(YumiLocale.getString(YumiConfig.isLocalAi() ? R.string.YumiAiModeLocal : R.string.YumiAiModeCloud)
                     + "  ·  " + modelName);
-            labels.addView(status, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 5, 0, 0));
+            labels.addView(status, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 3, 0, 0));
             addView(labels, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
 
-            arrow = new TextView(context);
-            arrow.setText(YumiorStyle.isRtl(this) ? "‹" : "›");
-            arrow.setGravity(Gravity.CENTER);
+            arrow = new ImageView(context);
+            arrow.setImageResource(R.drawable.msg_arrowright);
+            arrow.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            arrow.setScaleX(YumiorStyle.isRtl(this) ? -1f : 1f);
             arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(arrow, org.telegram.ui.Components.LayoutHelper.createLinear(20, 48));
+            addView(arrow, org.telegram.ui.Components.LayoutHelper.createLinear(20, 44));
             labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             setContentDescription(title.getText() + ", " + subtitle.getText() + ", " + status.getText());
@@ -179,19 +182,19 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         @Override public void updateColors() {
             YumiorTokens t = YumiorTokens.resolve(getResourceProvider());
             if (colored && previousSurface == t.quickSurface && previousInk == t.quickInk
-                    && previousAccent == t.quickAccent && previousOnAccent == t.onAccent) return;
+                    && previousAccent == t.quickAccent && previousSecondary == t.secondaryInk) return;
             colored = true;
             previousSurface = t.quickSurface;
             previousInk = t.quickInk;
             previousAccent = t.quickAccent;
-            previousOnAccent = t.onAccent;
-            setBackground(YumiorStyle.ripple(t.quickSurface, t.quickInk, 22));
-            mark.setBackground(YumiorStyle.drop(t.quickAccent));
-            YumiorStyle.text(mark, 24, YumiorTokens.ensure(t.onAccent, t.quickAccent, 4.5), true);
-            YumiorStyle.text(title, 17, t.quickInk, true);
-            YumiorStyle.text(subtitle, 14, t.quickInk, false);
-            YumiorStyle.text(status, 13, t.quickAccent, true);
-            YumiorStyle.text(arrow, 24, t.quickInk, false);
+            previousSecondary = t.secondaryInk;
+            final int mutedInk = YumiorTokens.ensure(t.secondaryInk, t.quickSurface, 4.5);
+            setBackground(YumiorStyle.ripple(t.quickSurface, t.quickInk, 24));
+            mark.setColorFilter(t.quickAccent, android.graphics.PorterDuff.Mode.SRC_IN);
+            YumiorStyle.text(title, 16, t.quickInk, true);
+            YumiorStyle.text(subtitle, 13, mutedInk, false);
+            YumiorStyle.text(status, 12, t.quickAccent, true);
+            arrow.setColorFilter(mutedInk, android.graphics.PorterDuff.Mode.SRC_IN);
         }
     }
 
@@ -239,8 +242,8 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         // 2. Master AI Agent Switch
         boolean aiEnabled = YumiConfig.isAiEnabled();
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSectionAI)));
-        items.add(UItem.asCheck(ID_AI_ENABLED, YumiLocale.getString(R.string.YumiAiEnabled)).setChecked(aiEnabled));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiEnabledInfo)));
+        items.add(UItem.asCheck(ID_AI_ENABLED, YumiLocale.getString(R.string.YumiAiEnabled))
+                .setChecked(aiEnabled).setValue(YumiLocale.getString(R.string.YumiAiEnabledInfo)));
 
         if (!aiEnabled) {
             return;
@@ -248,25 +251,25 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
         // 3. Agent Capabilities & Telegram Access
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiAiAgentPermissions)));
-        items.add(UItem.asCheck(ID_AI_AGENT_READ_CHAT, YumiLocale.getString(R.string.YumiAiAgentReadChat)).setChecked(YumiConfig.isAiAgentReadChatEnabled()));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentReadChatInfo)));
-        items.add(UItem.asCheck(ID_AI_AGENT_READ_SETTINGS, YumiLocale.getString(R.string.YumiAiAgentReadSettings)).setChecked(YumiConfig.isAiAgentReadSettingsEnabled()));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentReadSettingsInfo)));
-        items.add(UItem.asCheck(ID_AI_AGENT_SEND_MESSAGES, YumiLocale.getString(R.string.YumiAiAgentSendMessages)).setChecked(YumiConfig.isAiAgentSendMessagesEnabled()));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentSendMessagesInfo)));
-        items.add(UItem.asCheck(ID_AI_AGENT_CHANGE_SETTINGS, YumiLocale.getString(R.string.YumiAiAgentChangeSettings)).setChecked(YumiConfig.isAiAgentChangeSettingsEnabled()));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentChangeSettingsInfo)));
-        items.add(UItem.asCheck(ID_AI_AGENT_ACCESS_FILES, YumiLocale.getString(R.string.YumiAiAgentAccessFiles)).setChecked(YumiConfig.isAiAgentAccessFilesEnabled()));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentAccessFilesInfo)));
-        items.add(UItem.asCheck(ID_AI_AGENT_SMART_REPLIES, YumiLocale.getString(R.string.YumiAiAgentSmartReplies)).setChecked(YumiConfig.isAiAgentSmartRepliesEnabled()));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiAgentSmartRepliesInfo)));
-        items.add(UItem.asCheck(ID_AI_VOICE_TRANSCRIPTION, YumiLocale.getString(R.string.YumiAiVoiceTranscription)).setChecked(YumiConfig.isAiVoiceTranscriptionEnabled()));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiVoiceTranscriptionInfo)));
+        items.add(UItem.asCheck(ID_AI_AGENT_READ_CHAT, YumiLocale.getString(R.string.YumiAiAgentReadChat))
+                .setChecked(YumiConfig.isAiAgentReadChatEnabled()).setValue(YumiLocale.getString(R.string.YumiAiAgentReadChatInfo)));
+        items.add(UItem.asCheck(ID_AI_AGENT_READ_SETTINGS, YumiLocale.getString(R.string.YumiAiAgentReadSettings))
+                .setChecked(YumiConfig.isAiAgentReadSettingsEnabled()).setValue(YumiLocale.getString(R.string.YumiAiAgentReadSettingsInfo)));
+        items.add(UItem.asCheck(ID_AI_AGENT_SEND_MESSAGES, YumiLocale.getString(R.string.YumiAiAgentSendMessages))
+                .setChecked(YumiConfig.isAiAgentSendMessagesEnabled()).setValue(YumiLocale.getString(R.string.YumiAiAgentSendMessagesInfo)));
+        items.add(UItem.asCheck(ID_AI_AGENT_CHANGE_SETTINGS, YumiLocale.getString(R.string.YumiAiAgentChangeSettings))
+                .setChecked(YumiConfig.isAiAgentChangeSettingsEnabled()).setValue(YumiLocale.getString(R.string.YumiAiAgentChangeSettingsInfo)));
+        items.add(UItem.asCheck(ID_AI_AGENT_ACCESS_FILES, YumiLocale.getString(R.string.YumiAiAgentAccessFiles))
+                .setChecked(YumiConfig.isAiAgentAccessFilesEnabled()).setValue(YumiLocale.getString(R.string.YumiAiAgentAccessFilesInfo)));
+        items.add(UItem.asCheck(ID_AI_AGENT_SMART_REPLIES, YumiLocale.getString(R.string.YumiAiAgentSmartReplies))
+                .setChecked(YumiConfig.isAiAgentSmartRepliesEnabled()).setValue(YumiLocale.getString(R.string.YumiAiAgentSmartRepliesInfo)));
+        items.add(UItem.asCheck(ID_AI_VOICE_TRANSCRIPTION, YumiLocale.getString(R.string.YumiAiVoiceTranscription))
+                .setChecked(YumiConfig.isAiVoiceTranscriptionEnabled()).setValue(YumiLocale.getString(R.string.YumiAiVoiceTranscriptionInfo)));
 
         // 4. Engine & Model Configuration (Single Switcher)
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiAiMode)));
         boolean isLocal = YumiConfig.isLocalAi();
-        String modeText = isLocal ? "💻 " + YumiLocale.getString(R.string.YumiAiModeLocal) : "☁️ " + YumiLocale.getString(R.string.YumiAiModeCloud);
+        String modeText = isLocal ? YumiLocale.getString(R.string.YumiAiModeLocal) : YumiLocale.getString(R.string.YumiAiModeCloud);
         items.add(UItem.asButton(ID_AI_MODE_TOGGLE, R.drawable.player_new_repeatall, modeText,
                 YumiLocale.getString(R.string.YumiAiModeTapToSwitch)));
 

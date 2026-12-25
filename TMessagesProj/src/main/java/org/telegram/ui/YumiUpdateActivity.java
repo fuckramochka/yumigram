@@ -336,14 +336,15 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             return;
         }
         boolean available = Boolean.TRUE.equals(hasUpdateAvailable);
+        boolean ready = available && readyApkFile != null && readyApkFile.isFile();
         UpdateHero.State state = failed || downloadFailed ? UpdateHero.State.ERROR : isChecking ? UpdateHero.State.CHECKING :
-                readyApkFile != null ? UpdateHero.State.READY : verifying ? UpdateHero.State.VERIFYING :
+                ready ? UpdateHero.State.READY : verifying ? UpdateHero.State.VERIFYING :
                 downloadPaused ? UpdateHero.State.PAUSED : downloadProgress != null ? UpdateHero.State.DOWNLOADING :
                 available ? UpdateHero.State.AVAILABLE : UpdateHero.State.IDLE;
         int title = switch (state) {
             case ERROR -> R.string.YumiUpdateFailed;
             case CHECKING -> R.string.YumiUpdateChecking;
-            case READY -> R.string.YumiUpdateInstallNow;
+            case READY -> R.string.YumiUpdateApkReadyTitle;
             case PAUSED -> R.string.YumiUpdatePaused;
             case VERIFYING -> R.string.YumiUpdateVerify;
             case DOWNLOADING -> R.string.YumiUpdateTransfer;
@@ -370,8 +371,11 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         // 3. Action Section: Check button
         String checkTitle = isChecking ? YumiLocale.getString(R.string.YumiUpdateChecking)
                 : YumiLocale.getString(failed || downloadFailed ? R.string.YumiUpdateRetry : R.string.YumiUpdateCheckButton);
-        if (downloadProgress == null && !downloadPaused && TextUtils.isEmpty(otherDownloadInfo))
-            items.add(UItem.asButton(ID_CHECK_NOW, R.drawable.msg_download_settings, checkTitle).accent());
+        if (downloadProgress == null && !downloadPaused && TextUtils.isEmpty(otherDownloadInfo)) {
+            UItem check = UItem.asButton(ID_CHECK_NOW, R.drawable.msg_download_settings, checkTitle);
+            // Installation/download is the primary action when a newer release exists.
+            items.add(available ? check : check.accent());
+        }
 
         // 4. Update status & Release Details
         if (hasUpdateAvailable != null && updateInfo != null) {
@@ -387,7 +391,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                                     published, size)));
                 }
                 String buttonText;
-                if (readyApkFile != null && readyApkFile.exists()) {
+                if (ready) {
                     buttonText = YumiLocale.getString(R.string.YumiUpdateInstallNow);
                 } else if (downloadPaused) {
                     buttonText = YumiLocale.getString(R.string.YumiUpdateResumeDownload);
@@ -433,8 +437,10 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             }
         }
 
-        items.add(UItem.asCheck(ID_AUTO_CHECK, YumiLocale.getString(R.string.YumiUpdateAutoCheck)).setChecked(YumiConfig.isAutoCheckUpdatesEnabled()));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiUpdateAutoCheckInfo)));
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiUpdateChannel)));
+        items.add(UItem.asCheck(ID_AUTO_CHECK, YumiLocale.getString(R.string.YumiUpdateAutoCheck))
+                .setChecked(YumiConfig.isAutoCheckUpdatesEnabled())
+                .setValue(YumiLocale.getString(R.string.YumiUpdateAutoCheckInfo)));
         items.add(UItem.asButton(ID_RELEASE_HISTORY, R.drawable.msg_recent, YumiLocale.getString(R.string.YumiUpdateHistory)));
 
         items.add(UItem.asButton(ID_ACTIONS, R.drawable.msg_download_settings, YumiLocale.getString(R.string.YumiActionsTitle)));

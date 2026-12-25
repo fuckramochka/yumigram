@@ -134,6 +134,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     private boolean compactTextCells;
     private boolean settingsRowSurfacesEnabled;
     private YumiorControls yumiTideControls;
+    private int[] yumiTideNavigationIds;
+    private boolean yumiTideResetHeadersEnabled;
+    private boolean yumiTideGroupedRowsEnabled;
     private boolean holderCreated;
     protected Utilities.Callback2<ArrayList<UItem>, UniversalAdapter> fillItems;
     private final Theme.ResourcesProvider resourcesProvider;
@@ -323,8 +326,29 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             updateReorderSections();
             if (animated) {
                 setItems(oldItems, items);
+                // Native DiffUtil compares item content, not the neighboring row
+                // types. Search/filter changes may preserve a row while changing
+                // its rounded edge/divider; rebind only those surviving rows.
+                if (yumiTideGroupedRowsEnabled) notifyTideGroupEdgeChanges();
             } else {
                 notifyDataSetChanged();
+            }
+        }
+    }
+
+    private static int tideGroupEdges(ArrayList<UItem> rows, int position) {
+        final boolean first = position == 0 || rows.get(position - 1).viewType != VIEW_TYPE_TEXT;
+        final boolean last = position == rows.size() - 1 || rows.get(position + 1).viewType != VIEW_TYPE_TEXT;
+        return (first ? 1 : 0) | (last ? 2 : 0);
+    }
+
+    private void notifyTideGroupEdgeChanges() {
+        for (int position = 0; position < items.size(); position++) {
+            UItem item = items.get(position);
+            if (item.viewType != VIEW_TYPE_TEXT) continue;
+            int oldPosition = oldItems.indexOf(item);
+            if (oldPosition >= 0 && tideGroupEdges(oldItems, oldPosition) != tideGroupEdges(items, position)) {
+                notifyItemChanged(position);
             }
         }
     }
@@ -365,7 +389,40 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             return;
         }
         yumiTideControls = enabled ? new YumiorControls(resourcesProvider) : null;
+        yumiTideNavigationIds = null;
+        yumiTideResetHeadersEnabled = false;
+        yumiTideGroupedRowsEnabled = false;
         notifyDataSetChanged();
+    }
+
+    /**
+     * Optional explicit native destination rows of an opted-in Yumigram settings page.
+     * Configure before holders are created. Never infer navigation from a button type.
+     */
+    public void setYumiTideNavigationIds(int... ids) {
+        if (yumiTideControls == null || holderCreated || (listView != null && listView.isComputingLayout())) return;
+        yumiTideNavigationIds = ids == null ? null : ids.clone();
+        if (yumiTideNavigationIds != null) java.util.Arrays.sort(yumiTideNavigationIds);
+    }
+
+    /** Settings-local hub chrome; configure only before native holders exist. */
+    public void setYumiTideResetHeadersEnabled(boolean enabled) {
+        if (yumiTideControls == null || holderCreated || (listView != null && listView.isComputingLayout())) return;
+        yumiTideResetHeadersEnabled = enabled;
+    }
+
+    public void setYumiTideGroupedRowsEnabled(boolean enabled) {
+        if (yumiTideControls == null || holderCreated || (listView != null && listView.isComputingLayout())) return;
+        yumiTideGroupedRowsEnabled = enabled;
+    }
+
+    private boolean isTideRowSurface(int viewType) {
+        return switch (viewType) {
+            case VIEW_TYPE_HEADER, VIEW_TYPE_BLACK_HEADER, VIEW_TYPE_LARGE_HEADER,
+                    VIEW_TYPE_ANIMATED_HEADER, VIEW_TYPE_GRAY_SECTION,
+                    VIEW_TYPE_SHADOW, VIEW_TYPE_LARGE_SHADOW -> false;
+            default -> true;
+        };
     }
 
     public Theme.ResourcesProvider getYumiTideControlsProvider() {
@@ -655,7 +712,10 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 break;
         }
         if (tide) {
-            yumiTideControls.applySurface(view);
+            // Grouped hub holders receive their exact first/middle/last shape on bind.
+            if (!(yumiTideGroupedRowsEnabled && viewType == VIEW_TYPE_TEXT)) {
+                yumiTideControls.applySurface(view, isTideRowSurface(viewType));
+            }
         } else if (shouldApplyBackground(viewType)) {
             ThemeBind.backgroundColor(view, key_background, themedColors);
         }
@@ -699,8 +759,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         UItem prevItem = getItem(position - 1);
         if (item == null) return;
         final int viewType = holder.getItemViewType();
-        final boolean divider = hasDivider(position);
         final boolean tide = shouldUseYumiTideControls(viewType);
+        final boolean grouped = tide && yumiTideGroupedRowsEnabled && viewType == VIEW_TYPE_TEXT;
+        final boolean divider = hasDivider(position) && (!grouped || nextItem != null && nextItem.viewType == VIEW_TYPE_TEXT);
         if (tide) yumiTideControls.refresh();
         updateColors(holder);
         if (viewType >= UItem.factoryViewTypeStartsWith) {
@@ -754,6 +815,10 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 break;
             case VIEW_TYPE_TEXT:
                 TextCell cell = (TextCell) holder.itemView;
+                cell.setTideGroupedRow(grouped);
+                cell.setTideNavigation(tide && yumiTideNavigationIds != null
+                        && item.enabled && !item.locked && !item.red
+                        && java.util.Arrays.binarySearch(yumiTideNavigationIds, item.id) >= 0);
                 if (item.object instanceof TLRPC.Document) {
                     cell.setTextAndSticker(item.text, (TLRPC.Document) item.object, divider);
                 } else if (item.object instanceof String) {
@@ -792,7 +857,12 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                     checkCell.setChecked(item.checked);
                 }
                 checkCell.setEnabled(item.enabled, null);
-                checkCell.setTextAndCheck(item.text, item.checked, divider);
+                if (tide && viewType == VIEW_TYPE_CHECK && item.text != null && !TextUtils.isEmpty(item.textValue)) {
+                    checkCell.setTextAndValueAndCheck(item.text.toString(), item.textValue.toString(),
+                            item.checked, true, divider);
+                } else {
+                    checkCell.setTextAndCheck(item.text, item.checked, divider);
+                }
                 checkCell.itemId = item.id;
                 if (viewType == VIEW_TYPE_CHECKRIPPLE) {
                     ThemeBind.backgroundColor(holder.itemView, item.checked ? Theme.key_windowBackgroundChecked : Theme.key_windowBackgroundUnchecked);
@@ -851,7 +921,13 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         cell2.setTextGravity(Gravity.START);
                         cell2.getTextView().setMinWidth(0);
                         cell2.getTextView().setMaxWidth(AndroidUtilities.displaySize.x);
-                        cell2.getTextView().setPadding(0, dp(10), 0, dp(17));
+                        if (tide && !TextUtils.isEmpty(item.text)) {
+                            // TIDE caption, not a second padded card. Keep the
+                            // native text/link view and the fixed spacer path.
+                            cell2.getTextView().setPadding(0, dp(6), 0, dp(8));
+                        } else {
+                            cell2.getTextView().setPadding(0, dp(10), 0, dp(17));
+                        }
                     }
                     cell3 = cell2;
                 } else if (viewType == VIEW_TYPE_SHADOW_COLLAPSE_BUTTON) {
@@ -1040,10 +1116,15 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 break;
             case VIEW_TYPE_GRAY_SECTION:
                 GraySectionCell sectionCell = (GraySectionCell) holder.itemView;
-                if (TextUtils.equals(sectionCell.getText(), item.text)) {
-                    sectionCell.setRightText(item.subtext, true, item.clickCallback);
+                if (tide && yumiTideResetHeadersEnabled && item.clickCallback != null && item.subtext != null) {
+                    sectionCell.setTideResetAction(item.text, item.subtext, item.clickCallback);
                 } else {
-                    sectionCell.setText(item.text, item.subtext, item.clickCallback);
+                    sectionCell.clearTideResetAction();
+                    if (TextUtils.equals(sectionCell.getText(), item.text)) {
+                        sectionCell.setRightText(item.subtext, true, item.clickCallback);
+                    } else {
+                        sectionCell.setText(item.text, item.subtext, item.clickCallback);
+                    }
                 }
                 break;
             case VIEW_TYPE_PROFILE_CELL:
@@ -1166,7 +1247,13 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         Theme.key_switchTrackChecked, item.intValue == 0 ? Theme.key_switchTrackBlueThumb : Theme.key_windowBackgroundWhite,
                         Theme.key_switchTrackBlueThumbChecked);
             }
-            yumiTideControls.applySurface(holder.itemView);
+            if (grouped) {
+                org.telegram.ui.Components.yumior.YumiorGroupSurface.bind(holder.itemView, yumiTideControls,
+                        prevItem == null || prevItem.viewType != VIEW_TYPE_TEXT,
+                        nextItem == null || nextItem.viewType != VIEW_TYPE_TEXT);
+            } else {
+                yumiTideControls.applySurface(holder.itemView, isTideRowSurface(viewType));
+            }
         }
         if (item.bind != null) {
             item.bind.run(holder.itemView);

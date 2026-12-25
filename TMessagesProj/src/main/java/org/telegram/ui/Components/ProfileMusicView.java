@@ -585,6 +585,14 @@ public class ProfileMusicView extends View {
                 && isAttachedToWindow() && isShown() && getWindowVisibility() == VISIBLE;
     }
 
+    /** A decorative overlay must not steal a tap on the visible capsule. */
+    public boolean hitVisibleProfileV2Pill(float screenX, float screenY) {
+        if (!profileV2 || !isEnabled() || !isClickable() || !hasVisibleProfileV2Pill()) return false;
+        final Rect screen = profileV2PillBoundsOnScreen();
+        return screenX >= screen.left && screenX < screen.right
+                && screenY >= screen.top && screenY < screen.bottom;
+    }
+
     /**
      * The two pills are full-width sibling Views but only their actual
      * capsules are interactive. Map the drawn local rectangle into the same

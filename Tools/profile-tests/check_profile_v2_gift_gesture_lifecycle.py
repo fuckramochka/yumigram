@@ -18,7 +18,8 @@ sigs=['public void setActive(', 'public void setExpandProgress(', 'public void s
  'public void setActionBarActionMode(', 'protected void onDetachedFromWindow()', 'private void releaseProfileGiftDrawables(',
  'private boolean isProfileGiftGestureEligible()', 'private void cancelProfileGiftGestureIfHidden()',
  'private boolean cancelProfileGiftGesture()', 'public boolean onTouchEvent(', 'private boolean hasRenderedLiveOrbitGift()',
- 'private void disallowParentIntercept(', 'private void recycleSpinVelocityTracker(', 'private float softenDragAxis(']
+ 'private void disallowParentIntercept(', 'private void recycleSpinVelocityTracker(', 'private float softenDragAxis(',
+ 'public void setProfileV2PillHitTest(']
 methods='\n'.join(method(s) for s in sigs)
 source=r'''
 import java.util.*;
@@ -39,6 +40,7 @@ class GiftGestureCheck {
   int getPointerId(int i){return ids[i];}
   int findPointerIndex(int id){for(int i=0;i<ids.length;i++)if(ids[i]==id)return i;return -1;}
   float getX(){return getX(0);} float getY(){return getY(0);}
+  float getRawX(){return getX()+10f;} float getRawY(){return getY()+20f;}
   float getX(int i){return xs[i];} float getY(int i){return ys[i];} long getEventTime(){return t;}
  }
  static class VelocityTracker {
@@ -59,7 +61,9 @@ class GiftGestureCheck {
   static final int starUserGiftsLoaded=1; static NotificationCenter getInstance(int a){return new NotificationCenter();}
   void removeObserver(Object o,int id){}
  }
+ interface ProfileV2PillHitTest {boolean hit(float x,float y);}
  static class ProfileGiftsView extends View {
+  ProfileV2PillHitTest profileV2PillHitTest;
   boolean active=true, profileGiftOrbitsEnabled=true, isOpening,expandIsRising,gestureOwned,gestureDragged,spinning,spinGesture;
   float expandProgress,collapseProgress=1f,previousExpandProgress,profileScroll,actionBarProgress,headerAlpha=1,spinAreaBottom=200,spinVelocity,spinOffset;
   int activePointerId=MotionEvent.INVALID_POINTER_ID,currentAccount=0,touchSlop=8,clicks,canceled,continued,released;
@@ -143,6 +147,26 @@ class GiftGestureCheck {
    check(!v.spinGesture&&v.spinVelocityTracker==null&&!v.parent.locked,"no hidden spin owner");
    count++;
   }
+  // V2 rest: the whole music/balance island is above the action buttons,
+  // within the blank orbit-spin catchment. The topmost gift overlay must
+  // decline a blank DOWN on each actual visible capsule, not swallow its tap.
+  v=new ProfileGiftsView();v.spinAreaBottom=248;
+  v.profileV2PillHitTest=(x,y)-> y>=208+20 && y<232+20 && ((x>=50+10&&x<150+10)||(x>=158+10&&x<250+10));
+  for(float x:new float[]{50f,100f,149f,158f,200f,249f})for(float y:new float[]{208f,220f,231f}) {
+   check(!v.onTouchEvent(e(0,7,x,y,0)),"visible capsule blank DOWN reaches native child");
+   clear(v,"declining music/balance capsule keeps no spin owner");count++;
+  }
+  check(v.onTouchEvent(e(0,7,154,220,0)),"gap between capsules remains spin eligible");
+  v.onTouchEvent(e(3,7,154,220,5));clear(v,"gap cancel");count++;
+  check(v.onTouchEvent(e(0,7,260,220,0)),"side blank region remains spin eligible");
+  v.onTouchEvent(e(3,7,260,220,5));clear(v,"side cancel");count++;
+  v.profileV2PillHitTest=(x,y)->true;
+  check(v.onTouchEvent(e(0,7,100,100,0)),"visibly hit gift keeps priority over pill callback");
+  check(v.onTouchEvent(e(1,7,100,100,50)),"gift up");
+  check(v.clicks==1,"real gift click preserved");clear(v,"gift clear");count++;
+  v.profileV2PillHitTest=null;
+  check(v.onTouchEvent(e(0,7,100,220,0)),"legacy/no V2 callback unchanged");
+  v.onTouchEvent(e(3,7,100,220,5));clear(v,"legacy clear");count++;
   System.out.println("PASS: "+count+" actual source gift gesture lifecycle cases (synthetic MotionEvent/parent, traversal, pointer ownership, click/drag)");
  }
 }

@@ -296,6 +296,16 @@
     <string name="YumiTideStylePixel">Pixel</string>
     <string name="YumiTideAccentTheme">Акцент і тема</string>
     <string name="YumiTideCheckShort">Перевірити</string>
+    <string name="YumiTideDownloadingPercent">Завантаження · %1$d%%</string>
+    <string name="YumiTidePausedPercent">Пауза · %1$d%%</string>
+    <string name="YumiTideDownloadingBytes">Завантаження · %1$s</string>
+    <string name="YumiTidePausedBytes">Пауза · %1$s</string>
+    <string name="YumiTideQuickAI">ШІ</string>
+    <string name="YumiTideQuickCloud">Хмарний ШІ</string>
+    <string name="YumiTideQuickEqualizer">EQ</string>
+    <string name="YumiTideQuickBadgeStyles">Стилі бейджів</string>
+    <string name="YumiTideQuickBadges">Бейджі</string>
+    <string name="YumiTideQuickManage">Керувати</string>
     <string name="YumiProfileHeader">Шапка профілю</string>
     <string name="YumiProfileHeaderDefault">Варіант цього інтерфейсу</string>
     <string name="YumiProfileHeaderCompact">Компактна ідентичність</string>
@@ -378,6 +388,7 @@
     <string name="YumiUpdateRate"> · %1$s/с</string>
     <string name="YumiUpdateEta"> · залишилося близько %1$d %2$s</string>
     <string name="YumiUpdateInstallNow">Встановити оновлення</string>
+    <string name="YumiUpdateApkReadyTitle">Готово до встановлення</string>
     <string name="YumiUpdateChangelog">Що нового у %1$s</string>
     <string name="YumiUpdateHistory">Історія версій</string>
     <string name="YumiUpdateError">Помилка перевірки оновлень: %1$s</string>

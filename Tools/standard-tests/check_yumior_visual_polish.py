@@ -20,6 +20,11 @@ expected=[('YumiAiSettingsActivity.java', 'protected void onClick(', '5e1165c054
 for f,n,h in expected:
  z=block((p/f).read_text(),n)
  if f=='YumiUpdateActivity.java' and n in ['protected void fillItems(','private void fillActions(']: z=z.replace('.accent()','').replace('.red()','')
+ # T5 exact presentation-only Update fill: truthful existing-file status,
+ # primary action ink, native explained switch, one existing section header.
+ # Every callback and all original branch actions remain pinned above.
+ if f=='YumiUpdateActivity.java' and n=='protected void fillItems(' and 'YumiUpdateApkReadyTitle' in z:
+  h='14e3e87bbf7377451fc648f1c9f2b66c25926287aeb9a0a48fa4c956b6c2fd40'
  ck(hashlib.sha256(z.encode()).hexdigest()==h,f+' '+n+' actual behavior unchanged')
 ai=(p/'YumiAiSettingsActivity.java').read_text()
 for text in ['YumiLocale.getString(R.string.YumiAiApiKeyTitle), keyMasked','YumiLocale.getString(R.string.YumiAiSelectPrimaryModel), YumiConfig.getAiPrimaryModel()','YumiLocale.getString(R.string.YumiAiSelectFallbackModel), YumiConfig.getAiFallbackModel()','YumiLocale.getString(R.string.YumiAiSelectLocalModel), modelInfo.name + " (" + modelInfo.size + ")"','"••••••••" + key.substring(Math.max(0, key.length() - 4))','YumiorTokens.EDGE_DP','setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO)']:

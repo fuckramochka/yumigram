@@ -3,6 +3,7 @@ package org.telegram.ui.Components;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -25,6 +26,9 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.yumior.YumiorStyle;
+import org.telegram.ui.Components.yumior.YumiorControls;
+import org.telegram.ui.Components.yumior.YumiorTokens;
 
 import java.util.List;
 
@@ -41,6 +45,7 @@ public class YumiWheelPickerDialog extends BottomSheet {
 
     private final Theme.ResourcesProvider tideProvider;
     private final boolean tide;
+    private final YumiorTokens tokens;
     private final int rowHeightDp;
     private final List<String> items;
     private int selectedIndex;
@@ -65,7 +70,8 @@ public class YumiWheelPickerDialog extends BottomSheet {
         super(context, false, provider);
         tideProvider = provider;
         tide = provider instanceof org.telegram.ui.Components.yumior.YumiorControls;
-        final int accent = Theme.getColor(tide ? Theme.key_dialogTextBlue2 : Theme.key_featuredStickers_addButton, provider);
+        tokens = tide ? ((YumiorControls) provider).getTokens() : null;
+        final int accent = tide ? tokens.accent : Theme.getColor(tide ? Theme.key_dialogTextBlue2 : Theme.key_featuredStickers_addButton, provider);
         rowHeightDp = tide ? Math.max(48, Math.min(112,
                 Math.round(56 * context.getResources().getConfiguration().fontScale))) : 46;
         final int viewportDp = tide ? rowHeightDp * 3 : 174;
@@ -77,7 +83,7 @@ public class YumiWheelPickerDialog extends BottomSheet {
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, dp(12), 0, dp(16));
-        root.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground, tideProvider));
+        root.setBackgroundColor(tide ? tokens.surface : Theme.getColor(Theme.key_dialogBackground, tideProvider));
 
         // Drag pill handle
         View pill = new View(context);
@@ -93,7 +99,11 @@ public class YumiWheelPickerDialog extends BottomSheet {
         titleView.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 19);
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, tideProvider));
-        titleView.setGravity(Gravity.CENTER);
+        titleView.setGravity(tide ? (YumiorStyle.isRtl(root) ? Gravity.RIGHT : Gravity.LEFT) : Gravity.CENTER);
+        if (tide) {
+            YumiorStyle.text(titleView, YumiorTokens.TITLE_SP, tokens.ink, true);
+            if (android.os.Build.VERSION.SDK_INT >= 28) titleView.setAccessibilityHeading(true);
+        }
         root.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 16));
 
         // Wheel Container with center highlight line
@@ -102,11 +112,11 @@ public class YumiWheelPickerDialog extends BottomSheet {
         // Center selection bar
         View selectionBar = new View(context);
         GradientDrawable barBg = new GradientDrawable();
-        barBg.setCornerRadius(dp(12));
-        barBg.setColor(tide ? Theme.multAlpha(accent, .12f) : accent & 0x1FFFFFFF);
-        barBg.setStroke(dp(1), accent);
+        barBg.setCornerRadius(dp(tide ? YumiorTokens.PILL_RADIUS_DP : 12));
+        barBg.setColor(tide ? tokens.rowSurface : accent & 0x1FFFFFFF);
+        barBg.setStroke(dp(1), tide ? tokens.divider : accent);
         selectionBar.setBackground(barBg);
-        wheelContainer.addView(selectionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, rowHeightDp, Gravity.CENTER, 20, 0, 20, 0));
+        wheelContainer.addView(selectionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, rowHeightDp, Gravity.CENTER, tide ? YumiorTokens.EDGE_DP : 20, 0, tide ? YumiorTokens.EDGE_DP : 20, 0));
 
         // Recycler List
         recyclerView = new RecyclerView(context);
@@ -158,7 +168,12 @@ public class YumiWheelPickerDialog extends BottomSheet {
         btnBg.setColor(accent);
         confirmButton.setBackground(btnBg);
         confirmButton.setPadding(0, dp(12), 0, dp(12));
-        if (tide) confirmButton.setMinimumHeight(dp(48));
+        if (tide) {
+            YumiorStyle.text(confirmButton, YumiorTokens.ROW_LABEL_SP, tokens.onAccent, true);
+            confirmButton.setBackground(YumiorStyle.ripple(tokens.accent, tokens.onAccent, YumiorTokens.PILL_RADIUS_DP));
+            confirmButton.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+            confirmButton.setPadding(dp(10), dp(10), dp(10), dp(10));
+        }
 
         confirmButton.setOnClickListener(v -> {
             if (listener != null && selectedIndex >= 0 && selectedIndex < items.size()) {
@@ -167,7 +182,7 @@ public class YumiWheelPickerDialog extends BottomSheet {
             dismiss();
         });
 
-        root.addView(confirmButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 20, 0, 20, 8));
+        root.addView(confirmButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, tide ? YumiorTokens.EDGE_DP : 20, 0, tide ? YumiorTokens.EDGE_DP : 20, 8));
 
         setCustomView(root);
 
@@ -223,6 +238,13 @@ public class YumiWheelPickerDialog extends BottomSheet {
             text.setGravity(Gravity.CENTER);
             text.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, tideProvider));
             text.setTypeface(AndroidUtilities.bold());
+            if (tide) {
+                YumiorStyle.text(text, YumiorTokens.LABEL_SP, tokens.ink, true);
+                text.setDuplicateParentStateEnabled(true);
+                text.setTextColor(new ColorStateList(
+                        new int[][] {new int[] {android.R.attr.state_selected}, new int[] {}},
+                        new int[] {tokens.ink, tokens.secondaryInk}));
+            }
             frame.addView(text, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
             return new ViewHolder(frame, text);

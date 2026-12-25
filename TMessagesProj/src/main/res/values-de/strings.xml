@@ -1670,6 +1670,16 @@
     <string name="YumiTideStylePixel">Pixel</string>
     <string name="YumiTideAccentTheme">Akzent und Design</string>
     <string name="YumiTideCheckShort">Prüfen</string>
+    <string name="YumiTideDownloadingPercent">Download · %1$d%%</string>
+    <string name="YumiTidePausedPercent">Pausiert · %1$d%%</string>
+    <string name="YumiTideDownloadingBytes">Download · %1$s</string>
+    <string name="YumiTidePausedBytes">Pausiert · %1$s</string>
+    <string name="YumiTideQuickAI">KI</string>
+    <string name="YumiTideQuickCloud">Cloud-KI</string>
+    <string name="YumiTideQuickEqualizer">EQ</string>
+    <string name="YumiTideQuickBadgeStyles">Abzeichenstile</string>
+    <string name="YumiTideQuickBadges">Abzeichen</string>
+    <string name="YumiTideQuickManage">Verwalten</string>
     <string name="YumiProfileHeaderIdentity">Profilkarte</string>
     <string name="YumiMessageShape">Form der Nachrichtenblasen</string>
     <string name="YumiMessageShapeDefault">Form dieser Oberfläche verwenden</string>
@@ -1775,6 +1785,7 @@
     <string name="YumiUpdateRate"> · %1$s/s</string>
     <string name="YumiUpdateEta"> · noch etwa %1$d %2$s</string>
     <string name="YumiUpdateInstallNow">Update installieren</string>
+    <string name="YumiUpdateApkReadyTitle">Bereit zur Installation</string>
     <string name="YumiUpdateChangelog">Neu in %1$s</string>
     <string name="YumiUpdateHistory">Versionsverlauf</string>
     <string name="YumiUpdateError">Updatesuche fehlgeschlagen: %1$s</string>

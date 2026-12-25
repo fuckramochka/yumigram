@@ -652,7 +652,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                     final View viewport = parentFragment.getFragmentView();
                     final TLRPC.UserFull profileInfo = parentFragment.getCurrentUserInfo();
                     final boolean hasPill = profileInfo != null && (profileInfo.saved_music != null
-                            || profileInfo.wallet_card != null && profileInfo.wallet_card.balance >= 100_000_000L);
+                            || profileInfo.id == args.getLong("user_id", 0L) && profileInfo.wallet_card != null);
                     if (viewport == null || !ProfileV2PhotoFit.fits(viewport.getWidth(), viewport.getHeight(),
                             viewport.getWidth(), dp(119) + dp(44) + dp(hasPill ? 40 : 0))) {
                         // Choose the normal header transition before the

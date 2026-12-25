@@ -27,9 +27,11 @@ abstract class YumiSettingsPage extends UniversalFragment {
         return result;
     }
 
+    @Override protected boolean useFadeDrawableForActionBar() { return false; }
+
     @Override protected void onViewCreated(android.view.View view) {
         super.onViewCreated(view);
-        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.install(simpleActionBar, getResourceProvider());
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.install(simpleActionBar, listView, getResourceProvider());
     }
 
     final org.telegram.ui.ActionBar.Theme.ResourcesProvider tideDialogProvider() {

@@ -50,12 +50,16 @@ static void contrast(int a,int b,double ratio){ok(YumiorTokens.contrast(a,b)>=ra
 static void tokens(int bg,int d,int ink,int muted,int a,int o,int e) {
   YumiorTokens t=YumiorTokens.fromColors(bg,d,ink,muted,a,o,e);
   contrast(t.ink,t.surface,4.5); contrast(t.secondaryInk,t.surface,4.5);
-  contrast(t.accent,t.surface,4.5); contrast(t.onAccent,t.accent,4.5);
+  contrast(t.ink,t.rowSurface,4.5); contrast(t.secondaryInk,t.rowSurface,4.5);
+  double common=Math.max(Math.min(YumiorTokens.contrast(0xff000000,t.surface),YumiorTokens.contrast(0xff000000,t.rowSurface)),Math.min(YumiorTokens.contrast(0xffffffff,t.surface),YumiorTokens.contrast(0xffffffff,t.rowSurface)));
+  if(common>=5){contrast(t.secondaryInk,t.surface,5);contrast(t.secondaryInk,t.rowSurface,5);}
+  contrast(t.accent,t.surface,4.5); contrast(t.accent,t.rowSurface,4.5); contrast(t.onAccent,t.accent,4.5);
   contrast(t.heroInk,t.hero,4.5); contrast(t.heroAccent,t.hero,4.5);
   contrast(t.quickInk,t.quickSurface,4.5); contrast(t.quickAccent,t.quickSurface,4.5);
   contrast(t.controlOutline,t.surface,3); contrast(t.disabledInk,t.surface,4.5); contrast(t.error,t.surface,4.5);
+  contrast(t.controlOutline,t.rowSurface,3); contrast(t.disabledInk,t.rowSurface,4.5); contrast(t.error,t.rowSurface,4.5); contrast(t.sectionInk,t.sectionSurface,4.5);
   ok(t.dark==(YumiorTokens.luminance(bg)<.28),"dark");
-  ok((t.hero>>>24)==255 && (t.surface>>>24)==255,"opaque backgrounds");
+  ok((t.hero>>>24)==255 && (t.surface>>>24)==255 && (t.rowSurface>>>24)==255 && (t.headerSurface>>>24)==255,"opaque backgrounds");
 }
 static void paths(RectF b,int mode) {
   Path l=new Path(),r=new Path(),drop=new Path();

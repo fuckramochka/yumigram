@@ -82,6 +82,9 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
     private int lastWidth;
     private boolean tideStackedValue;
+    private boolean tideNavigation;
+    private boolean tideGroupedRow;
+    private Paint tideChevronPaint;
     // Only TIDE settings receive this visual fallback. The original native
     // value view remains the canonical animation/API target; the row speaks the full value.
     private final TextView tideWrappedValueView;
@@ -215,6 +218,31 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
                 && (checkBox == null || checkBox.getVisibility() != VISIBLE);
     }
 
+    /** Presentation-only arrow on explicitly declared scoped destination rows. */
+    public void setTideNavigation(boolean navigation) {
+        final boolean enabled = navigation && resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
+        if (tideNavigation == enabled) return;
+        tideNavigation = enabled;
+        requestLayout();
+        invalidate();
+    }
+
+    public void setTideGroupedRow(boolean grouped) {
+        final boolean enabled = grouped && resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
+        if (tideGroupedRow == enabled) return;
+        tideGroupedRow = enabled;
+        requestLayout();
+        invalidate();
+    }
+
+    private boolean isTideCompactRow() {
+        return tideNavigation || tideGroupedRow;
+    }
+
+    private int tideEndPaddingDp() {
+        return leftPadding + (tideNavigation ? 18 : 0);
+    }
+
     private int tideTextSize(float sp) {
         return Math.round(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp,
                 getResources().getDisplayMetrics()));
@@ -222,16 +250,16 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
     /** Reflow native title/value views without replacing their identities or click handling. */
     private void measureTideText(int width) {
-        textView.setTextSizePx(tideTextSize(16));
+        textView.setTextSizePx(tideTextSize(isTideCompactRow() ? 15 : 16));
         textView.setMaxLines(Integer.MAX_VALUE);
         subtitleView.setTextSizePx(tideTextSize(13));
         subtitleView.setMaxLines(Integer.MAX_VALUE);
-        valueTextView.setTextSize(tideTextSize(14));
+        valueTextView.setTextSize(tideTextSize(isTideCompactRow() ? 13 : 14));
         valueTextView.setPadding(0, 0, 0, 0);
         valueTextView.setTranslationY(0);
 
         final int start = dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
-        final int end = dp(leftPadding);
+        final int end = dp(tideEndPaddingDp());
         final int content = Math.max(1, width - start - end);
         final boolean withValue = valueTextView.getVisibility() == VISIBLE && !TextUtils.isEmpty(valueText);
         final int nativeValueHeight = Math.max(dp(18), valueTextView.getTextHeight() + dp(2));
@@ -261,7 +289,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             tideWrappedValueView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
             tideWrappedValueView.setTextDirection(LocaleController.isRTL
                     ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
-            tideWrappedValueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            tideWrappedValueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, isTideCompactRow() ? 13 : 14);
             if (!TextUtils.equals(tideWrappedValueView.getText(), valueText)) tideWrappedValueView.setText(valueText);
             tideWrappedValueView.setVisibility(VISIBLE);
             tideWrappedValueView.measure(MeasureSpec.makeMeasureSpec(valueWidth, MeasureSpec.EXACTLY),
@@ -275,7 +303,8 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         int textHeight = textView.getMeasuredHeight();
         if (subtitleView.getVisibility() == VISIBLE) textHeight += dp(4) + subtitleView.getMeasuredHeight();
         if (withValue) textHeight = tideStackedValue ? textHeight + dp(4) + valueHeight : Math.max(textHeight, valueHeight);
-        final int height = Math.max(dp(Math.max(50, heightDp)), textHeight + dp(16));
+        final int minimumHeight = isTideCompactRow() && heightDp == 50 ? 48 : Math.max(50, heightDp);
+        final int height = Math.max(dp(minimumHeight), textHeight + dp(isTideCompactRow() ? 12 : 16));
         if (imageView.getVisibility() == VISIBLE) {
             imageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
                     MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
@@ -284,7 +313,17 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     }
 
     private void layoutTideValue(int width, int height) {
-        if (!tideStackedValue || valueTextView.getVisibility() != VISIBLE) return;
+        if (valueTextView.getVisibility() != VISIBLE) return;
+        if (!tideStackedValue) {
+            if (tideNavigation) {
+                final int w = valueTextView.getMeasuredWidth();
+                final int h = valueTextView.getMeasuredHeight();
+                final int x = LocaleController.isRTL ? dp(tideEndPaddingDp()) : width - dp(tideEndPaddingDp()) - w;
+                final int y = (height - h) / 2;
+                valueTextView.layout(x, y, x + w, y + h);
+            }
+            return;
+        }
         final int start = dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
         final int textHeight = textView.getMeasuredHeight();
         final int subtitleHeight = subtitleView.getVisibility() == VISIBLE ? dp(4) + subtitleView.getMeasuredHeight() : 0;
@@ -1045,10 +1084,11 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     }
 
     protected int getDefaultImageLeft() {
-        return compactLayout ? 16 : 21;
+        return isTideCompactRow() ? 24 : compactLayout ? 16 : 21;
     }
 
     protected int getOffsetFromImage(boolean colourful) {
+        if (isTideCompactRow()) return colourful ? 62 : 60;
         if (compactLayout) {
             return colourful ? 52 : 58;
         }
@@ -1063,7 +1103,8 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
                 paint = Theme.dividerPaint;
             }
             final int dividerLeft = dp(imageView.getVisibility() == VISIBLE ? (inDialogs ? 72 : offsetFromImage) : leftPadding);
-            canvas.drawLine(LocaleController.isRTL ? 0 : dividerLeft, getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? dividerLeft : 0), getMeasuredHeight() - 1, paint);
+            final int dividerEnd = isTideCompactRow() ? dp(18) : 0;
+            canvas.drawLine(LocaleController.isRTL ? dividerEnd : dividerLeft, getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? dividerLeft : dividerEnd), getMeasuredHeight() - 1, paint);
         }
     }
 
@@ -1149,6 +1190,25 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         return super.drawChild(canvas, child, drawingTime);
     }
 
+    private void drawTideNavigation(Canvas canvas) {
+        if (!tideNavigation || !isEnabled() || !usesTideTextLayout()
+                || drawLoading || drawLoadingProgress > 0f
+                || (emojiDrawable != null && emojiDrawable.isNotEmpty() > 0)
+                || getWidth() < dp(112)) return;
+        if (tideChevronPaint == null) {
+            tideChevronPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tideChevronPaint.setStrokeCap(Paint.Cap.ROUND);
+            tideChevronPaint.setStrokeWidth(dp(2));
+        }
+        tideChevronPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider));
+        final boolean rtl = LocaleController.isRTL;
+        final float x = rtl ? dp(19) : getWidth() - dp(19);
+        final float y = getHeight() / 2f;
+        final float dx = rtl ? -dp(3) : dp(3);
+        canvas.drawLine(x - dx, y - dp(5), x + dx, y, tideChevronPaint);
+        canvas.drawLine(x + dx, y, x - dx, y + dp(5), tideChevronPaint);
+    }
+
     @Override
     protected void dispatchDraw(Canvas canvas) {
         if (drawLoading || drawLoadingProgress != 0) {
@@ -1208,6 +1268,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             tideWrappedValueView.setAlpha(valueTextView.getAlpha());
         }
         super.dispatchDraw(canvas);
+        drawTideNavigation(canvas);
         if (emojiDrawable != null) {
             updateEmojiBounds();
             emojiDrawable.draw(canvas);

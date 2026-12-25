@@ -111,8 +111,8 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
 
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiPlayerAppearance)));
         items.add(UItem.asCheck(ID_SPOTIFY_PLAYER, YumiLocale.getString(R.string.YumiSpotifyPlayer))
-                .setChecked(YumiConfig.isSpotifyPlayerEnabled()));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSpotifyPlayerInfo)));
+                .setChecked(YumiConfig.isSpotifyPlayerEnabled())
+                .setValue(YumiLocale.getString(R.string.YumiSpotifyPlayerInfo)));
         if (YumiConfig.isSpotifyPlayerEnabled()) {
             items.add(UItem.asCheck(ID_DYNAMIC_COLOR, YumiLocale.getString(R.string.YumiSpotifyDynamicColor))
                     .setChecked(YumiConfig.isSpotifyDynamicColorEnabled()));

@@ -3,6 +3,7 @@ package org.telegram.ui.Components.yumior;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
@@ -10,6 +11,7 @@ import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.Layout;
 import android.text.StaticLayout;
@@ -135,7 +137,7 @@ public final class YumiorChoiceGroup extends LinearLayout implements Theme.Color
             button.setOnClickListener(v -> onSelected.accept(id));
             choices[i] = button;
             LayoutParams params = new LayoutParams(0, LayoutParams.MATCH_PARENT, 1f);
-            if (i != 0) params.setMarginStart(YumiorStyle.dp(GAP_DP));
+            if (i != 0 && markerMode != MarkerMode.DENSITY) params.setMarginStart(YumiorStyle.dp(GAP_DP));
             addView(button, params);
         }
         updateColors();
@@ -168,19 +170,21 @@ public final class YumiorChoiceGroup extends LinearLayout implements Theme.Color
                 for (int i = 0; i < COUNT; i++) {
                     Choice b = choices[i];
                     b.setText(horizontal ? visibleLabels[i] : fullLabels[i]);
+                    b.setIncludeFontPadding(!horizontal);
                     b.setGravity(horizontal ? Gravity.CENTER : (rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
                     LayoutParams params = (LayoutParams) b.getLayoutParams();
                     params.width = horizontal ? 0 : LayoutParams.MATCH_PARENT;
                     params.height = horizontal ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
                     params.weight = horizontal ? 1f : 0f;
-                    params.setMarginStart(horizontal && i != 0 ? YumiorStyle.dp(GAP_DP) : 0);
+                    params.setMarginStart(horizontal && i != 0 && markerMode != MarkerMode.DENSITY
+                            ? YumiorStyle.dp(GAP_DP) : 0);
                     params.topMargin = !horizontal && i != 0 ? YumiorStyle.dp(GAP_DP) : 0;
                     b.setLayoutParams(params);
                 }
                 colorsBound = false; // reposition checked markers alongside vertical labels
             }
             // Font scaling may change without a palette change.
-            for (Choice b : choices) b.setTextSize(TypedValue.COMPLEX_UNIT_SP, LABEL_SP);
+            for (Choice b : choices) b.setTextSize(TypedValue.COMPLEX_UNIT_SP, currentLabelSize());
             updateColors();
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
@@ -206,6 +210,24 @@ public final class YumiorChoiceGroup extends LinearLayout implements Theme.Color
         lastInk = t.ink;
         lastOnAccent = t.onAccent;
         lastOutline = t.controlOutline;
+        // Different settings use different meaningful visual affordances. The
+        // actual checked RadioButtons and callbacks remain identical. In narrow
+        // or large-font fallback, the full native radio-row style is retained.
+        boolean densityRail = horizontal && markerMode == MarkerMode.DENSITY;
+        boolean sculpted = horizontal && (markerMode == MarkerMode.TEXT_SIZE || markerMode == MarkerMode.AVATAR);
+        if (densityRail) {
+            GradientDrawable rail = new GradientDrawable();
+            rail.setColor(Color.TRANSPARENT);
+            rail.setCornerRadius(YumiorStyle.dp(24));
+            rail.setStroke(Math.max(1, YumiorStyle.dp(1)), t.divider);
+            setBackground(new InsetDrawable(rail, YumiorStyle.dp(EDGE_DP), YumiorStyle.dp(4),
+                    YumiorStyle.dp(EDGE_DP), YumiorStyle.dp(6)));
+        } else {
+            setBackground(null);
+        }
+        // InsetDrawable may expose intrinsic padding. Explicitly keep the same
+        // measured width as the existing conservative fit preflight.
+        setPaddingRelative(YumiorStyle.dp(EDGE_DP), YumiorStyle.dp(4), YumiorStyle.dp(EDGE_DP), YumiorStyle.dp(6));
         for (int i = 0; i < COUNT; i++) {
             Choice button = choices[i];
             if (button == null) continue;
@@ -213,8 +235,37 @@ public final class YumiorChoiceGroup extends LinearLayout implements Theme.Color
             int fill = checked ? t.accent : t.surface;
             int ink = checked ? t.onAccent : t.ink;
             int ring = checked ? t.onAccent : t.controlOutline;
+            if (densityRail) {
+                // A single segmented track, not three disconnected pills.
+                // Checked state is a filled rounded segment and stronger text;
+                // every RadioButton retains its own 48dp native touch target.
+                YumiorStyle.text(button, LABEL_SP, ink, checked);
+                Drawable segment = pillRipple(checked ? t.accent : Color.TRANSPARENT,
+                        checked ? t.onAccent : t.accent, ring, true);
+                button.setBackground(new InsetDrawable(segment, YumiorStyle.dp(2), YumiorStyle.dp(3),
+                        YumiorStyle.dp(2), YumiorStyle.dp(3)));
+                button.setCompoundDrawables(null, null, null, null);
+                button.setPaddingRelative(YumiorStyle.dp(SIDE_PADDING_DP), YumiorStyle.dp(6),
+                        YumiorStyle.dp(SIDE_PADDING_DP), YumiorStyle.dp(6));
+                continue;
+            }
+            if (sculpted) {
+                // A-sized disks and real avatar outlines are separate from
+                // their labels, echoing the reference instead of repeated cards.
+                YumiorStyle.text(button, currentLabelSize(), checked ? t.accent : t.ink, checked);
+                button.setBackground(pillRipple(Color.TRANSPARENT, t.accent, ring, true));
+                Drawable marker = new SculptedMarker(markerMode, i, t.ink, t.accent, t.onAccent,
+                        t.controlOutline, checked, rtl);
+                marker.setBounds(0, 0, YumiorStyle.dp(48), YumiorStyle.dp(44));
+                button.setCompoundDrawables(null, marker, null, null);
+                button.setPaddingRelative(YumiorStyle.dp(SIDE_PADDING_DP), YumiorStyle.dp(4),
+                        YumiorStyle.dp(SIDE_PADDING_DP), YumiorStyle.dp(6));
+                continue;
+            }
             YumiorStyle.text(button, LABEL_SP, ink, true);
             button.setBackground(pillRipple(fill, ink, ring, checked));
+            button.setPaddingRelative(YumiorStyle.dp(SIDE_PADDING_DP), YumiorStyle.dp(8),
+                    YumiorStyle.dp(SIDE_PADDING_DP), YumiorStyle.dp(8));
             Drawable marker;
             if (markerMode == MarkerMode.RADIO) {
                 marker = new RadioMarker(ring, checked);
@@ -228,6 +279,11 @@ public final class YumiorChoiceGroup extends LinearLayout implements Theme.Color
             else if (rtl) button.setCompoundDrawables(null, null, marker, null);
             else button.setCompoundDrawables(marker, null, null, null);
         }
+    }
+
+    private int currentLabelSize() {
+        return horizontal && (markerMode == MarkerMode.TEXT_SIZE || markerMode == MarkerMode.AVATAR)
+                ? 13 : LABEL_SP;
     }
 
     private static Drawable pillRipple(int fill, int ink, int outline, boolean checked) {
@@ -264,6 +320,85 @@ public final class YumiorChoiceGroup extends LinearLayout implements Theme.Color
         // Native radio semantics remain checked/unchecked. Only the original settings callback owns state;
         // CompoundButton.performClick must not optimistically toggle a second option before the adapter rebind.
         @Override public void toggle() {}
+    }
+
+    /** Compact artwork for the normal-width text/shape choices only. */
+    private static final class SculptedMarker extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final MarkerMode mode;
+        private final int index, ink, accent, onAccent, outline;
+        private final boolean checked, rtl;
+        private int alpha = 255;
+
+        SculptedMarker(MarkerMode mode, int index, int ink, int accent, int onAccent,
+                        int outline, boolean checked, boolean rtl) {
+            this.mode = mode;
+            this.index = index;
+            this.ink = ink;
+            this.accent = accent;
+            this.onAccent = onAccent;
+            this.outline = outline;
+            this.checked = checked;
+            this.rtl = rtl;
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        }
+
+        private void color(int value, Paint.Style style, float thickness) {
+            paint.setColor(value);
+            paint.setAlpha(alpha * (value >>> 24) / 255);
+            paint.setStyle(style);
+            paint.setStrokeWidth(YumiorStyle.dp(thickness));
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            float cx = b.exactCenterX(), cy = b.exactCenterY();
+            float radius = Math.max(0, Math.min(b.width(), b.height()) * .5f - YumiorStyle.dp(5));
+            if (mode == MarkerMode.TEXT_SIZE) {
+                color(checked ? accent : outline, checked ? Paint.Style.FILL : Paint.Style.STROKE, 1.2f);
+                canvas.drawCircle(cx, cy, radius, paint);
+                color(checked ? onAccent : ink, Paint.Style.FILL, 0);
+                paint.setTextSize(YumiorStyle.dp(index == 0 ? 15f : index == 1 ? 21f : 26f));
+                paint.setTextAlign(Paint.Align.CENTER);
+                Paint.FontMetrics m = paint.getFontMetrics();
+                canvas.drawText("A", cx, cy - (m.ascent + m.descent) / 2f, paint);
+            } else {
+                color(checked ? accent : outline, Paint.Style.STROKE, checked ? 2.2f : 1.3f);
+                if (index == 0) {
+                    // Match-style is neutral about the actual avatar outline.
+                    // A sparkle shows inheritance, not a fictitious polygon.
+                    float r = radius * .70f;
+                    canvas.drawLine(cx, cy - r, cx, cy + r, paint);
+                    canvas.drawLine(cx - r, cy, cx + r, cy, paint);
+                    float d = r * .55f;
+                    canvas.drawLine(cx - d, cy - d, cx + d, cy + d, paint);
+                    canvas.drawLine(cx - d, cy + d, cx + d, cy - d, paint);
+                } else if (index == 1) {
+                    canvas.drawCircle(cx, cy, radius, paint);
+                } else {
+                    float corner = radius * .35f;
+                    canvas.drawRoundRect(cx - radius, cy - radius, cx + radius, cy + radius,
+                            corner, corner, paint);
+                }
+            }
+            // Filled check is a separate selected-state cue, also on a selected
+            // outline (do not rely on the user's theme hue alone).
+            if (checked) {
+                float bx = rtl ? b.left + YumiorStyle.dp(8) : b.right - YumiorStyle.dp(8);
+                float by = b.bottom - YumiorStyle.dp(7);
+                color(accent, Paint.Style.FILL, 0);
+                canvas.drawCircle(bx, by, YumiorStyle.dp(5.5f), paint);
+                color(onAccent, Paint.Style.STROKE, 1.4f);
+                canvas.drawLine(bx - YumiorStyle.dp(2.5f), by, bx - YumiorStyle.dp(.5f), by + YumiorStyle.dp(2), paint);
+                canvas.drawLine(bx - YumiorStyle.dp(.5f), by + YumiorStyle.dp(2), bx + YumiorStyle.dp(3), by - YumiorStyle.dp(2), paint);
+            }
+        }
+
+        @Override public void setAlpha(int value) { alpha = Math.max(0, Math.min(255, value)); invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     /**

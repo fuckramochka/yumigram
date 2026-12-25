@@ -5,9 +5,11 @@ import org.telegram.ui.ActionBar.Theme;
 
 /** Settings-only palette. Derive TIDE surfaces from the live Telegram theme; never store colors. */
 public final class YumiorTokens {
-    public static final int TITLE_SP = 24, LABEL_SP = 16, CAPTION_SP = 14, SECTION_SP = 15;
-    public static final int MIN_TARGET_DP = 48, EDGE_DP = 20, ROW_GAP_DP = 12, PILL_RADIUS_DP = 28;
-    public final int surface, hero, ink, secondaryInk, heroInk, accent, onAccent,
+    public static final int TITLE_SP = 23, LABEL_SP = 16, CAPTION_SP = 13, SECTION_SP = 14;
+    public static final int MIN_TARGET_DP = 48, EDGE_DP = 16, ROW_GAP_DP = 10, PILL_RADIUS_DP = 26;
+    public static final int ROW_MIN_DP = 48, ROW_ICON_DP = 22, ROW_LABEL_SP = 15, ROW_VALUE_SP = 13;
+    public static final int HUB_SEAM_DP = 48, DETAIL_SEAM_DP = 44;
+    public final int surface, rowSurface, sectionSurface, sectionInk, hero, headerSurface, ink, secondaryInk, heroInk, accent, onAccent,
             divider, controlOutline, selected, disabledInk, error, quickSurface, quickInk, heroAccent, quickAccent, seam;
     public final boolean dark, oled;
 
@@ -27,35 +29,68 @@ public final class YumiorTokens {
         brand = over(brand, background);
         dark = luminance(background) < .28;
         oled = dark && luminance(background) < .006;
-        // The board's near-black upper silhouette and muted tinted body, adapted to the active accent.
-        hero = dark ? mix(background, 0xff000000, .80) : mix(background, primary, .075);
-        int body = mix(background, over(dialog, background), .30);
-        int tinted = mix(body, brand, dark ? (oled ? .10 : .13) : .07);
-        // A restrained plum undertone belongs to the TIDE body, not the native accent.
-        // Leave light, OLED and distinctly saturated custom bases untouched.
+        // Use the selected theme as the ground, not as a heavy purple filter.
+        // Lift the former near-black hero into a deep neutral plum for dark
+        // non-OLED themes; retain the truly black OLED silhouette.
+        int body = mix(background, over(dialog, background), .24);
+        int tinted = mix(body, brand, dark ? (oled ? .06 : .055) : .035);
         surface = dark && !oled ? plumUndertone(tinted, body) : tinted;
-        ink = ensure(over(primary, surface), surface, 4.5);
-        secondaryInk = ensure(over(secondary, surface), surface, 4.5);
+        hero = oled ? background : dark ? mix(surface, 0xff000000, .42) : mix(surface, primary, .035);
+        headerSurface = hero;
+        sectionSurface = surface;
+        int proposedRow = mix(surface, dark ? 0xffffffff : 0xff000000, dark ? .045 : .025);
+        // A custom theme near the black/white contrast crossover may have
+        // no shared neutral at 4.5:1. Keep its body and rows the same tone.
+        rowSurface = sharedNeutralContrast(surface, proposedRow) >= 4.5 ? proposedRow : surface;
+        ink = ensureOnBoth(over(primary, surface), surface, rowSurface, 4.5);
+        secondaryInk = ensureOnBoth(over(secondary, surface), surface, rowSurface,
+                sharedNeutralContrast(surface, rowSurface) >= 5 ? 5 : 4.5);
         heroInk = ensure(over(primary, hero), hero, 4.5);
-        accent = ensure(brand, surface, 4.5);
+        accent = ensureOnBoth(brand, surface, rowSurface, 4.5);
         onAccent = ensure(ink, accent, 4.5);
-        controlOutline = ensure(over(outline, surface), surface, 3);
-        divider = mix(surface, controlOutline, .45); // Decorative only, no state or focus reliance.
-        selected = accent; // Filled selected indicator.
-        disabledInk = ensure(mix(secondaryInk, surface, .25), surface, 4.5);
-        this.error = ensure(over(error, surface), surface, 4.5);
-        quickSurface = mix(surface, hero, .58);
+        sectionInk = ensure(mix(secondaryInk, accent, .17), sectionSurface,
+                sharedNeutralContrast(sectionSurface, sectionSurface) >= 5 ? 5 : 4.5);
+        controlOutline = ensureOnBoth(over(outline, surface), surface, rowSurface, 3);
+        divider = mix(rowSurface, controlOutline, .30); // Decorative only, no state or focus reliance.
+        selected = accent;
+        disabledInk = ensureOnBoth(mix(secondaryInk, surface, .25), surface, rowSurface, 4.5);
+        this.error = ensureOnBoth(over(error, surface), surface, rowSurface, 4.5);
+        quickSurface = mix(surface, hero, .56);
         quickInk = ensure(over(primary, quickSurface), quickSurface, 4.5);
         heroAccent = ensure(brand, hero, 4.5);
         quickAccent = ensure(brand, quickSurface, 4.5);
-        seam = mix(surface, accent, dark ? .18 : .15);
+        seam = mix(surface, accent, dark ? .16 : .13);
     }
 
     static int plumUndertone(int tinted, int base) {
         int r = base >> 16 & 255, g = base >> 8 & 255, b = base & 255;
         int spread = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
-        double strength = .20 * Math.max(0, 1 - spread / 64.0);
-        return mix(tinted, 0xff4b3348, strength);
+        double strength = .18 * Math.max(0, 1 - spread / 64.0);
+        return mix(tinted, 0xff332334, strength);
+    }
+
+    private static double minContrast(int color, int first, int second) {
+        return Math.min(contrast(color, first), contrast(color, second));
+    }
+
+    static double sharedNeutralContrast(int first, int second) {
+        return Math.max(minContrast(0xff000000, first, second), minContrast(0xffffffff, first, second));
+    }
+
+    /** Ensure one ink remains legible on both settings-local tonal surfaces. */
+    static int ensureOnBoth(int foreground, int first, int second, double ratio) {
+        foreground = over(foreground, opaque(first));
+        if (minContrast(foreground, first, second) >= ratio) return foreground;
+        int target = minContrast(0xff000000, first, second) >= minContrast(0xffffffff, first, second)
+                ? 0xff000000 : 0xffffffff;
+        double low = 0, high = 1;
+        for (int i = 0; i < 16; i++) {
+            double mid = (low + high) * .5;
+            if (minContrast(mix(foreground, target, mid), first, second) >= ratio) high = mid;
+            else low = mid;
+        }
+        int candidate = mix(foreground, target, high);
+        return minContrast(candidate, first, second) >= ratio ? candidate : target;
     }
 
     static int opaque(int c) { return c | 0xff000000; }

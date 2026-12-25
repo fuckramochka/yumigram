@@ -29,8 +29,8 @@ public static final String key_paint_divider="divider";
 '''+''.join('public static final int '+k+'='+str(i+1)+';\n' for i,k in enumerate(sorted(keys)))+'}')
  paint=put('android/graphics/Paint.java','''package android.graphics; public class Paint {public static final int ANTI_ALIAS_FLAG=1;public int c; public Paint(int f){} public void setColor(int x){c=x;} }''')
  draw=put('android/graphics/drawable/Drawable.java','package android.graphics.drawable;public class Drawable {}')
- view=put('android/view/View.java','package android.view;public class View {public Object tag;}')
- bind=put('org/telegram/ui/ActionBar/ThemeBind.java','''package org.telegram.ui.ActionBar;import android.view.View;public class ThemeBind{public static int generation(){return Theme.generation;} public static void backgroundColor(View v,int k,Theme.ResourcesProvider p){v.tag=p;} }''')
+ view=put('android/view/View.java','package android.view;public class View {public Object tag; public int boundKey;}')
+ bind=put('org/telegram/ui/ActionBar/ThemeBind.java','''package org.telegram.ui.ActionBar;import android.view.View;public class ThemeBind{public static int generation(){return Theme.generation;} public static void backgroundColor(View v,int k,Theme.ResourcesProvider p){v.tag=p;v.boundKey=k;} }''')
  test=put('Test.java','''import org.telegram.ui.Components.yumior.*; import org.telegram.ui.ActionBar.*; import java.util.*; import android.view.View;
 public class Test {
 static int n; static void ok(boolean b){n++;if(!b)throw new AssertionError();}
@@ -52,11 +52,29 @@ public static void main(String[] x){
    ok(a.getColor(Theme.key_settings_listSelector)==Theme.multAlpha(YumiorTokens.resolve(p).accent,.16f));
    ok(a.getPaint(Theme.key_paint_divider)!=b.getPaint(Theme.key_paint_divider));ok(a.getPaint(Theme.key_paint_divider)!=Theme.shared);
    ok(a.getPaint("native")==Theme.shared);
-   View v=new View();a.applySurface(v);ok(v.tag==a);
+   View v=new View();a.applySurface(v);ok(v.tag==a);ok(v.boundKey==Theme.key_windowBackgroundGray);
+   a.applySurface(v,false);ok(v.boundKey==Theme.key_windowBackgroundGray);
+   int dialog=a.getColor(Theme.key_dialogBackground);
+   ok(YumiorTokens.contrast(a.getColor(Theme.key_dialogButton),dialog)>=4.5);
+   ok(YumiorTokens.contrast(a.getColor(Theme.key_dialogTextLink),dialog)>=4.5);
+   ok(YumiorTokens.contrast(a.getColor(Theme.key_dialogTextGray3),dialog)>=4.5);
+   ok(YumiorTokens.contrast(a.getColor(Theme.key_dialogLineProgress),a.getColor(Theme.key_dialogLineProgressBackground))>=4.5);
+   ok(YumiorTokens.contrast(a.getColor(Theme.key_dialog_inlineProgress),a.getColor(Theme.key_dialog_inlineProgressBackground))>=4.5);
+   ok(a.getColor(Theme.key_dialogButtonSelector)==a.getColor(Theme.key_listSelector));
    p.bg=0xffffffff;p.brand=0xff334455;Theme.generation++;
-   ok(a.getColor(Theme.key_windowBackgroundWhite)==YumiorTokens.resolve(p).surface);
+   ok(a.getColor(Theme.key_windowBackgroundWhite)==YumiorTokens.resolve(p).rowSurface);
+   ok(a.getColor(Theme.key_windowBackgroundGray)==YumiorTokens.resolve(p).sectionSurface);
+   ok(a.getColor(Theme.key_graySection)==YumiorTokens.resolve(p).sectionSurface);
+   ok(a.getColor(Theme.key_graySectionText)==YumiorTokens.resolve(p).sectionInk);
+   ok(a.getColor(Theme.key_dialogBackground)==YumiorTokens.resolve(p).surface);
+   ok(YumiorTokens.contrast(a.getColor(Theme.key_graySectionText),a.getColor(Theme.key_graySection))>=4.5);
    p.bg=0xff000000;p.brand=0xffbbaa99;a.refresh();
-   ok(a.getColor(Theme.key_windowBackgroundWhite)==YumiorTokens.resolve(p).surface);
+   ok(a.getColor(Theme.key_windowBackgroundWhite)==YumiorTokens.resolve(p).rowSurface);
+   ok(a.getColor(Theme.key_windowBackgroundGray)==YumiorTokens.resolve(p).sectionSurface);
+   ok(a.getColor(Theme.key_graySection)==YumiorTokens.resolve(p).sectionSurface);
+   ok(a.getColor(Theme.key_graySectionText)==YumiorTokens.resolve(p).sectionInk);
+   ok(a.getColor(Theme.key_dialogBackground)==YumiorTokens.resolve(p).surface);
+   ok(YumiorTokens.contrast(a.getColor(Theme.key_graySectionText),a.getColor(Theme.key_graySection))>=4.5);
  }
  System.out.println("PASS independent provider: "+n+" assertions for scoped fallback, private divider, live generation and contrast");
 }}

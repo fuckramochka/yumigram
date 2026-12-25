@@ -62,9 +62,11 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         return fragmentView;
     }
 
+    @Override protected boolean useFadeDrawableForActionBar() { return false; }
+
     @Override protected void onViewCreated(View view) {
         super.onViewCreated(view);
-        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.install(simpleActionBar, getResourceProvider());
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.install(simpleActionBar, listView, getResourceProvider());
     }
 
     private String[] components() {
