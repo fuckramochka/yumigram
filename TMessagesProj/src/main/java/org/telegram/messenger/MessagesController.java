@@ -23293,9 +23293,16 @@ public class MessagesController extends BaseController implements NotificationCe
         public final int currentAccount;
         public final long dialogId;
 
+        private final long ownerUserId;
+
         public SavedMusicList(int currentAccount, long dialogId) {
             this.currentAccount = currentAccount;
             this.dialogId = dialogId;
+            ownerUserId = UserConfig.getInstance(currentAccount).getClientUserId();
+        }
+
+        public boolean isOwnerCurrent() {
+            return ownerUserId != 0 && ownerUserId == UserConfig.getInstance(currentAccount).getClientUserId();
         }
 
         public void setup(TLRPC.Document document) {
@@ -23322,7 +23329,7 @@ public class MessagesController extends BaseController implements NotificationCe
         public boolean endReached;
         public boolean loading;
         public void load() {
-            if (loading || endReached) return;
+            if (loading || endReached || !isOwnerCurrent()) return;
 
             loading = true;
 
@@ -23331,6 +23338,10 @@ public class MessagesController extends BaseController implements NotificationCe
             req.offset = this.list.size();
             req.limit = 30;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
+                if (!isOwnerCurrent()) {
+                    AndroidUtilities.runOnUIThread(() -> loading = false);
+                    return;
+                }
                 final ArrayList<MessageObject> messageObjects = new ArrayList<>();
                 if (res instanceof TLRPC.TL_savedMusic) {
                     final TLRPC.TL_savedMusic r = (TLRPC.TL_savedMusic) res;
@@ -23339,6 +23350,12 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
                 AndroidUtilities.runOnUIThread(() -> {
+                    // A removed/reused account slot may have completed a request
+                    // after this list's actual owner logged out.
+                    if (!isOwnerCurrent()) {
+                        loading = false;
+                        return;
+                    }
                     if (res instanceof TLRPC.TL_savedMusic) {
                         final TLRPC.TL_savedMusic r = (TLRPC.TL_savedMusic) res;
                         if (totalCount <= 0 && list.size() == 1) {

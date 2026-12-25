@@ -34,7 +34,8 @@ EXPECTED = {
            "Teilen", "Stoppen", "Teilen", "Löschen und blockieren", "Geschenk senden", "Info bearbeiten", "Neues Foto festlegen", "Profilfarbe ändern", "Benutzernamen ändern", "Profillink kopieren", "Benutzernamen festlegen", "Benutzername", "auch %1$s", "Nicht festgelegt",
            "Notizen", "nur für dich sichtbar", "mehr", "Kopieren", "Text in die Zwischenablage kopiert", "Bearbeiten", "Entfernen", "Notiz löschen", "Möchtest du die Notiz wirklich löschen?", "Löschen", "Abbrechen", "Kontakt bearbeiten", "Speichern", "Notiz hinzufügen...", "Notizen sind nur für dich sichtbar."),
 }
-INPUT_FILES = ("strings.xml", "plugin_strings.xml", "yumigram_badges.xml")
+INPUT_FILES = ("strings.xml", "plugin_strings.xml", "yumigram_badges.xml",
+               "yumigram_cache_copy.xml", "yumigram_pinned_return.xml")
 
 def normalize(value):
     # TelegramStringsTask.normalizeXmlString.

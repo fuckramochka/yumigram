@@ -1297,4 +1297,12 @@
     <string name="Save">Сохранить</string>
     <string name="AddNotes">Добавить заметку...</string>
     <string name="AddNotesInfo">Заметки видны только вам.</string>
+    <string name="YumiPatchTitle">Установить патч</string>
+    <string name="YumiPatchConfirm">Выберите патч Yumigram, созданный именно для установленного APK. Приложение проверит и восстановит подписанное обновление. Android запросит подтверждение установки.</string>
+    <string name="YumiPatchVerify">Проверить патч</string>
+    <string name="YumiPatchProcessing">Восстановление и проверка обновления…</string>
+    <string name="YumiPatchReady">Патч готов</string>
+    <string name="YumiPatchReadyInfo">Обновление соответствует установленному пакету и подписи. Android запросит подтверждение установки.</string>
+    <string name="YumiPatchPermission">Разрешите Yumigram устанавливать приложения в настройках Android, вернитесь и нажмите «Установить обновление».</string>
+    <string name="YumiPatchFailed">Не удалось проверить патч. Выберите патч для точной установленной версии, проверьте свободное место или используйте полное обновление APK.</string>
 </resources>

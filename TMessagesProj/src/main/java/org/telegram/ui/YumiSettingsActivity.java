@@ -25,11 +25,11 @@ import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
 import org.telegram.ui.QrShare.QrShareActivity;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.Components.yumior.YumiorPageDecoration;
 import org.telegram.ui.Components.yumior.YumiorHeaderContinuity;
+import org.telegram.ui.Components.yumior.YumiorDashboardLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
@@ -136,11 +136,9 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     }
                 }
             });
-            int navInset = org.telegram.messenger.AndroidUtilities.isTablet() ? 0
-                    : org.telegram.messenger.AndroidUtilities.dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
-            BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0,
-                    ActionBar.getCurrentActionBarHeight(), navInset);
-            listView.setClipToPadding(false);
+            // BaseFragment owns the top/status insets and sets the list's
+            // original overscan after createView. Apply our dock reserve only
+            // after that pass, and after each subsequent inset callback.
             contentView.addView(simpleActionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
                     LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP));
         }
@@ -179,6 +177,28 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     protected void onViewCreated(View view) {
         super.onViewCreated(view);
         YumiorHeaderContinuity.install(simpleActionBar, listView, getResourceProvider());
+        applyDockBottomInset(mSystemInsets.bottom);
+    }
+
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        super.onInsets(left, top, right, bottom);
+        applyDockBottomInset(bottom);
+    }
+
+    private void applyDockBottomInset(int systemBottom) {
+        if (!hasMainTabs || listView == null) return;
+        int dock = org.telegram.messenger.AndroidUtilities.isTablet() ? 0
+                : org.telegram.messenger.AndroidUtilities.dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+        // BaseFragmentSimpleGlass.setListViewParams uses this same overscan
+        // and system inset, but zero extra bottom padding. Recompute from the
+        // current window inset each time; never accumulate the dock height.
+        int bottom = YumiorDashboardLayout.bottomPadding(systemBottom,
+                BaseFragmentSimpleGlass.getOverscan(Math.max(0, systemBottom)), dock);
+        if (listView.getPaddingBottom() != bottom) {
+            listView.setPadding(listView.getPaddingLeft(), listView.getPaddingTop(),
+                    listView.getPaddingRight(), bottom);
+        }
     }
 
     Theme.ResourcesProvider tideProvider() {
@@ -240,6 +260,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     @Override
     public void onParentTabAppear() {
         if (!hasMainTabs) return;
+        applyDockBottomInset(mSystemInsets.bottom);
         if (dashboard != null) dashboard.refresh();
         updateSettingsList();
     }

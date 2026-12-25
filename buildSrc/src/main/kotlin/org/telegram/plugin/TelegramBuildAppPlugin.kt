@@ -67,18 +67,22 @@ class TelegramBuildAppPlugin : Plugin<Project> {
                 stringsXml.from(
                     telegramModule.fileTree("src/main/res/values") {
                         include("strings.xml", "plugin_strings.xml", "yumigram_badges.xml")
+                        include("yumigram_cache_copy.xml", "yumigram_pinned_return.xml")
                     },
                     project.fileTree("src/main/res/values") {
                         include("strings.xml", "plugin_strings.xml", "yumigram_badges.xml")
+                        include("yumigram_cache_copy.xml", "yumigram_pinned_return.xml")
                     }
                 )
 
                 localizationFiles.from(
                     telegramModule.fileTree("src/main/res") {
                         include("values-*/strings.xml", "values-*/plugin_strings.xml", "values-*/yumigram_badges.xml")
+                        include("values-*/yumigram_cache_copy.xml", "values-*/yumigram_pinned_return.xml")
                     },
                     project.fileTree("src/main/res") {
                         include("values-*/strings.xml", "values-*/plugin_strings.xml", "values-*/yumigram_badges.xml")
+                        include("values-*/yumigram_cache_copy.xml", "values-*/yumigram_pinned_return.xml")
                     }
                 )
 

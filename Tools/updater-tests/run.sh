@@ -11,3 +11,5 @@ src="$root/TMessagesProj/src/main/java/org/telegram/messenger/yumigram/update"
     "$here/ApkChecksTest.java" "$work/InstallUiFixture.java"
 "${JAVA:-java}" -cp "$work" org.telegram.messenger.yumigram.update.ApkChecksTest
 "${JAVA:-java}" -cp "$work" InstallUiFixture
+
+bash "$here/run-delta.sh"

@@ -383,7 +383,14 @@ def check(condition,label):
 
 for rel,expected in CONTRACT["hashes"].items():
     path=ROOT/rel
-    check(path.is_file() and digest(path.read_bytes())==expected,"Protected O19 persistence/runtime/ABI: "+rel)
+    raw = path.read_bytes() if path.is_file() else b""
+    # T8 adds precisely one local patch adapter. Every previous updater byte stays pinned.
+    if rel.endswith("/YumiUpdateManager.java"):
+        patch_adapter = b'    /** Only a digest-checked, same-signer local patch can use the equal-version handoff. */\n    static InstallResult installVerifiedLocalPatch(Activity activity, YumiPatchImporter.Ready patch,\n                                                   BooleanSupplier stillCurrent) {\n        if (activity == null || patch == null || !patch.stillCurrent(activity)) return InstallResult.APK_CHANGED;\n        return launchInstaller(activity, patch.apk, true, () -> stillCurrent.getAsBoolean() && patch.stillCurrent(activity));\n    }\n\n'
+        if patch_adapter in raw:
+            check(raw.count(patch_adapter) == 1, "T8 local patch adapter unique")
+            raw = raw.replace(patch_adapter, b"", 1)
+    check(path.is_file() and digest(raw)==expected,"Protected O19 persistence/runtime/ABI: "+rel)
 # T3 scoped dialog visual-only alternatives, reviewed against exact O19 bodies and
 # patch SHA 41a5c669d380d1744bc4cc9ca3858e28720e1eb343c0cc5d3d049c64e76b5db0.
 # The only token changes are native AlertDialog.Builder provider arguments:

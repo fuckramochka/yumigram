@@ -35,6 +35,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AudioPlayerAlert;
 import org.telegram.ui.Components.PlayPauseDrawable;
 import org.telegram.ui.Components.yumior.YumiorTokens;
+import org.telegram.ui.Components.yumior.YumiorDashboardLayout;
 import org.telegram.ui.Components.yumior.YumiorStyle;
 import org.telegram.ui.Components.yumior.YumiorGeometry;
 
@@ -538,16 +539,16 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         GradientDrawable releaseFill = new GradientDrawable();
         releaseFill.setCornerRadius(dp(24));
         bindPalette(() -> {
-            releaseFill.setColor(YumiorTokens.mix(tokens.hero, tokens.heroAccent, .08));
+            releaseFill.setColor(tokens.releaseSurface);
             releaseFill.setStroke(Math.max(1, dp(1)), YumiorTokens.mix(tokens.hero, tokens.heroAccent, .32));
         });
         paintTarget(release, () -> tokens.heroInk, 24);
         releaseNameView = text(YumiUpdateManager.CURRENT_VERSION, 14, true);
-        bindPalette(() -> releaseNameView.setTextColor(tokens.heroInk));
+        bindPalette(() -> releaseNameView.setTextColor(tokens.releaseInk));
         releaseNameView.setGravity(Gravity.CENTER);
         releaseNameView.setIncludeFontPadding(effectiveTextScale() >= 1.3f);
         releaseStatusView = text("", 13, false);
-        bindPalette(() -> releaseStatusView.setTextColor(tokens.heroAccent));
+        bindPalette(() -> releaseStatusView.setTextColor(tokens.releaseAccent));
         releaseStatusView.setGravity(Gravity.CENTER);
         releaseStatusView.setIncludeFontPadding(effectiveTextScale() >= 1.3f);
         releaseNameView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -573,6 +574,15 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         bindReleaseStatus();
         release.setClickable(true);
         release.setOnClickListener(v -> owner.openDashboardUpdate());
+        release.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left == oldRight - oldLeft) return;
+            // A weighted slot may be narrower than the configuration width.
+            // Re-evaluate outside this layout pass; never update an old rebuilt view.
+            post(() -> {
+                if (releasePanel == view && view.isAttachedToWindow()
+                        && owner.isDashboardPollingCurrent(YumiDashboard.this)) bindReleaseStatus();
+            });
+        });
         LinearLayout heroActions = new LinearLayout(getContext());
         heroActions.setGravity(Gravity.CENTER_VERTICAL);
         heroActions.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
@@ -696,10 +706,11 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             Context activityContext = owner.getParentActivity();
             if (activityContext != null) new AudioPlayerAlert(activityContext, owner.getResourceProvider()).show();
         });
-        addInset(nowPlayingPanel);
-        LayoutParams nowPlayingParams = (LayoutParams) nowPlayingPanel.getLayoutParams();
+        // The panel is attached once, below the main quick controls. Binding
+        // doesn't require a parent; keep its intended 7dp gap on insertion.
+        LayoutParams nowPlayingParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        nowPlayingParams.leftMargin = nowPlayingParams.rightMargin = dp(16);
         nowPlayingParams.topMargin = dp(7);
-        nowPlayingPanel.setLayoutParams(nowPlayingParams);
         bindNowPlaying();
 
         boolean stacked = stackShortcutsForWidth(dashboardWidthDp(),
@@ -829,9 +840,11 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         }
         addAppearance();
         // Keep conditional Now Playing below the primary quick-access and style controls.
-        removeView(nowPlayingPanel);
-        addInset(nowPlayingPanel);
-        java.util.Set<String> favorites = prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet());
+        addView(nowPlayingPanel, nowPlayingParams);
+        // Retired keys stay in storage, but don't create an empty "Pinned"
+        // section or resurrect a setting which no longer exists.
+        java.util.Set<String> favorites = YumiSettingsRegistry.activeDashboardFavorites(
+                prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet()));
         if (!favorites.isEmpty()) {
             TextView pinned = text(getString(R.string.YumiPinnedSettings), 14, true);
             pinned.setPadding(dp(6), dp(16), dp(6), dp(8));
@@ -939,8 +952,19 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                 releasePanel.setContentDescription(description);
             }
         }
-        if (releaseCopy != null && releaseNameView != null) {
-            int available = dp(Math.max(48, screenWidth - 32 - 56 - (screenWidth >= 375 ? 56 : 0) - 28));
+        if (releasePanel != null && releaseCopy != null && releaseNameView != null) {
+            int dashboardPx = getWidth() > 0 ? getWidth() : dp(screenWidth);
+            int panelWidth = YumiorDashboardLayout.releasePanelWidth(releasePanel.getWidth(), dashboardPx,
+                    2 * dp(16), dp(48) + dp(8), screenWidth >= 375 ? dp(56) : 0);
+            int panelInsets = releasePanel.getPaddingLeft() + releasePanel.getPaddingRight();
+            int available = YumiorDashboardLayout.releaseTextWidth(panelWidth, panelInsets,
+                    releaseCopy.getPaddingLeft() + releaseCopy.getPaddingRight());
+            int progressWidth = YumiorDashboardLayout.releaseProgressWidth(panelWidth, panelInsets, dp(120));
+            LayoutParams currentProgress = (LayoutParams) releaseProgressView.getLayoutParams();
+            if (currentProgress != null && currentProgress.width != progressWidth) {
+                currentProgress.width = progressWidth;
+                releaseProgressView.setLayoutParams(currentProgress);
+            }
             float statusWidth = releaseStatusView.getPaint().measureText(displayStatus);
             if (sizingStatus != null) {
                 statusWidth = Math.max(statusWidth, releaseStatusView.getPaint().measureText(sizingStatus));
@@ -950,6 +974,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             // Full byte-count labels stay stacked while transferring: crossing a
             // digit boundary must not reflow the entire dashboard during a drag.
             int orientation = (!transferring || compactTransfer)
+                    && displayStatus.indexOf('\n') < 0 && displayStatus.indexOf('\r') < 0
                     && releaseFitsInline(available, measured, textScale) ? HORIZONTAL : VERTICAL;
             if (releaseCopy.getOrientation() != orientation) {
                 releaseCopy.setOrientation(orientation);

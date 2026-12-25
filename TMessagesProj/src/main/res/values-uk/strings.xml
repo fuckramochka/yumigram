@@ -1322,4 +1322,12 @@
     <string name="Save">Зберегти</string>
     <string name="AddNotes">Додати нотатку...</string>
     <string name="AddNotesInfo">Нотатки видно лише вам.</string>
+    <string name="YumiPatchTitle">Встановити патч</string>
+    <string name="YumiPatchConfirm">Виберіть патч Yumigram, створений саме для встановленого APK. Застосунок перевірить і відновить підписане оновлення. Android попросить підтвердити встановлення.</string>
+    <string name="YumiPatchVerify">Перевірити патч</string>
+    <string name="YumiPatchProcessing">Відновлення й перевірка оновлення…</string>
+    <string name="YumiPatchReady">Патч готовий</string>
+    <string name="YumiPatchReadyInfo">Оновлення відповідає встановленому пакету та підпису. Android попросить підтвердити встановлення.</string>
+    <string name="YumiPatchPermission">Дозвольте Yumigram встановлювати застосунки в налаштуваннях Android, поверніться й натисніть «Встановити оновлення».</string>
+    <string name="YumiPatchFailed">Не вдалося перевірити патч. Виберіть патч для точної встановленої версії, перевірте вільне місце або використайте повне оновлення APK.</string>
 </resources>

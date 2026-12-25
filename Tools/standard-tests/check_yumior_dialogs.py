@@ -24,6 +24,11 @@ expected=[('TMessagesProj/src/main/java/org/telegram/ui/YumiInterfaceSettingsAct
 
 for f,n,digest in expected:
  body=method(src(f),n)
+ if f.endswith("YumiUpdateActivity.java") and n=="protected void onClick(":
+  route = '            case ID_OPEN_PATCH:\n                org.telegram.messenger.yumigram.update.YumiPatchImportActivity.openPicker(getParentActivity());\n                break;\n'
+  if route in body:
+   ck(body.count(route)==1,"T8 patch route unique")
+   body=body.replace(route,"",1)
  # T4 adds exactly one approved no-op guard for the custom choice wrapper.
  # The original action path remains pinned; the final candidate pins its entire new body.
  if f.endswith("YumiInterfaceSettingsActivity.java") and n=="protected void onClick(" and "item.view instanceof YumiorChoiceGroup" in body:

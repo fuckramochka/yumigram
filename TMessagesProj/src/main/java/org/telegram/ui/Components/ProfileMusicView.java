@@ -111,6 +111,8 @@ public class ProfileMusicView extends View {
     private boolean scrubStarted, gestureMoved, longPressTriggered;
     private float touchDownX, touchDownY, scrubStart, scrubFraction = -1f;
     private MessageObject profilePlaybackMessage;
+    private MessageObject touchPlaybackMessage;
+    private int touchPlaybackGeneration;
     private TLRPC.Document profileV2PlaybackDocument;
     private float playbackProgress;
     private float playbackProgressAnchor;
@@ -300,6 +302,9 @@ public class ProfileMusicView extends View {
     }
 
     public void setProfilePlayback(MessageObject messageObject, float progress) {
+        if (profileV2 && profilePlaybackMessage != messageObject) {
+            cancelProfileScrub();
+        }
         profilePlaybackMessage = messageObject;
         // The caller passes only this profile's account/dialog-scoped playing
         // item, including paused tracks. Progress frames must not rebuild text.
@@ -397,11 +402,42 @@ public class ProfileMusicView extends View {
         invalidate();
     }
 
+    private boolean isProfileScrubCurrent() {
+        if (!profileV2 || touchPlaybackMessage == null || touchPlaybackMessage != profilePlaybackMessage) return false;
+        final MediaController controller = MediaController.getInstance();
+        return touchPlaybackMessage == controller.getPlayingMessageObject()
+                && touchPlaybackGeneration == controller.getPlaybackGeneration()
+                && controller.isPlayingMessage(touchPlaybackMessage)
+                && !controller.isDownloadingCurrentMessage();
+    }
+
+    private void cancelProfileScrub() {
+        touchPlaybackMessage = null;
+        if (scrubStarted || scrubFraction >= 0f) {
+            scrubStarted = false;
+            gestureMoved = true; // a retired drag must not turn into a tap
+            scrubFraction = -1f;
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        }
+    }
+
+    private boolean commitProfileScrub() {
+        if (!scrubStarted || !isProfileScrubCurrent()) return false;
+        final float progress = scrubFraction < 0f ? getProfilePlaybackProgress() : scrubFraction;
+        if (!MediaController.getInstance().seekToProgress(touchPlaybackMessage, progress)) return false;
+        playbackProgress = progress;
+        playbackProgressAnchor = progress;
+        playbackProgressAnchorTime = SystemClock.uptimeMillis();
+        return true;
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             touchCaptured = currentHeight > 0 && rect.contains(event.getX(), event.getY());
+            touchPlaybackMessage = touchCaptured && profileV2 ? profilePlaybackMessage : null;
+            touchPlaybackGeneration = touchPlaybackMessage != null ? MediaController.getInstance().getPlaybackGeneration() : 0;
             scrubStarted = gestureMoved = false;
             touchDownX = event.getX();
             touchDownY = event.getY();
@@ -419,7 +455,7 @@ public class ProfileMusicView extends View {
             if (!gestureMoved && Math.hypot(dx, dy) > touchSlop) {
                 gestureMoved = true;
                 removeCallbacks(longPressRunnable);
-                if (profileV2 && profilePlaybackMessage != null && Math.abs(dx) > Math.abs(dy) * 1.1f) {
+                if (isProfileScrubCurrent() && Math.abs(dx) > Math.abs(dy) * 1.1f) {
                     scrubStarted = true;
                     scrubStart = getProfilePlaybackProgress();
                     bounce.setPressed(false);
@@ -431,6 +467,7 @@ public class ProfileMusicView extends View {
                     bounce.setPressed(false);
                 }
             }
+            if (scrubStarted && !isProfileScrubCurrent()) cancelProfileScrub();
             if (scrubStarted) {
                 scrubFraction = Utilities.clamp01(scrubStart + dx / Math.max(1f, rect.width()));
                 invalidate();
@@ -441,12 +478,8 @@ public class ProfileMusicView extends View {
             removeCallbacks(longPressRunnable);
             final boolean clicked = action == MotionEvent.ACTION_UP && !gestureMoved && !longPressTriggered && currentHeight > 0 && bounce.isPressed()
                     && rect.contains(event.getX(), event.getY());
-            if (action == MotionEvent.ACTION_UP && scrubStarted && profilePlaybackMessage != null) {
-                playbackProgress = scrubFraction < 0f ? getProfilePlaybackProgress() : scrubFraction;
-                MediaController.getInstance().seekToProgress(profilePlaybackMessage, playbackProgress);
-                playbackProgressAnchor = playbackProgress;
-                playbackProgressAnchorTime = SystemClock.uptimeMillis();
-            }
+            if (action == MotionEvent.ACTION_UP) commitProfileScrub();
+            touchPlaybackMessage = null;
             bounce.setPressed(false);
             touchCaptured = false;
             scrubStarted = gestureMoved = false;

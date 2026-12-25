@@ -54,9 +54,19 @@ for p in pages:
  for needle, fingerprint in contract[p]['methods'].items():
   expected=t3_dispatch.get((p,needle),fingerprint) if has_t3_dialogs else fingerprint
   if has_t4_groups: expected=t4_dispatch.get((p,needle),expected)
-  ck(digest(method(new,needle))==expected,p+' dispatch '+needle)
+  body=method(new,needle)
+  if p=='YumiUpdateActivity' and needle=='protected void onClick(':
+   route = '            case ID_OPEN_PATCH:\n                org.telegram.messenger.yumigram.update.YumiPatchImportActivity.openPicker(getParentActivity());\n                break;\n'
+   if route in body:
+    ck(body.count(route)==1, 'T8 patch route unique')
+    body=body.replace(route,'',1)
+  ck(digest(body)==expected,p+' dispatch '+needle)
  ids=lambda x:re.findall(r'private static final int [A-Z][A-Z_0-9]+\s*=[^;]+;',x)
- ck(digest(ids(new))==contract[p]['ids'],p+' all IDs')
+ declared=ids(new)
+ if p=='YumiUpdateActivity' and 'private static final int ID_OPEN_PATCH = 11;' in declared:
+  ck(declared.count('private static final int ID_OPEN_PATCH = 11;')==1,'T8 patch ID unique')
+  declared.remove('private static final int ID_OPEN_PATCH = 11;')
+ ck(digest(declared)==contract[p]['ids'],p+' all IDs')
  ck('YumiorPageDecoration.flatten(listView)' in new,p+' flattened local body')
  ck('addTideSeam(items)' in new or 'tideDecoration.addTo(items' in new,p+' seam')
 for p in pages:

@@ -123,6 +123,8 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     private final class TideAgentHero extends LinearLayout implements org.telegram.ui.ActionBar.Theme.Colorable {
         private final ImageView mark, arrow;
         private final TextView title, subtitle, status;
+        private final LinearLayout labels;
+        private boolean rtl;
         private int previousSurface, previousInk, previousAccent, previousSecondary;
         private boolean colored;
 
@@ -132,17 +134,14 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             setGravity(Gravity.CENTER_VERTICAL);
             setPaddingRelative(YumiorStyle.dp(12), YumiorStyle.dp(9), YumiorStyle.dp(12), YumiorStyle.dp(9));
             setMinimumHeight(YumiorStyle.dp(56));
-            setLayoutDirection(YumiorStyle.isRtl(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-
             mark = new ImageView(context);
             mark.setImageResource(R.drawable.yumior_tide_ai);
             mark.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(mark, org.telegram.ui.Components.LayoutHelper.createLinear(32, 44));
 
-            LinearLayout labels = new LinearLayout(context);
+            labels = new LinearLayout(context);
             labels.setOrientation(LinearLayout.VERTICAL);
-            labels.setPaddingRelative(YumiorStyle.dp(10), 0, YumiorStyle.dp(6), 0);
             title = new TextView(context);
             title.setText(YumiLocale.getString(R.string.YumiAiWorkspaceTitle));
             labels.addView(title, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2));
@@ -161,9 +160,9 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             arrow = new ImageView(context);
             arrow.setImageResource(R.drawable.msg_arrowright);
             arrow.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            arrow.setScaleX(YumiorStyle.isRtl(this) ? -1f : 1f);
             arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(arrow, org.telegram.ui.Components.LayoutHelper.createLinear(20, 44));
+            applyDirection(org.telegram.messenger.LocaleController.isRTL);
             labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             setContentDescription(title.getText() + ", " + subtitle.getText() + ", " + status.getText());
@@ -177,6 +176,38 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             });
             setOnClickListener(v -> presentFragment(new YumiAiCopilotActivity()));
             updateColors();
+        }
+
+        // Telegram disables framework RTL in its manifest. Use physical
+        // text alignment and padding; mirror the children after native layout
+        // only when the framework did not already honor the locale.
+        private void applyDirection(boolean nextRtl) {
+            rtl = nextRtl;
+            setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            labels.setPadding(YumiorStyle.dp(rtl ? 6 : 10), 0, YumiorStyle.dp(rtl ? 10 : 6), 0);
+            for (TextView label : new TextView[]{title, subtitle, status}) {
+                label.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                label.setTextDirection(rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+            }
+            arrow.setScaleX(rtl ? -1f : 1f);
+        }
+
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (rtl != org.telegram.messenger.LocaleController.isRTL) {
+                applyDirection(org.telegram.messenger.LocaleController.isRTL);
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            if (rtl && getLayoutDirection() != View.LAYOUT_DIRECTION_RTL) {
+                final int width = right - left;
+                for (int i = 0; i < getChildCount(); i++) {
+                    View child = getChildAt(i);
+                    child.layout(width - child.getRight(), child.getTop(), width - child.getLeft(), child.getBottom());
+                }
+            }
         }
 
         @Override public void updateColors() {

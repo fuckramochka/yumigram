@@ -519,14 +519,16 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private boolean gestureOwned, gestureDragged;
 
     public void setBounds(float left, float right, float cy, boolean animated, int maxExpandY) {
-        boolean changed = Math.abs(left - this.left) > 0.1f || Math.abs(right - this.right) > 0.1f || Math.abs(cy - this.cy) > 0.1f;
+        final float nextMaxExpandY = maxExpandY + cy;
+        boolean changed = Math.abs(left - this.left) > 0.1f || Math.abs(right - this.right) > 0.1f || Math.abs(cy - this.cy) > 0.1f
+                || profileV2SplitLayerParent != null && Math.abs(nextMaxExpandY - this.maxExpandY) > 0.1f;
         this.left = left;
         this.right = right;
         if (!animated) {
             this.rightAnimated.set(this.right, true);
         }
         this.cy = cy;
-        this.maxExpandY = maxExpandY + cy;
+        this.maxExpandY = nextMaxExpandY;
         if (changed) {
             invalidate();
         }
@@ -735,11 +737,43 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         private boolean photoVanishInitialized;
         private boolean profileStickerPlaying;
         private long profileStickerReleasedAt;
+        private StarGiftSheet.StarGiftDrawableIcon reducedMotionStoppedDrawable;
         private float scatter, scatterVelocity;
         private float frameX, frameY, frameScale, frameRotation, frameAlpha, frameDepth, frameNight, frameTimeSeconds, frameFlowSeconds;
         private float frameSquashX, frameSquashY, squashX, squashY;
         private float frameSquashTargetX, frameSquashTargetY;
         private boolean frameFront, frameValid, frameDrawn, frameBodyVisible;
+
+        /**
+         * Reduced-motion Profile V2 must settle on the first frame, including
+         * a frame with zero elapsed time. A direct drag still follows the
+         * finger, but its release cannot leave a stretched or displaced gift
+         * waiting for a decorative animation frame that is deliberately off.
+         */
+        private void settleReducedProfileV2Motion(boolean held) {
+            if (!held) {
+                offsetX = offsetY = 0f;
+                stretchX = stretchY = dragScale = 1f;
+                returning = launched = false;
+            }
+            offsetVelocityX = offsetVelocityY = 0f;
+            orbitSpeed = dragScaleVelocity = tilt = 0f;
+            squashX = squashY = frameSquashX = frameSquashY = 0f;
+            liquidMotionTime = 0L;
+            liquidVelocityX = liquidVelocityY = liquidPullX = liquidPullY = 0f;
+            liquidPullVelocityX = liquidPullVelocityY = 0f;
+            sparkleStepTime = Float.NaN;
+            sparkleVelocityCenterX = sparkleVelocityCenterY = 0f;
+            sparkleAccelerationX = sparkleAccelerationY = sparkleStir = 0f;
+            java.util.Arrays.fill(sparkleVelocityX, 0f);
+            java.util.Arrays.fill(sparkleVelocityY, 0f);
+            if (starGiftDrawable != null && reducedMotionStoppedDrawable != starGiftDrawable) {
+                starGiftDrawable.stopProfileGiftStickerAnimation();
+                reducedMotionStoppedDrawable = starGiftDrawable;
+            }
+            profileStickerPlaying = false;
+            profileStickerReleasedAt = 0;
+        }
 
         public void copy(Gift b) {
             System.arraycopy(b.sparkleX, 0, sparkleX, 0, sparkleX.length);
@@ -821,14 +855,18 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
             final float gsz = dp(54);
             bounds.set(cx - gsz / 2, cy - gsz / 2, cx + gsz / 2, cy + gsz / 2);
-            float scale = ascale * bounce.getScale(0.1f);
-            scale *= 1f + musicClub * (.12f * musicBeat + .02f * musicBass);
+            final boolean staticProfileV2Motion = profileV2SplitLayerParent != null && isReducedMotionEnabled();
+            final float renderBeat = staticProfileV2Motion ? 0f : musicBeat;
+            final float renderBass = staticProfileV2Motion ? 0f : musicBass;
+            final float renderClub = staticProfileV2Motion ? 0f : musicClub;
+            float scale = ascale * (staticProfileV2Motion ? 1f : bounce.getScale(0.1f));
+            scale *= 1f + renderClub * (.12f * renderBeat + .02f * renderBass);
             final RuntimeShader dropShader = Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated()
                     && profileGiftDropShader instanceof RuntimeShader
                     ? (RuntimeShader) profileGiftDropShader : null;
             final float dropRadius = gsz * 0.5f * scale;
             final float sparkleGrow = Utilities.clamp01((dragScale - 1f) * 0.5f);
-            final float wobbleScale = 1.05f * (1f - .45f * sparkleGrow) * (1f + .4f * musicClub * musicBass);
+            final float wobbleScale = 1.05f * (1f - .45f * sparkleGrow) * (1f + .4f * renderClub * renderBass);
             final float dim = Math.min(.08f, Math.max(0f, -frameDepth / dp(100f) * .08f));
             stepProfileGiftLiquidPull(cx, cy, dropRadius, frameHomeX, frameHomeY, dragging || this == pressedGift);
             stepProfileGiftSparkles(cx, cy, dropRadius, frameTimeSeconds, sparkleGrow);
@@ -851,7 +889,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.restore();
             }
             if (dropShader != null) {
-                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, frameFlowSeconds, alpha, dim, wobbleScale, sparkleGrow, musicBeat, musicBass, musicClub, renderedPullX, renderedPullY, frameSquashX, frameSquashY, 0f);
+                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, frameFlowSeconds, alpha, dim, wobbleScale, sparkleGrow, renderBeat, renderBass, renderClub, renderedPullX, renderedPullY, frameSquashX, frameSquashY, 0f);
             }
             canvas.save();
             canvas.translate(cx, cy);
@@ -872,7 +910,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             final float localPullY = (-(float) Math.sin(rotationRadians) * renderedPullX + (float) Math.cos(rotationRadians) * renderedPullY) / Math.max(.01f, scale * stretchY);
             final float localSquashX = ((float) Math.cos(rotationRadians) * frameSquashX + (float) Math.sin(rotationRadians) * frameSquashY) / Math.max(.5f, stretchX);
             final float localSquashY = (-(float) Math.sin(rotationRadians) * frameSquashX + (float) Math.cos(rotationRadians) * frameSquashY) / Math.max(.5f, stretchY);
-            drawProfileGiftSparkles(canvas, false, alpha, gsz * 0.5f, frameTimeSeconds, frameFlowSeconds, sparkleGrow, musicBeat, wobbleScale, localPullX, localPullY, localSquashX, localSquashY);
+            drawProfileGiftSparkles(canvas, false, alpha, gsz * 0.5f, frameTimeSeconds, frameFlowSeconds, sparkleGrow, renderBeat, wobbleScale, localPullX, localPullY, localSquashX, localSquashY);
             if (dropShader == null && glassFactory != null) {
                 ensureGlassDrawable(gsz);
                 glassDrawable.setBounds((int) -gsz / 2, (int) -gsz / 2, (int) gsz / 2, (int) gsz / 2);
@@ -902,7 +940,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.drawOval(gsz * .13f, gsz * .12f, gsz * .4f, gsz * .35f, bubblePaint);
             }
             if (starGiftDrawable != null) {
-                final boolean stickerHeld = dragging || this == pressedGift;
+                final boolean stickerHeld = !staticProfileV2Motion && (dragging || this == pressedGift);
                 if (stickerHeld) {
                     if (!profileStickerPlaying) {
                         starGiftDrawable.setProfileGiftStickerPlaying(true);
@@ -930,13 +968,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
             canvas.restore();
             if (dropShader != null) {
-                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, frameFlowSeconds, alpha, dim, wobbleScale, sparkleGrow, musicBeat, musicBass, musicClub, renderedPullX, renderedPullY, frameSquashX, frameSquashY, 1f);
+                drawDropShader(canvas, dropShader, cx, cy, dropRadius, stretchX, stretchY, rotate, color, frameTimeSeconds, frameFlowSeconds, alpha, dim, wobbleScale, sparkleGrow, renderBeat, renderBass, renderClub, renderedPullX, renderedPullY, frameSquashX, frameSquashY, 1f);
             }
             canvas.save();
             canvas.translate(cx, cy);
             canvas.rotate(rotate);
             canvas.scale(scale * stretchX, scale * stretchY);
-            drawProfileGiftSparkles(canvas, true, alpha, gsz * 0.5f, frameTimeSeconds, frameFlowSeconds, sparkleGrow, musicBeat, wobbleScale, localPullX, localPullY, localSquashX, localSquashY);
+            drawProfileGiftSparkles(canvas, true, alpha, gsz * 0.5f, frameTimeSeconds, frameFlowSeconds, sparkleGrow, renderBeat, wobbleScale, localPullX, localPullY, localSquashX, localSquashY);
             canvas.restore();
             final float hitRadiusX = gsz * .5f * Math.abs(scale * stretchX);
             final float hitRadiusY = gsz * .5f * Math.abs(scale * stretchY);
@@ -1522,7 +1560,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final float actionY = actionsView.getY() - getY();
         final float actionScaleX = actionsView.getScaleX();
         final float actionScaleY = actionsView.getScaleY();
-        final float lightGlow = Utilities.clamp01(.25f * musicClub * musicBass + .55f * musicBeat);
+        final float lightGlow = profileV2SplitLayerParent != null && isReducedMotionEnabled()
+                ? 0f : Utilities.clamp01(.25f * musicClub * musicBass + .55f * musicBeat);
         for (ProfileActionsView.ProfileV2GlassSpot spot : profileGiftGlassSpots) {
             final float cx = actionX + spot.rect.centerX() * actionScaleX;
             final float cy = actionY + spot.rect.centerY() * actionScaleY;
@@ -1627,6 +1666,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         suction = suction * suction * (3f - 2f * suction);
         suction = isOpening ? 1f - collapseProgress : suction;
         final boolean reduceMotion = isReducedMotionEnabled();
+        final boolean staticProfileV2Motion = profileV2SplitLayerParent != null && reduceMotion;
         final float visibleGroove = reduceMotion ? 0f : getVisibleMusicGroove();
         notifyMusicGrooveChanged();
 
@@ -1736,6 +1776,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             final float photoFade = gift.photoVanish;
             float alpha = (1f - photoFade) * (1.0f - actionBarProgress) * closedAlpha;
             final float dragScaleTarget = (gift == pressedGift || gift.dragging) ? 3f : 1f;
+            if (staticProfileV2Motion) {
+                gift.settleReducedProfileV2Motion(gift == pressedGift || gift.dragging);
+            } else {
+                gift.reducedMotionStoppedDrawable = null;
+            }
             if (reduceMotion) {
                 gift.dragScale = dragScaleTarget;
                 gift.dragScaleVelocity = 0f;
@@ -1888,10 +1933,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             gift.frameX = gx;
             gift.frameY = gy;
             gift.frameScale = scale * orbitScale * gift.dragScale * Math.max(0f, gift.presence);
-            gift.frameRotation = gift.tilt + musicTilt;
+            gift.frameRotation = staticProfileV2Motion ? 0f : gift.tilt + musicTilt;
             gift.frameAlpha = alpha;
             gift.frameDepth = depth;
-            gift.frameNight = musicNight;
+            gift.frameNight = staticProfileV2Motion ? 0f : musicNight;
             gift.frameTimeSeconds = reduceMotion ? 0f : giftAnimationTime;
             gift.frameFlowSeconds = reduceMotion ? 0f : giftAnimationTime * .9f;
             gift.frameFront = depth >= 0f;

@@ -1,0 +1,15 @@
+<resources>
+    <string name="YumigramBadgeTitle">Yumigram-Abzeichen</string>
+    <string name="YumigramBadgeInfo">Eigene Vektor-Abzeichen für Yumigram aus animierten Pfaden.</string>
+    <string name="YumigramBadgeFrameInfo">Ein Y-Zeichen, das von vier sich aufbauenden Ecken eingerahmt wird.</string>
+    <string name="YumigramBadgeLayersInfo">Versetzte Linien fächern sich auf und formen dann ein prägnantes Y.</string>
+    <string name="YumigramBadgePixelInfo">Geometrische Y-Segmente setzen sich aus einzelnen Pixelblöcken zusammen.</string>
+    <string name="YumiBadgeStill">Animation aus</string>
+    <string name="YumiBadgeSoft">Dezente Animation</string>
+    <string name="YumiBadgeFull">Volle Animation</string>
+    <string name="YumiBadgeMotionTitle">Abzeichenanimation</string>
+    <string name="YumigramBadgeAboutAction">Über das Abzeichen</string>
+    <string name="YumigramBadgeInlineLabel">So sieht es neben einem Namen aus</string>
+    <string name="YumigramBadgeExampleName">Beispielname</string>
+    <string name="YumigramBadgeReplayAction">Abzeichenanimation wiederholen</string>
+</resources>

@@ -23,8 +23,8 @@ assert 'handleProfileV2MusicAction(v, true, musicActionAccount, musicActionOwner
 assert 'if (clicked) performClick();' in music
 assert 'giftsView.setProfileV2PillHitTest((x, y) -> giftsView == boundGifts' in profile
 assert 'boundMusic.hitVisibleProfileV2Pill(x, y)' in profile and 'boundBalance.hitVisibleProfileV2Pill(x, y)' in profile
-methods='\n'.join(method(profile,x) for x in ('private boolean isProfileV2SavedMusicListCurrent(', 'private boolean handleProfileV2MusicAction(', 'private boolean isProfileMusicTrackInScope('))
-queue='\n'.join(method(media,x) for x in ('public boolean playProfileSavedMusic(', 'private void clearPlaylist()', 'private void buildShuffledPlayList()'))
+methods='\n'.join(method(profile,x) for x in ('private boolean isProfileV2MusicCardCurrent(', 'private boolean isProfileV2SavedMusicListCurrent(', 'private boolean handleProfileV2MusicAction(', 'private boolean isProfileMusicTrackInScope('))
+queue='\n'.join(method(media,x) for x in ('private boolean isValidProfileSavedMusicQueue(', 'private void reconcileProfileSavedMusicQueue(', 'public boolean playProfileSavedMusic(', 'private void clearPlaylist()', 'private void buildShuffledPlayList()'))
 hit='\n'.join(method(music,x) for x in ('public boolean hitVisibleProfileV2Pill(', 'private boolean hasVisibleProfileV2Pill()'))
 assert 'cleanup(' not in method(media,'public boolean playProfileSavedMusic(')
 assert 'playMessage(first)' in queue
@@ -40,16 +40,17 @@ class ProfileV2MusicActionCheck {
    int getId(){return id;} long getDialogId(){return peer;} TLRPC.Document getDocument(){return doc;} boolean isMusic(){return music;}
  }
  static class MessagesController {static class SavedMusicList {
-   final int currentAccount;final long dialogId;final ArrayList<MessageObject> list=new ArrayList<>();
+   final int currentAccount;final long dialogId;final ArrayList<MessageObject> list=new ArrayList<>(); boolean ownerCurrent=true; boolean isOwnerCurrent(){return ownerCurrent;}
    SavedMusicList(int account,long peer){currentAccount=account;dialogId=peer;}
    void setup(TLRPC.Document document){list.clear();list.add(new MessageObject(currentAccount,dialogId,document));}
    TLRPC.Document getFirstDocument(){return list.isEmpty()?null:list.get(0).getDocument();}
  }}
  static class SharedConfig {static boolean shuffleMusic;}
+ static class NotificationCenter {static final int messagePlayingPlayStateChanged=1,moreMusicDidLoad=2;static int posts;static NotificationCenter getInstance(int account){return new NotificationCenter();}void postNotificationName(int n,Object... args){posts++;}}
  static class Utilities {static Random random=new Random(1);}
  static class MediaController {
    static MediaController mini;static MediaController getInstance(){return mini;}
-   MessagesController.SavedMusicList currentSavedMusicList;MessageObject playing;boolean active,paused,downloading,fail;
+   MessagesController.SavedMusicList currentSavedMusicList,profileScopedSavedMusicList;MessageObject playingMessageObject;boolean active,paused,downloading,fail;
    boolean customMusicQueue,currentYumiFavoritesPlaylist,forceLoopCurrentPlaylist,playMusicAgain,loadingPlaylist;
    ArrayList<MessageObject> playlist=new ArrayList<>(),shuffledPlaylist=new ArrayList<>();
    Map<Integer,MessageObject> playlistMap=new HashMap<>();
@@ -57,20 +58,20 @@ class ProfileV2MusicActionCheck {
    int playlistClassGuid=12,currentPlaylistNum=321,plays,pauses;
    long playlistMergeDialogId=3,playlistTopicId=9;
    Object playlistGlobalSearchParams=new Object(),savedMusicPlaylistState=new Object();
-   MessageObject getPlayingMessageObject(){return playing;}
-   boolean isPlayingMessage(MessageObject item){return active&&!downloading&&item==playing;}
+   MessageObject getPlayingMessageObject(){return playingMessageObject;}
+   boolean isPlayingMessage(MessageObject item){return active&&!downloading&&item==playingMessageObject;}
    boolean isDownloadingCurrentMessage(){return downloading;}
    boolean isMessagePaused(){return paused||downloading;}
-   boolean playMessage(MessageObject item){plays++;if(fail){active=false;playing=null;return false;}playing=item;active=true;paused=false;downloading=false;return true;}
-   boolean pauseMessage(MessageObject item){if(item!=playing)throw new AssertionError("wrong pause");pauses++;paused=true;return true;}
+   boolean playMessage(MessageObject item){plays++;if(fail){active=false;playingMessageObject=null;return false;}playingMessageObject=item;active=true;paused=false;downloading=false;return true;}
+   boolean pauseMessage(MessageObject item){if(item!=playingMessageObject)throw new AssertionError("wrong pause");pauses++;paused=true;return true;}
    QUEUE
  }
  static class View {boolean attached=true;boolean isAttachedToWindow(){return attached;}}
  static class UserConfig {long owner=51;long getClientUserId(){return owner;}}
- static class UserInfo {TLRPC.Document saved_music; UserInfo(long id){saved_music=new TLRPC.Document(id);}}
+ static class UserInfo {long id=7;TLRPC.Document saved_music; UserInfo(long id){saved_music=new TLRPC.Document(id);}}
  static class org {static class telegram {static class ui {static class music {static class YumiMusicPlayer {static Object open(Object c,Object p){return new Object();}}}}}}
  static class Profile {
-  boolean v2=true;int currentAccount=2;long peer=7;View musicView=new View();Object fragmentView=new Object();UserInfo userInfo=new UserInfo(101);
+  boolean v2=true,myProfile=false;int currentAccount=2,profileV2WalletAccount=2;long peer=7,userId=7,profileV2WalletOwner=51;Object imageUpdater;View musicView=new View();Object fragmentView=new Object();UserInfo userInfo=new UserInfo(101);
   MessagesController.SavedMusicList savedMusicList;int dialogs,refreshes;UserConfig config=new UserConfig();
   boolean isProfileV2User(){return v2;} long getDialogId(){return peer;} UserConfig getUserConfig(){return config;}
   Object getContext(){return new Object();}Object getResourceProvider(){return new Object();}
@@ -100,28 +101,28 @@ class ProfileV2MusicActionCheck {
  public static void main(String[] args){
   MediaController m=reset();Profile p=new Profile();
   check(p.tap(),"cold click starts native track");verifyQueue(m,p.savedMusicList);
-  MessageObject first=m.playing;check(first.doc.id==101 && first.currentAccount==2 && first.peer==7 && m.plays==1 && m.currentPlaylistNum==0,"first track correct scope/index");
-  check(p.tap()&&m.pauses==1&&m.playing==first,"matching exact track pauses");
-  check(p.tap()&&m.plays==2&&m.playing==first&&!m.paused,"matching paused track resumes");
+  MessageObject first=m.playingMessageObject;check(first.doc.id==101 && first.currentAccount==2 && first.peer==7 && m.plays==1 && m.currentPlaylistNum==0,"first track correct scope/index");
+  check(p.tap()&&m.pauses==1&&m.playingMessageObject==first,"matching exact track pauses");
+  check(p.tap()&&m.plays==2&&m.playingMessageObject==first&&!m.paused,"matching paused track resumes");
   m.downloading=true;m.active=false;int plays=m.plays;
-  check(p.tap()&&m.plays==plays&&m.playing==first&&m.downloading,"pending native download not restarted");
+  check(p.tap()&&m.plays==plays&&m.playingMessageObject==first&&m.downloading,"pending native download not restarted");
   check(p.longPress()&&p.dialogs==1&&m.plays==plays,"open pending scoped player without restart");
   m.downloading=false;m.active=true;
-  check(p.longPress()&&p.dialogs==2&&m.plays==plays&&m.pauses==1,"long press opens own playing queue, not toggle");
+  check(p.longPress()&&p.dialogs==2&&m.plays==plays&&m.pauses==1,"long press opens own playingMessageObject queue, not toggle");
   // Old overlay could falsely label a foreign playback with this exact SavedMusicList.
   for(int i=0;i<3;i++){
    MessageObject foreign=new MessageObject(i==0?3:2,i==1?8:7,new TLRPC.Document(777));
-   m.playing=foreign;m.active=true;m.paused=false;plays=m.plays;
-   check(p.tap()&&m.playing==first&&m.plays==plays+1,"foreign account/peer/same-peer chat song starts profile instead of toggling");
+   m.playingMessageObject=foreign;m.active=true;m.paused=false;plays=m.plays;
+   check(p.tap()&&m.playingMessageObject==first&&m.plays==plays+1,"foreign account/peer/same-peer chat song starts profile instead of toggling");
    check(m.pauses==1,"foreign track never paused through V2 toggle");
   }
-  m.playing=new MessageObject(3,8,new TLRPC.Document(333));m.active=true;plays=m.plays;
-  check(p.longPress()&&m.playing==first&&m.plays==plays+1&&p.dialogs==3,"long press starts profile, never opens unrelated player");
+  m.playingMessageObject=new MessageObject(3,8,new TLRPC.Document(333));m.active=true;plays=m.plays;
+  check(p.longPress()&&m.playingMessageObject==first&&m.plays==plays+1&&p.dialogs==3,"long press starts profile, never opens unrelated player");
   // Stale visible first document changed since an empty or cached list.
-  p.userInfo.saved_music=new TLRPC.Document(202);m.active=false;m.playing=null;
-  check(p.tap()&&m.playing.doc.id==202&&p.savedMusicList!=null,"new first document refreshes stale cached list");
-  p.savedMusicList.list.clear();m.active=false;m.playing=null;
-  check(p.tap()&&m.playing.doc.id==202,"empty cached list reseeded on explicit tap");
+  p.userInfo.saved_music=new TLRPC.Document(202);m.active=false;m.playingMessageObject=null;
+  check(p.tap()&&m.playingMessageObject.doc.id==202&&p.savedMusicList!=null,"new first document refreshes stale cached list");
+  p.savedMusicList.list.clear();m.active=false;m.playingMessageObject=null;
+  check(p.tap()&&m.playingMessageObject.doc.id==202,"empty cached list reseeded on explicit tap");
   // Exactly same peer but wrong list owner cannot install malformed/mixed queue.
   MessagesController.SavedMusicList invalid=new MessagesController.SavedMusicList(2,7);invalid.setup(new TLRPC.Document(9));
   invalid.list.add(new MessageObject(3,7,new TLRPC.Document(10)));plays=m.plays;
@@ -130,7 +131,7 @@ class ProfileV2MusicActionCheck {
   MessagesController.SavedMusicList list=new MessagesController.SavedMusicList(2,7);list.setup(new TLRPC.Document(90));
   list.list.add(new MessageObject(2,7,new TLRPC.Document(91)));SharedConfig.shuffleMusic=true;
   check(m.playProfileSavedMusic(list),"shuffle starts explicit first track");verifyQueue(m,list);
-  check(m.shuffledPlaylist.size()==2 && m.shuffledPlaylist.get(m.currentPlaylistNum)==m.playing && m.playing==list.list.get(0),"shuffle current index follows explicit first");
+  check(m.shuffledPlaylist.size()==2 && m.shuffledPlaylist.get(m.currentPlaylistNum)==m.playingMessageObject && m.playingMessageObject==list.list.get(0),"shuffle current index follows explicit first");
   plays=m.plays;check(!p.handleProfileV2MusicAction(new View(),false,2,51,7)&&m.plays==plays,"retired music View rejected");
   p.musicView.attached=false;check(!p.tap(),"detached music View rejected");p.musicView.attached=true;
   p.currentAccount=3;check(!p.tap(),"stale captured viewing account rejected");p.currentAccount=2;
@@ -138,8 +139,26 @@ class ProfileV2MusicActionCheck {
   p.peer=8;check(!p.tap(),"stale captured profile peer rejected");p.peer=7;
   p.fragmentView=null;check(!p.tap(),"detached owner rejected");p.fragmentView=new Object();p.v2=false;check(!p.tap(),"legacy route isolated");p.v2=true;
   p.userInfo.saved_music=null;check(!p.tap(),"removed first song cannot start stale local data");
-  p.userInfo.saved_music=new TLRPC.Document(300);m.playing=null;m.active=false;m.fail=true;int dialogs=p.dialogs;
+  p.userInfo.saved_music=new TLRPC.Document(300);m.playingMessageObject=null;m.active=false;m.fail=true;int dialogs=p.dialogs;
   check(!p.longPress()&&p.dialogs==dialogs,"failed native playback must not open unrelated player");
+  // Actual asynchronous native queue replacement preserves the current track,
+  // the source order and the map even when the previous index was shuffled.
+  m=reset();p=new Profile();list=new MessagesController.SavedMusicList(2,7);
+  list.setup(new TLRPC.Document(90));MessageObject chosen=list.list.get(0);
+  MessageObject newer=new MessageObject(2,7,new TLRPC.Document(91));list.list.add(newer);
+  SharedConfig.shuffleMusic=true;check(m.playProfileSavedMusic(list),"start scoped shuffled queue");
+  MessageObject added=new MessageObject(2,7,new TLRPC.Document(92));list.list.add(0,added);
+  plays=m.plays;m.reconcileProfileSavedMusicQueue(list,3);
+  check(m.playlist.size()==2,"wrong callback account cannot alter queue");
+  m.reconcileProfileSavedMusicQueue(list,2);
+  check(m.playlist.equals(list.list)&&m.playlistMap.get(added.getId())==added,"pagination preserves source order and fills map");
+  check(m.shuffledPlaylist.get(m.currentPlaylistNum)==chosen&&m.playingMessageObject==chosen&&m.plays==plays,"shuffle index follows actual current track, no restart");
+  list.list.remove(chosen);m.downloading=true;m.reconcileProfileSavedMusicQueue(list,2);
+  check(m.currentSavedMusicList==null&&m.playlist.isEmpty()&&m.playingMessageObject==chosen&&m.plays==plays,"removed seed detaches queue without restarting pending playback");
+  MessagesController.SavedMusicList retired=new MessagesController.SavedMusicList(2,7);retired.setup(new TLRPC.Document(22));retired.ownerCurrent=false;
+  check(!m.playProfileSavedMusic(retired),"old owner list cannot play");
+  p.userInfo.id=8;check(!p.tap(),"wrong UserFull peer cannot start any track");
+  p.userInfo.id=7;p.profileV2WalletOwner=0;check(!p.tap(),"retired fragment owner cannot play");
   // Actual visible pill bounds, including collapsed/disabled/transparent state.
   Pill pill=new Pill();check(pill.hitVisibleProfileV2Pill(10,20)&&pill.hitVisibleProfileV2Pill(89.9f,43.9f),"exact visible capsule boundary");
   check(!pill.hitVisibleProfileV2Pill(90,30)&&!pill.hitVisibleProfileV2Pill(9.9f,30)&&!pill.hitVisibleProfileV2Pill(50,44),"outside rectangle/gap never excluded");

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="YumiRemoveLocalCacheCopy">Zwischengespeicherte Kopie entfernen</string>
+    <string name="YumiRemoveLocalCacheCopyExplain">Nur die zwischengespeicherte Datei der App wird entfernt. Die Nachricht und exportierte Kopien bleiben erhalten.</string>
+    <string name="YumiLocalCacheCopyRemoved">Zwischengespeicherte Kopie entfernt</string>
+    <string name="YumiLocalCacheCopyUnavailable">Die zwischengespeicherte Kopie ist nicht mehr verfügbar oder wird gerade verwendet.</string>
+</resources>

@@ -1159,6 +1159,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     private boolean currentAspectRatioFrameLayoutReady;
 
     public MessagesController.SavedMusicList currentSavedMusicList;
+    private MessagesController.SavedMusicList profileScopedSavedMusicList;
     private boolean currentYumiFavoritesPlaylist;
     private ArrayList<MessageObject> playlist = new ArrayList<>();
     private HashMap<Integer, MessageObject> playlistMap = new HashMap<>();
@@ -1829,6 +1830,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     private void clearPlaylist() {
         customMusicQueue = false;
         currentSavedMusicList = null;
+        profileScopedSavedMusicList = null;
         currentYumiFavoritesPlaylist = false;
         playlist.clear();
         playlistMap.clear();
@@ -2113,6 +2115,10 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             }
         } else if (id == NotificationCenter.musicListLoaded) {
             if (currentSavedMusicList != null && args[0] == currentSavedMusicList) {
+                if (currentSavedMusicList == profileScopedSavedMusicList) {
+                    reconcileProfileSavedMusicQueue(profileScopedSavedMusicList, account);
+                    return;
+                }
                 int addedCount = currentSavedMusicList.list.size() - playlist.size();
                 playlist.clear();
                 playlist.addAll(currentSavedMusicList.list);
@@ -3017,27 +3023,77 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return setPlaylistInternal(messageObjects, current, mergeDialogId, loadMusic, params, topicId, false);
     }
 
-    /** Starts the scoped saved-music island without cleaning unrelated account downloads. */
-    public boolean playProfileSavedMusic(MessagesController.SavedMusicList list) {
-        if (list == null || list.list.isEmpty()) return false;
-        final MessageObject first = list.list.get(0);
+    private boolean isValidProfileSavedMusicQueue(MessagesController.SavedMusicList list) {
+        if (list == null || !list.isOwnerCurrent() || list.list.isEmpty()) return false;
         for (MessageObject message : list.list) {
             if (message == null || !message.isMusic() || message.getDocument() == null
                     || message.currentAccount != list.currentAccount || message.getDialogId() != list.dialogId) {
                 return false;
             }
         }
+        return true;
+    }
+
+    /** Updates a scoped profile queue without changing the selected playback or shuffle index. */
+    private void reconcileProfileSavedMusicQueue(MessagesController.SavedMusicList list, int account) {
+        if (list == null || list != profileScopedSavedMusicList || list != currentSavedMusicList || account != list.currentAccount) return;
+        final MessageObject current = playingMessageObject;
+        if (!list.isOwnerCurrent()) {
+            clearPlaylist();
+            currentPlaylistNum = 0;
+            return;
+        }
+        // The server may replace the seeded first track, or another player
+        // may have become active in the meantime. Never start a different
+        // track or restart a pending download in response to pagination.
+        if (current == null || !playlist.contains(current)
+                || !isValidProfileSavedMusicQueue(list) || !list.list.contains(current)) {
+            clearPlaylist();
+            currentPlaylistNum = 0;
+            if (current != null && current.currentAccount == account) {
+                NotificationCenter.getInstance(account).postNotificationName(
+                        NotificationCenter.messagePlayingPlayStateChanged, current.getId());
+            }
+            return;
+        }
+        final int addedCount = list.list.size() - playlist.size();
+        playlist.clear();
+        playlistMap.clear();
+        shuffledPlaylist.clear();
+        for (MessageObject message : list.list) {
+            playlist.add(message);
+            playlistMap.put(message.getId(), message);
+        }
+        // buildShuffledPlayList expects an index in the unshuffled queue,
+        // not the old shuffle position (which can point to another track).
+        currentPlaylistNum = playlist.indexOf(current);
+        if (SharedConfig.shuffleMusic) buildShuffledPlayList();
+        if (addedCount != 0) {
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.moreMusicDidLoad, addedCount);
+        }
+    }
+
+    /** Starts the scoped saved-music island without cleaning unrelated account downloads. */
+    public boolean playProfileSavedMusic(MessagesController.SavedMusicList list) {
+        if (!isValidProfileSavedMusicQueue(list)) return false;
+        final MessageObject first = list.list.get(0);
         forceLoopCurrentPlaylist = false;
         playMusicAgain = !playlist.isEmpty();
         clearPlaylist();
         currentSavedMusicList = list;
+        profileScopedSavedMusicList = list;
         for (MessageObject message : list.list) {
             playlist.add(message);
             playlistMap.put(message.getId(), message);
         }
         currentPlaylistNum = 0;
         if (SharedConfig.shuffleMusic) buildShuffledPlayList();
-        return playMessage(first);
+        final boolean started = playMessage(first);
+        if (!started && profileScopedSavedMusicList == list) {
+            clearPlaylist();
+            currentPlaylistNum = 0;
+        }
+        return started;
     }
 
     /** Starts an owner-managed queue whose explicit order must be preserved. */

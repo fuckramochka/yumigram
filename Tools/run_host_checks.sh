@@ -49,6 +49,8 @@ python3 Tools/standard-tests/check_yumior_tide_routes.py .
 python3 Tools/standard-tests/check_yumior_subpages.py .
 python3 Tools/standard-tests/check_yumior_selector.py .
 python3 Tools/standard-tests/check_yumior_header.py .
+python3 Tools/standard-tests/check_yumior_dashboard_layout.py .
+python3 Tools/standard-tests/check_yumior_detail_accessibility.py .
 python3 Tools/standard-tests/check_yumior_dialogs.py .
 python3 Tools/check_dashboard_seek_actions.py .
 python3 Tools/standard-tests/check_yumior_deep_seam.py .
@@ -156,6 +158,7 @@ python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py
 bash Tools/svg-tests/run.sh
 bash Tools/updater-tests/run.sh
+PYTHONDONTWRITEBYTECODE=1 python3 Tools/test_yumpatch.py
 python3 Tools/check_yumi_localization.py
 sh Tools/glass-tests/run.sh
 python3 Tools/spaces-tests/run.py

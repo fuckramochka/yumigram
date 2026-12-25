@@ -702,6 +702,13 @@ public class YumiUpdateManager {
         return launchInstaller(activity, artifact.apkFile(), true, stillCurrent);
     }
 
+    /** Only a digest-checked, same-signer local patch can use the equal-version handoff. */
+    static InstallResult installVerifiedLocalPatch(Activity activity, YumiPatchImporter.Ready patch,
+                                                   BooleanSupplier stillCurrent) {
+        if (activity == null || patch == null || !patch.stillCurrent(activity)) return InstallResult.APK_CHANGED;
+        return launchInstaller(activity, patch.apk, true, () -> stillCurrent.getAsBoolean() && patch.stillCurrent(activity));
+    }
+
     private static boolean canHandoff(Activity activity, boolean verifiedActions, BooleanSupplier stillCurrent) {
         return activity != null && (!verifiedActions || (!activity.isFinishing() && !activity.isDestroyed()
                 && stillCurrent.getAsBoolean()));

@@ -4901,7 +4901,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             });
             musicView.setColor(peerColor);
-            if (userInfo != null && userInfo.saved_music != null) {
+            if (userInfo != null && userInfo.saved_music != null
+                    && (!isProfileV2User() || isProfileV2MusicCardCurrent())) {
                 musicView.setMusicDocument(userInfo.saved_music);
             }
             final int musicActionAccount = currentAccount;
@@ -13317,6 +13318,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 && !UserObject.isService(user.id);
     }
 
+    private boolean isProfileV2MusicCardCurrent() {
+        // The two native header pills share this fragment/account incarnation.
+        return isProfileV2User() && profileV2WalletAccount == currentAccount
+                && profileV2WalletOwner != 0L
+                && profileV2WalletOwner == getUserConfig().getClientUserId()
+                && userId != 0 && userInfo != null && userInfo.id == userId
+                && userInfo.saved_music != null && (imageUpdater == null || myProfile);
+    }
+
     private boolean isProfileV2WalletCardCurrent() {
         // Use Telegram Android's published wallet-card presence, including
         // zero and small balances. Never infer a card from a balance or
@@ -13494,7 +13504,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         if (userId != 0) {
             TLRPC.User user = getMessagesController().getUser(userId);
-            if (userInfo != null && userInfo.saved_music != null && (imageUpdater == null || myProfile)) {
+            if (isProfileV2User() ? isProfileV2MusicCardCurrent()
+                    : userInfo != null && userInfo.saved_music != null && (imageUpdater == null || myProfile)) {
                 hasMusic = true;
             }
 
@@ -13960,7 +13971,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         refreshProfileV2PhotoTail();
         if (musicView != null) {
-            if (userInfo != null) {
+            if (isProfileV2User()) {
+                musicView.setMusicDocument(hasMusic ? userInfo.saved_music : null);
+            } else if (userInfo != null) {
                 musicView.setMusicDocument(userInfo.saved_music);
             }
             musicView.setVisibility(hasMusic ? View.VISIBLE : View.GONE);
@@ -14152,7 +14165,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean isProfileV2SavedMusicListCurrent(MessagesController.SavedMusicList list,
             TLRPC.Document document) {
         if (list == null || list.currentAccount != currentAccount || list.dialogId != getDialogId()
-                || document == null || list.list.isEmpty()) return false;
+                || !list.isOwnerCurrent() || document == null || list.list.isEmpty()) return false;
         final TLRPC.Document first = list.getFirstDocument();
         return first != null && first.id == document.id;
     }
@@ -14162,15 +14175,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (!isProfileV2User() || source == null || source != musicView || !source.isAttachedToWindow()
                 || fragmentView == null || account != currentAccount || owner == 0
                 || owner != getUserConfig().getClientUserId() || peer != getDialogId()
-                || userInfo == null || userInfo.saved_music == null) return false;
+                || !isProfileV2MusicCardCurrent()) return false;
         final MediaController mediaController = MediaController.getInstance();
         final MessagesController.SavedMusicList activeList = mediaController.currentSavedMusicList;
         final MessageObject current = mediaController.getPlayingMessageObject();
         // A list reference alone is not a playing session: an old overlay may
         // have assigned this list while music from a different peer/account
         // (or an ordinary chat track from the same peer) is still playing.
-        final boolean ownTrack = isProfileMusicTrackInScope(activeList, current)
-                && current.isMusic() && activeList.list.contains(current);
+        final boolean ownTrack = isProfileMusicTrackInScope(activeList, current);
         final boolean handled;
         if (ownTrack && mediaController.isDownloadingCurrentMessage()) {
             // Native fileLoaded resumes this exact item. Do not cancel/restart
@@ -14201,7 +14213,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean isProfileMusicTrackInScope(MessagesController.SavedMusicList list, MessageObject message) {
         return list != null && list.currentAccount == currentAccount && list.dialogId == getDialogId()
                 && message != null && (!isProfileV2User()
-                || message.currentAccount == currentAccount && message.getDialogId() == getDialogId());
+                || isProfileV2MusicCardCurrent() && list.isOwnerCurrent()
+                        && message.currentAccount == currentAccount && message.getDialogId() == getDialogId()
+                        && message.isMusic() && list.list.contains(message));
     }
 
     private void updateProfileGiftsMusicState() {

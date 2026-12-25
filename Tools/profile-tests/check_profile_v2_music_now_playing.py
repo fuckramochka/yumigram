@@ -39,12 +39,12 @@ class Utilities {static float clamp01(float f){return Math.max(0, Math.min(1,f))
 class R {static class string {static final int AudioUnknownTitle=1, AudioUnknownArtist=2, AccDescrProfileMusic=3;}}
 class MessageObject {
     final int id; final TLRPC.Document doc; float audioProgress;
-    int currentAccount=2; long dialogId=7;
+    int currentAccount=2; long dialogId=7;boolean music=true;boolean isMusic(){return music;}
     MessageObject(int id,TLRPC.Document doc){this.id=id;this.doc=doc;}
     TLRPC.Document getDocument(){return doc;} int getId(){return id;}
     long getDialogId(){return dialogId;}
 }
-class MessagesController {static class SavedMusicList{int currentAccount;long dialogId;}}
+class MessagesController {static class SavedMusicList{int currentAccount;long dialogId;boolean ownerCurrent=true;boolean isOwnerCurrent(){return ownerCurrent;}ArrayList<MessageObject> list=new ArrayList<>();}}
 class MediaController {
     static final MediaController instance=new MediaController();
     static MediaController getInstance(){return instance;}
@@ -68,16 +68,17 @@ class ProfileMusicView {
     void setContentDescription(String value){textUpdates++;}
     void invalidate(){invalidates++;}
     void setMusicPlaying(boolean value){playing=value;}
+    void cancelProfileScrub(){scrubFraction=-1f;} // actual gesture ownership tested separately
     static String getString(int id){return id==1?"Unknown Track":id==2?"Unknown Artist":"Music";}
     METHODS
 }
 class MusicMetadataCheck{
     static int checks;
-    int currentAccount=2; long dialogId=7;
+    int currentAccount=2; long dialogId=7;boolean music=true;boolean isMusic(){return music;}
     ProfileMusicView musicView=new ProfileMusicView(),giftsView=null;
     float profileMusicBeat,profileMusicBass,profileMusicEnergy; boolean profileMusicAnalyzed;
     long getDialogId(){return dialogId;}void setProfileV2MusicNight(float f){}
-    boolean isProfileV2User(){return musicView!=null&&musicView.profileV2;}
+    boolean isProfileV2User(){return musicView!=null&&musicView.profileV2;}boolean musicCardCurrent=true;boolean isProfileV2MusicCardCurrent(){return musicCardCurrent;}
     void refreshProfileV2NotificationAction(){} // separate R12 notification fixture tests this route
     boolean fullyVisible=true; Object fragmentView=new Object();
     void refreshProfileV2PersonalChannelFetcher(int account){} // separate R14 channel fixture tests this route
@@ -100,7 +101,7 @@ class MusicMetadataCheck{
         MessageObject ma=new MessageObject(10,a),mb=new MessageObject(11,b);
         v.setProfileV2(true); v.setMusicDocument(a);
         label(v,"Saved A"," - Artist A","saved default");
-        MediaController m=MediaController.getInstance();m.list.currentAccount=2;m.list.dialogId=7;m.playing=ma;
+        MediaController m=MediaController.getInstance();m.list.currentAccount=2;m.list.dialogId=7;m.list.list.add(ma);m.list.list.add(mb);m.playing=ma;
         p.updateProfileGiftsMusicState();label(v,"Saved A"," - Artist A","playing A");
         int before=companion.invalidates;m.playing=mb;p.updateProfileGiftsMusicState();
         label(v,"Playing B has a longer title"," - Artist B","playing B, not saved A");
@@ -124,11 +125,11 @@ class MusicMetadataCheck{
         v.scrubFraction=.2f;before=v.invalidates;m.playing=ma;p.updateProfileGiftsMusicState();
         label(v,"Saved A"," - Artist A","scrubbing track change");
         check(v.invalidates==before+1,"metadata dirty even when scrubbing");
-        m.playing=new MessageObject(12,doc("","","named.ogg"));p.updateProfileGiftsMusicState();
+        m.playing=new MessageObject(12,doc("","","named.ogg"));m.list.list.add(m.playing);p.updateProfileGiftsMusicState();
         label(v,"named.ogg"," - Unknown Artist","missing artist and title fallback");
-        m.playing=new MessageObject(13,doc("",null,""));p.updateProfileGiftsMusicState();
+        m.playing=new MessageObject(13,doc("",null,""));m.list.list.add(m.playing);p.updateProfileGiftsMusicState();
         label(v,"Unknown Track"," - Unknown Artist","missing both fallback");
-        m.playing=new MessageObject(14,null);p.updateProfileGiftsMusicState();
+        m.playing=new MessageObject(14,null);m.list.list.add(m.playing);p.updateProfileGiftsMusicState();
         label(v,"Saved C"," - Artist C","missing document restores saved C");
         m.playing=mb;p.updateProfileGiftsMusicState();m.active=false;p.updateProfileGiftsMusicState();
         label(v,"Saved C"," - Artist C","inactive session restores saved C");
@@ -138,6 +139,14 @@ class MusicMetadataCheck{
         label(v,"Artist C"," - Saved C","legacy unaffected by playback");
         check(v.textUpdates==before,"legacy no text rebuild");
         v.setProfileV2(true);label(v,"Saved A"," - Artist A","re-enable V2 follows current playback");
+        MessageObject unrelated=new MessageObject(30,doc("Not saved","Unknown","chat.ogg"));
+        m.playing=unrelated;p.updateProfileGiftsMusicState();
+        label(v,"Saved C"," - Artist C","same peer ordinary chat item not a saved profile track");
+        m.playing=mb;m.list.ownerCurrent=false;p.updateProfileGiftsMusicState();
+        label(v,"Saved C"," - Artist C","reused account slot owner hides stale playback");
+        m.list.ownerCurrent=true;p.musicCardCurrent=false;p.updateProfileGiftsMusicState();
+        label(v,"Saved C"," - Artist C","retired profile card hides old playback");
+        p.musicCardCurrent=true;m.playing=ma;p.updateProfileGiftsMusicState();
         // The profile overlay may reassign the SavedMusicList before the
         // unrelated active player stops. The supplied actual message must also match.
         MessageObject foreign=new MessageObject(31,doc("Foreign Track","Foreign Artist","foreign.ogg"));

@@ -361,6 +361,25 @@
             android:hardwareAccelerated="true"
             android:taskAffinity="org.telegram.widget.conformance"/>
         <activity
+            android:name="org.telegram.messenger.yumigram.update.YumiPatchImportActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.TMessages.TransparentWithAlerts"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/vnd.yumigram.patch" />
+            </intent-filter>
+            <!-- Generic MIME from file managers: match only the explicit patch extension. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:pathPattern=".*\\.yumpatch"
+                    android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+        <activity
             android:name="org.telegram.ui.ShareActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
             android:hardwareAccelerated="true"

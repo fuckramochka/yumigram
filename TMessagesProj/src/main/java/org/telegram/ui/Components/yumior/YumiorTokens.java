@@ -11,6 +11,8 @@ public final class YumiorTokens {
     public static final int HUB_SEAM_DP = 48, DETAIL_SEAM_DP = 44;
     public final int surface, rowSurface, sectionSurface, sectionInk, hero, headerSurface, ink, secondaryInk, heroInk, accent, onAccent,
             divider, controlOutline, selected, disabledInk, error, quickSurface, quickInk, heroAccent, quickAccent, seam;
+    // Release text sits on its own tinted pill, not directly on the hero.
+    public final int releaseSurface, releaseInk, releaseAccent;
     public final boolean dark, oled;
 
     public static YumiorTokens resolve(Theme.ResourcesProvider provider) {
@@ -58,6 +60,9 @@ public final class YumiorTokens {
         quickSurface = mix(surface, hero, .56);
         quickInk = ensure(over(primary, quickSurface), quickSurface, 4.5);
         heroAccent = ensure(brand, hero, 4.5);
+        releaseSurface = mix(hero, heroAccent, .08);
+        releaseInk = ensure(heroInk, releaseSurface, 4.5);
+        releaseAccent = ensure(heroAccent, releaseSurface, 4.5);
         quickAccent = ensure(brand, quickSurface, 4.5);
         seam = mix(surface, accent, dark ? .16 : .13);
     }

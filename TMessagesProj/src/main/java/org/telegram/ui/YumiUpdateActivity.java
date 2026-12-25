@@ -51,6 +51,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     private static final int ID_ACTIONS = 8;
     private static final int ID_RELEASE_HISTORY = 9;
     private static final int ID_CANCEL_OTHER_DOWNLOAD = 10;
+    private static final int ID_OPEN_PATCH = 11;
     private boolean actions;
     private UpdateHero hero;
     private boolean verifying, failed, downloadFailed;
@@ -442,6 +443,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 .setChecked(YumiConfig.isAutoCheckUpdatesEnabled())
                 .setValue(YumiLocale.getString(R.string.YumiUpdateAutoCheckInfo)));
         items.add(UItem.asButton(ID_RELEASE_HISTORY, R.drawable.msg_recent, YumiLocale.getString(R.string.YumiUpdateHistory)));
+        items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));
 
         items.add(UItem.asButton(ID_ACTIONS, R.drawable.msg_download_settings, YumiLocale.getString(R.string.YumiActionsTitle)));
     }
@@ -496,6 +498,9 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 YumiUpdateActivity dev = new YumiUpdateActivity();
                 dev.actions = true;
                 presentFragment(dev);
+                break;
+            case ID_OPEN_PATCH:
+                org.telegram.messenger.yumigram.update.YumiPatchImportActivity.openPicker(getParentActivity());
                 break;
             case ID_RELEASE_HISTORY:
                 Browser.openUrl(getParentActivity(), "https://github.com/" + YumiUpdateManager.GITHUB_REPO + "/releases");

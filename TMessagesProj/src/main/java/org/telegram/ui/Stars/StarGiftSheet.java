@@ -9319,6 +9319,12 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             imageReceiver.setAllowStartLottieAnimation(playing);
         }
 
+        /** Reduced motion stops an already-started profile orbit animation too. */
+        public void stopProfileGiftStickerAnimation() {
+            setProfileGiftStickerPlaying(false);
+            imageReceiver.stopAnimation();
+        }
+
         public StarGiftDrawableIcon setRounding(int r) {
             this.rounding = r;
             return this;

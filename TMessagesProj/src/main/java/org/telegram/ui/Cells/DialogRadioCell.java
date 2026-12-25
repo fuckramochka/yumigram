@@ -18,6 +18,7 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -93,6 +94,14 @@ public class DialogRadioCell extends FrameLayout {
         }
         addView(radioButton, LayoutHelper.createFrame(22, 22, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, 20, 15, 20, 0));
 
+        if (tideText) {
+            // The fallback row is the actionable radio option, not three
+            // separate nodes for the title, value, and painted indicator.
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            textView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            valueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            radioButton.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
         updateLayout();
     }
 
@@ -114,6 +123,12 @@ public class DialogRadioCell extends FrameLayout {
         }
         textView.setTextSize(tideText ? TypedValue.COMPLEX_UNIT_SP : scalableText ? UiStyleManager.textSizeUnit() : TypedValue.COMPLEX_UNIT_DIP,
                 scalableText ? UiStyleManager.scaledTextSize(16) : 16);
+        if (tideText) {
+            // The constructor sets a one-line limit for normal dialogs.
+            // Make the multi-line fallback explicit after every recycle.
+            textView.setMaxLines(scalableText ? Integer.MAX_VALUE : 1);
+            textView.setEllipsize(scalableText ? null : TextUtils.TruncateAt.END);
+        }
     }
 
     private void updateLayout() {
@@ -178,6 +193,20 @@ public class DialogRadioCell extends FrameLayout {
         needDivider = divider;
         updateLayout();
         setWillNotDraw(!divider);
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        if (!tideText) return;
+        info.setClassName(android.widget.RadioButton.class.getName());
+        info.setCheckable(true);
+        info.setChecked(radioButton.isChecked());
+        CharSequence label = textView.getText();
+        if (valueTextView.getVisibility() == VISIBLE && !TextUtils.isEmpty(valueTextView.getText())) {
+            label = TextUtils.concat(label, "\n", valueTextView.getText());
+        }
+        info.setText(label);
     }
 
     public boolean isChecked() {

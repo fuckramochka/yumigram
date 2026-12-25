@@ -2379,4 +2379,12 @@ Bildunterschrift: %4$s</string>
     <string name="Save">Speichern</string>
     <string name="AddNotes">Notiz hinzufügen...</string>
     <string name="AddNotesInfo">Notizen sind nur für dich sichtbar.</string>
+    <string name="YumiPatchTitle">Patch installieren</string>
+    <string name="YumiPatchConfirm">Wähle einen Yumigram-Patch für die exakt installierte APK aus. Die App prüft und rekonstruiert ein signiertes Update. Android fragt vor der Installation nach.</string>
+    <string name="YumiPatchVerify">Patch prüfen</string>
+    <string name="YumiPatchProcessing">Update wird rekonstruiert und geprüft…</string>
+    <string name="YumiPatchReady">Patch bereit</string>
+    <string name="YumiPatchReadyInfo">Das Update stimmt mit dem installierten Paket und der Signatur überein. Android fragt nach der Bestätigung.</string>
+    <string name="YumiPatchPermission">Erlaube Yumigram in den Android-Einstellungen die Installation von Apps, kehre zurück und tippe auf „Update installieren“.</string>
+    <string name="YumiPatchFailed">Der Patch konnte nicht geprüft werden. Wähle einen Patch für genau diese installierte Version, prüfe den freien Speicher oder verwende ein vollständiges APK-Update.</string>
 </resources>
