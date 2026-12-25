@@ -46,6 +46,7 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
     private Uri videoUri;
     private Runnable loadRunnable;
     private Runnable progressRunnable;
+    private volatile long previewCloseGeneration;
     private float pendingProgress;
     private int currentPixel = -1;
     private int pixelWidth;
@@ -220,6 +221,7 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
     }
 
     public void setProgress(MessageObject messageObject, float progress, int w) {
+        final long closeGeneration = previewCloseGeneration;
         webView = null;
         isYoutube = false;
 
@@ -296,6 +298,10 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
             }
             Bitmap bitmapFinal = bitmap;
             AndroidUtilities.runOnUIThread(() -> {
+                // A cancelled in-flight seek can finish after closing or reopening the preview.
+                if (closeGeneration != previewCloseGeneration) {
+                    return;
+                }
                 if (bitmapFinal != null) {
                     if (bitmapToDraw != null) {
                         if (bitmapToRecycle != null) {
@@ -651,6 +657,7 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
     }
 
     public void close() {
+        previewCloseGeneration++;
         if (loadRunnable != null) {
             Utilities.globalQueue.cancelRunnable(loadRunnable);
             loadRunnable = null;

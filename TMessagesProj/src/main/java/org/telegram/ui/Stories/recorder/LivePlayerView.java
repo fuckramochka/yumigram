@@ -344,8 +344,8 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
                 canvas.scale(s, s);
                 canvas.drawBitmap(bitmap, 0, 0, paint);
                 Utilities.stackBlurBitmap(bitmap2, dp(4));
-                try {
-                    bitmap2.compress(Bitmap.CompressFormat.JPEG, 87, new FileOutputStream(thumbFile));
+                try (FileOutputStream stream = new FileOutputStream(thumbFile)) {
+                    bitmap2.compress(Bitmap.CompressFormat.JPEG, 87, stream);
                 } catch (Exception e) {
                     FileLog.e(e);
                 }

@@ -3756,7 +3756,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         if (forDraft) {
             Utilities.searchQueue.postRunnable(() -> {
                 try {
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, forDraft ? 95 : 99, new FileOutputStream(finalFile));
+                    compressBitmapToFile(bitmap, Bitmap.CompressFormat.JPEG, forDraft ? 95 : 99, finalFile);
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -3769,7 +3769,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             });
         } else {
             try {
-                bitmap.compress(Bitmap.CompressFormat.JPEG, forDraft ? 95 : 99, new FileOutputStream(file));
+                compressBitmapToFile(bitmap, Bitmap.CompressFormat.JPEG, forDraft ? 95 : 99, file);
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -3780,6 +3780,12 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         }
         storyEntry.thumbBitmap = thumbBitmap;
         return file;
+    }
+
+    private static void compressBitmapToFile(Bitmap bitmap, Bitmap.CompressFormat format, int quality, File file) throws java.io.IOException {
+        try (FileOutputStream stream = new FileOutputStream(file)) {
+            bitmap.compress(format, quality, stream);
+        }
     }
 
     private String flashButtonMode;
@@ -6183,7 +6189,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     bitmap = Bitmap.createBitmap(resultWidth, resultHeight, Bitmap.Config.ARGB_8888);
                     StoryEntry.drawBackgroundDrawable(new Canvas(bitmap), drawable, bitmap.getWidth(), bitmap.getHeight());
                     try {
-                        bitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(backgroundFile));
+                        compressBitmapToFile(bitmap, Bitmap.CompressFormat.WEBP, 100, backgroundFile);
                     } catch (Exception e) {
                         FileLog.e(e);
                     } finally {
@@ -6236,7 +6242,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     canvas.drawPath(path, paint);
                     try {
                         messageVideoMaskFile = StoryEntry.makeCacheFile(currentAccount, "webp");
-                        maskBitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(messageVideoMaskFile));
+                        compressBitmapToFile(maskBitmap, Bitmap.CompressFormat.WEBP, 100, messageVideoMaskFile);
                     } catch (Exception e) {
                         FileLog.e(e);
                         messageVideoMaskFile = null;
@@ -6364,7 +6370,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             final Bitmap finalBitmap2 = bitmap;
             postponedSaves.add(() -> {
                 try {
-                    finalBitmap2.compress(Bitmap.CompressFormat.PNG, 87, new FileOutputStream(paintFile));
+                    compressBitmapToFile(finalBitmap2, Bitmap.CompressFormat.PNG, 87, paintFile);
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -6384,7 +6390,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     final Bitmap finalBitmap = bitmap;
                     postponedSaves.add(() -> {
                         try {
-                            finalBitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(backgroundFile));
+                            compressBitmapToFile(finalBitmap, Bitmap.CompressFormat.WEBP, 100, backgroundFile);
                         } catch (Exception e) {
                             FileLog.e(e);
                         } finally {
@@ -6439,7 +6445,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     final File finalMessageVideoMaskFile = messageVideoMaskFile;
                     postponedSaves.add(() -> {
                         try {
-                            maskBitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(finalMessageVideoMaskFile));
+                            compressBitmapToFile(maskBitmap, Bitmap.CompressFormat.WEBP, 100, finalMessageVideoMaskFile);
                         } catch (Exception e) {
                             FileLog.e(e);
                         } finally {
@@ -6459,7 +6465,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     final Bitmap finalBitmap = bitmap;
                     postponedSaves.add(() -> {
                         try {
-                            finalBitmap.compress(Bitmap.CompressFormat.PNG, 87, new FileOutputStream(file));
+                            compressBitmapToFile(finalBitmap, Bitmap.CompressFormat.PNG, 87, file);
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
@@ -6475,7 +6481,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     final Bitmap finalBitmap = bitmap;
                     postponedSaves.add(() -> {
                         try {
-                            finalBitmap.compress(Bitmap.CompressFormat.PNG, 87, new FileOutputStream(file));
+                            compressBitmapToFile(finalBitmap, Bitmap.CompressFormat.PNG, 87, file);
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
@@ -6618,7 +6624,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                     bitmap = Bitmap.createBitmap(outputEntry.resultWidth, outputEntry.resultHeight, Bitmap.Config.ARGB_8888);
                     StoryEntry.drawBackgroundDrawable(new Canvas(bitmap), drawable, bitmap.getWidth(), bitmap.getHeight());
                     try {
-                        bitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(outputEntry.backgroundFile));
+                        compressBitmapToFile(bitmap, Bitmap.CompressFormat.WEBP, 100, outputEntry.backgroundFile);
                     } catch (Exception e) {
                         FileLog.e(e);
                     } finally {
@@ -6673,7 +6679,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                             canvas.drawPath(path, paint);
                             try {
                                 outputEntry.messageVideoMaskFile = StoryEntry.makeCacheFile(currentAccount, "webp");
-                                maskBitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(outputEntry.messageVideoMaskFile));
+                                compressBitmapToFile(maskBitmap, Bitmap.CompressFormat.WEBP, 100, outputEntry.messageVideoMaskFile);
                             } catch (Exception e) {
                                 FileLog.e(e);
                                 outputEntry.messageVideoMaskFile = null;
@@ -6722,7 +6728,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             outputEntry.messageFile = StoryEntry.makeCacheFile(currentAccount, "webp");
             Bitmap bitmap = paintView.getBitmap(outputEntry.mediaEntities, outputEntry.resultWidth, outputEntry.resultHeight, false, false, true, mode != MODE_VIDEO, outputEntry);
             try {
-                bitmap.compress(Bitmap.CompressFormat.WEBP, 100, new FileOutputStream(outputEntry.messageFile));
+                compressBitmapToFile(bitmap, Bitmap.CompressFormat.WEBP, 100, outputEntry.messageFile);
             } catch (Exception e) {
                 FileLog.e(e);
                 try {

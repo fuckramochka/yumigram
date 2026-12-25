@@ -12023,6 +12023,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private void detectFaces(String key, ImageReceiver.BitmapHolder bitmap, int orientation) {
         if (key == null || bitmap == null || bitmap.bitmap == null) {
+            if (bitmap != null) {
+                bitmap.release();
+            }
             return;
         }
         Utilities.globalQueue.postRunnable(() -> {
@@ -12048,7 +12051,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         FileLog.e("face detection is not operational");
                     }
                     AndroidUtilities.runOnUIThread(() -> {
-                        bitmap.release();
                         String imageKey = centerImage.getImageKey();
                         if (key.equals(imageKey)) {
                             currentImageHasFace = 2;
@@ -12059,8 +12061,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             } catch (Exception e) {
                 FileLog.e(e);
             } finally {
-                if (faceDetector != null) {
-                    faceDetector.release();
+                try {
+                    if (faceDetector != null) {
+                        faceDetector.release();
+                    }
+                } finally {
+                    AndroidUtilities.runOnUIThread(bitmap::release);
                 }
             }
         });
