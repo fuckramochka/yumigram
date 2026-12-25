@@ -1554,6 +1554,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         profileGiftLightPaint.setStrokeWidth(strokeWidth);
         final float edge = (float) Math.cos(halfAngle);
         final float red = Color.red(color), green = Color.green(color), blue = Color.blue(color);
+        int previousDrawnSegment = -2;
+        float previousDrawnX = 0f, previousDrawnY = 0f;
         for (int i = 0; i < segments; i++) {
             final float a0 = start + 2f * halfAngle * i / segments;
             final float a1 = start + 2f * halfAngle * (i + 1f) / segments;
@@ -1563,8 +1565,17 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             final int alpha = Math.round(255f * Utilities.clamp01(intensity * edgeFade));
             if (alpha <= 0) continue;
             profileGiftLightPaint.setColor(Color.argb(alpha, (int) red, (int) green, (int) blue));
-            canvas.drawLine(cx + (float) Math.cos(a0) * radius, cy + (float) Math.sin(a0) * radius,
-                    cx + (float) Math.cos(a1) * radius, cy + (float) Math.sin(a1) * radius, profileGiftLightPaint);
+            // Adjacent segment angles are bit-identical. Reuse only a
+            // previously emitted endpoint, never a point across an alpha gap.
+            final boolean contiguous = previousDrawnSegment == i - 1;
+            final float x0 = contiguous ? previousDrawnX : cx + (float) Math.cos(a0) * radius;
+            final float y0 = contiguous ? previousDrawnY : cy + (float) Math.sin(a0) * radius;
+            final float x1 = cx + (float) Math.cos(a1) * radius;
+            final float y1 = cy + (float) Math.sin(a1) * radius;
+            canvas.drawLine(x0, y0, x1, y1, profileGiftLightPaint);
+            previousDrawnSegment = i;
+            previousDrawnX = x1;
+            previousDrawnY = y1;
         }
     }
 

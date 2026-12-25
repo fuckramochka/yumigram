@@ -57,6 +57,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BotWebViewVibrationEffect;
 import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.GalleryAlbumOrder;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
@@ -88,7 +89,6 @@ import org.telegram.ui.Components.StickerEmptyView;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 
 public class GalleryListView extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
@@ -821,23 +821,7 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
     private void updateAlbumsDropDown() {
         dropDownContainer.removeAllSubItems();
         ArrayList<MediaController.AlbumEntry> albums = MediaController.allMediaAlbums;
-        dropDownAlbums = new ArrayList<>(albums);
-        Collections.sort(dropDownAlbums, (o1, o2) -> {
-            if (o1.bucketId == 0 && o2.bucketId != 0) {
-                return -1;
-            } else if (o1.bucketId != 0 && o2.bucketId == 0) {
-                return 1;
-            }
-            int index1 = albums.indexOf(o1);
-            int index2 = albums.indexOf(o2);
-            if (index1 > index2) {
-                return 1;
-            } else if (index1 < index2) {
-                return -1;
-            } else {
-                return 0;
-            }
-        });
+        dropDownAlbums = GalleryAlbumOrder.forDropdown(albums);
         if (!drafts.isEmpty()) {
             dropDownAlbums.add(dropDownAlbums.isEmpty() ? 0 : 1, draftsAlbum);
         }

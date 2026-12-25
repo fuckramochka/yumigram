@@ -552,6 +552,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         private StaticLayout inLetterLayout;
         private StaticLayout stableLetterLayout;
         private float replaceLayoutProgress = 1f;
+        private long replaceLayoutStartTime;
         private boolean fromTop;
         private float lastLetterY;
         private float fromWidth;
@@ -805,6 +806,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
                                     fromWidth = outLetterLayout.getWidth();
                                     replaceLayoutProgress = 0f;
+                                    replaceLayoutStartTime = SystemClock.elapsedRealtime();
                                     fromTop = getProgress() > lastLetterY;
                                 }
 
@@ -922,6 +924,15 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 }
             } else if (type == DATE_TYPE) {
                 if (letterLayout != null && floatingDateProgress != 0) {
+                    // Use elapsed time, not the number of draws (refresh rate or glass captures).
+                    // Sample before the background width and text so the terminal frame agrees.
+                    if (replaceLayoutProgress != 1f) {
+                        replaceLayoutProgress = Math.min(1f, Math.max(0L,
+                                SystemClock.elapsedRealtime() - replaceLayoutStartTime) / 150f);
+                        if (replaceLayoutProgress != 1f) {
+                            invalidate();
+                        }
+                    }
                     canvas.save();
                     float s = 0.7f + 0.3f * floatingDateProgress;
                     canvas.scale(s, s, rect.right - AndroidUtilities.dp(12), rect.centerY());
@@ -946,15 +957,6 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                         fastScrollBackgroundDrawable.setBounds((int) rect.left, (int) rect.top, (int) rect.right, (int) rect.bottom);
                         fastScrollBackgroundDrawable.setAlpha((int) (255 * floatingDateProgress));
                         fastScrollBackgroundDrawable.draw(canvas);
-                    }
-
-                    if (replaceLayoutProgress != 1f) {
-                        replaceLayoutProgress += 16f / 150f;
-                        if (replaceLayoutProgress > 1f) {
-                            replaceLayoutProgress = 1f;
-                        } else {
-                            invalidate();
-                        }
                     }
 
                     if (replaceLayoutProgress != 1f) {

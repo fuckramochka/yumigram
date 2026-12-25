@@ -66,14 +66,61 @@ final class YumiDashboard extends LinearLayout {
     private Bitmap nowPlayingCover;
     private int nowPlayingIconInset;
     private final Handler releaseStatusHandler = new Handler(Looper.getMainLooper());
-    private final Runnable releaseStatusPoll = new Runnable() {
-        @Override public void run() {
-            if (!isAttachedToWindow()) return;
-            bindReleaseStatus();
-            bindNowPlaying();
-            releaseStatusHandler.postDelayed(this, 1200);
+    private Runnable releaseStatusPoll;
+
+    private boolean canPollReleaseStatus() {
+        return owner != null && owner.isDashboardPollingCurrent(this)
+                && isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE;
+    }
+
+    void stopReleaseStatusPolling() {
+        if (releaseStatusPoll != null) {
+            releaseStatusHandler.removeCallbacks(releaseStatusPoll);
+            releaseStatusPoll = null;
         }
-    };
+    }
+
+    void updateReleaseStatusPolling(boolean immediate) {
+        // Visibility callbacks can occur during View construction.
+        if (releaseStatusHandler == null) return;
+        if (!canPollReleaseStatus()) {
+            stopReleaseStatusPolling();
+            return;
+        }
+        if (releaseStatusPoll != null) return;
+        releaseStatusPoll = new Runnable() {
+            @Override public void run() {
+                if (releaseStatusPoll != this) return;
+                if (!canPollReleaseStatus()) {
+                    stopReleaseStatusPolling();
+                    return;
+                }
+                bindReleaseStatus();
+                if (releaseStatusPoll == this && canPollReleaseStatus()) {
+                    bindNowPlaying();
+                }
+                if (releaseStatusPoll == this && canPollReleaseStatus()) {
+                    releaseStatusHandler.postDelayed(this, 1200);
+                } else if (releaseStatusPoll == this) {
+                    stopReleaseStatusPolling();
+                }
+            }
+        };
+        if (immediate) releaseStatusPoll.run();
+        else releaseStatusHandler.postDelayed(releaseStatusPoll, 1200);
+    }
+
+    @Override protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == View.VISIBLE) updateReleaseStatusPolling(true);
+        else stopReleaseStatusPolling();
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == View.VISIBLE) updateReleaseStatusPolling(true);
+        else stopReleaseStatusPolling();
+    }
 
     YumiDashboard(Context context, YumiSettingsActivity owner) {
         super(context);
@@ -91,11 +138,10 @@ final class YumiDashboard extends LinearLayout {
         loadSlots();
         addOnAttachStateChangeListener(new OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) {
-                releaseStatusHandler.removeCallbacks(releaseStatusPoll);
-                releaseStatusPoll.run();
+                updateReleaseStatusPolling(true);
             }
             @Override public void onViewDetachedFromWindow(View view) {
-                releaseStatusHandler.removeCallbacks(releaseStatusPoll);
+                stopReleaseStatusPolling();
             }
         });
     }

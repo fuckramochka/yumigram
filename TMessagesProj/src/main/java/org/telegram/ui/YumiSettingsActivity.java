@@ -94,6 +94,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         setHasOwnBackground(true);
         settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
         YumiSettingsRegistry.beginTracking(this);
+        if (dashboard != null) dashboard.stopReleaseStatusPolling();
         dashboard = new YumiDashboard(context, this);
         dashboard.refresh();
         fragmentView = super.createView(context);
@@ -158,6 +159,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
     @Override
     public void onFragmentDestroy() {
+        if (dashboard != null) dashboard.stopReleaseStatusPolling();
         org.telegram.messenger.NotificationCenter.getGlobalInstance().removeObserver(this,
                 org.telegram.messenger.NotificationCenter.pluginSettingsRegistered);
         org.telegram.messenger.NotificationCenter.getGlobalInstance().removeObserver(this,
@@ -463,13 +465,27 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 }).create());
     }
 
+    boolean isDashboardPollingCurrent(YumiDashboard candidate) {
+        return dashboard == candidate && !isPaused() && !isFinished && isSettingsAccountCurrent();
+    }
+
+    @Override public void onPause() {
+        super.onPause();
+        if (dashboard != null) dashboard.stopReleaseStatusPolling();
+    }
+
     @Override public void onResume() {
         super.onResume();
         if (!isSettingsAccountCurrent()) {
+            if (dashboard != null) dashboard.stopReleaseStatusPolling();
             showSettingsAccountChanged();
             return;
         }
-        if (dashboard != null) dashboard.refresh();
+        if (dashboard != null) {
+            dashboard.refresh();
+            // refresh() already binds both status panels immediately.
+            dashboard.updateReleaseStatusPolling(false);
+        }
         updateSettingsList();
     }
 

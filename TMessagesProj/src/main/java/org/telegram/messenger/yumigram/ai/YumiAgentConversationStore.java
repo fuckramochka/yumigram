@@ -6,6 +6,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
+import org.telegram.SQLite.SQLiteException;
 import org.telegram.SQLite.SQLitePreparedStatement;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -27,6 +28,7 @@ public final class YumiAgentConversationStore {
     public static final String DEFAULT_TITLE = "__yumi_ai_new_chat__";
     private static final String LEGACY_CONVERSATION_ID = "legacy-import-v1";
     private static final String LEGACY_MIGRATION_KEY = "legacy_history_v1";
+    private static final int MAX_INDEXED_SEARCH_IDS = 64;
 
     public static final class Conversation {
         public final String id;
@@ -136,7 +138,7 @@ public final class YumiAgentConversationStore {
                 cursor.dispose();
             }
             if (!pending.isEmpty()) {
-                cursor = database.queryFinalized("SELECT conversation_id,content FROM yumi_ai_messages");
+                cursor = queryPendingConversationMessages(database, pending, rows.size());
                 try {
                     while (cursor.next() && !pending.isEmpty()) {
                         String id = cursor.stringValue(0);
@@ -152,6 +154,32 @@ public final class YumiAgentConversationStore {
             rows.removeIf(conversation -> !matches.contains(conversation.id));
             return rows;
         });
+    }
+
+    private static SQLiteCursor queryPendingConversationMessages(SQLiteDatabase database, HashSet<String> pending,
+                                                                 int conversationCount) throws SQLiteException {
+        String sql = "SELECT conversation_id,content FROM yumi_ai_messages";
+        // The existing conversation_id index avoids scanning unrelated message rows when
+        // only a small subset of conversations still needs a content search. Keep the
+        // old scan for large/dense sets or malformed legacy null IDs. Match text only
+        // in Java, so SQLite collation and LIKE escaping cannot change search semantics.
+        int count = pending.size();
+        if (count > 0 && count <= MAX_INDEXED_SEARCH_IDS && count <= conversationCount / 4 && !pending.contains(null)) {
+            StringBuilder bounded = new StringBuilder(sql).append(" WHERE conversation_id IN (");
+            for (int i = 0; i < count; i++) {
+                if (i != 0) bounded.append(',');
+                bounded.append('?');
+            }
+            bounded.append(')');
+            try {
+                return database.queryFinalized(bounded.toString(), pending.toArray(new Object[0]));
+            } catch (SQLiteException e) {
+                // Only an unusually low SQLite variable limit justifies the old query.
+                // Preserve all other database errors and the existing callback path.
+                if (e.getMessage() == null || !e.getMessage().contains("too many SQL variables")) throw e;
+            }
+        }
+        return database.queryFinalized(sql);
     }
 
     private static boolean containsFolded(String value, String foldedNeedle) {

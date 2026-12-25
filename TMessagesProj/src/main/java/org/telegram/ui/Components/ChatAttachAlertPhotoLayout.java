@@ -81,6 +81,7 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.GalleryAlbumOrder;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
@@ -122,7 +123,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1890,24 +1890,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             } else {
                 albums = MediaController.allPhotoAlbums;
             }
-            dropDownAlbums = new ArrayList<>(albums);
-            Collections.sort(dropDownAlbums, (o1, o2) -> {
-                if (o1.bucketId == 0 && o2.bucketId != 0) {
-                    return -1;
-                } else if (o1.bucketId != 0 && o2.bucketId == 0) {
-                    return 1;
-                }
-                int index1 = albums.indexOf(o1);
-                int index2 = albums.indexOf(o2);
-                if (index1 > index2) {
-                    return 1;
-                } else if (index1 < index2) {
-                    return -1;
-                } else {
-                    return 0;
-                }
-
-            });
+            dropDownAlbums = GalleryAlbumOrder.forDropdown(albums);
         } else {
             dropDownAlbums = new ArrayList<>();
         }
