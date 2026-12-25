@@ -492,8 +492,15 @@ public class RecyclerAnimationScrollHelper {
         }
 
         public void onAnimationEnd() {
+            if (!animationRunning) {
+                return;
+            }
             animationRunning = false;
-            if (shouldNotifyDataSetChanged || !rangeInserted.isEmpty() || !rangeRemoved.isEmpty()) {
+            final boolean hasPendingChanges = shouldNotifyDataSetChanged || !rangeInserted.isEmpty() || !rangeRemoved.isEmpty();
+            shouldNotifyDataSetChanged = false;
+            rangeInserted.clear();
+            rangeRemoved.clear();
+            if (hasPendingChanges) {
                 notifyDataSetChanged();
             }
         }

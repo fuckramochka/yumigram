@@ -412,6 +412,9 @@ public class VideoTimelinePlayView extends View {
                 try {
                     bitmap = mediaMetadataRetriever.getFrameAtTime(frameTimeOffset * frameNum * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
                     if (isCancelled()) {
+                        if (bitmap != null && !bitmap.isRecycled()) {
+                            bitmap.recycle();
+                        }
                         return null;
                     }
                     if (bitmap != null) {
@@ -432,6 +435,14 @@ public class VideoTimelinePlayView extends View {
                     FileLog.e(e);
                 }
                 return bitmap;
+            }
+
+            @Override
+            protected void onCancelled(Bitmap bitmap) {
+                // This result was produced by this task and was never admitted to frames.
+                if (bitmap != null && !bitmap.isRecycled()) {
+                    bitmap.recycle();
+                }
             }
 
             @Override

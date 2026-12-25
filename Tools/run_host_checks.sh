@@ -118,6 +118,10 @@ python3 Tools/standard-tests/check_image_pipeline_handles.py .
 python3 Tools/standard-tests/check_range_selector_cadence.py .
 python3 Tools/check_archive_raster_stream_lifecycle.py .
 python3 Tools/standard-tests/check_image_cache_streams.py .
+# O17: exact reviewed host lifecycle regression fixtures.
+python3 Tools/standard-tests/check_animatable_adapter_end.py .
+python3 Tools/check_country_search_debounce.py .
+python3 Tools/standard-tests/check_timeline_cancelled_bitmaps.py .
 python3 Tools/profile-tests/check_removed_ghost_runtime.py
 python3 Tools/profile-tests/check_retired_privacy_ui_routes.py
 python3 Tools/check_settings_backup_preview.py

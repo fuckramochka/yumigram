@@ -67,8 +67,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Timer;
-import java.util.TimerTask;
 
 public class CountrySelectActivity extends BaseFragment {
 
@@ -112,6 +110,9 @@ public class CountrySelectActivity extends BaseFragment {
 
     @Override
     public void onFragmentDestroy() {
+        if (searchListViewAdapter != null) {
+            searchListViewAdapter.disposeSearch();
+        }
         super.onFragmentDestroy();
     }
 
@@ -184,6 +185,9 @@ public class CountrySelectActivity extends BaseFragment {
         searchWas = false;
 
         listViewAdapter = new CountryAdapter(context, existingCountries, disableAnonymousNumbers);
+        if (searchListViewAdapter != null) {
+            searchListViewAdapter.disposeSearch();
+        }
         searchListViewAdapter = new CountrySearchAdapter(context, listViewAdapter.getCountries());
 
         fragmentView = new FrameLayout(context);
@@ -429,7 +433,9 @@ public class CountrySelectActivity extends BaseFragment {
     public class CountrySearchAdapter extends RecyclerListView.SelectionAdapter {
 
         private Context mContext;
-        private Timer searchTimer;
+        private Runnable searchRunnable;
+        private long searchGeneration;
+        private boolean searchDisposed;
         private ArrayList<Country> searchResult;
         private List<Country> countryList = new ArrayList<>();
 
@@ -444,37 +450,43 @@ public class CountrySelectActivity extends BaseFragment {
         }
 
         public void search(final String query) {
+            if (searchDisposed) {
+                return;
+            }
+            final long generation = ++searchGeneration;
+            cancelPendingSearch();
             if (query == null) {
                 searchResult = null;
-            } else {
-                try {
-                    if (searchTimer != null) {
-                        searchTimer.cancel();
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
+                return;
+            }
+            searchRunnable = () -> {
+                if (searchDisposed || searchGeneration != generation || searchListViewAdapter != this) {
+                    return;
                 }
-                searchTimer = new Timer();
-                searchTimer.schedule(new TimerTask() {
-                    @Override
-                    public void run() {
-                        try {
-                            searchTimer.cancel();
-                            searchTimer = null;
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                        processSearch(query);
-                    }
-                }, 100, 300);
+                searchRunnable = null;
+                processSearch(query, generation);
+            };
+            AndroidUtilities.runOnUIThread(searchRunnable, 100);
+        }
+
+        private void cancelPendingSearch() {
+            if (searchRunnable != null) {
+                AndroidUtilities.cancelRunOnUIThread(searchRunnable);
+                searchRunnable = null;
             }
         }
 
-        private void processSearch(final String query) {
+        private void disposeSearch() {
+            searchDisposed = true;
+            ++searchGeneration;
+            cancelPendingSearch();
+        }
+
+        private void processSearch(final String query, final long generation) {
             Utilities.searchQueue.postRunnable(() -> {
                 final String q = query.trim().toLowerCase();
                 if (q.length() == 0) {
-                    updateSearchResults(new ArrayList<>());
+                    updateSearchResults(new ArrayList<>(), generation);
                     return;
                 }
                 final String tq = AndroidUtilities.translitSafe(q);
@@ -496,13 +508,13 @@ public class CountrySelectActivity extends BaseFragment {
                         resultArray.add(country);
                     }
                 }
-                updateSearchResults(resultArray);
+                updateSearchResults(resultArray, generation);
             });
         }
 
-        private void updateSearchResults(final ArrayList<Country> arrCounties) {
+        private void updateSearchResults(final ArrayList<Country> arrCounties, final long generation) {
             AndroidUtilities.runOnUIThread(() -> {
-                if (!searching) {
+                if (!searching || searchDisposed || searchGeneration != generation || searchListViewAdapter != this) {
                     return;
                 }
                 searchResult = arrCounties;

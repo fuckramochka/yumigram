@@ -160,6 +160,14 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     private StickerEmptyView emptyView;
     private FlickerLoadingView flickerView;
     private ActionBarMenuItem searchItem;
+    private final Runnable updateSearch = () -> {
+        if (!searchResultsDestroyed && imageSearchDebouncing && searchItem != null) {
+            EditText editText = searchItem.getSearchField();
+            if (editText != null) {
+                processSearch(editText);
+            }
+        }
+    };
     private ActionBarMenuSubItem showAsListItem;
     private int itemSize = 100;
     private boolean sendPressed;
@@ -480,6 +488,8 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     public void onFragmentDestroy() {
         // A response may already be posted to the UI even after request cancellation.
         searchResultsDestroyed = true;
+        imageSearchDebouncing = false;
+        AndroidUtilities.cancelRunOnUIThread(updateSearch);
         lastSearchToken++;
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.closeChats);
         if (imageReqId != 0) {
@@ -572,6 +582,10 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
 
                 @Override
                 public void onTextChanged(EditText editText) {
+                    if (searchResultsDestroyed) {
+                        return;
+                    }
+                    AndroidUtilities.cancelRunOnUIThread(updateSearch);
                     // Retire results for the previous text now, before the next search debounce.
                     lastSearchToken++;
                     imageSearchDebouncing = editText.getText().length() != 0;
@@ -589,12 +603,9 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                         emptyView.showProgress(false);
                         updateSearchInterface();
                     } else {
-                        AndroidUtilities.cancelRunOnUIThread(updateSearch);
                         AndroidUtilities.runOnUIThread(updateSearch, 1200);
                     }
                 }
-
-                Runnable updateSearch = () -> processSearch(searchItem.getSearchField());
 
                 @Override
                 public void onSearchPressed(EditText editText) {
@@ -1393,6 +1404,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     }
 
     private void processSearch(EditText editText) {
+        AndroidUtilities.cancelRunOnUIThread(updateSearch);
         if (searchResultsDestroyed || editText.getText().length() == 0) {
             return;
         }

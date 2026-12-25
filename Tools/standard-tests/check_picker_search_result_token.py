@@ -34,6 +34,7 @@ submit = method("public void onSearchPressed(EditText editText)")
 resolver = method("private void searchBotUser(boolean gif)")
 failure = method("private void finishUnresolvedImageSearch(String query)") if "private void finishUnresolvedImageSearch(" in source else ""
 active_query = method("private boolean isCurrentImageSearch(String query)") if "private boolean isCurrentImageSearch(" in source else "private boolean isCurrentImageSearch(String query){return true;}"
+owned_debounce = method("private final Runnable updateSearch = () ->") + ";" if "private final Runnable updateSearch = () ->" in source else ""
 
 
 a = source.index("final int token = ++lastSearchToken;", source.index("private void searchImages("))
@@ -44,7 +45,46 @@ admission = source[a:b]
 if len(sys.argv) > 2:
     baseline = (Path(sys.argv[2]) / "TMessagesProj/src/main/java/org/telegram/ui/PhotoPickerActivity.java").read_text()
     restored = source
-    if failure:
+    if owned_debounce:
+        restored = restored.replace("    " + owned_debounce + "\n", "", 1).replace(
+            """        searchResultsDestroyed = true;
+        imageSearchDebouncing = false;
+        AndroidUtilities.cancelRunOnUIThread(updateSearch);
+        lastSearchToken++;""",
+            """        searchResultsDestroyed = true;
+        lastSearchToken++;""", 1).replace(
+            """                public void onTextChanged(EditText editText) {
+                    if (searchResultsDestroyed) {
+                        return;
+                    }
+                    AndroidUtilities.cancelRunOnUIThread(updateSearch);
+                    // Retire""",
+            """                public void onTextChanged(EditText editText) {
+                    // Retire""", 1).replace(
+            """                    } else {
+                        AndroidUtilities.runOnUIThread(updateSearch, 1200);
+                    }
+                }
+
+                @Override
+                public void onSearchPressed""",
+            """                    } else {
+                        AndroidUtilities.cancelRunOnUIThread(updateSearch);
+                        AndroidUtilities.runOnUIThread(updateSearch, 1200);
+                    }
+                }
+
+                Runnable updateSearch = () -> processSearch(searchItem.getSearchField());
+
+                @Override
+                public void onSearchPressed""", 1).replace(
+            """    private void processSearch(EditText editText) {
+        AndroidUtilities.cancelRunOnUIThread(updateSearch);""",
+            """    private void processSearch(EditText editText) {""", 1)
+    if "private void finishUnresolvedImageSearch(" in baseline:
+        assert restored == baseline, "unrelated O16 resolver or picker code changed"
+        baseline = None
+    if baseline is not None and failure:
         restored = restored.replace(resolver, """private void searchBotUser(boolean gif) {
         if (searchingUser) {
             return;
@@ -94,7 +134,9 @@ if len(sys.argv) > 2:
             }
             return;
         }""", 1)
-    if "boolean hadLoadingRow" in baseline:
+    if baseline is None:
+        pass
+    elif "boolean hadLoadingRow" in baseline:
         assert restored == baseline, "unrelated O14 parser, result, or UI code changed"
         # Prove exact O16 inverse first, then skip the earlier O12 inverse for O14 baseline.
         baseline = None
@@ -247,7 +289,7 @@ class PickerSearchTokenFixture extends FixtureBase {
     int interfaceUpdates,acceptedResponses;String lastIssuedQuery;boolean lastIssuedGif;
     void addToRecentSearches(String query){history.add(query);} // synthetic record of the actual admitted history call
     void updateSearchInterface(){interfaceUpdates++;}
-    final Runnable updateSearch=()->processSearch(editText);
+DEBOUNCE_OWNER
 PROCESS
 ACTIVE_QUERY
 SCROLL
@@ -416,7 +458,52 @@ DESTROY
         m.resolve(r);deliver(0);
         require(p.lastIssuedGif&&"gif query".equals(p.lastIssuedQuery)&&!p.searchingUser&&m.next==2,"native GIF continuation");
     }
+    static void ownedDebounceLifecycle(){
+        var m=ConnectionsManager.instance;
+        // Actual typed text -> keyboard (or recent/initial direct process) must consume the scheduled request.
+        for(int kind=0;kind<3;kind++){
+            var p=fresh();p.type("  A ");require(AndroidUtilities.delayed.size()==1&&p.imageSearchDebouncing,"native 1200 ms pending");
+            Runnable old=AndroidUtilities.delayed.get(0);
+            if(kind==0)p.onSearchPressed(p.editText);else p.processSearch(p.editText);
+            require(!p.imageSearchDebouncing&&m.next==1,"explicit search issues first request");
+            boolean pendingConsumed=AndroidUtilities.delayed.isEmpty();
+            int in=p.imageReqId,token=p.lastSearchToken;
+            if(kind!=0){p.complete(in,"row");deliver(0);}
+            old.run(); // defensive check against previously queued callback already delivered
+            require(m.next==1&&m.cancels==0&&p.lastSearchToken==token&&p.imageReqId==in,"old callback cannot repeat explicit request");
+            require(pendingConsumed,"explicit search consumes scheduled debounce");
+            if(kind!=0)require(p.searchResult.equals(List.of("row"))&&p.history.equals(List.of("  A ")),"late debounce does not clear accepted rows");
+            else {p.complete(in,"row");deliver(0);}
+            require(p.history.equals(List.of("  A ")),"single accepted raw query history");
+        }
+        // Native normal typing and A->B->A debounce still joins only latest raw query.
+        var p=fresh();p.type("A");p.type("B");p.type(" A ");
+        require(AndroidUtilities.delayed.size()==1&&m.next==0,"latest normal typing retains one pending task");
+        p.debounce();require(m.next==1&&" A ".equals(p.lastIssuedQuery)&&!p.imageSearchDebouncing&&AndroidUtilities.delayed.isEmpty(),"native raw latest delayed query");
+        p.complete(p.imageReqId,"A");deliver(0);
+
+        // Outer image/GIF tabs each own their own task; explicit submit consumes both once.
+        p=fresh();var gif=new PickerSearchTokenFixture();gif.type=1;
+        p.type("both");gif.type("both");
+        require(AndroidUtilities.delayed.size()==2&&p.imageSearchDebouncing&&gif.imageSearchDebouncing,"two independent tab owners");
+        Runnable imageOld=AndroidUtilities.delayed.get(0),gifOld=AndroidUtilities.delayed.get(1);
+        p.onSearchPressed(p.editText);require(AndroidUtilities.delayed.size()==1&&m.next==1&&gif.imageSearchDebouncing,"image submit cannot consume GIF task");
+        gif.onSearchPressed(gif.editText);require(AndroidUtilities.delayed.isEmpty()&&m.next==2&&gif.lastIssuedGif&&!p.lastIssuedGif,"both explicit tabs exactly one request each");
+        p.complete(p.imageReqId,"img");gif.complete(gif.imageReqId,"gif");deliver(0);deliver(0);
+        imageOld.run();gifOld.run();require(m.next==2&&p.searchResult.equals(List.of("img"))&&gif.searchResult.equals(List.of("gif")),"late tab callbacks do not reset results");
+
+        // Destroy only one owner, leave other active. Text callbacks after terminal cannot post new work.
+        p=fresh();gif=new PickerSearchTokenFixture();gif.type=1;p.type("gone");gif.type("live");
+        Runnable ended=AndroidUtilities.delayed.get(0);
+        p.onFragmentDestroy();require(AndroidUtilities.delayed.size()==1&&!p.imageSearchDebouncing&&gif.imageSearchDebouncing,"destroy cancels only own task");
+        p.type("stale");ended.run();require(AndroidUtilities.delayed.size()==1&&m.next==0,"postdestroy text/dequeued task inert");
+        gif.debounce();require(m.next==1&&gif.lastIssuedGif&&"live".equals(gif.lastIssuedQuery),"other tab still searches");
+        // Missing field cannot dispatch through stale delayed callback.
+        p=fresh();p.type("field");p.searchItem=null;p.debounce();require(m.next==0,"removed search item conservative");
+        p=fresh();p.type("field");p.searchItem.field=null;p.debounce();require(m.next==0,"removed search field conservative");
+    }
     public static void main(String[]args){
+        ownedDebounceLifecycle();
         resolverFailureOwnership();
         // Response posted before clear must be rejected even if native cancel cannot retract it.
         var p=fresh();p.searchImages(false,"old","",true);int old=p.imageReqId;p.complete(old,"old-row");
@@ -446,7 +533,8 @@ DESTROY
         require(p.searchResult.equals(List.of("page1","page2"))&&p.history.equals(List.of("page","page"))&&p.acceptedResponses==2,"native latest pagination admits both pages");
         p.complete(first,"duplicate-old");p.stale(0,"previous page duplicate response");
         // Clearing while a debounce is pending retains original processSearch empty guard.
-        p=fresh();p.type("queued");p.type("");p.debounce();
+        p=fresh();p.type("queued");Runnable cleared=AndroidUtilities.delayed.get(0);p.type("");
+        require(AndroidUtilities.delayed.isEmpty(),"clear removes pending debounce");cleared.run();
         require(ConnectionsManager.instance.next==0,"cleared text debounce does not create request");
         // Native final teardown preserves cancellation/observer/view lifecycle, but rejects queued result.
         p=fresh();p.searchImages(false,"destroy","",true);old=p.imageReqId;p.complete(old,"row");
@@ -456,14 +544,16 @@ DESTROY
         p.issueForFixture("forced");old=p.imageReqId;p.complete(old,"forced-row");p.stale(0,"matching token after destroy");
         // Existing delayed listener and unresolved-bot continuation entry must not issue a new request.
         p=fresh();p.type("debounced");require(AndroidUtilities.delayed.size()==1,"queued native listener");
-        p.onFragmentDestroy();p.debounce();require(ConnectionsManager.instance.next==0,"destroyed fragment delayed processSearch blocked");
+        Runnable destroyed=AndroidUtilities.delayed.get(0);p.onFragmentDestroy();
+        require(AndroidUtilities.delayed.isEmpty(),"destroy removes pending debounce");destroyed.run();
+        require(ConnectionsManager.instance.next==0,"destroyed fragment delayed processSearch blocked");
         p.searchImages(false,"resolver-continuation","",false);
         require(ConnectionsManager.instance.next==0,"destroyed owner cannot start unresolved-bot continuation");
         paginationAndResolver();
         System.out.println("Picker search result token: "+assertions+" actual text/teardown/admission/pagination/resolver assertions passed");
     }
 """
-fixture = fixture.replace("ADMISSION",admission).replace("TEXT_CHANGE",text_change).replace("DESTROY",destroy).replace("PROCESS",process).replace("ACTIVE_QUERY",active_query).replace("SCROLL",scroll).replace("SUBMIT",submit).replace("RESOLVER",resolver).replace("FAILURE",failure).replace("SEARCH_PREFIX",search_prefix)
+fixture = fixture.replace("ADMISSION",admission).replace("TEXT_CHANGE",text_change).replace("DESTROY",destroy).replace("PROCESS",process).replace("ACTIVE_QUERY",active_query).replace("SCROLL",scroll).replace("SUBMIT",submit).replace("RESOLVER",resolver).replace("FAILURE",failure).replace("DEBOUNCE_OWNER",owned_debounce or "final Runnable updateSearch = () -> processSearch(searchItem.getSearchField());").replace("SEARCH_PREFIX",search_prefix)
 with tempfile.TemporaryDirectory() as tmp:
     java = Path(tmp,"PickerSearchTokenFixture.java")
     java.write_text(fixture + "\n}\n")
