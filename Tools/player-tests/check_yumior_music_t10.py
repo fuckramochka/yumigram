@@ -21,7 +21,8 @@ assert w.index('root.addView(apply') < w.index('scroll.addView(root') < w.index(
 assert 'row.setMaxLines(Integer.MAX_VALUE)' in w and 'setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP))' in w
 assert 'row.setChecked(checked)' in wheel and 'if (selectedIndex == option) return;' in w
 assert w.index('setOnDismissListener((android.content.DialogInterface.OnDismissListener)') < w.index('listener.onSelected(index, value)') < w.index('dismiss();')
-assert 'if (applied[0] || selectedIndex < 0 || selectedIndex >= items.size()) return' in w
+assert 'if (applied[0] || isDismissed() || !selectionAllowed.getAsBoolean()\n                    || selectedIndex < 0 || selectedIndex >= items.size()) return;' in w
+assert 'selectionAllowed = () -> true' in wheel  # legacy picker remains usable; owned UI guards stale actions
 assert 'options.getTop() + selected.getTop()' in w
 assert 'plot = null;' in eq and 'new LinearGradient' in eq
 assert 'stableGainHeight(gainLabelWidth)' in eq and 'matchesCurve(curve)' in player
