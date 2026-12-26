@@ -62,6 +62,7 @@ final class YumiGlassSheet extends Dialog {
 
     private FrameLayout backdrop;
     private LinearLayout sheet;
+    private boolean dismissing;
 
     YumiGlassSheet(Context context, boolean dark, boolean animate, int accentColor, String title, String subtitle) {
         super(context, android.R.style.Theme_Translucent_NoTitleBar);
@@ -255,10 +256,7 @@ final class YumiGlassSheet extends Dialog {
             r.addView(chk, clp);
         }
 
-        action(r, () -> {
-            dismissSmooth();
-            if (item.onClick != null) item.onClick.run();
-        });
+        action(r, () -> dispatchMenuAction(item.onClick));
         attachSpringPress(r, animate, 0.97f, true);
         return r;
     }
@@ -294,7 +292,25 @@ final class YumiGlassSheet extends Dialog {
         });
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        dismissing = false;
+    }
+
+    /** Menu navigation must retire the current modal before opening another.
+     * No delayed callback can outlive the track/owner that was tapped. */
+    private void dispatchMenuAction(Runnable action) {
+        if (!isShowing() || dismissing) return;
+        dismissing = true;
+        if (sheet != null) sheet.animate().cancel();
+        if (backdrop != null) backdrop.animate().cancel();
+        dismiss();
+        if (action != null) action.run();
+    }
+
     void dismissSmooth() {
+        if (!isShowing() || dismissing) return;
+        dismissing = true;
         if (!animate || sheet == null || backdrop == null) {
             dismiss();
             return;

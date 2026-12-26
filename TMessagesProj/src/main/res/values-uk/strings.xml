@@ -1342,4 +1342,8 @@
     <string name="YumiPatchReadyInfo">Оновлення відповідає встановленому пакету та підпису. Android попросить підтвердити встановлення.</string>
     <string name="YumiPatchPermission">Дозвольте Yumigram встановлювати застосунки в налаштуваннях Android, поверніться й натисніть «Встановити оновлення».</string>
     <string name="YumiPatchFailed">Не вдалося перевірити патч. Виберіть патч для точної встановленої версії, перевірте вільне місце або використайте повне оновлення APK.</string>
+    <string name="YumiLyricsTiming">Синхронізація тексту</string>
+    <string name="YumiLyricsTimingLater">Показувати текст на 0,5 секунди пізніше</string>
+    <string name="YumiLyricsTimingEarlier">Показувати текст на 0,5 секунди раніше</string>
+    <string name="YumiLyricsTimingReset">Скинути синхронізацію</string>
 </resources>

@@ -27,6 +27,7 @@ import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.player.YumiMusicLibrary;
 import org.telegram.messenger.yumigram.player.YumiPlayerController;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
+import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AudioPlayerAlert;
@@ -96,6 +97,7 @@ public final class YumiMusicPlayer extends Dialog implements
     private ImageView artworkPlaceholderNote;
     private BackupImageView cover;
     private SyncedLyricsView lyrics;
+    private YumiGlassSheet lyricsTimingSheet;
     private MusicQueueView queue;
 
     private LinearLayout metaRow;
@@ -104,7 +106,7 @@ public final class YumiMusicPlayer extends Dialog implements
     private long localMarkGeneration;
     private long localMarkDuration = -1;
     private LinearLayout timesRow;
-    private TextView qualityChip, speedChip, eqChip, sleepChip, scrubHint;
+    private TextView speedChip, sleepChip, scrubHint;
     private ImageView favorite, moreBtn, play, shuffle, repeat;
     private View shuffleDot, repeatDot;
     private PlayPauseDrawable playGlyph;
@@ -423,17 +425,13 @@ public final class YumiMusicPlayer extends Dialog implements
         remaining.setTypeface(Typeface.DEFAULT_BOLD);
         timesRow.addView(remaining, -2, -2);
 
-        // Ultra-Refined Audio Quality & Control Micro-Pills
+        // Keep playback speed and the active sleep timer; audio details and EQ live in the menu.
         LinearLayout chips = row(c);
         chips.setPadding(0, dp(4), 0, dp(2));
-        qualityChip = infoChip(c, "", this::openEqualizerSheet);
         speedChip = infoChip(c, "1.0×", this::openSpeedSheet);
-        eqChip = infoChip(c, "EQ", this::openEqualizerSheet);
         sleepChip = infoChip(c, "", this::openSleepTimerSheet);
         sleepChip.setVisibility(View.GONE);
-        chips.addView(qualityChip);
         chips.addView(speedChip);
-        chips.addView(eqChip);
         chips.addView(sleepChip);
         body.addView(chips, -1, dp(28));
 
@@ -969,6 +967,7 @@ public final class YumiMusicPlayer extends Dialog implements
     private void mode(int value) {
         int nextMode = mode == value ? 0 : value;
         if (nextMode == mode) return;
+        closeLyricsTimingSheet();
         mode = nextMode;
 
         boolean alt = mode != 0;
@@ -1049,6 +1048,7 @@ public final class YumiMusicPlayer extends Dialog implements
     private void bind(MessageObject current) {
         boolean trackChanged = song != null && song != current;
         if (trackChanged) {
+            closeLyricsTimingSheet();
             seek.cancelScrub();
             scrubGesture.cancel();
             repeatSeekHandler.removeCallbacksAndMessages(null);
@@ -1103,17 +1103,9 @@ public final class YumiMusicPlayer extends Dialog implements
     }
 
     private void updateInfoChips() {
-        String badge = audioBadge(song);
-        if (TextUtils.isEmpty(badge)) {
-            qualityChip.setVisibility(View.GONE);
-        } else {
-            qualityChip.setVisibility(View.VISIBLE);
-            qualityChip.setText("✦ " + badge);
-        }
         float sp = media.getPlaybackSpeed(true);
         speedChip.setText(String.format(Locale.ROOT, "%.2g×", sp));
         speedChip.setAlpha(Math.abs(sp - 1f) > 0.04f ? 1f : 0.72f);
-        eqChip.setAlpha(YumiConfig.isEqualizerEnabled() ? 1f : 0.65f);
         updateSleepChip();
     }
 
@@ -1262,6 +1254,7 @@ public final class YumiMusicPlayer extends Dialog implements
     }
 
     @Override protected void onStop() {
+        closeLyricsTimingSheet();
         dockPillRequest++;
         if (dockPillSpring != null) {
             dockPillSpring.cancel();
@@ -1566,6 +1559,87 @@ public final class YumiMusicPlayer extends Dialog implements
                 .show();
     }
 
+    // Only the overflow menu for the exact displayed, playing, timed-lyrics track
+    // can edit its local timing calibration. A stale sheet must never write to a new song.
+    private boolean canAdjustLyricsTiming(MessageObject target) {
+        return isShowing() && mode == 1
+                && UserConfig.selectedAccount == selectedAccountAtOpen
+                && TrackSeekGesture.isCurrent(target, song, media.getPlayingMessageObject())
+                && target.currentAccount == library.account
+                && lyrics != null && lyrics.hasTimedLyricsFor(target);
+    }
+
+    private boolean changeLyricsTiming(YumiGlassSheet owner, MessageObject target, long delta, boolean reset) {
+        if (owner == null || owner != lyricsTimingSheet || !owner.isShowing()
+                || !canAdjustLyricsTiming(target)) return false;
+        if (reset) {
+            lyrics.resetLyricsOffset();
+        } else {
+            lyrics.shiftLyricsOffset(delta);
+        }
+        return true;
+    }
+
+    private String lyricsTimingLabel() {
+        return String.format(Locale.ROOT, "%+.1fs", lyrics.getLyricsOffsetMs() / 1000f);
+    }
+
+    private void closeLyricsTimingSheet() {
+        YumiGlassSheet sheet = lyricsTimingSheet;
+        lyricsTimingSheet = null;
+        if (sheet != null) sheet.dismiss();
+    }
+
+    private TextView timingAction(Context c, String text, Runnable onClick) {
+        TextView row = label(c, text, 15.5f, ink);
+        row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        row.setMinHeight(dp(48));
+        row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        row.setBackground(Theme.createSelectorDrawable(ColorUtils.setAlphaComponent(ink, dark ? 26 : 18),
+                Theme.RIPPLE_MASK_ROUNDRECT_6DP));
+        action(row, onClick);
+        return row;
+    }
+
+    private void openLyricsTimingSheet(MessageObject target) {
+        if (!canAdjustLyricsTiming(target)) return;
+        closeLyricsTimingSheet();
+        Context c = getContext();
+        YumiGlassSheet sheet = new YumiGlassSheet(c, dark, animate, currentAccent,
+                YumiLocale.getString(R.string.YumiLyricsTiming), null);
+        lyricsTimingSheet = sheet;
+        sheet.setOnDismissListener(dialog -> {
+            if (lyricsTimingSheet == sheet) lyricsTimingSheet = null;
+        });
+
+        LinearLayout content = new LinearLayout(c);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(8), 0, dp(8), dp(8));
+
+        TextView readout = tabularLabel(c, lyricsTimingLabel(), 28, ink);
+        readout.setGravity(Gravity.CENTER);
+        readout.setTypeface(Typeface.DEFAULT_BOLD);
+        readout.setPadding(0, dp(8), 0, dp(18));
+        readout.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        content.addView(readout, -1, -2);
+
+        // Repeated 0.5-second adjustments stay here. Each action is a plain full row,
+        // so translated labels can wrap without clipping or introducing new pills.
+        content.addView(timingAction(c, YumiLocale.getString(R.string.YumiLyricsTimingLater), () -> {
+            if (changeLyricsTiming(sheet, target, -500, false)) readout.setText(lyricsTimingLabel());
+            else sheet.dismiss();
+        }), -1, -2);
+        content.addView(timingAction(c, YumiLocale.getString(R.string.YumiLyricsTimingEarlier), () -> {
+            if (changeLyricsTiming(sheet, target, 500, false)) readout.setText(lyricsTimingLabel());
+            else sheet.dismiss();
+        }), -1, -2);
+        content.addView(timingAction(c, YumiLocale.getString(R.string.YumiLyricsTimingReset), () -> {
+            if (changeLyricsTiming(sheet, target, 0, true)) readout.setText(lyricsTimingLabel());
+            else sheet.dismiss();
+        }), -1, -2);
+        sheet.setCustomContent(content).show();
+    }
+
     /** Custom Frosted Glass Action Menu (replaces stock AlertDialog). */
     private void menu() {
         boolean onlineOn = library.prefs.getBoolean("online", true);
@@ -1579,7 +1653,8 @@ public final class YumiMusicPlayer extends Dialog implements
         String themeBadge = themePref == 0 ? tr("Авто", "Авто", "Auto")
                 : themePref == 1 ? tr("Темна", "Тёмная", "Dark") : tr("Світла", "Светлая", "Light");
 
-        new YumiGlassSheet(getContext(), dark, animate, currentAccent,
+        final MessageObject timingTarget = song;
+        YumiGlassSheet sheet = new YumiGlassSheet(getContext(), dark, animate, currentAccent,
                 song == null ? "Yumi Music" : song.getMusicTitle(),
                 song == null ? null : song.getMusicAuthor())
                 .add(VectorIcon.SPEED_GAUGE, tr("Швидкість відтворення", "Скорость воспроизведения", "Playback speed"),
@@ -1598,8 +1673,12 @@ public final class YumiMusicPlayer extends Dialog implements
                 .add(VectorIcon.SHARE, tr("Поділитися аудіо", "Поделиться аудио", "Share audio"),
                         null, false, this::shareCurrentTrack)
                 .addSection(VectorIcon.SUBTITLES, tr("Імпорт тексту .lrc", "Импорт текста .lrc", "Import .lrc lyrics"),
-                        null, false, () -> startPicker(false))
-                .add(VectorIcon.IMAGE_ART, tr("Вибрати обкладинку", "Выбрать обложку", "Choose custom artwork"),
+                        null, false, () -> startPicker(false));
+        if (canAdjustLyricsTiming(timingTarget)) {
+            sheet.add(VectorIcon.SUBTITLES, YumiLocale.getString(R.string.YumiLyricsTiming),
+                    lyricsTimingLabel(), false, () -> openLyricsTimingSheet(timingTarget));
+        }
+        sheet.add(VectorIcon.IMAGE_ART, tr("Вибрати обкладинку", "Выбрать обложку", "Choose custom artwork"),
                         null, false, () -> startPicker(true))
                 .addSection(VectorIcon.THEME_SUN_MOON, tr("Тема плеєра", "Тема плеера", "Player theme"),
                         themeBadge, false, this::openThemeSheet)

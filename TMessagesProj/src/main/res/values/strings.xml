@@ -13054,4 +13054,8 @@ Caption: %4$s</string>
     <string name="YumiPatchReadyInfo">The update matches the installed package and signer. Android will ask you to confirm installation.</string>
     <string name="YumiPatchPermission">Allow Yumigram to install apps in Android settings, then return and tap Install Update.</string>
     <string name="YumiPatchFailed">The patch could not be verified. Select a patch for this exact installed version, check available storage, or use a full APK update.</string>
+    <string name="YumiLyricsTiming">Lyrics timing</string>
+    <string name="YumiLyricsTimingLater">Show lyrics 0.5 seconds later</string>
+    <string name="YumiLyricsTimingEarlier">Show lyrics 0.5 seconds earlier</string>
+    <string name="YumiLyricsTimingReset">Reset timing</string>
 </resources>

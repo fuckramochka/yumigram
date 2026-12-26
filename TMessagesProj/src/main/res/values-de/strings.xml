@@ -2399,4 +2399,8 @@ Bildunterschrift: %4$s</string>
     <string name="YumiPatchReadyInfo">Das Update stimmt mit dem installierten Paket und der Signatur überein. Android fragt nach der Bestätigung.</string>
     <string name="YumiPatchPermission">Erlaube Yumigram in den Android-Einstellungen die Installation von Apps, kehre zurück und tippe auf „Update installieren“.</string>
     <string name="YumiPatchFailed">Der Patch konnte nicht geprüft werden. Wähle einen Patch für genau diese installierte Version, prüfe den freien Speicher oder verwende ein vollständiges APK-Update.</string>
+    <string name="YumiLyricsTiming">Text-Synchronisierung</string>
+    <string name="YumiLyricsTimingLater">Text 0,5 Sekunden später anzeigen</string>
+    <string name="YumiLyricsTimingEarlier">Text 0,5 Sekunden früher anzeigen</string>
+    <string name="YumiLyricsTimingReset">Synchronisierung zurücksetzen</string>
 </resources>
