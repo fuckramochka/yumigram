@@ -236,7 +236,7 @@ if len(sys.argv) > 2:
 java = """public class Check {
   static class YumiorTokens {
     int surface,hero,ink,secondaryInk,heroInk,accent,onAccent,divider,
-        controlOutline,quickSurface,quickInk,heroAccent,quickAccent,seam,rowSurface,releaseSurface,releaseInk,releaseAccent;
+        controlOutline,quickSurface,quickInk,heroAccent,quickAccent,rowSurface,releaseSurface,releaseInk,releaseAccent;
   }
 """ + method(now, "static int widthDpForBounds(") + "\n" + "\n" + "\n" + method(now, "static boolean samePalette(") + "\n" + method(now, "static int styleColumnsForWidth(") + "\n" + method(now, "static boolean stackShortcutsForWidth(") + """
   static class WidthBase {
