@@ -54,7 +54,7 @@ t10_dispatch = {
  ('YumiMusicFavoritesActivity','protected void onClick('): '93b0151eb31eb7dd31649f301b5d30c99a3d4ff1454eedcc786df26b0ab181cc',
  ('YumiMusicFavoritesActivity','protected boolean onLongClick('): '172892a57f4df9a53e138afee95a4dbe36b80bfe81087fdfe81554b8232fa940',
  ('YumiInterfaceSettingsActivity','protected void onClick('): 'b70c8e7d963410eacba0830ea3d6d81879ad0e9b0d1334817eb2306deb2064c8', # T13 scoped reset guard
- ('YumiInterfaceSettingsActivity','protected boolean onLongClick('): 'e19d059ec048d38e9585cb074404309e801b7269035a517bbe50bc1594bf0169', # T13 managed long-press forms
+ ('YumiInterfaceSettingsActivity','protected boolean onLongClick('): '8d3b1a200b466890cdaaf4f50333bae29f94a66519681be0334ba47428cffa92', # T22 typed item callbacks; owner retains dismissal check
 }
 t10_token_hashes = {
  'YumiInterfaceSettingsActivity':'63f53af590a913508f159249131f17684bfce2ca2ee1b7d918e5e323b6ca6617', # T13 exact: reset and preview owner style reads; setter sequence unchanged
