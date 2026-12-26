@@ -123,6 +123,8 @@ class OwnerCheck {
   void continueGiftReturn(Gift g){}void cancelGiftDrag(Gift g){g.dragging=false;canceledDrag++;}
   void disallowParentIntercept(boolean b){if(!b)releases++;}
   void prepareGiftFrames(){prepares++;framesPrepared=true;}
+  int shaderReleases;
+  void releaseProfileGiftDropShader(){shaderReleases++;} // exact resource state tested in dedicated fixture
   void beginProfileV2SplitLayerFrame(Canvas canvas){} // dedicated actual cache-replay fixture
   void drawGiftLayer(Canvas c,boolean f){if(f)front++;else back++;}
   void drawProfileGiftLightOverlay(Canvas c){overlay++;}
@@ -170,6 +172,7 @@ class OwnerCheck {
     }
    }
    retired(p,g,"route "+route);
+   req(p.shaderReleases==(route==8?2:1),"owner retirement drops shader, including invalid-owner detach");
    req(shown==0&&p.cacheUpdates==before&&p.back==0&&p.front==0&&p.overlay==0,"no retired native route/cache/draw");
    req(callbacks[0]==cb0&&old.cancels==1,"no stale groove callback, cancel animator once");
    req(p.getGiftUnder(100,100)==null,"retired hit absent");
@@ -177,7 +180,8 @@ class OwnerCheck {
    p.update();p.drawBackLayer(new Canvas());p.dispatchDraw(new Canvas());p.setMusicPlaying(true);old.deliver(.9f);
    p.setMusicGrooveListener(x->callbacks[0]++);p.onGiftClick(g);
    req(!p.supportsProfileGiftOrbits()&&p.cacheUpdates==before&&shown==0&&callbacks[0]==cb0
-       &&old.cancels==1&&g.starGiftDrawable.detach==1&&NotificationCenter.slots[1].removes==2,"idempotent permanent retirement");
+       &&old.cancels==1&&g.starGiftDrawable.detach==1&&NotificationCenter.slots[1].removes==2
+       &&p.shaderReleases==(route==8?2:1),"idempotent permanent retirement");
   }
   ProfileGiftsView p=fresh();p.onAttachedToWindow();Gift g=fill(p);
   req(p.profileGiftOwnerId==20&&UserConfig.selectedAccount==0&&p.supportsProfileGiftOrbits(),"valid viewing slot despite selected mismatch");
@@ -188,6 +192,7 @@ class OwnerCheck {
   p.didReceivedNotification(NotificationCenter.starUserGiftsLoaded,1,81L);req(p.cacheUpdates==before+1,"same owner event passes actual guard");
   p.drawBackLayer(new Canvas());p.dispatchDraw(new Canvas());req(p.back==1&&p.front==1&&p.overlay==1,"prepared layers valid");
   p.onDetachedFromWindow();req(!p.profileGiftOwnerRetired&&p.gifts.contains(g)&&g.starGiftDrawable.detach==1,"valid detach retains model");
+  req(p.shaderReleases==1,"valid detach retires shader but retains model");
   p.onAttachedToWindow();req(p.profileGiftObserversRegistered&&g.starGiftDrawable.attach==1,"valid reattach registers current owner");
   UserConfig.slots[1].owner=0;ProfileGiftsView zero=new ProfileGiftsView();zero.onAttachedToWindow();
   req(zero.profileGiftOwnerRetired&&zero.cacheUpdates==0&&!zero.profileGiftObserversRegistered,"no authenticated owner cannot preload");

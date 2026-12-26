@@ -149,6 +149,8 @@ class Check{
   boolean ensureProfileGiftOwnerCurrent(){return !profileGiftOwnerRetired;}
   void registerProfileGiftObservers(){}void unregisterProfileGiftObservers(){}
   boolean cancelProfileGiftGesture(){return false;}
+  int shaderReleases;
+  void releaseProfileGiftDropShader(){shaderReleases++;} // exact resource state tested separately
   void update(){}int dp(float n){return Math.round(n);}
   Gift bind(){Gift g=new Gift();CREATION gifts.add(g);return g;}
   void replace(Gift oldGift){REPLACEMENT gifts.remove(oldGift);}
@@ -178,14 +180,17 @@ class Check{
     Gift fresh=null;
     switch(route){case 0:p.clearGifts();break;case 1:p.replace(g);fresh=p.bind();break;case 2:p.finish(g);break;case 3:p.retireProfileGiftOwner();break;}
     detached(g,"retired item detached via actual route "+route);
+    req(p.shaderReleases==(route==3?1:0),"whole-owner retirement alone releases shared shader");
     req(g.starGiftDrawable.imageReceiver.detachCalls==1&&g.starGiftDrawable.pattern.detachCalls==1,"one detach per retired item");
     p.flush();p.onDetachedFromWindow();p.onAttachedToWindow();p.flush();
     detached(g,"old item cannot revive after flush and parent reattach");
+    req(p.shaderReleases==(route==3?2:1),"each actual detach retires shared shader reference");
     req(g.starGiftDrawable.imageReceiver.attachCalls==1&&g.starGiftDrawable.pattern.attachCalls==1,"retired attach never repeats");
     if(fresh!=null){attached(fresh,"active replacement reattaches");req(fresh.starGiftDrawable.imageReceiver.attachCalls==2&&fresh.starGiftDrawable.imageReceiver.detachCalls==1,"exact active replacement lifecycle");}
    }
    ProfileGiftsView p=new ProfileGiftsView(initial);Gift g=p.bind();if(!initial)p.onAttachedToWindow();
    p.onDetachedFromWindow();detached(g,"valid parent detach");req(p.gifts.contains(g),"same object retained while parent temporarily detached");
+   req(p.shaderReleases==1,"ordinary detach releases shared shader once");
    p.onAttachedToWindow();attached(g,"valid parent reattach");req(g.starGiftDrawable.imageReceiver.attachCalls==2&&g.starGiftDrawable.imageReceiver.detachCalls==1,"one attach per actual valid lifecycle");
    // Existing native constructors retain both default implicit parent behaviors.
    for(int mode=4;mode<=5;mode++){

@@ -74,6 +74,8 @@ class GiftGestureCheck {
   // Current owner in this input-only harness; retirement tested separately.
   boolean isProfileGiftOwnerCurrent(){return true;}
   boolean ensureProfileGiftOwnerCurrent(){return true;}
+  int shaderReleases;
+  void releaseProfileGiftDropShader(){shaderReleases++;} // resource ownership tested independently
   void retireProfileGiftOwner(){}
   void unregisterProfileGiftObservers(){}
   void notifyMusicGrooveChanged(){}
@@ -110,6 +112,7 @@ class GiftGestureCheck {
   for(boolean hit:new boolean[]{false,true})for(boolean dragged:new boolean[]{false,true})for(int gate=0;gate<10;gate++){
    ProfileGiftsView v=new ProfileGiftsView();down(v,hit);if(dragged)move(v,hit);visibleGate(v,gate);
    clear(v,"gate "+gate+" hit="+hit+" dragged="+dragged);
+   check(v.shaderReleases==(gate==7?1:0),"detach alone retires shader in gesture-only fixture");
    check(v.clicks==0,"hidden must not click");check(v.spinVelocity==0,"hidden must not continue spin");
    if(hit&&dragged)check(v.canceled==1,"drag canceled exactly once");
    count++;
