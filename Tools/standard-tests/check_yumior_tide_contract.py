@@ -472,6 +472,8 @@ T15_REVIEWED_METHOD_HASHES = {('YumiUpdateActivity.java', 'downloadDeveloperArti
 T16_REVIEWED_METHOD_HASHES = {('YumiDashboard.java', 'editSlot'): ['c99cfdf83283eb82e9d46677c878e8b612fccddc07d45056037686ada2258efa'], ('YumiDashboard.java', 'choose'): ['f083558b7c9657ea3385ed397879c6818e6de912e87dd49addb7120e303e562b'], ('YumiMusicFavoritesActivity.java', 'reload'): ['ca13e785b5a0248407c2d50a18b9d1015f11467172c43cb94708cd1edc35931f']}
 # T17 reviewed exact view-bound actions and developer transfer UI owner.
 T17_REVIEWED_METHOD_HASHES = {('YumiDashboard.java', 'toggleNowPlaying'): ['1eff5f673c7890187e971bd5e0d64de5edb65e6a52ca622bdb3747bfba20a904'], ('YumiSettingsActivity.java', 'showBackupPreview'): ['0cdc5829d8dbdc429ec4fc207d856cc77726f90d3752941ce7ffe2aa5538d442'], ('YumiSettingsActivity.java', 'confirmResetSection'): ['f43cf1a07812f61c64a1e8602fa94831a241e22ad7ccc017b3595d5c5cbcc49d'], ('YumiSettingsActivity.java', 'onLongClick'): ['a638bfccf37ab3448a4673d354f2908be354e14c135abc40e59d9486abf921f8'], ('YumiUpdateActivity.java', 'lookupDeveloperRun'): ['b0c824df6c9d56ef970dc5c085801948534f17a4c8c5a99fef6f5abe9c834aed'], ('YumiUpdateActivity.java', 'downloadDeveloperArtifact'): ['63a31413dd8c8e1eae2485f4c0cde1a7db834eb4f45d960130ec362eb8e0fa92'], ('YumiUpdateActivity.java', 'onFragmentDestroy'): ['2aa76181ad9c8fc4bba6fd89a949d0d8d079a77714ca523dc1b09608c8ecc934'], ('YumiUpdateActivity.java', 'startDeveloperInstall'): ['d18f6c119bca178e7f37d2c18b91b68fd18c90402a84d5f13c3ee27f387b9083']}
+# T22 build correction: item callbacks take DialogInterface; dismissal is checked by the owner.
+T22_REVIEWED_METHOD_HASHES = {('YumiInterfaceSettingsActivity.java', 'onLongClick'): ['da1933f42f42793e75cda67680a4f7e7dd05c503504d39902ace41ee675eca93']}
 for rel,expected in CONTRACT["methods"].items():
     src=(ROOT/rel).read_text()
     for name,hashes in expected.items():
@@ -486,6 +488,7 @@ for rel,expected in CONTRACT["methods"].items():
         expected_hashes = T15_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         expected_hashes = T16_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         expected_hashes = T17_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
+        expected_hashes = T22_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         check(actual==expected_hashes,"Protected action/lifecycle method: "+key[0]+"."+name)
 for rel,expected in CONTRACT["ids"].items():
     src=(ROOT/rel).read_text()
