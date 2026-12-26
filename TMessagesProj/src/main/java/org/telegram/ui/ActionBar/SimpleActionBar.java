@@ -646,8 +646,23 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
     }
 
+    // Native SimpleActionBar normally follows the global status-bar height.
+    // Yumior's physical list viewport must instead share the stable local
+    // window inset, including a cutout or a non-occupying header in a pane.
+    // -1 preserves the stock layout; the scoped Yumior helper is the only caller.
+    private int yumiorStableTopInset = -1;
+
+    public void setYumiorStableTopInset(int inset) {
+        inset = Math.max(-1, inset);
+        if (yumiorStableTopInset != inset) {
+            yumiorStableTopInset = inset;
+            requestLayout();
+        }
+    }
+
     private int getRowTop() {
-        return occupyStatusBar ? AndroidUtilities.statusBarHeight : 0;
+        int nativeTop = occupyStatusBar ? AndroidUtilities.statusBarHeight : 0;
+        return yumiorStableTopInset < 0 ? nativeTop : Math.max(nativeTop, yumiorStableTopInset);
     }
 
     @Override

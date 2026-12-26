@@ -59,7 +59,8 @@ public class UniversalRecyclerView extends RecyclerListView {
         if (pressed == null || !canDispatchYumiorRow(view, position, adapter.getItem(position))) return () -> false;
         return () -> {
             final UItem current = adapter.getItem(position);
-            return pressed != null && adapter.isYumiTideNativeActionRow(view)
+            return adapter.getYumiorBoundAction(view) == pressed
+                    && adapter.isYumiTideNativeActionRow(view)
                     && pressed.matches(current) && canDispatchYumiorRow(view, position, current);
         };
     }

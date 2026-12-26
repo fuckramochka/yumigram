@@ -10,6 +10,7 @@ import com.exteragram.messenger.plugins.ui.PluginsInfoActivity;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.yumigram.YumiDiagnostics;
 import org.telegram.messenger.yumigram.YumiDiagnostics.Component;
 import org.telegram.messenger.yumigram.YumiProcessExitHistory;
@@ -285,13 +286,62 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
     }
 
 
+    /** Native AlertDialog calls the action before its automatic dismissal. Bind
+     * each callback to the page that showed it and retire that exact window
+     * before changing the filter, clearing the log or opening the system picker. */
+    private final class DiagnosticsDialogOwner {
+        private final View page = fragmentView;
+        private final Activity activity = getParentActivity();
+        private final int account = currentAccount;
+        private final long clientId = account >= 0 && account < UserConfig.MAX_ACCOUNT_COUNT
+                ? UserConfig.getInstance(account).getClientUserId() : 0;
+
+        private boolean isCurrent() {
+            return page != null && page == fragmentView && page.isAttachedToWindow()
+                    && activity != null && activity == getParentActivity() && !activity.isFinishing()
+                    && account >= 0 && account < UserConfig.MAX_ACCOUNT_COUNT
+                    && account == currentAccount && account == UserConfig.selectedAccount
+                    && clientId == UserConfig.getInstance(account).getClientUserId()
+                    && !isFinished && !isFinishing() && !isPaused() && getParentLayout() != null;
+        }
+
+        private boolean consume(android.content.DialogInterface source) {
+            if (!isCurrent() || !(source instanceof AlertDialog dialog) || dialog.isDismissed()
+                    || !dialog.isShowing() || getVisibleDialog() != dialog) return false;
+            dialog.dismiss();
+            return isCurrent();
+        }
+    }
+
+    private void beginReportExport(DiagnosticsDialogOwner owner, android.content.DialogInterface source, String snapshot) {
+        if (pending != null || !owner.consume(source)) return;
+        pending = snapshot;
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "yumigram-report.txt");
+            startActivityForResult(intent, SAVE);
+        } catch (RuntimeException unavailable) {
+            pending = null;
+            Toast.makeText(owner.activity, getString(R.string.YumiLogFailed), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override public void onFragmentDestroy() {
+        pending = null;
+        super.onFragmentDestroy();
+    }
+
     @Override protected void onClick(UItem item, View v, int position, float x, float y) {
         switch (item.id) {
             case RECORD -> YumiDiagnostics.enable(!YumiDiagnostics.enabled());
             case ERRORS -> errors = !errors;
             case CATEGORY, PERIOD -> {
                 boolean group = item.id == CATEGORY;
-                showDialog(new AlertDialog.Builder(getContext(), YumiorPageDecoration.providerFor(listView, getResourceProvider())).setItems(group ? components() : periods(), (d,index) -> {
+                DiagnosticsDialogOwner owner = new DiagnosticsDialogOwner();
+                if (!owner.isCurrent()) return;
+                String[] choices = group ? components() : periods();
+                showDialog(new AlertDialog.Builder(getContext(), YumiorPageDecoration.providerFor(listView, getResourceProvider())).setItems(choices, (d,index) -> {
+                    if (index < 0 || index >= choices.length || !owner.consume(d)) return;
                     if (group) category = index; else period = index;
                     refresh();
                 }).create());
@@ -299,24 +349,24 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             }
             case SDK -> { presentFragment(new PluginsInfoActivity()); return; }
             case CLEAR -> {
+                DiagnosticsDialogOwner owner = new DiagnosticsDialogOwner();
+                if (!owner.isCurrent()) return;
                 showDialog(new AlertDialog.Builder(getContext(), YumiorPageDecoration.providerFor(listView, getResourceProvider())).setTitle(getString(R.string.YumiLogClear))
                         .setNegativeButton(getString(R.string.Cancel),null)
                         .setPositiveButton(getString(R.string.Clear),(d,index) -> {
+                            if (!owner.consume(d)) return;
                             YumiDiagnostics.clear();
                             refresh();
                         }).create());
                 return;
             }
             case EXPORT -> {
+                DiagnosticsDialogOwner owner = new DiagnosticsDialogOwner();
+                if (pending != null || !owner.isCurrent()) return;
                 String snapshot = preview;
                 showDialog(new AlertDialog.Builder(getContext(), YumiorPageDecoration.providerFor(listView, getResourceProvider())).setTitle(getString(R.string.YumiLogPreview))
                         .setMessage(snapshot).setNegativeButton(getString(R.string.Cancel),null)
-                        .setPositiveButton(getString(R.string.Save),(d,index) -> {
-                            pending = snapshot;
-                            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                                    .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "yumigram-report.txt");
-                            startActivityForResult(intent,SAVE);
-                        }).create());
+                        .setPositiveButton(getString(R.string.Save),(d,index) -> beginReportExport(owner, d, snapshot)).create());
                 return;
             }
         }
@@ -328,7 +378,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         if (request != SAVE) return;
         String snapshot = pending;
         pending = null;
-        if (snapshot == null || data == null || data.getData() == null || result != Activity.RESULT_OK) return;
+        if (isFinished || snapshot == null || data == null || data.getData() == null || result != Activity.RESULT_OK) return;
         Context fragmentContext = getContext();
         if (fragmentContext == null) return;
         Context context = fragmentContext.getApplicationContext();

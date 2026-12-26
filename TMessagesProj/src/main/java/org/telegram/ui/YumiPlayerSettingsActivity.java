@@ -50,6 +50,59 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
         return requested == ID_PRESETS || requested == ID_EQUALIZER ? ID_EQUALIZER : ID_SPOTIFY_PLAYER;
     }
     private YumiEqualizerView equalizerView;
+    private long playerDialogEpoch;
+
+    /**
+     * Native dialog actions belong to the visible page and the account that
+     * rendered it. AlertDialog notifies its dismiss listener before
+     * super.dismiss(), so a follow-up must wait until the next UI dispatch.
+     */
+    private final class PlayerDialogOwner {
+        private final Context context = getParentActivity();
+        private final View page = fragmentView;
+        private final int account = currentAccount;
+        private final long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        private final long epoch = ++playerDialogEpoch;
+        private AlertDialog active;
+        private Runnable followup;
+
+        boolean current() {
+            return context != null && !isFinished && !isPaused() && page != null
+                    && fragmentView == page && page.isAttachedToWindow() && getParentActivity() == context
+                    && currentAccount == account && org.telegram.messenger.UserConfig.selectedAccount == account
+                    && org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() == owner
+                    && epoch == playerDialogEpoch;
+        }
+
+        boolean accepts(android.content.DialogInterface dialog) {
+            return current() && active != null && active == dialog && visibleDialog == dialog
+                    && !active.isDismissed() && active.isShowing() && followup == null;
+        }
+
+        void show(AlertDialog dialog) {
+            if (!current() || visibleDialog != null || active != null) return;
+            active = dialog;
+            if (showDialog(dialog, dismissed -> {
+                if (dismissed != active) return;
+                Runnable next = followup;
+                followup = null;
+                active = null;
+                if (next != null) timerHandler.post(() -> {
+                    if (current() && visibleDialog == null && active == null
+                            && dialog.isDismissed() && !dialog.isShowing()) next.run();
+                });
+            }) == null) {
+                active = null;
+                followup = null;
+            }
+        }
+
+        void afterDismiss(android.content.DialogInterface dialog, Runnable next) {
+            if (!accepts(dialog)) return;
+            followup = next;
+            dialog.dismiss();
+        }
+    }
     private final Runnable refresh = () -> {
         // Media-controller events may retire the native audio session, even
         // when the replacement reports the same frequencies and levels.
@@ -201,14 +254,17 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                 updateList();
                 break;
             case ID_PRESETS:
+                if (visibleDialog != null) break;
+                PlayerDialogOwner modal = new PlayerDialogOwner();
                 var curve = YumiPlayerController.curve();
-                if (curve != null) {
+                if (modal.current() && curve != null) {
                     String[] options = curve.presets.clone();
                     if (curve.currentPreset >= 0 && curve.currentPreset < options.length)
                         options[curve.currentPreset] = "✓  " + options[curve.currentPreset];
-                    showDialog(new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
+                    modal.show(new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                             .setTitle(YumiLocale.getString(R.string.YumiEqPresets))
                             .setItems(options, (d, index) -> {
+                                if (!modal.accepts(d)) return;
                                 int previous = curve.currentPreset;
                                 if (curve.preset(index)) {
                                     var appliedCurve = YumiPlayerController.curve();
@@ -243,6 +299,9 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
     }
 
     private void showSleepTimerOptions() {
+        if (visibleDialog != null) return;
+        PlayerDialogOwner modal = new PlayerDialogOwner();
+        if (!modal.current()) return;
         String[] labels = {
                 YumiLocale.formatString("YumiSleepTimerMinutes", R.string.YumiSleepTimerMinutes, 15),
                 YumiLocale.formatString("YumiSleepTimerMinutes", R.string.YumiSleepTimerMinutes, 30),
@@ -254,17 +313,16 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), tideDialogProvider());
         builder.setTitle(YumiLocale.getString(R.string.YumiSleepTimer));
         builder.setItems(labels, (dialog, which) -> {
-            if (which >= 0 && which < 4) {
+            if (!modal.accepts(dialog) || which < 0 || which >= labels.length) return;
+            if (which < 4) {
                 boolean started = startSleepTimer((which + 1) * 15);
                 if (!started && getParentActivity() != null) {
-                    dialog.dismiss();
-                    showDialog(new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
+                    modal.afterDismiss(dialog, () -> modal.show(new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                             .setMessage(YumiLocale.getString(R.string.YumiSleepTimerSaveFailed))
-                            .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
+                            .setPositiveButton(YumiLocale.getString(R.string.OK), null).create()));
                 }
             } else if (which == 4) {
-                dialog.dismiss();
-                showCustomSleepTimer();
+                modal.afterDismiss(dialog, () -> showCustomSleepTimer(modal));
                 return;
             }
             else {
@@ -276,11 +334,11 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
             updateList();
             syncSleepTimerTick();
         });
-        showDialog(builder.create());
+        modal.show(builder.create());
     }
 
-    private void showCustomSleepTimer() {
-        if (getParentActivity() == null) return;
+    private void showCustomSleepTimer(PlayerDialogOwner modal) {
+        if (!modal.current()) return;
         android.widget.LinearLayout form = new android.widget.LinearLayout(getParentActivity());
         form.setOrientation(android.widget.LinearLayout.VERTICAL);
         int edge = org.telegram.messenger.AndroidUtilities.dp(org.telegram.ui.Components.yumior.YumiorTokens.EDGE_DP);
@@ -305,6 +363,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                 .setView(form)
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), (dialog, which) -> dialog.dismiss())
                 .setPositiveButton(YumiLocale.getString(R.string.YumiSleepTimerStart), (dialog, which) -> {
+                    if (!modal.accepts(dialog)) return;
                     int minutes;
                     try { minutes = Integer.parseInt(input.getText().toString()); }
                     catch (NumberFormatException error) { minutes = 0; }
@@ -324,7 +383,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                     syncSleepTimerTick();
                 }).create();
         timerDialog.setDismissDialogByButtons(false);
-        showDialog(timerDialog);
+        modal.show(timerDialog);
     }
 
     private boolean startSleepTimer(int minutes) {

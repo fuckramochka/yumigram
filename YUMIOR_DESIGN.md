@@ -113,3 +113,21 @@ retain native handling. Avoid adding a second clickable target.
 An activity label is based on the actual single operation, not the lifetime
 of the page that started it. A newly opened page must not silently perform
 the initiating page's selection or mutation.
+
+### Shared form feedback and transfer track
+
+- Owned form actions use `YumiorFormControls.footerAction` or `plainAction`:
+  solid semantic backing, no contrast-lowering pressed tint, readable disabled
+  label, native button accessibility role, visible keyboard focus and 48dp
+  minimum target. Keep actual callbacks and credential storage independent of
+  presentation.
+- Release and developer transfer screens use `YumiorProgressTrack` with a
+  solid bordered, neutral interior and contrast-correct measured fill, mirrored
+  for RTL. Unknown progress is blank, not an invented zero. Text retains actual
+  byte/timing state and the developer card participates in live theme updates.
+- Yumior's toolbar and list share the same local top safe inset; the stock
+  toolbar retains its default measurement. A delayed row action survives only
+  consecutive equivalent binds, not a changed/recycled/detached row.
+- Native file/diagnostic result handling is tied to the initiating page,
+  account, and visible confirmation. Do not discard a valid result solely
+  because Android delivers it before the fragment resumes.

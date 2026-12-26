@@ -392,7 +392,8 @@ public class ActionRoute {
   r.adapter.item.textValue="Another version";ck(!isItemActionCurrent(press)); // updated logical target before bind
   r.adapter.item.textValue="Value";r.adapter.bindYumiorAction(v,r.adapter.item,true);
   r.adapter.item.checked=true;r.adapter.bindYumiorAction(v,r.adapter.item,true);ck(!isItemActionCurrent(press));
-  r.adapter.item.checked=false;r.adapter.bindYumiorAction(v,r.adapter.item,true);ck(isItemActionCurrent(press));
+  r.adapter.item.checked=false;r.adapter.bindYumiorAction(v,r.adapter.item,true);ck(!isItemActionCurrent(press)); // A->B->A is a different interaction
+  press=r.captureItemActionGuard(v,0);ck(isItemActionCurrent(press));
   v.attached=false;ck(!isItemActionCurrent(press));v.attached=true;
   s.flat=true;r.adapter.bindYumiorAction(v,r.adapter.item,false);ck(!isItemActionCurrent(press));ck(r.captureItemActionGuard(v,0)==null);
   // Favorites-like benign bind/reorder presentation: only explicit ID routes.

@@ -59,9 +59,31 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     private String settingsQuery = "";
     private ActionBarMenuItem settingsSearchItem;
     private String settingsSearchHint;
-    private String pendingBackup;
-    private int backupAccount = -1;
-    private long backupOwner;
+    // A document picker is fragment-owned, rather than view-owned: a native
+    // settings view can be recreated while its external picker is visible.
+    private BackupRequest backupRequest;
+
+    private static final class BackupRequest {
+        static final int PICKER = 0, WORKING = 1, READY = 2, DELIVERED = 3;
+        final int requestCode, account;
+        final long owner;
+        String exportContent;
+        int phase = PICKER;
+        boolean saved;
+        YumiSettingsRegistry.BackupData imported;
+        android.app.Dialog previewDialog;
+
+        BackupRequest(int requestCode, int account, long owner) {
+            this.requestCode = requestCode;
+            this.account = account;
+            this.owner = owner;
+        }
+
+        void clearContent() {
+            exportContent = null;
+            imported = null;
+        }
+    }
     private long settingsOwner;
     private boolean hasMainTabs;
 
@@ -239,6 +261,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
     @Override
     public void onFragmentDestroy() {
+        retireBackupRequest();
         if (dashboard != null) dashboard.stopReleaseStatusPolling();
         org.telegram.messenger.NotificationCenter.getGlobalInstance().removeObserver(this,
                 org.telegram.messenger.NotificationCenter.pluginSettingsRegistered);
@@ -297,6 +320,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         refreshHubChrome();
         if (dashboard != null) dashboard.refresh();
         updateSettingsList();
+        deliverBackupResult();
     }
 
     @Override
@@ -614,6 +638,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     @Override public void onResume() {
         super.onResume();
         if (!isSettingsAccountCurrent()) {
+            retireBackupRequest();
             if (dashboard != null) dashboard.stopReleaseStatusPolling();
             showSettingsAccountChanged();
             return;
@@ -625,6 +650,24 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             dashboard.updateReleaseStatusPolling(false);
         }
         updateSettingsList();
+        deliverBackupResult();
+    }
+
+    @Override public void onBecomeFullyVisible() {
+        super.onBecomeFullyVisible();
+        deliverBackupResult();
+    }
+
+    @Override protected void onDialogDismiss(android.app.Dialog dialog) {
+        super.onDialogDismiss(dialog);
+        if (backupRequest != null && backupRequest.previewDialog == dialog) backupRequest.previewDialog = null;
+        final View host = fragmentView;
+        if (host != null && backupRequest != null && backupRequest.phase == BackupRequest.READY) {
+            // BaseFragment clears visibleDialog after this callback.
+            host.post(() -> {
+                if (host == fragmentView) deliverBackupResult();
+            });
+        }
     }
 
     void openDashboardUpdate() {
@@ -983,85 +1026,152 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         }
     }
 
+    private BackupRequest startBackupRequest(int requestCode) {
+        if (!isSettingsAccountCurrent() || getParentActivity() == null || isFinished) return null;
+        // Only one outstanding Android picker may own these request codes.
+        // A deliberately started new operation supersedes an older worker or
+        // queued preview; its explicit file action already underway is untouched.
+        if (backupRequest != null && backupRequest.phase == BackupRequest.PICKER) return null;
+        retireBackupRequest();
+        return backupRequest = new BackupRequest(requestCode, currentAccount, settingsOwner);
+    }
+
+    private void retireBackupRequest() {
+        if (backupRequest != null) {
+            backupRequest.clearContent();
+            backupRequest.previewDialog = null;
+        }
+        backupRequest = null;
+    }
+
     private void beginBackupExport() {
+        BackupRequest operation = startBackupRequest(REQUEST_EXPORT_BACKUP);
+        if (operation == null) return;
         try {
-            if (currentAccount != org.telegram.messenger.UserConfig.selectedAccount) { showBackupError(); return; }
-            backupAccount = currentAccount;
-            backupOwner = org.telegram.messenger.UserConfig.getInstance(backupAccount).getClientUserId();
-            if (backupOwner == 0) { showBackupError(); return; }
-            pendingBackup = YumiSettingsRegistry.exportBackup();
+            operation.exportContent = YumiSettingsRegistry.exportBackup();
             android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
                     .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/json")
                     .putExtra(android.content.Intent.EXTRA_TITLE, "yumigram-settings.json");
             startActivityForResult(intent, REQUEST_EXPORT_BACKUP);
-        } catch (org.json.JSONException error) {
+        } catch (org.json.JSONException | RuntimeException error) {
+            retireBackupRequest();
             showBackupError();
         }
     }
 
     private void beginBackupImport() {
-        if (currentAccount != org.telegram.messenger.UserConfig.selectedAccount) { showBackupError(); return; }
-        backupAccount = currentAccount;
-        backupOwner = org.telegram.messenger.UserConfig.getInstance(backupAccount).getClientUserId();
-        if (backupOwner == 0) { showBackupError(); return; }
-        android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/json")
-                .putExtra(android.content.Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain"});
-        startActivityForResult(intent, REQUEST_IMPORT_BACKUP);
+        BackupRequest operation = startBackupRequest(REQUEST_IMPORT_BACKUP);
+        if (operation == null) return;
+        try {
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/json")
+                    .putExtra(android.content.Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain"});
+            startActivityForResult(intent, REQUEST_IMPORT_BACKUP);
+        } catch (RuntimeException error) {
+            retireBackupRequest();
+            showBackupError();
+        }
     }
 
     @Override
     public void onActivityResultFragment(int request, int result, android.content.Intent data) {
         super.onActivityResultFragment(request, result, data);
-        if (request == REQUEST_EXPORT_BACKUP) {
-            String content = pendingBackup;
-            pendingBackup = null;
-            if (result != android.app.Activity.RESULT_OK || data == null || data.getData() == null || content == null) return;
-            if (!backupAccountIsCurrent()) { showBackupError(); return; }
-            android.content.Context currentContext = getContext();
-            if (currentContext == null) return;
-            android.content.Context context = currentContext.getApplicationContext();
-            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
-                boolean saved = false;
-                try (java.io.OutputStream output = context.getContentResolver().openOutputStream(data.getData(), "wt")) {
-                    if (output == null) throw new java.io.IOException();
-                    output.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    saved = true;
-                } catch (Exception ignored) {}
-                final boolean success = saved;
-                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
-                    if (isPaused()) return;
-                    if (success) showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
-                            .setMessage(getString(R.string.YumiBackupExported)).setPositiveButton(getString(R.string.OK), null).create());
-                    else showBackupError();
-                });
-            });
+        final BackupRequest operation = backupRequest;
+        if (operation == null || operation.phase != BackupRequest.PICKER || request != operation.requestCode) return;
+        if (result != android.app.Activity.RESULT_OK || data == null || data.getData() == null
+                || !backupAccountIsCurrent(operation)) {
+            retireBackupRequest();
             return;
         }
-        if (request != REQUEST_IMPORT_BACKUP || result != android.app.Activity.RESULT_OK || data == null || data.getData() == null) return;
         android.content.Context currentContext = getContext();
-        if (currentContext == null) return;
+        if (currentContext == null) {
+            retireBackupRequest();
+            return;
+        }
         android.content.Context context = currentContext.getApplicationContext();
         android.net.Uri uri = data.getData();
-        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
-            YumiSettingsRegistry.BackupData values = null;
-            try (java.io.InputStream input = context.getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new java.io.IOException();
-                java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
-                byte[] chunk = new byte[4096];
-                int count;
-                while ((count = input.read(chunk)) != -1) {
-                    if (buffer.size() + count > 65536) throw new java.io.IOException("Backup is too large");
-                    buffer.write(chunk, 0, count);
+        final String content = operation.exportContent;
+        operation.exportContent = null;
+        operation.phase = BackupRequest.WORKING;
+        try {
+            boolean queued = org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                if (request == REQUEST_EXPORT_BACKUP) {
+                    boolean saved = false;
+                    if (content != null) {
+                        try (java.io.OutputStream output = context.getContentResolver().openOutputStream(uri, "wt")) {
+                            if (output == null) throw new java.io.IOException();
+                            output.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            saved = true;
+                        } catch (Exception ignored) {
+                            // A provider can fail when closing/flushing after
+                            // write() succeeds. Do not claim a completed export.
+                            saved = false;
+                        }
+                    }
+                    final boolean success = saved;
+                    org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> completeBackupRequest(operation, success, null));
+                    return;
                 }
-                values = YumiSettingsRegistry.parseBackupData(buffer.toString(java.nio.charset.StandardCharsets.UTF_8.name()));
-            } catch (Exception ignored) {}
-            YumiSettingsRegistry.BackupData imported = values;
-            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
-                if (isPaused()) return;
-                if (imported == null) showBackupError(); else showBackupPreview(imported);
+                YumiSettingsRegistry.BackupData values = null;
+                try (java.io.InputStream input = context.getContentResolver().openInputStream(uri)) {
+                    if (input == null) throw new java.io.IOException();
+                    java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+                    byte[] chunk = new byte[4096];
+                    int count;
+                    while ((count = input.read(chunk)) != -1) {
+                        if (buffer.size() + count > 65536) throw new java.io.IOException("Backup is too large");
+                        buffer.write(chunk, 0, count);
+                    }
+                    values = YumiSettingsRegistry.parseBackupData(buffer.toString(java.nio.charset.StandardCharsets.UTF_8.name()));
+                } catch (Exception ignored) {}
+                YumiSettingsRegistry.BackupData imported = values;
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> completeBackupRequest(operation, false, imported));
             });
-        });
+            if (!queued) completeBackupRequest(operation, false, null);
+        } catch (RuntimeException error) {
+            completeBackupRequest(operation, false, null);
+        }
+    }
+
+    private void completeBackupRequest(BackupRequest operation, boolean saved, YumiSettingsRegistry.BackupData imported) {
+        if (operation != backupRequest || operation.phase != BackupRequest.WORKING) return;
+        if (!backupAccountIsCurrent(operation)) {
+            retireBackupRequest();
+            return;
+        }
+        operation.saved = saved;
+        operation.imported = imported;
+        operation.phase = BackupRequest.READY;
+        deliverBackupResult();
+    }
+
+    private void deliverBackupResult() {
+        final BackupRequest operation = backupRequest;
+        if (operation == null || operation.phase != BackupRequest.READY) return;
+        if (!backupAccountIsCurrent(operation)) {
+            retireBackupRequest();
+            return;
+        }
+        // The framework may send onActivityResult before onResume. Keep the
+        // completed outcome until the actual owning page can display it.
+        if (isPaused() || fragmentView == null || !fragmentView.isAttachedToWindow()
+                || getParentActivity() == null || (getVisibleDialog() != null && getVisibleDialog().isShowing())) return;
+        operation.phase = BackupRequest.DELIVERED;
+        android.app.Dialog shown;
+        if (operation.requestCode == REQUEST_EXPORT_BACKUP && operation.saved) {
+            shown = showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                    .setMessage(getString(R.string.YumiBackupExported)).setPositiveButton(getString(R.string.OK), null).create());
+        } else if (operation.requestCode == REQUEST_IMPORT_BACKUP && operation.imported != null) {
+            shown = showBackupPreview(operation, operation.imported);
+            operation.previewDialog = shown;
+        } else {
+            shown = showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                    .setTitle(getString(R.string.YumiBackupInvalid)).setPositiveButton(getString(R.string.OK), null).create());
+        }
+        if (backupRequest == operation) {
+            if (shown == null) operation.phase = BackupRequest.READY;
+            else operation.clearContent();
+        }
     }
 
     private void showBackupError() {
@@ -1075,14 +1185,15 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 .setPositiveButton(getString(R.string.OK), null).create());
     }
 
-    private boolean backupAccountIsCurrent() {
-        return backupAccount >= 0 && backupOwner != 0
-                && org.telegram.messenger.UserConfig.selectedAccount == backupAccount
-                && org.telegram.messenger.UserConfig.getInstance(backupAccount).getClientUserId() == backupOwner;
+    private boolean backupAccountIsCurrent(BackupRequest operation) {
+        return operation != null && backupRequest == operation && !isFinished && !isFinishing()
+                && isSettingsAccountCurrent() && operation.account == currentAccount
+                && operation.owner == settingsOwner;
     }
 
-    private void showBackupPreview(YumiSettingsRegistry.BackupData backup) {
-        if (!backupAccountIsCurrent() || backup == null) { showBackupError(); return; }
+    private android.app.Dialog showBackupPreview(BackupRequest operation, YumiSettingsRegistry.BackupData backup) {
+        if (!backupAccountIsCurrent(operation) || backup == null) return null;
+        final View previewHost = fragmentView;
         java.util.Map<String, Boolean> values = backup.toggles;
         var current = YumiSettingsRegistry.snapshotBooleans();
         StringBuilder changes = new StringBuilder();
@@ -1128,19 +1239,21 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             String message = getString(R.string.YumiBackupNoChanges);
             if (spacesAccountMismatch)
                 message += "\n\n" + getString(R.string.YumiBackupSpacesAccountMismatch);
-            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+            return showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                     .setTitle(getString(R.string.YumiBackupPreview)).setMessage(message)
                     .setPositiveButton(getString(R.string.OK), null).create());
-            return;
         }
         if (spacesAccountMismatch)
             changes.append(getString(R.string.YumiBackupSpacesAccountMismatch)).append('\n');
-        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+        return showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                 .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .setPositiveButton(getString(R.string.YumiBackupApply), (d, which) -> {
-                    if (!finishSettingsDialog(d)) return;
-                    if (!backupAccountIsCurrent() || !isSettingsAccountCurrent()) { showBackupError(); return; }
+                    if (previewHost != fragmentView || previewHost == null || !previewHost.isAttachedToWindow()
+                            || !backupAccountIsCurrent(operation) || operation.phase != BackupRequest.DELIVERED
+                            || operation.previewDialog != d) return;
+                    if (!finishSettingsDialog(d) || !backupAccountIsCurrent(operation)) return;
+                    retireBackupRequest();
                     YumiSettingsRegistry.applyBackup(backup);
                     if (dashboard != null) dashboard.refresh();
                     updateSettingsList();

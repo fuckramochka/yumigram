@@ -25,6 +25,8 @@ for f,n,h in expected:
   z=z.replace(route,'',1)
   z=z.replace('downloadProgress = YumiLocale.getString(R.string.YumiUpdatePreparingDownload);','downloadProgress = "0%";',1)
   z=z.replace('                devProgressBar.setVisibility(View.INVISIBLE);\n','',1)
+  # T15 shared track starts unknown (new track case covered separately).
+  z=z.replace('devProgressBar.setPercent(-1);','devProgressBar.setProgress(0);',1)
  if f=='YumiUpdateActivity.java' and n=='protected void fillItems(':
   row='        items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));\n'
   ck(z.count(row)==1,'T8 exact patch row unique')

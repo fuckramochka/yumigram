@@ -13,12 +13,13 @@ assert 'downloadProgress = YumiLocale.getString(R.string.YumiUpdatePreparingDown
 assert 'formatTransferBytes(state.bytes, state.total, percent)' in update
 assert 'formatTransferBytes(pausedState.bytes, pausedState.total, percent)' in update
 assert 'formatTransferBytes(downloaded, total, measuredPercent)' in update
-assert 'if (measuredPercent >= 0) activity.devProgressBar.setProgress(measuredPercent)' in update
+assert 'activity.devProgressBar.setPercent(measuredPercent)' in update
 assert 'devProgressBar.setVisibility(measuredPercent >= 0 ? View.VISIBLE : View.INVISIBLE)' in update
 assert 'YumiUpdateDownloadInstallPlain' in update
 assert 'ValueAnimator' not in hero and 'drawCircle' not in hero and 'postInvalidateOnAnimation' not in hero
 assert 'track.setVisibility(!transfer ? GONE : shownPercent >= 0 ? VISIBLE : INVISIBLE)' in hero
-assert 'if (percent < 0 || getWidth() <= 0 || getHeight() <= 0) return;' in hero
+track=(ui/'Components/yumior/YumiorProgressTrack.java').read_text()
+assert 'if (percent < 0 || getWidth() <= 0 || getHeight() <= 0) return;' in track
 assert 'title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE)' in hero
 assert 'detail.setMinLines(2)' in hero
 assert 'int shownPercent = state == State.VERIFYING ? -1 : percent;' in hero

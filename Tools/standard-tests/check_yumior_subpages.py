@@ -33,7 +33,7 @@ t3_dispatch = {
  ('YumiPlayerSettingsActivity', 'protected void onClick('): '6140f76de8d0cb8e761d46d7cf572a07127a357216d9667a0678606e7742180e',
  ('YumiAiSettingsActivity', 'protected void onClick('): 'f04ee7e8b845abeaf577f8d23feb11188f7ef2793134484764cbe37b006f2847',  # T13 scoped modal retirement
  ('YumiMusicFavoritesActivity', 'protected boolean onLongClick('): '581f9c2a4779d7e9a1e78377530fbe4ab7c5e355c434d2055c43032cfe29b59a',
- ('YumiDiagnosticsActivity', 'protected void onClick('): '682f2407791a86d51d833d146e8651fe2d7f18f7a5be61f3ef2156612560181f',
+ ('YumiDiagnosticsActivity', 'protected void onClick('): 'e196e36534332bcdfb90b4c1f00cec0c43b59ba356b9d13a9ae1525a8eb867d5',
 }
 has_t3_dialogs = 'final org.telegram.ui.ActionBar.Theme.ResourcesProvider tideDialogProvider()' in src(candidate,'YumiSettingsPage')
 # T4 exact grouped-native wrapper guard. Original onClick dispatch unchanged
@@ -50,7 +50,7 @@ t4_config_tokens = {
 # T10: reviewed sequential native import/preset confirmation, no changed actions.
 t10_dispatch = {
  ('YumiUpdateActivity','protected void onClick('): '7b888fe413a0a304fd6e1659eb0c3a0a0e5102bbe57d8c65875f88303ceb475e', # T13 immutable displayed update action tickets, same async read/installer
- ('YumiPlayerSettingsActivity','protected void onClick('): 'db195be29e941b0c7e80cffd2fa498233dfa3b6514d305ec4b02b723d98c596f',
+ ('YumiPlayerSettingsActivity','protected void onClick('): '0eb427adb479761d283f4b732a22255c508cef45c91952e86b3d8f59abff2ebb',
  ('YumiMusicFavoritesActivity','protected void onClick('): '7142e7088d8b79450293e846138e74f3f08b4135546f19be3c692edcb166e26d',
  ('YumiMusicFavoritesActivity','protected boolean onLongClick('): 'd1fec1bb590c445f9a0474cb984c34e1e90da94177805c7de7f55edd68b3de8d',
  ('YumiInterfaceSettingsActivity','protected void onClick('): 'b70c8e7d963410eacba0830ea3d6d81879ad0e9b0d1334817eb2306deb2064c8', # T13 scoped reset guard
@@ -77,6 +77,7 @@ for p in pages:
     body=body.replace(route,'',1)
    body=body.replace('downloadProgress = YumiLocale.getString(R.string.YumiUpdatePreparingDownload);','downloadProgress = "0%";',1)
    body=body.replace('                devProgressBar.setVisibility(View.INVISIBLE);\n','',1)
+   body=body.replace('devProgressBar.setPercent(-1);','devProgressBar.setProgress(0);',1)
   ck(digest(body)==expected,p+' dispatch '+needle)
  ids=lambda x:re.findall(r'private static final int [A-Z][A-Z_0-9]+\s*=[^;]+;',x)
  declared=ids(new)

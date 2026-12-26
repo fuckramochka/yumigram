@@ -388,7 +388,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         final int id, type;
         final Object target, secondaryTarget;
         final String title, value;
-        final boolean checked;
+        final boolean checked, enabled;
 
         NativeActionIdentity(UItem item) {
             id = item.id;
@@ -398,12 +398,26 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             title = item.text == null ? null : item.text.toString();
             value = item.textValue == null ? null : item.textValue.toString();
             checked = item.checked;
+            enabled = item.enabled;
+        }
+
+        // Same render snapshot, new interaction token after a detach. A cached
+        // holder can attach without rebinding; a new tap must still reach it.
+        NativeActionIdentity(NativeActionIdentity old) {
+            id = old.id;
+            type = old.type;
+            target = old.target;
+            secondaryTarget = old.secondaryTarget;
+            title = old.title;
+            value = old.value;
+            checked = old.checked;
+            enabled = old.enabled;
         }
 
         boolean matches(UItem item) {
             return item != null && id == item.id && type == item.viewType
                     && target == item.object && secondaryTarget == item.object2
-                    && checked == item.checked && TextUtils.equals(title, item.text)
+                    && checked == item.checked && enabled == item.enabled && TextUtils.equals(title, item.text)
                     && TextUtils.equals(value, item.textValue);
         }
     }
@@ -411,7 +425,13 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     private void bindYumiorAction(View view, UItem item, boolean grouped) {
         if (grouped || isYumiTideExplicitNativeAction(item)) {
             if (yumiTideBoundActions == null) yumiTideBoundActions = new java.util.WeakHashMap<>();
-            yumiTideBoundActions.put(view, new NativeActionIdentity(item));
+            final NativeActionIdentity previous = yumiTideBoundActions.get(view);
+            // Keep the token only for consecutive equivalent binds. Once a
+            // holder displays a different action, A -> B -> A is not the
+            // same interaction even if every final field matches again.
+            if (previous == null || !previous.matches(item)) {
+                yumiTideBoundActions.put(view, new NativeActionIdentity(item));
+            }
         } else if (yumiTideBoundActions != null) {
             yumiTideBoundActions.remove(view);
         }
@@ -419,6 +439,19 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
 
     NativeActionIdentity getYumiorBoundAction(View view) {
         return yumiTideBoundActions == null ? null : yumiTideBoundActions.get(view);
+    }
+
+    private void invalidateYumiorDetachedAction(View view) {
+        final NativeActionIdentity old = getYumiorBoundAction(view);
+        if (old != null) yumiTideBoundActions.put(view, new NativeActionIdentity(old));
+    }
+
+    private void clearYumiorRecycledAction(View view) {
+        if (yumiTideBoundActions != null) yumiTideBoundActions.remove(view);
+        if (yumiTideFocusStates != null) {
+            final NativeFocusState previous = yumiTideFocusStates.remove(view);
+            if (previous != null) previous.restore(view);
+        }
     }
 
     // Save the actual holder's original focus mode, including FOCUSABLE_AUTO.
@@ -1430,6 +1463,18 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             }
         }
         return null;
+    }
+
+    @Override
+    public void onViewDetachedFromWindow(@NonNull RecyclerView.ViewHolder holder) {
+        invalidateYumiorDetachedAction(holder.itemView);
+        super.onViewDetachedFromWindow(holder);
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
+        clearYumiorRecycledAction(holder.itemView);
+        super.onViewRecycled(holder);
     }
 
     @Override

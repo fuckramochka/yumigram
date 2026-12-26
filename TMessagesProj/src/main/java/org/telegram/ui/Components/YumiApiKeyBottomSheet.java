@@ -285,12 +285,6 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
     }
 
     private static void styleTideAction(TextView button, YumiorTokens tokens, boolean primary) {
-        int fill = primary ? tokens.accent : tokens.rowSurface;
-        int ink = primary ? tokens.onAccent : tokens.ink;
-        YumiorStyle.text(button, YumiorTokens.ROW_LABEL_SP, ink, true);
-        button.setBackground(YumiorStyle.ripple(fill, ink, YumiorStyle.CHOICE_RADIUS_DP));
-        button.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
-        button.setPadding(dp(10), dp(10), dp(10), dp(10));
-        button.setGravity(Gravity.CENTER);
+        YumiorFormControls.footerAction(button, tokens, primary);
     }
 }

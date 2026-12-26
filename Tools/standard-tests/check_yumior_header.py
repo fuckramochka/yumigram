@@ -44,6 +44,12 @@ assert "margins.topMargin = top;" in header
 assert "list.setPadding(list.getPaddingLeft(), topContentPadding, list.getPaddingRight(), list.getPaddingBottom());" in header
 assert "header.getBackground() instanceof SolidHeader" in header
 assert "header.getOccupyStatusBar()" in header and "header.getExtraHeight()" in header
+assert "header.setYumiorStableTopInset(Math.max(0, systemTop));" in header
+# All native toolbar measurement, layout, and glass anchors consume the
+# same row origin. A correction must not change only the list's geometry.
+assert simple.count("getRowTop()") >= 6
+assert "final int height = rowTop + rowHeight + extraHeight;" in simple
+assert "final int buttonTop = rowTop + (rowHeight - dp(46)) / 2;" in simple
 activity=(src/"org/telegram/ui/YumiSettingsActivity.java").read_text()
 assert activity.count("YumiorHeaderContinuity.applyHubTopViewport(")==3
 assert re.search(r"install\(simpleActionBar, listView, getResourceProvider\(\)\);\s*applyDockBottomInset\(mSystemInsets.bottom\);\s*YumiorHeaderContinuity.applyHubTopViewport\(simpleActionBar, listView, mSystemInsets.top\);",activity)
@@ -92,8 +98,12 @@ public static final int key_windowBackgroundWhite=1,key_dialogBackground=2,key_w
 }''')
     provider=put("org/telegram/ui/Components/blur3/drawable/color/BlurredBackgroundColorProvider.java",'''package org.telegram.ui.Components.blur3.drawable.color;
 public interface BlurredBackgroundColorProvider {int getShadowColor();int getBackgroundColor();int getStrokeColorTop();int getStrokeColorBottom();}''')
+    # Extract the actual production inset setter and row-origin calculation
+    # into the otherwise small fake bar. Do not duplicate the geometry logic.
+    scoped_top=re.search(r"private int yumiorStableTopInset = -1;.*?private int getRowTop\(\) \{.*?\n    \}", simple, re.S).group(0)
     bar=put("org/telegram/ui/ActionBar/SimpleActionBar.java",'''package org.telegram.ui.ActionBar;
 import android.graphics.drawable.Drawable;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 public class SimpleActionBar {
  public Drawable background;public boolean search,action,back;public float s,a;public int extra=6,updates;public boolean occupiesStatus=true;public BlurredBackgroundColorProvider buttons;
@@ -102,8 +112,14 @@ public class SimpleActionBar {
  public void setExtraHeight(int h){extra=h;}
  public int getExtraHeight(){return extra;}
  public boolean getOccupyStatusBar(){return occupiesStatus;}
+ public int requests;
+ public void requestLayout(){requests++;}
+ private boolean occupyStatusBar=true;
+ public int measureRowTop(){occupyStatusBar=occupiesStatus;return getRowTop();}
+ public int measuredBottom(){return measureRowTop()+ActionBar.getCurrentActionBarHeight()+extra;}
  public void setButtonsGlassColorProvider(BlurredBackgroundColorProvider p){buttons=p;}
  public void updateButtonsGlassColors(){updates++;}
+''' + scoped_top + '''
 }''')
     fade=put("org/telegram/utils/glass/fade/GlassFadeBlurredDrawable.java",'''package org.telegram.utils.glass.fade;
 import android.graphics.*;import android.graphics.drawable.Drawable;
@@ -151,7 +167,7 @@ public abstract class Drawable { public abstract void draw(Canvas c);public abst
 public class ColorDrawable extends Drawable {private int color;public void setColor(int c){color=c;}public int getColor(){return color;}
  public void draw(Canvas c){}public void setAlpha(int a){}public void setColorFilter(ColorFilter f){}public int getOpacity(){return -1;} }''')]
     test=put("org/telegram/ui/Components/yumior/Test.java",'''package org.telegram.ui.Components.yumior;
-import org.telegram.ui.ActionBar.*;import org.telegram.utils.glass.fade.*;import org.telegram.messenger.LocaleController;import android.graphics.drawable.*;import android.view.*;import java.util.*;
+import org.telegram.ui.ActionBar.*;import org.telegram.utils.glass.fade.*;import org.telegram.messenger.LocaleController;import org.telegram.messenger.AndroidUtilities;import android.graphics.drawable.*;import android.view.*;import java.util.*;
 public class Test {
 static int n;static void ok(boolean b){n++;if(!b)throw new AssertionError();}
 static class P implements Theme.ResourcesProvider {
@@ -226,12 +242,36 @@ public static void main(String[] args) {
  margins.topMargin=-12;list.pT=96;list.pB=116;
  YumiorHeaderContinuity.applyHubTopViewport(bar,list,28);
  ok(margins.topMargin==84&&list.pT==0&&list.pB==116);
+ ok(bar.measureRowTop()==28&&bar.measuredBottom()==margins.topMargin);
  // A modal/layer in portrait or landscape can have no occupied status bar.
  bar.occupiesStatus=false;ActionBar.rowHeight=48;
  YumiorHeaderContinuity.applyHubTopViewport(bar,list,0);ok(margins.topMargin==48&&list.pT==0);
+ ok(bar.measureRowTop()==0&&bar.measuredBottom()==margins.topMargin);
+ YumiorHeaderContinuity.applyHubTopViewport(bar,list,18);
+ ok(bar.measureRowTop()==18&&bar.measuredBottom()==margins.topMargin&&margins.topMargin==66);
+ YumiorHeaderContinuity.applyHubTopViewport(bar,list,0);
+ ok(bar.measureRowTop()==0&&bar.measuredBottom()==margins.topMargin);
  // Tablet row, stable real inset larger than Android's statusBarHeight.
  bar.occupiesStatus=true;ActionBar.rowHeight=58;
  YumiorHeaderContinuity.applyHubTopViewport(bar,list,36);ok(margins.topMargin==94&&list.pT==0);
+ ok(bar.measureRowTop()==36&&bar.measuredBottom()==margins.topMargin);
+ // Resize/replay: when local cutout disappears the global status reserve
+ // is used exactly once and repeated unchanged inset needs no relayout.
+ YumiorHeaderContinuity.applyHubTopViewport(bar,list,4);
+ ok(bar.measureRowTop()==24&&bar.measuredBottom()==margins.topMargin);
+ int nativeRequests=bar.requests;
+ YumiorHeaderContinuity.applyHubTopViewport(bar,list,4);ok(bar.requests==nativeRequests);
+ // A retained scoped header whose background becomes custom must restore
+ // native positioning; unscoped stock bars never adopt the local inset.
+ bar.setBackground(custom);
+ YumiorHeaderContinuity.applyHubTopViewport(bar,list,100);
+ ok(bar.measureRowTop()==24&&bar.getBackground()==custom);
+ bar.occupiesStatus=false;ok(bar.measureRowTop()==0);
+ YumiorHeaderContinuity.install(other,otherList,p);
+ ok(other.measureRowTop()==24&&other.requests==0);
+ // Re-enable scoped geometry for additional checks below.
+ bar.setBackground(null);YumiorHeaderContinuity.install(bar,list,p);
+ bar.occupiesStatus=true;
  // Custom header and non-margin LP must be left alone.
  YumiorHeaderContinuity.applyHubTopViewport(other,otherList,24);
  ok(((ViewGroup.MarginLayoutParams)otherList.margins).topMargin==-8&&otherList.pT==88&&!otherList.clip);
@@ -249,6 +289,12 @@ public static void main(String[] args) {
    int oldOrigin=-overscan+safe+row+overscan;
    int fixed=YumiorHeaderContinuity.hubTopMargin(i,st,occupy,row,0);
    ok(fixed==oldOrigin&&fixed>=row+(occupy?st:0));
+   // Actual scoped native method and actual viewport helper must agree.
+   ActionBar.rowHeight=row;AndroidUtilities.statusBarHeight=st;
+   bar.occupiesStatus=occupy;
+   YumiorHeaderContinuity.applyHubTopViewport(bar,list,i);
+   ok(bar.measureRowTop()==safe&&bar.measuredBottom()==fixed&&margins.topMargin==fixed);
+   ok(other.measureRowTop()==st); // never-scoped native bar
  }
  Random rng=new Random(991);for(int i=0;i<2000;i++){
    int c=rng.nextInt()|0xff000000,nativeBg=rng.nextInt()|0xff000000,pr=rng.nextInt(),se=rng.nextInt(),st=rng.nextInt()|0xff000000;

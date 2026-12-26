@@ -240,6 +240,29 @@ public class YumiorNativeGroupedRowsTest {
                 key(list, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.ACTION_UP, now, 0);
                 assertEquals("old held key must not activate replacement", List.of(91, 92, 93), clicks);
 
+                // The same visible action returning after a different bind is
+                // not the old key's action, even on the same attached holder.
+                assertTrue(first.requestFocusFromTouch());
+                now = SystemClock.uptimeMillis();
+                assertTrue(key(list, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.ACTION_DOWN, now, 0));
+                call(rows.get(0), "setId", new Class[]{int.class}, 96);
+                rows.get(0).getClass().getField("text").set(rows.get(0), "Intermediate");
+                bind(context, adapter, holder, 0);
+                call(rows.get(0), "setId", new Class[]{int.class}, 95);
+                rows.get(0).getClass().getField("text").set(rows.get(0), "Replacement");
+                bind(context, adapter, holder, 0);
+                key(list, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.ACTION_UP, now, 0);
+                assertEquals("old held key must not resurrect after A-B-A", List.of(91, 92, 93), clicks);
+
+                // Repeated identical binds do not interrupt a deliberate key
+                // activation after an ordinary redraw.
+                assertTrue(first.requestFocusFromTouch());
+                now = SystemClock.uptimeMillis();
+                assertTrue(key(list, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.ACTION_DOWN, now, 0));
+                bind(context, adapter, holder, 0);
+                assertTrue(key(list, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.ACTION_UP, now, 0));
+                assertEquals(List.of(91, 92, 93, 95), clicks);
+
                 View check = list.getChildAt(1);
                 assertTrue(check.requestFocusFromTouch());
                 now = SystemClock.uptimeMillis();
@@ -249,7 +272,7 @@ public class YumiorNativeGroupedRowsTest {
                 bind(context, adapter, checkHolder, 1);
                 assertFalse(check.isFocusable());
                 key(list, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP, now, 0);
-                assertEquals(List.of(91, 92, 93), clicks);
+                assertEquals(List.of(91, 92, 93, 95), clicks);
                 call(rows.get(1), "setEnabled", new Class[]{boolean.class}, true);
                 bind(context, adapter, checkHolder, 1);
                 assertTrue(check.isFocusable());

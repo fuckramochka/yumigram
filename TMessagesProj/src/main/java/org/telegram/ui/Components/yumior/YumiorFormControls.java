@@ -1,8 +1,11 @@
 package org.telegram.ui.Components.yumior;
 
 import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -50,11 +53,52 @@ public final class YumiorFormControls {
                 new int[] {tokens.disabledInk, ink}));
         // The sheet root is the resolved solid surface. Use the shared
         // non-tinting press/focus state so exact-threshold text stays legible.
-        action.setBackground(YumiorStyle.choiceBackground(tokens.surface, ink, tokens.controlOutline, false));
+        action.setBackground(actionBackground(tokens.surface,
+                YumiorStyle.choiceBackground(tokens.surface, ink, tokens.controlOutline, false)));
         action.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
         action.setPadding(dp(12), dp(8), dp(12), dp(8));
         action.setGravity((YumiorStyle.isRtl(action) ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         action.setFocusable(true);
+        bindButtonRole(action);
+    }
+
+    /** Primary and secondary form footer actions use stable, non-tinting feedback. */
+    public static void footerAction(TextView action, YumiorTokens tokens, boolean primary) {
+        int fill = primary ? tokens.accent : tokens.rowSurface;
+        int ink = YumiorTokens.ensure(primary ? tokens.onAccent : tokens.ink, fill, 4.5);
+        YumiorStyle.text(action, YumiorTokens.ROW_LABEL_SP, ink, true);
+        // An inactive Save must not retain the active accent/shaded press state.
+        // Use a solid readable disabled label on the neutral footer surface.
+        action.setTextColor(new ColorStateList(
+                new int[][] {new int[]{-android.R.attr.state_enabled}, new int[0]},
+                new int[] {tokens.disabledInk, ink}));
+        action.setBackground(actionBackground(tokens.rowSurface,
+                YumiorStyle.choiceBackground(fill, ink, tokens.controlOutline, false)));
+        action.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+        action.setPadding(dp(10), dp(10), dp(10), dp(10));
+        action.setGravity(Gravity.CENTER);
+        action.setFocusable(true);
+        bindButtonRole(action);
+    }
+
+    private static Drawable actionBackground(int disabledFill, Drawable enabledBackground) {
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{-android.R.attr.state_enabled},
+                YumiorStyle.rounded(disabledFill, YumiorStyle.CHOICE_RADIUS_DP));
+        states.addState(new int[0], enabledBackground);
+        return states;
+    }
+
+    // Scope to owned plain TextViews. Keep the native action, current label,
+    // click listener, enabled state and accessibility click handling untouched.
+    private static void bindButtonRole(TextView action) {
+        action.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName("android.widget.Button");
+            }
+        });
     }
 
     public static boolean stackFooter(int widthDp, float fontScale) {

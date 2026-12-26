@@ -1,8 +1,6 @@
 package org.telegram.ui;
 
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.view.Gravity;
 import android.text.TextUtils;
 import android.text.StaticLayout;
@@ -17,6 +15,7 @@ import android.widget.TextView;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.yumior.YumiorStyle;
+import org.telegram.ui.Components.yumior.YumiorProgressTrack;
 import org.telegram.ui.Components.yumior.YumiorTokens;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -28,7 +27,7 @@ final class UpdateHero extends LinearLayout implements Theme.Colorable {
     private final TransferDetail detail;
     private final LinearLayout statusCard, headerRow, labels;
     private final ImageView icon;
-    private final TransferTrack track;
+    private final YumiorProgressTrack track;
     private final Theme.ResourcesProvider provider;
     private State state = State.IDLE;
     private YumiorTokens tokens;
@@ -72,7 +71,7 @@ final class UpdateHero extends LinearLayout implements Theme.Colorable {
         detail.setFontFeatureSettings("tnum");
         statusCard.addView(detail, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         detail.setVisibility(GONE);
-        track = new TransferTrack(context);
+        track = new YumiorProgressTrack(context);
         track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LayoutParams trackParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(4));
         trackParams.topMargin = dp(6);
@@ -113,7 +112,7 @@ final class UpdateHero extends LinearLayout implements Theme.Colorable {
         int ink = state == State.ERROR ? tokens.error : state == State.PAUSED
                 ? tokens.secondaryInk : tokens.accent;
         icon.setColorFilter(YumiorTokens.ensure(ink, tokens.rowSurface, 4.5));
-        track.setColors(tokens.controlOutline, YumiorTokens.ensure(tokens.accent, tokens.rowSurface, 3));
+        track.setTokens(tokens);
     }
 
     private TextView label(LinearLayout parent) {
@@ -229,34 +228,4 @@ final class UpdateHero extends LinearLayout implements Theme.Colorable {
         return examples.toArray(new String[0]);
     }
 
-    private static final class TransferTrack extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private int outline, accent;
-        private int percent = -1;
-        TransferTrack(Context context) { super(context); }
-        void setColors(int outline, int accent) {
-            if (this.outline == outline && this.accent == accent) return;
-            this.outline = outline;
-            this.accent = accent;
-            invalidate();
-        }
-        void setPercent(int percent) {
-            int next = percent < 0 ? -1 : Math.min(percent, 100);
-            if (this.percent == next) return;
-            this.percent = next;
-            invalidate();
-        }
-        @Override protected void onDraw(Canvas canvas) {
-            if (percent < 0 || getWidth() <= 0 || getHeight() <= 0) return;
-            float w = getWidth(), h = getHeight(), radius = h / 2f;
-            paint.setColor(outline);
-            canvas.drawRoundRect(0, 0, w, h, radius, radius, paint);
-            if (percent == 0) return;
-            float fill = w * percent / 100f;
-            paint.setColor(accent);
-            boolean rtl = YumiorStyle.isRtl(this);
-            canvas.drawRoundRect(rtl ? w - fill : 0, 0, rtl ? w : fill, h,
-                    Math.min(radius, fill / 2f), Math.min(radius, fill / 2f), paint);
-        }
-    }
 }

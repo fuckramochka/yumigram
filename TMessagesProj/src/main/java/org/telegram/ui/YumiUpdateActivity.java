@@ -7,7 +7,6 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -25,6 +24,9 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.yumior.YumiorProgressTrack;
+import org.telegram.ui.Components.yumior.YumiorStyle;
+import org.telegram.ui.Components.yumior.YumiorTokens;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
@@ -92,7 +94,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     private Runnable devInstallTimeout;
     private int devInstallNotice;
     private LinearLayout devProgressView;
-    private ProgressBar devProgressBar;
+    private YumiorProgressTrack devProgressBar;
     private TextView devProgressText;
     private long devSpeedSampleTime;
     private long devSpeedSampleBytes;
@@ -120,18 +122,17 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             readyApkFile = null;
         }
 
-        devProgressView = new LinearLayout(context);
+        devProgressView = new DeveloperProgressCard(context);
         devProgressView.setOrientation(LinearLayout.VERTICAL);
         int pad = AndroidUtilities.dp(16);
         devProgressView.setPadding(pad, pad, pad, pad);
-        devProgressBar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
-        devProgressBar.setMax(100);
-        devProgressBar.setProgress(0);
+        devProgressBar = new YumiorProgressTrack(context);
+        devProgressBar.setPercent(-1);
+        devProgressBar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         devProgressBar.setVisibility(View.INVISIBLE);
-        devProgressView.addView(devProgressBar, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        devProgressView.addView(devProgressBar, LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(4));
         devProgressText = new TextView(context);
-        devProgressText.setTextSize(14);
-        devProgressText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        styleDeveloperProgress();
         devProgressText.setPadding(0, AndroidUtilities.dp(6), 0, 0);
         devProgressView.addView(devProgressText, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         devProgressView.setVisibility(View.GONE);
@@ -143,6 +144,24 @@ public class YumiUpdateActivity extends YumiSettingsPage {
 
         revealSearchTarget();
         return fragmentView;
+    }
+
+    /** Re-resolve semantic tokens on Telegram theme traversal, like UpdateHero. */
+    private final class DeveloperProgressCard extends LinearLayout implements Theme.Colorable {
+        DeveloperProgressCard(Context context) { super(context); }
+        @Override public void updateColors() { styleDeveloperProgress(); }
+    }
+
+    private void styleDeveloperProgress() {
+        if (devProgressView == null || devProgressBar == null || devProgressText == null) return;
+        YumiorTokens tokens = YumiorTokens.resolve(getResourceProvider());
+        devProgressView.setBackground(YumiorStyle.rounded(tokens.rowSurface, 16));
+        devProgressBar.setTokens(tokens);
+        YumiorStyle.text(devProgressText, YumiorTokens.ROW_VALUE_SP,
+                YumiorTokens.ensure(tokens.secondaryInk, tokens.rowSurface, 4.5), false);
+        boolean rtl = YumiorStyle.isRtl(devProgressText);
+        devProgressText.setGravity(rtl ? android.view.Gravity.RIGHT : android.view.Gravity.LEFT);
+        devProgressText.setTextDirection(rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
     }
 
     @Override
@@ -187,6 +206,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     @Override public void onResume() {
         super.onResume();
         downloadUiAttached = true;
+        styleDeveloperProgress();
         if (actions && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && devInstallNotice == R.string.YumiUpdateInstallPermission
                 && getParentActivity() != null && getParentActivity().getPackageManager().canRequestPackageInstalls()) {
@@ -791,7 +811,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 devApk = null;
                 devInstallNotice = 0;
                 devProgressView.setVisibility(View.VISIBLE);
-                devProgressBar.setProgress(0);
+                devProgressBar.setPercent(-1);
                 devProgressBar.setVisibility(View.INVISIBLE);
                 devProgressText.setText(YumiLocale.getString(R.string.YumiActionsLookup));
                 updateList();
@@ -923,7 +943,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                         || activity.devProgressView == null || activity.devProgressText == null || activity.devProgressBar == null) return;
                 int measuredPercent = YumiTransferPresentation.percent(downloaded, total);
                 activity.devProgressBar.setVisibility(measuredPercent >= 0 ? View.VISIBLE : View.INVISIBLE);
-                if (measuredPercent >= 0) activity.devProgressBar.setProgress(measuredPercent);
+                activity.devProgressBar.setPercent(measuredPercent);
                 long now = android.os.SystemClock.uptimeMillis();
                 if (activity.devSpeedSampleTime == 0 || now - activity.devSpeedSampleTime >= 1000) {
                     long elapsed = activity.devSpeedSampleTime == 0 ? 0 : now - activity.devSpeedSampleTime;

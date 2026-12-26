@@ -180,6 +180,30 @@ public class YumiorHeaderRenderingTest {
             assertEquals(anchorOffset, still.getTop() - list.getPaddingTop());
         }
 
+        // Probe a local display cutout/inset distinct from the global
+        // statusBarHeight. Before the scoped correction the list's top
+        // moved but the native bar and all toolbar controls stayed above it.
+        // Exercise both a status-occupying header and a pane without one,
+        // then replay the original inset to ensure there is no stale gap.
+        int largerTop = systemTop + dp(context, 12);
+        Field backField = barType.getDeclaredField("backButton");
+        backField.setAccessible(true);
+        View back = (View) backField.get(header);
+        for (int localTop : new int[]{largerTop, largerTop, systemTop}) {
+            applyNativeThenYumior(nativeInsets, install, viewport, header, list, localTop, status,
+                    occupiesStatus, toolbar, bottom, dock, left, right);
+            measure(root, width, height);
+            int nativeTop = occupiesStatus ? Math.max(status, localTop) : localTop;
+            assertGeometry(root, header, list, toolbar + nativeTop, expectedPadding, left, right);
+            assertEquals("The real toolbar button follows the safe local inset",
+                    nativeTop + (toolbar - back.getMeasuredHeight()) / 2, back.getTop());
+            assertSame(background, header.getBackground());
+            drawOpaqueHeader(root, header);
+            View still = manager.findViewByPosition(7);
+            assertNotNull("Local cutout replay preserves the scroll anchor", still);
+            assertEquals(anchorOffset, still.getTop() - list.getPaddingTop());
+        }
+
         // Open real toolbar search without requesting the system keyboard.
         // Resizing the test viewport models a short IME/multiwindow viewport;
         // it doesn't claim a physical keyboard or device rotation occurred.

@@ -82,6 +82,13 @@ python3 Tools/standard-tests/check_yumior_disabled_labels.py
 python3 Tools/standard-tests/check_yumior_ai_model_operation.py
 python3 Tools/standard-tests/check_yumior_hub_forms.py
 python3 Tools/standard-tests/check_yumior_update_async.py
+# T15 native action identity, visual form states, shared transfer track, and modal ownership.
+python3 Tools/standard-tests/check_yumior_action_epoch.py
+python3 Tools/standard-tests/check_yumior_progress_track.py
+python3 Tools/standard-tests/check_yumior_form_action_states.py
+python3 Tools/standard-tests/check_yumior_diagnostics_dialog_owner.py
+python3 Tools/player-tests/check_yumior_player_dialog_owner.py
+python3 Tools/check_yumior_backup_lifecycle.py
 python3 Tools/android-smoke/check_yumior_device_suite.py
 python3 Tools/check_dashboard_feedback.py .
 python3 Tools/check_dashboard_motion.py

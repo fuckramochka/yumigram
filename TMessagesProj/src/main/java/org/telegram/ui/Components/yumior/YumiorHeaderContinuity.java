@@ -32,7 +32,12 @@ public final class YumiorHeaderContinuity {
         // Preserve an unrelated custom background. Native Yumior callers
         // explicitly disable the fade; tolerate the old native fade on reuse.
         if (background != null && !(background instanceof SolidHeader)
-                && !(background instanceof GlassFadeBlurredDrawable)) return;
+                && !(background instanceof GlassFadeBlurredDrawable)) {
+            // A previously scoped bar may have received a custom background
+            // during reuse. Restore its ordinary row position without styling it.
+            header.setYumiorStableTopInset(-1);
+            return;
+        }
         list.setClipToPadding(true);
         header.setExtraHeight(0);
         if (background instanceof SolidHeader && ((SolidHeader) background).isOwnedBy(header, provider)) {
@@ -65,8 +70,17 @@ public final class YumiorHeaderContinuity {
     }
 
     private static void applyTopViewport(SimpleActionBar header, ViewGroup list, int systemTop, int topContentPadding) {
-        if (header == null || list == null || !(header.getBackground() instanceof SolidHeader)
-                || !(list.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+        if (header == null || list == null) return;
+        if (!(header.getBackground() instanceof SolidHeader)) {
+            header.setYumiorStableTopInset(-1);
+            return;
+        }
+        if (!(list.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+        // A list's physical origin and native toolbar's measured row must
+        // agree even when the local stable inset is larger than the global
+        // status-bar height. Keeping this on each inset replay also resets
+        // the old local inset when the pane shrinks or rotates.
+        header.setYumiorStableTopInset(Math.max(0, systemTop));
         ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) list.getLayoutParams();
         int top = hubTopMargin(systemTop, AndroidUtilities.statusBarHeight, header.getOccupyStatusBar(),
                 ActionBar.getCurrentActionBarHeight(), header.getExtraHeight());

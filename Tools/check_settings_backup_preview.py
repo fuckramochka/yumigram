@@ -5,16 +5,16 @@ import subprocess
 
 p=Path(__file__).resolve().parents[1]/"TMessagesProj/src/main/java/org/telegram/ui/YumiSettingsActivity.java"
 src=p.read_text()
-start=src.index("    private void showBackupPreview(")
+start=src.index("    private android.app.Dialog showBackupPreview(")
 src=src[start:]
 anchor=("        final boolean spacesAccountMismatch =" if "        final boolean spacesAccountMismatch =" in src else "        if (backup.hasSpaces && !YumiSettingsRegistry.spaceOwnerMatchesCurrent(backup))")
 i=src.index(anchor)
 j=src.index('        if (changes.length() == 0)',i)
-k=src.index('        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())\n                .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())',j)
+k=src.index('        return showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())\n                .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())',j)
 left=src[i:j]
 # Unrelated preview providers are modeled as the incoming change count.
 left=left.split('        if (backup.hasBadgeMotion')[0]
-right=src[j:k].replace('org.telegram.ui.ActionBar.AlertDialog','AlertDialog')
+right=src[j:k].replace('org.telegram.ui.ActionBar.AlertDialog','AlertDialog').replace('return showDialog(', 'showDialog(').replace('.create());', '.create());\n      return;')
 t='''
  public class CASE {
   static class R { static class string { static final int YumiBackupNoChanges=1,YumiBackupSpacesAccountMismatch=2,YumiBackupPreview=3,OK=4; } }
