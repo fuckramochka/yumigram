@@ -121,8 +121,12 @@ class Base {
     public void onActivityResultFragment(int request,int result,Intent data){}
 }
 public class Test extends Base {
-    private static final int RECORD=1,CATEGORY=2,PERIOD=3,ERRORS=4,SDK=5,EXPORT=6,CLEAR=7,SAVE=5501;
+    private static final int RECORD=1,CATEGORY=2,PERIOD=3,ERRORS=4,SDK=5,EXPORT=6,CLEAR=7,NATIVE_REPORT=8,SAVE=5501;
     private String preview="preview text\\nПодії: 2", pending;
+    private Object nativeRequest;
+    private void retireNativeRequest(){nativeRequest=null;}
+    private void showNativeCrashConsent(){throw new AssertionError("native route excluded from ordinary report fixture");}
+    private void finishNativeReportPicker(int code,int result,Intent data){throw new AssertionError("native route excluded from ordinary report fixture");}
     private int category,period,refreshes;
     private boolean errors;
     static int cases;

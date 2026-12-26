@@ -65,6 +65,12 @@ python3 Tools/standard-tests/check_yumior_visual_polish.py .
 python3 Tools/standard-tests/check_yumior_subpage_compaction.py .
 python3 Tools/standard-tests/check_yumior_status_reserve.py
 python3 Tools/standard-tests/check_process_exit_history.py
+# T22 opt-in native report: synthetic metadata only.
+python3 Tools/standard-tests/check_yumi_native_tombstone_summary.py
+python3 Tools/standard-tests/check_yumi_native_crash_report.py
+python3 Tools/standard-tests/check_native_crash_report_locales.py
+python3 Tools/standard-tests/check_native_crash_report_integration.py
+python3 Tools/standard-tests/check_yumi_native_crash_ui.py
 # Background message delivery regression gates.
 python3 Tools/check_notification_service_restart.py
 python3 Tools/standard-tests/check_yumi_global_background_settings.py

@@ -112,6 +112,10 @@ public class YumiDiagnosticsActivity extends Base {
  int exitRequest,category;
  String query="";
  YumiProcessExitHistory.Result exitHistory;
+ enum NativePhase {PICKER,OTHER} static class NativeCrashRequest {NativePhase phase;}
+ NativeCrashRequest nativeRequest;
+ boolean nativeOwnerCurrent(NativeCrashRequest request,boolean resumed){return false;}
+ void retireNativeRequest(){nativeRequest=null;}void maybeWriteNativeReport(){}
  static class ListView {Adapter adapter=new Adapter();}
  static class Adapter {int updates;void update(boolean b){updates++;}}
  ListView listView=new ListView();
