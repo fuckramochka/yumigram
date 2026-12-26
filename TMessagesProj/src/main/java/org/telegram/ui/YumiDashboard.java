@@ -4,11 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.ClipData;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.text.TextUtils;
 import android.view.DragEvent;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.os.Handler;
@@ -289,35 +287,31 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         return panel;
     }
 
-    private void paintTarget(View target, java.util.function.IntSupplier focusColor, float radius) {
-        target.setMinimumHeight(dp(48));
-        bindPalette(() -> {
-            int focusInk = focusColor.getAsInt();
-            StateListDrawable focusStates = new StateListDrawable();
-            GradientDrawable focus = new GradientDrawable();
-            focus.setColor(Color.TRANSPARENT);
-            focus.setCornerRadius(dp(radius));
-            focus.setStroke(dp(2), focusInk);
-            focusStates.addState(new int[]{android.R.attr.state_focused}, focus);
-            focusStates.addState(new int[0], YumiorStyle.rounded(Color.TRANSPARENT, radius));
+    private void paintTarget(View target, java.util.function.IntSupplier surface,
+                             java.util.function.IntSupplier focusColor, float radius) {
+        paintTarget(target, target, surface, focusColor, radius);
+    }
 
-            android.graphics.drawable.Drawable touch;
-            if (YumiorStyle.motionAllowed()) {
-                // Native ripple stays attached on down/up; selecting it only
-                // in the idle state discards its hotspot and release animation.
-                touch = YumiorStyle.ripple(Color.TRANSPARENT, focusInk, radius);
-            } else {
-                StateListDrawable pressed = new StateListDrawable();
-                pressed.addState(new int[]{android.R.attr.state_pressed},
-                        YumiorStyle.rounded(Theme.multAlpha(focusInk, .15f), radius));
-                pressed.addState(new int[0], YumiorStyle.rounded(Color.TRANSPARENT, radius));
-                touch = pressed;
-            }
-            // Keyboard focus remains visible while the same target is pressed.
-            target.setForeground(new android.graphics.drawable.LayerDrawable(
-                    new android.graphics.drawable.Drawable[]{touch, focusStates}));
-        });
+    private void paintTarget(View target, View feedback, java.util.function.IntSupplier surface,
+                             java.util.function.IntSupplier focusColor, float radius) {
+        target.setMinimumHeight(dp(48));
+        if (feedback != target) feedback.setDuplicateParentStateEnabled(true);
+        // A filled foreground lowers text/icon contrast while held down,
+        // especially on custom themes already corrected to the minimum ratio.
+        // Use the same clear-centered focus/press feedback as native controls.
+        bindPalette(() -> feedback.setForeground(YumiorStyle.outlineFeedback(
+                surface.getAsInt(), focusColor.getAsInt(), radius)));
         target.setFocusable(true);
+    }
+
+    private int styleTileSurface(boolean selected) {
+        return selected ? YumiorTokens.mix(tokens.surface, tokens.accent, .10) : tokens.surface;
+    }
+
+    private int nowPlayingToggleSurface() {
+        int tint = Theme.multAlpha(accent, .12f);
+        // Match the actual translucent button fill over the row surface.
+        return YumiorTokens.mix(tokens.rowSurface, tint | 0xff000000, (tint >>> 24) / 255.0);
     }
 
     private void addQuietDivider() {
@@ -476,7 +470,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             indicator.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
             indicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             bindPalette(() -> {
-                int fill = selected ? YumiorTokens.mix(tokens.surface, tokens.accent, .10) : tokens.surface;
+                int fill = styleTileSurface(selected);
                 button.setBackground(YumiorStyle.rounded(fill, YumiorStyle.CHOICE_RADIUS_DP));
                 label.setTextColor(YumiorTokens.ensure(tokens.ink, fill, 4.5));
                 indicator.setColorFilter(YumiorTokens.ensure(tokens.accent, fill, 3));
@@ -491,7 +485,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             button.addView(label, labelBounds);
             if (LocaleController.isRTL) button.addView(preview, dp(38), dp(44));
             else button.addView(indicator, dp(16), dp(16));
-            paintTarget(button, () -> tokens.accent, YumiorStyle.CHOICE_RADIUS_DP);
+            paintTarget(button, () -> styleTileSurface(selected), () -> tokens.accent, YumiorStyle.CHOICE_RADIUS_DP);
             button.setMinimumHeight(dp(64));
             button.setSelected(selected);
             button.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -533,7 +527,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         bindPalette(() -> palette.setColorFilter(tokens.secondaryInk));
         palette.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addQuietHorizontal(theme, swatch, themeLabel, palette);
-        paintTarget(theme, () -> tokens.accent, 18);
+        paintTarget(theme, () -> tokens.surface, () -> tokens.accent, 18);
         theme.setContentDescription(getString(R.string.YumiTideAccentTheme));
         themeLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         theme.setOnClickListener(v -> owner.openThemeSettings());
@@ -595,7 +589,6 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             releaseFill.setColor(tokens.releaseSurface);
             // Flat tonal control; no ornamental ring.
         });
-        paintTarget(release, () -> tokens.heroInk, 12);
         releaseNameView = text(YumiUpdateManager.CURRENT_VERSION, 14, true);
         bindPalette(() -> releaseNameView.setTextColor(tokens.releaseInk));
         releaseNameView.setGravity(Gravity.CENTER);
@@ -613,6 +606,9 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         releaseCopy.setPadding(dp(10), dp(7), dp(10), dp(7));
         releaseCopy.setMinimumHeight(dp(48));
         releaseCopy.setBackground(releaseFill);
+        // Outline the actual card, not the independently visible 3dp progress
+        // strip. Native parent state propagates to this non-interactive child.
+        paintTarget(release, releaseCopy, () -> tokens.releaseSurface, () -> tokens.releaseInk, 12);
         releaseCopy.addView(releaseNameView, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         releaseCopy.addView(releaseStatusView, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         release.addView(releaseCopy, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -719,7 +715,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         nowPlayingToggle.setImageDrawable(nowPlayingGlyph);
         nowPlayingGlyph.setParent(nowPlayingToggle);
         bindPalette(() -> nowPlayingToggle.setBackground(Theme.createRoundRectDrawable(dp(18), Theme.multAlpha(accent, .12f))));
-        paintTarget(nowPlayingToggle, () -> tokens.accent, 18);
+        paintTarget(nowPlayingToggle, this::nowPlayingToggleSurface, () -> tokens.accent, 18);
         nowPlayingToggle.setOnClickListener(v -> toggleNowPlaying());
         nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48));
         nowPlayingPanel.addView(nowPlayingRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
@@ -762,7 +758,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         LayoutParams nowPlayingProgressParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(48));
         nowPlayingProgressParams.topMargin = dp(7);
         nowPlayingPanel.addView(nowPlayingProgress, nowPlayingProgressParams);
-        paintTarget(nowPlayingPanel, () -> tokens.accent, 24);
+        paintTarget(nowPlayingPanel, () -> tokens.rowSurface, () -> tokens.accent, 24);
         nowPlayingPanel.setFocusable(true);
         nowPlayingPanel.setClickable(true);
         nowPlayingPanel.setOnClickListener(v -> {
@@ -785,7 +781,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         ImageView edit = new ImageView(getContext());
         edit.setImageResource(R.drawable.msg_edit);
         bindPalette(() -> edit.setColorFilter(tokens.accent));
-        paintTarget(edit, () -> tokens.accent, 12);
+        paintTarget(edit, () -> tokens.surface, () -> tokens.accent, 12);
         edit.setPadding(dp(14), dp(14), dp(14), dp(14));
         edit.setContentDescription(getString(R.string.Edit) + " · " + getString(R.string.YumiQuickAccess));
         edit.setFocusable(true);
@@ -814,7 +810,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             // Quiet tonal lead card, with the two remaining shortcuts as
             // equal small actions. No three giant icon/label columns.
             bindPalette(() -> tile.setBackground(YumiorStyle.rounded(tokens.rowSurface, 12)));
-            paintTarget(tile, () -> tokens.accent, 12);
+            paintTarget(tile, () -> tokens.rowSurface, () -> tokens.accent, 12);
             tile.setMinimumHeight(dp(wide ? 56 : 60));
             tile.setPadding(dp(wide ? 12 : 8), dp(7), dp(wide ? 12 : 8), dp(7));
             ImageView icon = new ImageView(getContext());
@@ -931,7 +927,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
                 if (!favorites.contains(entry.key)) continue;
                 LinearLayout item = panel(false);
-                paintTarget(item, () -> tokens.accent, 14);
+                paintTarget(item, () -> tokens.surface, () -> tokens.accent, 14);
                 TextView title = text(getString(entry.title), 14, true);
                 title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 

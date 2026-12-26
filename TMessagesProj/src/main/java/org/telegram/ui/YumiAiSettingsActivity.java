@@ -65,6 +65,85 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     private long downloadUiGeneration;
     private long settingsOwner;
     private boolean settingsPageDestroyed;
+    private AiModal activeAiModal;
+    private android.app.Dialog retiringAiDialog;
+
+    /** The AI sheets deliver a chosen value from the real onDismiss event.
+     * Keep a separate owner rather than replacing BaseFragment's dismiss listener. */
+    private final class AiModal {
+        final long generation = downloadUiGeneration;
+        final int account = currentAccount;
+        final long owner = settingsOwner;
+        final android.app.Activity activity = getParentActivity();
+        android.app.Dialog dialog;
+
+        boolean isCurrent() {
+            return activeAiModal == this && activity != null && activity == getParentActivity()
+                    && !isFinished && canShowDownloadNotice(generation, account, owner);
+        }
+
+        boolean canChoose() {
+            return isCurrent() && dialog != null && dialog.isShowing();
+        }
+
+        boolean consumeAlert(AlertDialog source) {
+            if (!canChoose() || source != dialog || source.isDismissed()) return false;
+            activeAiModal = null;
+            retiringAiDialog = source;
+            source.dismiss();
+            return true;
+        }
+
+        boolean consumeSheet() {
+            if (!isCurrent() || dialog == null || dialog.isShowing()) return false;
+            activeAiModal = null;
+            return true;
+        }
+    }
+
+    private AiModal beginAiModal() {
+        if (!canShowDownloadNotice(downloadUiGeneration, currentAccount, settingsOwner) || isFinished) return null;
+        // Never stack a new window over a visible or dismissing sheet.
+        if (retiringAiDialog != null) {
+            if (retiringAiDialog.isShowing()) return null;
+            retiringAiDialog = null;
+        }
+        if (activeAiModal != null && activeAiModal.dialog != null && activeAiModal.dialog.isShowing()) return null;
+        AiModal modal = new AiModal();
+        activeAiModal = modal;
+        return modal;
+    }
+
+    private void showAiModal(AiModal modal, android.app.Dialog dialog) {
+        if (!modal.isCurrent()) return;
+        modal.dialog = dialog;
+        // The choice sheet installs its own real dismissal callback only
+        // on successful Save/Apply; that path consumes its owner explicitly.
+        dialog.setOnDismissListener(dismissed -> {
+            if (activeAiModal == modal) activeAiModal = null;
+            if (retiringAiDialog == dialog && !dialog.isShowing()) retiringAiDialog = null;
+        });
+        try {
+            dialog.show();
+        } catch (RuntimeException error) {
+            if (activeAiModal == modal) activeAiModal = null;
+            org.telegram.messenger.FileLog.e(error);
+        }
+    }
+
+    private void closeAiModal() {
+        AiModal modal = activeAiModal;
+        activeAiModal = null;
+        if (modal != null && modal.dialog != null && modal.dialog.isShowing()) {
+            retiringAiDialog = modal.dialog;
+            modal.dialog.dismiss();
+        }
+    }
+
+    @Override public void onPause() {
+        closeAiModal();
+        super.onPause();
+    }
 
     private static void setAiModeWithHistory(String mode) {
         String before = YumiLocale.getString(YumiConfig.isLocalAi()
@@ -229,6 +308,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     @Override
     public View createView(Context context) {
+        closeAiModal();
         setHasOwnBackground(true);
         settingsPageDestroyed = false;
         settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
@@ -388,11 +468,14 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                     }
                     YumiLocalAiManager.LocalModelInfo model = YumiLocalAiManager.getModelInfo(YumiConfig.getAiLocalModelId());
                     if (!YumiLocalAiManager.isModelDownloaded(model.id)) {
-                        new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
+                        AiModal modal = beginAiModal();
+                        if (modal == null) break;
+                        showAiModal(modal, new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                                 .setTitle(YumiLocale.getString(R.string.YumiAiSwitchLocalRequiresDownloadTitle))
                                 .setMessage(String.format(YumiLocale.getString(R.string.YumiAiSwitchLocalRequiresDownloadMessage), model.name, model.size))
                                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                                 .setPositiveButton(YumiLocale.getString(R.string.YumiAiSwitchLocalDownloadAction), (dialog, which) -> {
+                                    if (!modal.consumeAlert(dialog)) return;
                                     if (YumiLocalAiManager.isModelDownloaded(model.id)) {
                                         setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
                                                 YumiConfig.getAiLocalModelId(), model.id, YumiConfig::setAiLocalModelId);
@@ -402,7 +485,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                                     }
                                     switchToLocalAfterDownloadModelId = model.id;
                                     startLocalModelDownload();
-                                }).show();
+                                }).create());
                         break;
                     }
                     setAiModeWithHistory("local");
@@ -438,25 +521,30 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     }
 
     private void showApiKeySheet() {
-        if (getParentActivity() == null) return;
-        new YumiApiKeyBottomSheet(getParentActivity(), YumiConfig.getAiApiKey(), tideDialogProvider(), key -> {
-            if (settingsPageDestroyed || getParentActivity() == null) return;
+        AiModal modal = beginAiModal();
+        if (modal == null) return;
+        YumiApiKeyBottomSheet sheet = new YumiApiKeyBottomSheet(getParentActivity(), YumiConfig.getAiApiKey(), tideDialogProvider(), key -> {
+            if (!modal.consumeSheet()) return;
             updateList();
             if (!TextUtils.isEmpty(key)) {
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip,
                         YumiLocale.getString(R.string.YumiAiApiKeySaved)).show();
             }
-        }).show();
+        });
+        sheet.setSaveAllowed(modal::canChoose);
+        showAiModal(modal, sheet);
     }
 
     private void showModelWheelPicker(boolean isPrimary) {
-        if (getParentActivity() == null) return;
+        AiModal modal = beginAiModal();
+        if (modal == null) return;
         List<String> models = Arrays.asList(YumiConfig.CLOUD_MODELS);
         String current = isPrimary ? YumiConfig.getAiPrimaryModel() : YumiConfig.getAiFallbackModel();
         int initialIndex = Math.max(0, models.indexOf(current));
 
         String title = YumiLocale.getString(isPrimary ? R.string.YumiAiSelectPrimaryModel : R.string.YumiAiSelectFallbackModel);
-        new YumiWheelPickerDialog(getParentActivity(), title, models, initialIndex, tideDialogProvider(), (index, value) -> {
+        YumiWheelPickerDialog sheet = new YumiWheelPickerDialog(getParentActivity(), title, models, initialIndex, tideDialogProvider(), (index, value) -> {
+            if (!modal.consumeSheet()) return;
             if (isPrimary) {
                 setAiModelWithHistory(R.string.YumiAiSelectPrimaryModel,
                         YumiConfig.getAiPrimaryModel(), value, YumiConfig::setAiPrimaryModel);
@@ -465,11 +553,14 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                         YumiConfig.getAiFallbackModel(), value, YumiConfig::setAiFallbackModel);
             }
             updateList();
-        }).show();
+        });
+        sheet.setSelectionAllowed(modal::canChoose);
+        showAiModal(modal, sheet);
     }
 
     private void showLocalModelWheelPicker() {
-        if (getParentActivity() == null) return;
+        AiModal modal = beginAiModal();
+        if (modal == null) return;
         List<YumiLocalAiManager.LocalModelInfo> list = YumiLocalAiManager.AVAILABLE_LOCAL_MODELS;
         List<String> names = new ArrayList<>();
         String currentId = YumiConfig.getAiLocalModelId();
@@ -484,15 +575,19 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             }
         }
 
-        new YumiWheelPickerDialog(getParentActivity(), YumiLocale.getString(R.string.YumiAiSelectLocalModel), names, initialIndex, tideDialogProvider(), (index, value) -> {
+        YumiWheelPickerDialog sheet = new YumiWheelPickerDialog(getParentActivity(), YumiLocale.getString(R.string.YumiAiSelectLocalModel), names, initialIndex, tideDialogProvider(), (index, value) -> {
+            if (!modal.consumeSheet()) return;
             if (index >= 0 && index < list.size()) {
                 YumiLocalAiManager.LocalModelInfo selected = list.get(index);
                 if (!YumiLocalAiManager.isModelDownloaded(selected.id)) {
-                    new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
+                    AiModal confirmation = beginAiModal();
+                    if (confirmation == null) return;
+                    showAiModal(confirmation, new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                             .setTitle(YumiLocale.getString(R.string.YumiAiSwitchLocalRequiresDownloadTitle))
                             .setMessage(String.format(YumiLocale.getString(R.string.YumiAiSwitchLocalRequiresDownloadMessage), selected.name, selected.size))
                             .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                             .setPositiveButton(YumiLocale.getString(R.string.YumiAiSwitchLocalDownloadAction), (dialog, which) -> {
+                                if (!confirmation.consumeAlert(dialog)) return;
                                 if (YumiLocalAiManager.isModelDownloaded(selected.id)) {
                                     setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
                                             YumiConfig.getAiLocalModelId(), selected.id, YumiConfig::setAiLocalModelId);
@@ -501,14 +596,16 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                                 }
                                 switchToLocalAfterDownloadModelId = selected.id;
                                 startLocalModelDownload(selected.id);
-                            }).show();
+                            }).create());
                     return;
                 }
                 setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
                         YumiConfig.getAiLocalModelId(), selected.id, YumiConfig::setAiLocalModelId);
                 updateList();
             }
-        }).show();
+        });
+        sheet.setSelectionAllowed(modal::canChoose);
+        showAiModal(modal, sheet);
     }
 
     private void startLocalModelDownload() {
@@ -530,12 +627,14 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                 updateList();
                 return;
             }
-            new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
+            AiModal modal = beginAiModal();
+            if (modal == null) return;
+            showAiModal(modal, new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
                     .setTitle(YumiLocale.getString(R.string.YumiAiDeleteLocalModelTitle))
                     .setMessage(String.format(YumiLocale.getString(R.string.YumiAiDeleteLocalModelMessage), info.name, info.size))
                     .setNegativeButton(YumiLocale.getString(R.string.YumiAiDeleteLocalModelCancel), null)
                     .setPositiveButton(YumiLocale.getString(R.string.YumiAiDeleteLocalModelAction), (dialog, which) -> {
-                        if (!isDownloadUiCurrent(generation, account, owner)) return;
+                        if (!modal.consumeAlert(dialog) || !isDownloadUiCurrent(generation, account, owner)) return;
                         downloadStatus = YumiLocale.getString(R.string.YumiAiRemovingLocalModel);
                         updateList();
                         YumiLocalAiManager.deleteModel(info.id, new YumiLocalAiManager.DeleteModelCallback() {
@@ -559,7 +658,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                                     BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.error, error).show();
                             }
                         });
-                    }).show();
+                    }).create());
             return;
         }
 
@@ -634,6 +733,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     public void onFragmentDestroy() {
         settingsPageDestroyed = true;
         downloadUiGeneration++;
+        closeAiModal();
         super.onFragmentDestroy();
     }
 

@@ -36,7 +36,7 @@ assert not re.search(r'\.\s*seam\b', hub), 'stale removed palette token in dashb
 assert 'YumiorDashboardLayout.inlineHeader(' in hub
 assert 'YumiorDashboardLayout.releaseProgressWidth(' in hub
 assert 'StyleSpec.of(style)' in hub and 'owner.openStylePreview(style)' in hub
-assert 'paintTarget(button, () -> tokens.accent, YumiorStyle.CHOICE_RADIUS_DP)' in hub
+assert 'paintTarget(button, () -> styleTileSurface(selected), () -> tokens.accent, YumiorStyle.CHOICE_RADIUS_DP)' in hub
 assert 'class SeamView' not in decor
 assert 'headerSurface' in tokens and 'heroAccent' in tokens
 assert 'public static Drawable rounded(' in style

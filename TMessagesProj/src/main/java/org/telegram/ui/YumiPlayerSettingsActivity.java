@@ -55,29 +55,47 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
         // when the replacement reports the same frequencies and levels.
         equalizerView = null;
         updateList();
+        syncSleepTimerTick();
     };
     private final Runnable refreshBands = this::updateList;
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
+    private boolean timerTickPending;
     private final Runnable timerTick = new Runnable() {
         @Override public void run() {
-            if (!YumiPlayerController.isSleepTimerActive()) return;
+            timerTickPending = false;
+            if (isPaused() || isFinished) return;
+            // Refresh even on expiry so the final active label cannot linger.
             updateList();
-            timerHandler.postDelayed(this, 15_000L);
+            syncSleepTimerTick();
         }
     };
+
+    private void stopSleepTimerTick() {
+        timerHandler.removeCallbacks(timerTick);
+        timerTickPending = false;
+    }
+
+    private void syncSleepTimerTick() {
+        if (isPaused() || isFinished || !YumiPlayerController.isSleepTimerActive()) {
+            stopSleepTimerTick();
+        } else if (!timerTickPending) {
+            // Keep an already scheduled tick: unrelated controller events must
+            // not postpone the remaining-time update indefinitely.
+            timerTickPending = timerHandler.postDelayed(timerTick, 15_000L);
+        }
+    }
 
     @Override public void onResume() {
         super.onResume();
         equalizerView = null;
         YumiPlayerController.listen(refresh);
         updateList();
-        timerHandler.removeCallbacks(timerTick);
-        if (YumiPlayerController.isSleepTimerActive()) timerHandler.postDelayed(timerTick, 15_000L);
+        syncSleepTimerTick();
     }
 
     @Override public void onPause() {
         YumiPlayerController.unlisten(refresh);
-        timerHandler.removeCallbacks(timerTick);
+        stopSleepTimerTick();
         super.onPause();
     }
 
@@ -256,6 +274,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                         org.telegram.messenger.yumigram.YumiDiagnostics.Event.SLEEP_TIMER_CANCELLED);
             }
             updateList();
+            syncSleepTimerTick();
         });
         showDialog(builder.create());
     }
@@ -302,6 +321,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                     }
                     dialog.dismiss();
                     updateList();
+                    syncSleepTimerTick();
                 }).create();
         timerDialog.setDismissDialogByButtons(false);
         showDialog(timerDialog);
@@ -321,7 +341,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
 
     @Override
     public void onFragmentDestroy() {
-        timerHandler.removeCallbacks(timerTick);
+        stopSleepTimerTick();
         YumiPlayerController.unlisten(refresh);
         equalizerView = null;
         super.onFragmentDestroy();

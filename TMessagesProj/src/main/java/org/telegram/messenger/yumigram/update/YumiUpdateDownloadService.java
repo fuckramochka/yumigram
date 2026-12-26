@@ -24,8 +24,15 @@ public final class YumiUpdateDownloadService extends Service {
     private static final String START = "org.telegram.yumigram.update.START";
     private static final String PAUSE = "org.telegram.yumigram.update.PAUSE";
     private static final String CANCEL = "org.telegram.yumigram.update.CANCEL";
+    private static final String RESERVATION = "reservation";
+    private String jobReservation;
     private YumiUpdateManager.UpdateInfo update;
     private long downloadGeneration;
+    private int lastCommandStartId;
+    // A replacement reservation can precede delivery of its START intent.
+    // Retire callbacks from a previous job even if the new release has the
+    // same tag and digest. The durable reservation ID also scopes PendingIntents.
+    private static volatile long reservationGeneration;
     private long lastSampleAt, lastSampleBytes, bytesPerSecond;
 
     public static synchronized boolean start(Context context, YumiUpdateManager.UpdateInfo update) {
@@ -39,12 +46,10 @@ public final class YumiUpdateDownloadService extends Service {
         if (active != null && !sameUpdate(active, update)) return false;
         YumiUpdateManager.UpdateInfo paused = getPausedDownload(context);
         if (paused != null && !sameUpdate(paused, update)) return false;
-        persist(context, update, false);
-        Intent intent = new Intent(context, YumiUpdateDownloadService.class).setAction(START)
-                .putExtra("tag", update.tagName).putExtra("name", update.name)
-                .putExtra("changelog", update.changelog).putExtra("url", update.apkUrl)
-                .putExtra("size", update.apkSize).putExtra("sha256", update.sha256)
-                .putExtra("published", update.publishedAt);
+        ++reservationGeneration;
+        final String reservation = newReservation();
+        persist(context, update, reservation, false, false);
+        Intent intent = commandIntent(context, update, reservation, START);
         try {
             ContextCompat.startForegroundService(context, intent);
             return true;
@@ -52,22 +57,31 @@ public final class YumiUpdateDownloadService extends Service {
             // The OS may reject a background start after the UI already persisted
             // the job. Keep it explicitly resumable instead of leaving an orphaned
             // "active" state that is retried as a phantom foreground download.
-            persist(context, update, true);
+            persist(context, update, reservation, true, false);
             org.telegram.messenger.FileLog.e("Yumi update service could not start", error);
             return false;
         }
     }
 
     /** Cancels a release from the foreground screen and also clears paused state after process death. */
-    public static synchronized void cancel(Context context, YumiUpdateManager.UpdateInfo update) {
-        if (context == null || update == null) return;
-        if (YumiUpdateManager.isDownloading()) {
-            YumiUpdateManager.cancelDownload(update);
-            return;
+    public static synchronized boolean cancel(Context context, YumiUpdateManager.UpdateInfo update) {
+        if (context == null || !isValidUpdate(update)) return false;
+        YumiUpdateManager.UpdateInfo saved = restoreAny(context);
+        String reservation = reservationId(context);
+        // A stale button cannot retire another release's reservation or its
+        // shared notification. Orphaned matching partial files may still be
+        // cancelled as before, without claiming another job's notification.
+        if (isValidUpdate(saved) && !sameUpdate(saved, update)) return false;
+        boolean wasActive = YumiUpdateManager.isDownloading();
+        if (!YumiUpdateManager.cancelDownload(update)) return false;
+        if (sameUpdate(saved, update)) {
+            // Accepted active cancel must retire its durable reservation now;
+            // process recovery must not restart it while the worker unwinds.
+            // The active foreground notification is retired by completion.
+            clearIfMatches(context, update, reservation);
+            if (!wasActive) NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID);
         }
-        YumiUpdateManager.cancelDownload(update);
-        clearIfMatches(context, update);
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID);
+        return true;
     }
 
     /** True while an unpaused service job should be restored after process death. */
@@ -109,18 +123,19 @@ public final class YumiUpdateDownloadService extends Service {
         // services. Preserve resumable blocks and leave a clear paused state.
         synchronized (YumiUpdateDownloadService.class) {
             YumiUpdateManager.UpdateInfo active = update;
-            if (isValidUpdate(active) && sameUpdate(restoreAny(this), active)) {
+            if (sameReservation(this, active, jobReservation) && !YumiUpdateManager.isCancellationRequested()) {
                 java.io.File completedApk = YumiUpdateManager.getDownloadedApk(active);
                 if (completedApk != null) {
-                    clearIfMatches(this, active);
+                    clearIfMatches(this, active, jobReservation);
                     notifyState(getString(R.string.YumiUpdateInstallNow), 100, false, false);
                 } else {
                     // Persist the pause even if the timeout arrives after the
                     // reservation but before the download queue marks itself active.
                     // Otherwise START_STICKY can restore a phantom running job.
-                    YumiUpdateManager.pauseDownload(active);
-                    persist(this, active, true);
-                    notifyPausedState();
+                    if (!YumiUpdateManager.isDownloading() || YumiUpdateManager.pauseDownload(active)) {
+                        persist(this, active, jobReservation, true, false);
+                        notifyPausedState();
+                    }
                 }
             }
             org.telegram.messenger.FileLog.d("Yumi update download service reached its dataSync time limit");
@@ -130,80 +145,58 @@ public final class YumiUpdateDownloadService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        lastCommandStartId = startId;
         ensureChannel();
-        String action = intent == null ? null : intent.getAction();
-        if (intent == null) {
-            update = restoreActive(this);
-            if (update == null) {
-                stopSelf(startId);
-                return START_NOT_STICKY;
-            }
-            action = START;
-        }
-        if (PAUSE.equals(action)) {
-            if (!YumiUpdateManager.isDownloading()) {
-                YumiUpdateManager.UpdateInfo target = intent == null ? update : fromIntent(intent);
-                // Notification actions can outlive the job that created them.
-                // Do not let a stale pause action replace a newer persisted
-                // reservation after the original process has died.
-                if (isValidUpdate(target) && sameUpdate(restoreAny(this), target)) {
-                    update = target;
-                    persist(this, target, true);
-                    notifyPausedState();
-                }
-                stopForeground(false);
-                stopSelf(startId);
-                return START_NOT_STICKY;
-            }
-            YumiUpdateManager.UpdateInfo target = intent == null ? update : fromIntent(intent);
-            if (YumiUpdateManager.pauseDownload(target)) {
-                persist(this, target, true);
-                notifyState(getString(R.string.YumiUpdatePaused), 0, true, false);
-            }
-            return START_NOT_STICKY;
-        }
-        if (CANCEL.equals(action)) {
-            synchronized (YumiUpdateDownloadService.class) {
-                YumiUpdateManager.UpdateInfo target = intent == null ? update : fromIntent(intent);
+        synchronized (YumiUpdateDownloadService.class) {
+            String action = intent == null ? START : intent.getAction();
+            YumiUpdateManager.UpdateInfo target = intent == null ? restoreActive(this) : fromIntent(intent);
+            String supplied = intent == null ? reservationId(this) : intent.getStringExtra(RESERVATION);
+            // Old explicit notifications lack an immutable reservation ID. They
+            // must not retarget a newer job, even with the same tag/digest.
+            // Legacy saved jobs still resume via the screen or null START_STICKY.
+            if (intent == null ? !isValidUpdate(target)
+                    : !sameReservation(this, target, supplied)) return rejectCommand(startId, action);
+            if (PAUSE.equals(action)) {
+                if (java.util.Objects.equals(jobReservation, supplied)
+                        && YumiUpdateManager.isCancellationRequested()) return START_NOT_STICKY;
                 if (!YumiUpdateManager.isDownloading()) {
-                    boolean isSavedJob = sameUpdate(restoreAny(this), target);
-                    YumiUpdateManager.cancelDownload(target);
-                    clearIfMatches(this, target);
-                    if (isSavedJob && (update == null || sameUpdate(update, target))) {
+                    update = target;
+                    jobReservation = supplied;
+                    persist(this, target, supplied, true, false);
+                    notifyPausedState();
+                    stopForeground(false);
+                    stopSelf(startId);
+                    return START_NOT_STICKY;
+                }
+                if (java.util.Objects.equals(jobReservation, supplied) && YumiUpdateManager.pauseDownload(target)) {
+                    persist(this, target, supplied, true, false);
+                    notifyState(getString(R.string.YumiUpdatePaused), 0, true, false);
+                }
+                return START_NOT_STICKY;
+            }
+            if (CANCEL.equals(action)) {
+                if (!YumiUpdateManager.isDownloading()) {
+                    if (!YumiUpdateManager.cancelDownload(target)) return START_NOT_STICKY;
+                    clearIfMatches(this, target, supplied);
+                    if (update == null || java.util.Objects.equals(jobReservation, supplied)) {
                         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
                         stopForeground(true);
                         stopSelf(startId);
                     }
                     return START_NOT_STICKY;
                 }
-                YumiUpdateManager.cancelDownload(target);
-                clearIfMatches(this, target);
+                if (java.util.Objects.equals(jobReservation, supplied)
+                        && YumiUpdateManager.cancelDownload(target)) clearIfMatches(this, target, supplied);
                 return START_NOT_STICKY;
             }
-        }
-        if (!START.equals(action)) {
-            stopSelf(startId);
-            return START_NOT_STICKY;
-        }
-        // Serialize reservation validation with foreground starts/cancels. If
-        // cancellation lands between the durable-state check and setting the
-        // manager's in-memory active flag, the service could otherwise start a
-        // download after its saved job had already been removed.
-        synchronized (YumiUpdateDownloadService.class) {
-            // A duplicate start must not replace the identity carried by the active
-            // notification actions. The manager has one process-wide download slot.
+            if (!START.equals(action)) return rejectCommand(startId, action);
+            // A duplicate start must not replace identity carried by an
+            // active notification. Rotate the durable generation only when
+            // the actual attempt is accepted, including a resumed same asset.
             if (YumiUpdateManager.isDownloading()) return START_NOT_STICKY;
-            if (intent != null) update = fromIntent(intent);
-            if (!isValidUpdate(update)) {
-                stopSelf(startId);
-                return START_NOT_STICKY;
-            }
-            // The UI can cancel a queued start before Android dispatches it. Only
-            // begin work while this exact release still owns the durable reservation.
-            if (!sameUpdate(restoreAny(this), update)) {
-                stopSelf(startId);
-                return START_NOT_STICKY;
-            }
+            update = target;
+            jobReservation = newReservation();
+            final String activeReservationId = jobReservation;
             final YumiUpdateManager.UpdateInfo activeUpdate = update;
             // Speed samples belong to a single immutable asset. A service instance
             // can be reused for another release without being recreated.
@@ -211,7 +204,8 @@ public final class YumiUpdateDownloadService extends Service {
             lastSampleBytes = 0;
             bytesPerSecond = 0;
             final long activeGeneration = ++downloadGeneration;
-            persist(this, activeUpdate, false);
+            final long activeReservation = ++reservationGeneration;
+            persist(this, activeUpdate, activeReservationId, false, false);
             startForeground(NOTIFICATION_ID, notification(getString(R.string.YumiUpdateTransfer), 0, true, true).build());
 
             // The process can die after the manager verifies and renames the
@@ -219,7 +213,7 @@ public final class YumiUpdateDownloadService extends Service {
             // Reuse that verified final artifact instead of downloading it again.
             java.io.File completedApk = YumiUpdateManager.getDownloadedApk(activeUpdate);
             if (completedApk != null) {
-                clearIfMatches(this, activeUpdate);
+                clearIfMatches(this, activeUpdate, activeReservationId);
                 notifyState(getString(R.string.YumiUpdateInstallNow), 100, false, false);
                 stopForeground(false);
                 stopSelf(startId);
@@ -228,12 +222,13 @@ public final class YumiUpdateDownloadService extends Service {
 
             YumiUpdateManager.downloadApk(activeUpdate, new YumiUpdateManager.DownloadCallback() {
                 private boolean isCurrentJob() {
-                    return activeGeneration == downloadGeneration
+                    return activeGeneration == downloadGeneration && activeReservation == reservationGeneration
+                            && java.util.Objects.equals(jobReservation, activeReservationId)
                             && sameUpdate(YumiUpdateDownloadService.this.update, activeUpdate);
                 }
 
                 @Override public void onProgress(int percent, long bytes, long total) {
-                    if (!isCurrentJob() || !sameUpdate(restoreAny(YumiUpdateDownloadService.this), activeUpdate)) return;
+                    if (!isCurrentJob() || !sameReservation(YumiUpdateDownloadService.this, activeUpdate, activeReservationId)) return;
                     long now = android.os.SystemClock.elapsedRealtime();
                     if (lastSampleAt == 0 || now - lastSampleAt >= 1000) {
                         long elapsed = now - lastSampleAt;
@@ -254,73 +249,112 @@ public final class YumiUpdateDownloadService extends Service {
                     notifyState(detail, percent, true, true);
                 }
                 @Override public void onVerifying() {
-                    if (!isCurrentJob() || !sameUpdate(restoreAny(YumiUpdateDownloadService.this), activeUpdate)) return;
+                    if (!isCurrentJob() || !sameReservation(YumiUpdateDownloadService.this, activeUpdate, activeReservationId)) return;
                     notifyState(getString(R.string.YumiUpdateVerify), 100, true, false);
                 }
                 @Override public void onSuccess(java.io.File apk) {
-                    if (!isCurrentJob()) return;
-                    if (apk == null || !apk.isFile()
-                            || !sameUpdate(restoreAny(YumiUpdateDownloadService.this), activeUpdate)) {
-                        stopForeground(true);
+                    synchronized (YumiUpdateDownloadService.class) {
+                        if (!isCurrentJob()) return;
+                        if (apk == null || !apk.isFile()
+                                || !sameReservation(YumiUpdateDownloadService.this, activeUpdate, activeReservationId)) {
+                            stopForeground(true);
+                            stopSelf();
+                            return;
+                        }
+                        clearIfMatches(YumiUpdateDownloadService.this, activeUpdate, activeReservationId);
+                        notifyState(getString(R.string.YumiUpdateInstallNow), 100, false, false);
+                        stopForeground(false);
                         stopSelf();
-                        return;
                     }
-                    clearIfMatches(YumiUpdateDownloadService.this, activeUpdate);
-                    notifyState(getString(R.string.YumiUpdateInstallNow), 100, false, false);
-                    stopForeground(false);
-                    stopSelf();
                 }
                 @Override public void onError(String error) {
-                    if (!isCurrentJob()) return;
-                    if (!sameUpdate(restoreAny(YumiUpdateDownloadService.this), activeUpdate)) {
-                        stopForeground(true);
+                    synchronized (YumiUpdateDownloadService.class) {
+                        if (!isCurrentJob()) return;
+                        if (!sameReservation(YumiUpdateDownloadService.this, activeUpdate, activeReservationId)) {
+                            stopForeground(true);
+                            stopSelf();
+                            return;
+                        }
+                        persist(YumiUpdateDownloadService.this, activeUpdate, activeReservationId, true, true);
+                        YumiUpdateManager.DownloadSnapshot state = YumiUpdateManager.getDownloadSnapshot(activeUpdate);
+                        int progress = state.total > 0 ? (int) Math.min(100, state.bytes * 100 / state.total) : 0;
+                        notifyState(getString(R.string.YumiUpdateFailed), progress, false, false);
+                        stopForeground(false);
                         stopSelf();
-                        return;
                     }
-                    persist(YumiUpdateDownloadService.this, activeUpdate, true, true);
-                    YumiUpdateManager.DownloadSnapshot state = YumiUpdateManager.getDownloadSnapshot(activeUpdate);
-                    int progress = state.total > 0 ? (int) Math.min(100, state.bytes * 100 / state.total) : 0;
-                    notifyState(getString(R.string.YumiUpdateFailed), progress, false, false);
-                    stopForeground(false);
-                    stopSelf();
                 }
                 @Override public void onPaused() {
-                    if (!isCurrentJob()) return;
-                    if (!sameUpdate(restoreAny(YumiUpdateDownloadService.this), activeUpdate)) {
-                        stopForeground(true);
+                    synchronized (YumiUpdateDownloadService.class) {
+                        if (!isCurrentJob()) return;
+                        if (!sameReservation(YumiUpdateDownloadService.this, activeUpdate, activeReservationId)) {
+                            stopForeground(true);
+                            stopSelf();
+                            return;
+                        }
+                        persist(YumiUpdateDownloadService.this, activeUpdate, activeReservationId, true, false);
+                        notifyPausedState();
+                        stopForeground(false);
                         stopSelf();
-                        return;
                     }
-                    persist(YumiUpdateDownloadService.this, activeUpdate, true);
-                    notifyPausedState();
-                    stopForeground(false);
-                    stopSelf();
                 }
                 @Override public void onCancelled() {
-                    if (!isCurrentJob()) return;
-                    clearIfMatches(YumiUpdateDownloadService.this, activeUpdate);
-                    NotificationManagerCompat.from(YumiUpdateDownloadService.this).cancel(NOTIFICATION_ID);
-                    stopForeground(true);
-                    stopSelf();
+                    synchronized (YumiUpdateDownloadService.class) {
+                        if (!isCurrentJob()) return;
+                        YumiUpdateManager.UpdateInfo saved = restoreAny(YumiUpdateDownloadService.this);
+                        // Active notification cancellation may already have
+                        // cleared this reservation. Never stop a replacement.
+                        if (isValidUpdate(saved) && !sameReservation(YumiUpdateDownloadService.this, activeUpdate, activeReservationId)) return;
+                        clearIfMatches(YumiUpdateDownloadService.this, activeUpdate, activeReservationId);
+                        NotificationManagerCompat.from(YumiUpdateDownloadService.this).cancel(NOTIFICATION_ID);
+                        stopForeground(true);
+                        // CANCEL can have a later startId than the original
+                        // START. Stop only this service's latest delivered
+                        // command, never an undispatched replacement.
+                        stopSelf(lastCommandStartId);
+                    }
                 }
             });
             return START_STICKY;
         }
     }
 
-    private static void persist(Context context, YumiUpdateManager.UpdateInfo info, boolean paused) {
-        persist(context, info, paused, false);
+    private int rejectCommand(int startId, String action) {
+        // Never remove the foreground state of a replacement. An invalid
+        // foreground-service START must retire its own startId; the Android
+        // startId result refuses to stop if a newer command is already queued.
+        // A durable replacement remains intact even if no newer start exists.
+        // Stale notification commands leave a valid queued reservation alone.
+        if (!YumiUpdateManager.isDownloading() && (START.equals(action) || restoreActive(this) == null))
+            stopSelfResult(startId);
+        return START_NOT_STICKY;
     }
 
-    private static void persist(Context context, YumiUpdateManager.UpdateInfo info,
+    private static String newReservation() { return java.util.UUID.randomUUID().toString(); }
+
+    private static boolean validReservation(String id) {
+        return id != null && id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    }
+
+    private static String reservationId(Context context) {
+        if (context == null) return null;
+        String id = context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE).getString(RESERVATION, null);
+        return validReservation(id) ? id : null;
+    }
+
+    private static boolean sameReservation(Context context, YumiUpdateManager.UpdateInfo info, String id) {
+        return validReservation(id) && id.equals(reservationId(context)) && isValidUpdate(info)
+                && sameUpdate(restoreAny(context), info);
+    }
+
+    private static void persist(Context context, YumiUpdateManager.UpdateInfo info, String reservation,
                                 boolean paused, boolean failed) {
-        if (context == null || info == null) return;
+        if (context == null || info == null || !validReservation(reservation)) return;
         context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
                 .putString("tag", info.tagName).putString("name", info.name)
                 .putString("changelog", info.changelog).putString("url", info.apkUrl)
                 .putLong("size", info.apkSize).putString("sha256", info.sha256)
                 .putString("published", info.publishedAt).putBoolean("paused", paused)
-                .putBoolean("failed", failed).apply();
+                .putBoolean("failed", failed).putString(RESERVATION, reservation).apply();
     }
 
     private static YumiUpdateManager.UpdateInfo restoreActive(Context context) {
@@ -332,10 +366,11 @@ public final class YumiUpdateDownloadService extends Service {
         return isValidUpdate(info) ? info : null;
     }
 
-    private static void clearIfMatches(Context context, YumiUpdateManager.UpdateInfo expected) {
+    private static void clearIfMatches(Context context, YumiUpdateManager.UpdateInfo expected, String reservation) {
         if (context == null || expected == null) return;
         YumiUpdateManager.UpdateInfo saved = restoreAny(context);
-        if (sameUpdate(saved, expected)) context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit().clear().apply();
+        if (sameUpdate(saved, expected) && java.util.Objects.equals(reservationId(context), reservation))
+            context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit().clear().apply();
     }
 
     private static YumiUpdateManager.UpdateInfo restoreAny(Context context) {
@@ -385,10 +420,10 @@ public final class YumiUpdateDownloadService extends Service {
                 .setOnlyAlertOnce(true)
                 .setOngoing(ongoing)
                 .setProgress(100, progress, progress == 0 && ongoing && !allowPause);
-        if (ongoing && allowPause) {
+        if (ongoing && allowPause && validReservation(jobReservation)) {
             builder.addAction(0, getString(R.string.YumiUpdatePauseDownload), command(PAUSE));
             builder.addAction(0, getString(R.string.YumiUpdateCancelDownload), command(CANCEL));
-        } else if (!ongoing && update != null && (text.equals(getString(R.string.YumiUpdatePaused))
+        } else if (!ongoing && update != null && validReservation(jobReservation) && (text.equals(getString(R.string.YumiUpdatePaused))
                 || text.equals(getString(R.string.YumiUpdateFailed)))) {
             builder.addAction(0, getString(R.string.YumiUpdateResumeDownload), startIntent());
             builder.addAction(0, getString(R.string.YumiUpdateCancelDownload), command(CANCEL));
@@ -396,27 +431,26 @@ public final class YumiUpdateDownloadService extends Service {
         return builder;
     }
 
-    private PendingIntent command(String action) {
-        Intent intent = new Intent(this, YumiUpdateDownloadService.class).setAction(action);
-        if (update != null) intent.putExtras(extras());
-        return PendingIntent.getService(this, action.hashCode(), intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+    private static Intent commandIntent(Context context, YumiUpdateManager.UpdateInfo target,
+                                        String reservation, String action) {
+        return new Intent(context, YumiUpdateDownloadService.class).setAction(action)
+                // PendingIntent identity does not include extras. A unique data
+                // URI prevents a later notification from retargeting an older one.
+                .setData(android.net.Uri.parse("yumigram-update://reservation/" + reservation))
+                .putExtra("tag", target.tagName).putExtra("name", target.name)
+                .putExtra("changelog", target.changelog).putExtra("url", target.apkUrl)
+                .putExtra("size", target.apkSize).putExtra("sha256", target.sha256)
+                .putExtra("published", target.publishedAt).putExtra(RESERVATION, reservation);
     }
 
-    private android.os.Bundle extras() {
-        android.os.Bundle bundle = new android.os.Bundle();
-        bundle.putString("tag", update.tagName); bundle.putString("name", update.name);
-        bundle.putString("changelog", update.changelog); bundle.putString("url", update.apkUrl);
-        bundle.putLong("size", update.apkSize); bundle.putString("sha256", update.sha256);
-        bundle.putString("published", update.publishedAt);
-        return bundle;
+    private PendingIntent command(String action) {
+        Intent intent = commandIntent(this, update, jobReservation, action);
+        return PendingIntent.getService(this, action.hashCode(), intent,
+                Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
     }
 
     private PendingIntent startIntent() {
-        Intent intent = new Intent(this, YumiUpdateDownloadService.class).setAction(START);
-        if (update != null) intent.putExtras(extras());
-        return PendingIntent.getService(this, START.hashCode(), intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+        return command(START);
     }
 
     private void notifyState(String text, int progress, boolean ongoing, boolean allowPause) {

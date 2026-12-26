@@ -31,7 +31,7 @@ t3_dispatch = {
  ('YumiInterfaceSettingsActivity', 'protected void onClick('): '157f2d2dd53726b4dd88b3592488a97e5d8895bed9c99acf77762333d5103323',
  ('YumiInterfaceSettingsActivity', 'protected boolean onLongClick('): '3a2053a222de1cf074b1768e6c6ab5c216c4f4fc970b806571e22fe375eeef7d',
  ('YumiPlayerSettingsActivity', 'protected void onClick('): '6140f76de8d0cb8e761d46d7cf572a07127a357216d9667a0678606e7742180e',
- ('YumiAiSettingsActivity', 'protected void onClick('): '87ffbe7e92f6ca54986aea8d922bd1825d34764a8e78d59e7881a42eb877a331',
+ ('YumiAiSettingsActivity', 'protected void onClick('): '8d60e66a7edb32577e37efee2345fb68c770593fced972ddd27f1e0130542f82',  # T13 scoped modal retirement
  ('YumiMusicFavoritesActivity', 'protected boolean onLongClick('): '581f9c2a4779d7e9a1e78377530fbe4ab7c5e355c434d2055c43032cfe29b59a',
  ('YumiDiagnosticsActivity', 'protected void onClick('): '682f2407791a86d51d833d146e8651fe2d7f18f7a5be61f3ef2156612560181f',
 }
@@ -49,14 +49,17 @@ t4_config_tokens = {
 }
 # T10: reviewed sequential native import/preset confirmation, no changed actions.
 t10_dispatch = {
- ('YumiUpdateActivity','protected void onClick('): '697315106090013d751b3761712dec2814f530d9a57a9b902698fe2eff953b75', # T11 owner-bound async routes
+ ('YumiUpdateActivity','protected void onClick('): '7b888fe413a0a304fd6e1659eb0c3a0a0e5102bbe57d8c65875f88303ceb475e', # T13 immutable displayed update action tickets, same async read/installer
  ('YumiPlayerSettingsActivity','protected void onClick('): 'db195be29e941b0c7e80cffd2fa498233dfa3b6514d305ec4b02b723d98c596f',
  ('YumiMusicFavoritesActivity','protected void onClick('): '7142e7088d8b79450293e846138e74f3f08b4135546f19be3c692edcb166e26d',
  ('YumiMusicFavoritesActivity','protected boolean onLongClick('): 'd1fec1bb590c445f9a0474cb984c34e1e90da94177805c7de7f55edd68b3de8d',
- ('YumiInterfaceSettingsActivity','protected boolean onLongClick('): 'c9fc7a0995ab5058025b681ff7cee51813fbdced50af2580eda3320f7f4c6fed',
+ ('YumiInterfaceSettingsActivity','protected void onClick('): 'b70c8e7d963410eacba0830ea3d6d81879ad0e9b0d1334817eb2306deb2064c8', # T13 scoped reset guard
+ ('YumiInterfaceSettingsActivity','protected boolean onLongClick('): 'e19d059ec048d38e9585cb074404309e801b7269035a517bbe50bc1594bf0169', # T13 managed long-press forms
 }
 t10_token_hashes = {
+ 'YumiInterfaceSettingsActivity':'63f53af590a913508f159249131f17684bfce2ca2ee1b7d918e5e323b6ca6617', # T13 exact: reset and preview owner style reads; setter sequence unchanged
  'YumiAiSettingsActivity':'3c3f9720d353a0122e406d32b55b6ca8b78f0de1b07737bf71ab00de2a1f884c',
+ 'YumiPlayerSettingsActivity':'b8b31f416ed6a3cf2f898691c5d5ca92fa265f05bb4d2e28176e38d36afe764b', # T13 consolidates one duplicate isSleepTimerActive read into the lifecycle scheduler; setters unchanged
 }
 pages=['YumiInterfaceSettingsActivity','YumiPlayerSettingsActivity','YumiAiSettingsActivity','YumiUpdateActivity','YumiMusicFavoritesActivity','YumiDiagnosticsActivity']
 for p in pages:

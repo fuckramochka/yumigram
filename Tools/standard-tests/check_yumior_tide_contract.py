@@ -390,6 +390,13 @@ for rel,expected in CONTRACT["hashes"].items():
         if patch_adapter in raw:
             check(raw.count(patch_adapter) == 1, "T8 local patch adapter unique")
             raw = raw.replace(patch_adapter, b"", 1)
+    # T13 reviewed precise cancellation acceptance/owner guards; the T8
+    # same-signer adapter still strips exactly once above. All other protected
+    # runtime and persistence bytes remain pinned to O19.
+    if rel.endswith("/YumiUpdateDownloadService.java"):
+        expected = "3d7033c89b52139b606856477086a265a0f54e0969c41218e9081a5b5fe01482"
+    if rel.endswith("/YumiUpdateManager.java"):
+        expected = "410a42a18e46888ae5dbd5236153cb1b6c4a4229d8ed3fc9070c2a38e0aad406"
     check(path.is_file() and digest(raw)==expected,"Protected O19 persistence/runtime/ABI: "+rel)
 # T3 scoped dialog visual-only alternatives, reviewed against exact O19 bodies and
 # patch SHA 41a5c669d380d1744bc4cc9ca3858e28720e1eb343c0cc5d3d049c64e76b5db0.
@@ -432,9 +439,9 @@ has_t4_groups = "private void appendTideChoice(" in (ROOT/"TMessagesProj/src/mai
 # and model regression fixtures exercise these exact changed paths. Other hashes stay pinned.
 T10_REVIEWED_METHOD_HASHES = {
     ('YumiSettingsActivity.java', 'onLongClick'): ['dc6728d3fff3b0da5f6ae114173a2f16f7eaf3ee0f1e26a83ec024844811d729'],  # Pin toggle once + non-modal feedback
-    ('YumiInterfaceSettingsActivity.java', 'onLongClick'): ['4408ba62fd295b7b7cb157abf89391f241351ce733b2b8d19f5d6579311a3526'],  # Sequential native confirmation
+    ('YumiInterfaceSettingsActivity.java', 'onLongClick'): ['5c352392d202b6a4acef2f01141948555f16319051049cdadb87b9e3f858eb9f'],  # T13 attached page/account owner, fresh folder list, dismiss before transition
     ('YumiPlayerSettingsActivity.java', 'startSleepTimer'): ['da2346135de104caddd0317d63af58426ea6609a42d8fe0a2f5970484d841df0'],  # Inline validated timer form
-    ('YumiPlayerSettingsActivity.java', 'onFragmentDestroy'): ['ea12975b865330483f3becde28b4b019c435741a95d9972b99597c5b27d6987c'],  # Cached control lifecycle
+    ('YumiPlayerSettingsActivity.java', 'onFragmentDestroy'): ['f1928392d168e9ba4a32392fcc73800442aca6df6ec5ed38db12f93aac55bd64'],  # Retire timer and cached control lifecycle
     ('YumiAiSettingsActivity.java', 'startLocalModelDownload'): ['14d5f042098bfd77d9724bd88367147da98369fd4a11f0c1aa4148f935837147', '0ac3ddda3e3fc2eba98e27c18f6323e0ce79b713e60a007b9413891b97f6c2c0'],  # Truthful preparation/owner state
     ('YumiUpdateActivity.java', 'syncDownloadState'): ['c217154a9ccb9f81fe8f545a53e87483a4b12f0d328667b9d5131b42474edd2c'],  # Measured progress formatting only
     ('YumiUpdateActivity.java', 'downloadDeveloperArtifact'): ['8e3f79a1222652854644992569f8dc2d1150bb5a9027c0850236d2dbfef13fc7'],  # Measured progress formatting only
@@ -452,6 +459,13 @@ T11_REVIEWED_METHOD_HASHES = {
     ('YumiUpdateActivity.java', 'checkForStableUpdate'): ['989fc38d3c7188d21fe0c38b6df8f64863ad66ed9bc21b417e55e186f1a9e431'],  # Invalidate prior asset generation
     ('YumiUpdateActivity.java', 'onFragmentDestroy'): ['f3459a549435e8b7a1abc80205da9c51e0ab22b15337d5d818fd3ce123918d79'],  # Retire metadata request after destruction
 }
+# T13: native AI confirmation is bound to the attached owner and retired
+# before the same existing deletion action; destruction closes owned modal.
+T13_REVIEWED_METHOD_HASHES = {
+    ('YumiInterfaceSettingsActivity.java', 'onFragmentDestroy'): ['8c44cf0ed689a662e2eb0c895b568581a242a563ca5a7bc277445a30f8409c9f'],  # Invalidate pending Studio selection before original cleanup
+    ('YumiAiSettingsActivity.java', 'startLocalModelDownload'): ['14d5f042098bfd77d9724bd88367147da98369fd4a11f0c1aa4148f935837147', '3b8f2a12dce6237d70e3be9f714ce4d91b2cf778eba51ab23a92284269de54fe'],
+    ('YumiAiSettingsActivity.java', 'onFragmentDestroy'): ['9096255071a6ee613093ad7c9470fd3a1afb29f1adeb527fb448ccca3a651156'],
+}
 for rel,expected in CONTRACT["methods"].items():
     src=(ROOT/rel).read_text()
     for name,hashes in expected.items():
@@ -462,6 +476,7 @@ for rel,expected in CONTRACT["methods"].items():
         if has_t4_groups and key==("YumiSettingsActivity.java","pageForSearch"): expected_hashes=T4_AI_ROUTE_HASHES
         expected_hashes = T10_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         expected_hashes = T11_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
+        expected_hashes = T13_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         check(actual==expected_hashes,"Protected action/lifecycle method: "+key[0]+"."+name)
 for rel,expected in CONTRACT["ids"].items():
     src=(ROOT/rel).read_text()

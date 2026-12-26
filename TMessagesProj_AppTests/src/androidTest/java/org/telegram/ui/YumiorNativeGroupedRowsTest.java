@@ -84,6 +84,129 @@ public class YumiorNativeGroupedRowsTest {
         }
     }
 
+    @Test
+    public void explicitFlatNativeRowAccessibilityKeepsItsBoundStateDescription() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context target = isolatedContext(instrumentation);
+        try (AttachedInterfaceTestHost host = AttachedInterfaceTestHost.launch(instrumentation)) {
+            FutureTask<Void> run = new FutureTask<>(() -> {
+                Context context = configured(target, 1f);
+                List<Object> rows = new ArrayList<>();
+                List<Integer> clicks = new ArrayList<>();
+                Object approved = item(context, 0, 71, "Track", "Author", false, true);
+                Object excluded = item(context, 0, 72, "Unapproved", null, false, true);
+                Class<?> callback = context.getClassLoader().loadClass("org.telegram.messenger.Utilities$Callback");
+                Object description = Proxy.newProxyInstance(context.getClassLoader(), new Class[]{callback}, (proxy, method, args) -> {
+                    if (method.getName().equals("run") && android.os.Build.VERSION.SDK_INT >= 30)
+                        ((View) args[0]).setStateDescription("Paused");
+                    return null;
+                });
+                call(approved, "onBind", new Class[]{callback}, description);
+                call(excluded, "onBind", new Class[]{callback}, description);
+                rows.add(approved);
+                rows.add(excluded);
+                ViewGroup list = newList(context, rows, clicks);
+                Object adapter = list.getClass().getField("adapter").get(list);
+                call(adapter, "setYumiTideNativeActionIds", new Class[]{int[].class}, new int[]{71});
+                host.attach(list);
+                layoutList(context, list);
+                View row = list.getChildAt(0), other = list.getChildAt(1);
+                assertFalse((Boolean) call(row.getBackground(), "isGrouped", new Class[0]));
+                assertFalse((Boolean) call(other.getBackground(), "isGrouped", new Class[0]));
+                if (android.os.Build.VERSION.SDK_INT >= 30) assertEquals("Paused", row.getStateDescription().toString());
+                assertTrue(row.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null));
+                assertFalse(other.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null));
+                assertEquals(List.of(71), clicks);
+                Object holder = call(list, "findViewHolderForAdapterPosition", new Class[]{int.class}, 0);
+                call(approved, "setEnabled", new Class[]{boolean.class}, false);
+                bind(context, adapter, holder, 0);
+                AccessibilityNodeInfo disabled = row.createAccessibilityNodeInfo();
+                try {
+                    assertFalse(disabled.isEnabled());
+                    assertFalse(disabled.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK));
+                } finally {
+                    disabled.recycle();
+                }
+                assertFalse(row.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null));
+                assertEquals(List.of(71), clicks);
+                return null;
+            });
+            instrumentation.runOnMainSync(run);
+            run.get();
+        }
+    }
+
+    @Test
+    public void delayedTouchDoesNotInvokeReplacementAtSamePosition() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context target = isolatedContext(instrumentation);
+        try (AttachedInterfaceTestHost host = AttachedInterfaceTestHost.launch(instrumentation)) {
+            // Keep test data and the same real holder across main-loop phases.
+            List<Integer> clicks = new ArrayList<>();
+            ViewGroup[] list = {null};
+            Object[] adapter = {null}, holder = {null}, bound = {null};
+            FutureTask<Void> first = new FutureTask<>(() -> {
+                Context context = configured(target, 1f);
+                bound[0] = item(context, 0, 81, "Action A", null, false, true);
+                List<Object> rows = new ArrayList<>();
+                rows.add(bound[0]);
+                list[0] = newList(context, rows, clicks);
+                adapter[0] = list[0].getClass().getField("adapter").get(list[0]);
+                host.attach(list[0]);
+                layoutList(context, list[0]);
+                holder[0] = call(list[0], "findViewHolderForAdapterPosition", new Class[]{int.class}, 0);
+                assertNotNull(holder[0]);
+                call(list[0], "setInstantClick", new Class[]{boolean.class}, false);
+                long now = SystemClock.uptimeMillis();
+                tap(list[0], list[0].getChildAt(0), MotionEvent.ACTION_DOWN, now);
+                tap(list[0], list[0].getChildAt(0), MotionEvent.ACTION_UP, now);
+                // Change the real bound item at the same live adapter position before
+                // the delayed press callback executes. The original holder remains.
+                call(bound[0], "setId", new Class[]{int.class}, 82);
+                bound[0].getClass().getField("text").set(bound[0], "Action B");
+                bind(context, adapter[0], holder[0], 0);
+                assertSame(holder[0], call(list[0], "findViewHolderForAdapterPosition", new Class[]{int.class}, 0));
+                return null;
+            });
+            instrumentation.runOnMainSync(first);
+            first.get();
+            SystemClock.sleep(android.view.ViewConfiguration.getPressedStateDuration() + 100);
+            instrumentation.waitForIdleSync();
+            assertTrue("stale A press must never activate B", clicks.isEmpty());
+
+            FutureTask<Void> second = new FutureTask<>(() -> {
+                View row = list[0].getChildAt(0);
+                long now = SystemClock.uptimeMillis();
+                tap(list[0], row, MotionEvent.ACTION_DOWN, now);
+                tap(list[0], row, MotionEvent.ACTION_UP, now);
+                return null;
+            });
+            instrumentation.runOnMainSync(second);
+            second.get();
+            SystemClock.sleep(android.view.ViewConfiguration.getPressedStateDuration() + 100);
+            instrumentation.waitForIdleSync();
+            assertEquals("fresh touch still follows the identical native path", List.of(82), clicks);
+        }
+    }
+
+    private static void layoutList(Context context, ViewGroup list) {
+        list.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        int width = dp(context, 320), height = dp(context, 400);
+        list.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        list.layout(0, 0, width, height);
+    }
+
+    private static void tap(ViewGroup list, View row, int action, long down) {
+        MotionEvent event = MotionEvent.obtain(down, down + (action == MotionEvent.ACTION_UP ? 10 : 0), action,
+                list.getWidth() / 2f, (row.getTop() + row.getBottom()) / 2f, 0);
+        try {
+            list.dispatchTouchEvent(event);
+        } finally {
+            event.recycle();
+        }
+    }
+
     private static Context isolatedContext(Instrumentation instrumentation) {
         Context target = instrumentation.getTargetContext();
         assertEquals("Never run on an authenticated installation", "me.yumigram.app.web.pickerqa", target.getPackageName());

@@ -38,6 +38,10 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
 
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
+        // Native view rebuilds replace the closed search field. Clear its
+        // transient query before adapter fill; preserve the owner's tracks
+        // and the existing reorder-mode preference.
+        query = "";
         if (!ownerBound) {
             owner = currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
                     ? UserConfig.getInstance(currentAccount).getClientUserId() : 0;
@@ -48,12 +52,14 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
             listView.adapter.setYumiTideControlsEnabled(true);
             listView.adapter.setYumiTideGroupedRowsEnabled(true);
             listView.adapter.setYumiTideNavigationIds(TRACK);
+            listView.adapter.setYumiTideNativeActionIds(TRACK);
         }
         listView.setSections();
         YumiorPageDecoration.flatten(listView);
+        final View searchHost = fragmentView;
         reorderAction = simpleActionBar.createMenu().addItem(1, R.drawable.list_reorder, resourceProvider);
         reorderAction.setOnClickListener(v -> {
-            if (!ownerCurrent() || !query.isEmpty() || tracks.size() < 2) return;
+            if (searchHost != fragmentView || isFinished || !ownerCurrent() || !query.isEmpty() || tracks.size() < 2) return;
             reorderMode = !reorderMode;
             updateReorderAction();
             refresh();
@@ -62,9 +68,18 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
         simpleActionBar.createMenu().addItem(0, R.drawable.outline_header_search, resourceProvider)
                 .setIsSearchField(true).setActionBarMenuItemSearchListener(
                         new org.telegram.ui.ActionBar.ActionBarMenuItem.ActionBarMenuItemSearchListener() {
-                            @Override public void onSearchCollapse() { query = ""; updateReorderAction(); refresh(); }
+                            @Override public void onSearchCollapse() {
+                                if (searchHost != fragmentView || isFinished || !ownerCurrent() || query.isEmpty()) return;
+                                query = "";
+                                updateReorderAction();
+                                refresh();
+                            }
                             @Override public void onTextChanged(android.widget.EditText input) {
-                                query = input.getText().toString().trim().toLowerCase(Locale.ROOT);
+                                if (searchHost != fragmentView || isFinished || !ownerCurrent() || simpleActionBar == null
+                                        || !simpleActionBar.isSearchFieldVisible() || simpleActionBar.getSearchField() != input) return;
+                                String next = input.getText().toString().trim().toLowerCase(Locale.ROOT);
+                                if (query.equals(next)) return;
+                                query = next;
                                 updateReorderAction();
                                 refresh();
                             }

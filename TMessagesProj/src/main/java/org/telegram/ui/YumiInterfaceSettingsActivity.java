@@ -112,6 +112,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     private final InterfaceStyleSelection styleSelection = new InterfaceStyleSelection();
     private HorizontalScrollView previewCarousel;
+    private long previewStudioEpoch;
     private int previewScrollFromStart;
     private InterfaceStyle keyboardFocusAfterStage;
     private final String searchQuery;
@@ -478,7 +479,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         summary.setFocusable(true);
         YumiorTokens t = YumiorTokens.resolve(getResourceProvider());
         org.telegram.ui.ActionBar.ThemeBind.backgroundColor(summary, Theme.key_windowBackgroundWhite, tideDialogProvider());
-        summary.setForeground(YumiorStyle.ripple(0x00000000, t.ink, 14));
+        summary.setForeground(YumiorStyle.outlineFeedback(t.rowSurface, t.ink, YumiorStyle.CHOICE_RADIUS_DP));
         final long generation = tideChoiceGeneration;
         final int account = currentAccount;
         final long owner = UserConfig.getInstance(account).getClientUserId();
@@ -676,7 +677,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             name.setText(styleTitle(style));
             name.setTextSize(14 * previewTextScale);
             name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-            name.setTextColor(text);
+            name.setTextColor(PickerStateColors.withContrast(text, text, cardFill, 4.5));
             card.addView(name, LayoutHelper.createLinear(-1, -2));
             LinearLayout previewMeta = new LinearLayout(context);
             previewMeta.setOrientation(LinearLayout.HORIZONTAL);
@@ -852,6 +853,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     }
 
     private void showVariantPreviewStudio(Context context, InterfaceStyle style, View origin) {
+        AppearanceDialogOwner modal = new AppearanceDialogOwner(context);
+        if (!modal.current() || isPaused() || origin == null || !origin.isAttachedToWindow()) return;
+        final long epoch = ++previewStudioEpoch;
+        final InterfaceStyle openingStyle = UiStyleManager.getCurrent();
         boolean returnKeyboardFocus = PickerKeyboardFocus.shouldReturnTo(origin);
         StudioContent studio = createStudioContent(context, style);
         BottomSheet.Builder builder = new BottomSheet.Builder(context, false, getResourceProvider())
@@ -861,20 +866,28 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         builder.setUseFullWidth(true);
         builder.setUseFullscreen(true);
         BottomSheet sheet = builder.create();
+        // Only Select creates a pending result. The real native window-dismiss
+        // callback (not BottomSheet's early onHide Runnable) consumes it once.
+        final boolean[] selection = {false};
+        final boolean[] restoreFocus = {false};
         studio.cancel().setOnClickListener(v -> sheet.dismiss());
         studio.select().setOnClickListener(v -> {
+            if (selection[0] || sheet.isDismissed() || !sheet.isShowing()
+                    || !modal.current() || isPaused() || epoch != previewStudioEpoch
+                    || UiStyleManager.getCurrent() != openingStyle) return;
             if (!studio.previewingActive()) {
-                if (returnKeyboardFocus && !v.isInTouchMode()) {
-                    // Wait for the dialog window to go away, not merely for its hide animation
-                    // to start. Cancel/Back never registers this callback.
-                    sheet.setOnDismissListener(dialog -> stageStyle(style, true));
-                } else {
-                    stageStyle(style);
-                }
+                selection[0] = true;
+                restoreFocus[0] = returnKeyboardFocus && !v.isInTouchMode();
             }
             sheet.dismiss();
         });
-        sheet.show();
+        showDialog(sheet, dismissed -> {
+            boolean chosen = selection[0];
+            selection[0] = false;
+            if (dismissed != sheet || !chosen || sheet.isShowing() || !modal.current()
+                    || isPaused() || epoch != previewStudioEpoch || UiStyleManager.getCurrent() != openingStyle) return;
+            stageStyle(style, restoreFocus[0]);
+        });
     }
 
     private record StudioContent(LinearLayout root, TextView cancel, TextView select, boolean previewingActive) {}
@@ -1976,21 +1989,27 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             case ID_IMPORT_PROFILE:
                 showImportProfileDialog();
                 break;
-            case ID_RESET_PROFILE:
-                new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideDialogProvider())
+            case ID_RESET_PROFILE: {
+                Context context = getParentActivity();
+                AppearanceDialogOwner modal = new AppearanceDialogOwner(context);
+                if (!modal.current()) break;
+                InterfaceStyle resetStyle = UiStyleManager.getCurrent();
+                modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                         .setTitle(YumiLocale.getString(R.string.YumiResetInterfaceProfile))
                         .setMessage(YumiLocale.getString(R.string.YumiResetInterfaceProfileConfirm))
                         .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                         .setPositiveButton(YumiLocale.getString(R.string.Reset), (dialog, which) -> {
+                            if (!modal.accepts(dialog) || UiStyleManager.getCurrent() != resetStyle) return;
                             UiVariantProfile before = UiStyleManager.profile();
-                            UiVariantProfile defaults = UiVariantProfile.defaults(UiStyleManager.getCurrent());
+                            UiVariantProfile defaults = UiVariantProfile.defaults(resetStyle);
                             if (!before.toJson().equals(defaults.toJson())) recordProfileChange(R.string.YumiStyleTitle,
                                     R.string.YumiCustom, R.string.Default);
                             YumiConfig.setUiVariantProfile(defaults);
                             UiStyleManager.applyProfileChanges();
                             updateList();
-                        }).show();
+                        }));
                 break;
+            }
             case ID_PROFILE_HEADER_DEFAULT:
             case ID_PROFILE_HEADER_COMPACT:
             case ID_PROFILE_HEADER_IDENTITY:
@@ -2041,7 +2060,16 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     }
 
     @Override
+    public void onPause() {
+        // BaseFragment dismisses visible dialogs here. Retire a staged preview
+        // receipt even if the animation completes after a rapid resume.
+        previewStudioEpoch++;
+        super.onPause();
+    }
+
+    @Override
     public void onFragmentDestroy() {
+        previewStudioEpoch++;
         styleSelection.discard();
         previewCarousel = null;
         keyboardFocusAfterStage = null;
@@ -2051,14 +2079,18 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        Context context = getParentActivity();
+        AppearanceDialogOwner modal = new AppearanceDialogOwner(context);
+        if (!modal.current() || view == null || !view.isAttachedToWindow()) return false;
         if (item.id >= ID_PRESET_BASE && item.object instanceof UiStylePreset) {
             UiStylePreset preset = (UiStylePreset) item.object;
-            new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideDialogProvider())
+            modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                     .setTitle(preset.name)
                     .setItems(new CharSequence[] {
                             YumiLocale.getString(R.string.YumiRenameInterfacePreset),
                             YumiLocale.getString(R.string.Delete)
                     }, (dialog, which) -> {
+                        if (!modal.accepts(dialog)) return;
                         if (dialog.isDismissed() || isFinished || getParentActivity() == null) return;
                         // Native AlertDialog invokes this callback before its automatic
                         // dismiss. The next form/confirmation must not overlap it.
@@ -2066,16 +2098,17 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                         if (which == 0) {
                             showRenamePresetDialog(preset);
                         } else if (which == 1) {
-                            new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideDialogProvider())
+                            modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                                     .setTitle(YumiLocale.getString(R.string.Delete))
                                     .setMessage(YumiLocale.getString(R.string.YumiDeleteInterfacePresetConfirm))
                                     .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                                     .setPositiveButton(YumiLocale.getString(R.string.Delete), (deleteDialog, deleteWhich) -> {
+                                        if (!modal.accepts(deleteDialog)) return;
                                         YumiConfig.deleteUiStylePreset(preset.id);
                                         updateList();
-                                    }).show();
+                                    }));
                         }
-                    }).show();
+                    }));
             return true;
         }
         if (item.id >= ID_YUMI_SPACE_BASE && item.id < ID_YUMI_SPACE_VISIBLE_BASE
@@ -2098,9 +2131,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 options.add(YumiLocale.getString(R.string.YumiSpaceMoveLater));
                 actions.add(1);
             }
-            new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideDialogProvider())
+            modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                     .setTitle(YumiLocale.formatString("YumiSpaceOptionsTitle", R.string.YumiSpaceOptionsTitle, filter.name))
                     .setItems(options.toArray(new CharSequence[0]), (dialog, which) -> {
+                        if (!modal.accepts(dialog)) return;
                         if (!canEditSpace(filter.id) || which < 0 || which >= actions.size()) return;
                         int action = actions.get(which);
                         if (action == 0) {
@@ -2108,20 +2142,26 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                             dialog.dismiss();
                             showYumiSpaceNameDialog(filter);
                         } else if (canEditSpace(filter.id)) {
+                            // A server sync may have replaced/reordered the
+                            // filter array while the options dialog was open.
+                            ArrayList<MessagesController.DialogFilter> currentFilters =
+                                    MessagesController.getInstance(currentAccount).getDialogFilters();
+                            if (!org.telegram.messenger.yumigram.style.YumiSpaceOrder.canMove(
+                                    currentAccount, filter.id, action, currentFilters)) return;
                             java.util.List<Integer> before = org.telegram.messenger.yumigram.style.YumiSpaceOrder
-                                    .orderedCustomIds(currentAccount, filters);
+                                    .orderedCustomIds(currentAccount, currentFilters);
                             if (org.telegram.messenger.yumigram.style.YumiSpaceOrder.move(
-                                    currentAccount, filter.id, action, filters)) {
+                                    currentAccount, filter.id, action, currentFilters)) {
                                 java.util.List<Integer> after = org.telegram.messenger.yumigram.style.YumiSpaceOrder
-                                        .orderedCustomIds(currentAccount, filters);
+                                        .orderedCustomIds(currentAccount, currentFilters);
                                 org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
-                                        R.string.YumiSpacesTitle, describeSpaceOrder(before, filters),
-                                        describeSpaceOrder(after, filters));
+                                        R.string.YumiSpacesTitle, describeSpaceOrder(before, currentFilters),
+                                        describeSpaceOrder(after, currentFilters));
                                 updateList();
                                 refreshYumiSpaces();
                             }
                         }
-                    }).show();
+                    }));
             return true;
         }
         return false;
@@ -2201,9 +2241,39 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         }
     }
 
+    /** Dialog callbacks belong to this attached page and account, not to a
+     * stale activity window or a replacement settings view. */
+    private final class AppearanceDialogOwner {
+        private final Context context;
+        private final View page = fragmentView;
+        private final int account = currentAccount;
+        private final long owner = UserConfig.getInstance(account).getClientUserId();
+
+        AppearanceDialogOwner(Context context) {
+            this.context = context;
+        }
+
+        boolean current() {
+            return context != null && !isFinished && getParentActivity() == context
+                    && page != null && fragmentView == page && page.isAttachedToWindow()
+                    && currentAccount == account && UserConfig.selectedAccount == account
+                    && UserConfig.getInstance(account).getClientUserId() == owner;
+        }
+
+        boolean accepts(org.telegram.ui.ActionBar.AlertDialog dialog) {
+            return current() && dialog != null && !dialog.isDismissed() && dialog.isShowing();
+        }
+
+        void show(org.telegram.ui.ActionBar.AlertDialog.Builder builder) {
+            if (current()) showDialog(builder.create());
+        }
+    }
+
     private void showImportProfileDialog() {
         Context context = getParentActivity();
         if (context == null) return;
+        AppearanceDialogOwner modal = new AppearanceDialogOwner(context);
+        if (!modal.current()) return;
         EditText input = new EditText(context);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setMinLines(3);
@@ -2212,11 +2282,12 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         input.setTextSize(14);
         input.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8),
                 org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
+        modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                 .setTitle(YumiLocale.getString(R.string.YumiImportInterfaceProfile))
                 .setView(YumiorFormControls.dialogInput(input, tideDialogProvider(), true, true))
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                 .setPositiveButton(YumiLocale.getString(R.string.YumiImportProfilePreviewAction), (dialog, which) -> {
+                    if (!modal.accepts(dialog)) return;
                     if (dialog.isDismissed() || isFinished || getParentActivity() != context) return;
                     String json = input.getText().toString().trim();
                     InterfaceStyle current = UiStyleManager.getCurrent();
@@ -2230,19 +2301,20 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                     // Both the no-change notice and review are separate windows.
                     // The parsed profile is local; no settings write until confirmed.
                     dialog.dismiss();
-                    if (isFinished || getParentActivity() != context) return;
+                    if (isFinished || getParentActivity() != context || !modal.current()) return;
                     if (preview.isEmpty()) {
-                        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
+                        modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                                 .setTitle(YumiLocale.getString(R.string.YumiImportInterfaceProfile))
                                 .setMessage(YumiLocale.getString(R.string.YumiProfileNoChanges))
-                                .setPositiveButton(YumiLocale.getString(R.string.OK), null).show();
+                                .setPositiveButton(YumiLocale.getString(R.string.OK), null));
                         return;
                     }
-                    new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
+                    modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                             .setTitle(YumiLocale.getString(R.string.YumiImportInterfaceProfile))
                             .setMessage(preview)
                             .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                             .setPositiveButton(YumiLocale.getString(R.string.Import), (previewDialog, previewWhich) -> {
+                                if (!modal.accepts(previewDialog)) return;
                                 if (previewDialog.isDismissed() || isFinished || getParentActivity() != context) return;
                                 if (UiStyleManager.getCurrent() != current) {
                                     Toast.makeText(context, YumiLocale.getString(R.string.YumiImportInterfaceProfileInvalid), Toast.LENGTH_SHORT).show();
@@ -2252,8 +2324,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                                 YumiConfig.setUiVariantProfile(imported);
                                 UiStyleManager.applyProfileChanges();
                                 updateList();
-                            }).show();
-                }).show();
+                            }));
+                }));
     }
 
     private String profileImportPreview(UiVariantProfile before, UiVariantProfile after) {
@@ -2333,6 +2405,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private void showSavePresetDialog() {
         Context context = getParentActivity();
         if (context == null) return;
+        AppearanceDialogOwner modal = new AppearanceDialogOwner(context);
+        if (!modal.current()) return;
         EditText input = new EditText(context);
         input.setSingleLine(true);
         input.setMaxLines(1);
@@ -2340,22 +2414,25 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         input.setTextSize(16);
         input.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8),
                 org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
+        modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                 .setTitle(YumiLocale.getString(R.string.YumiSaveInterfacePreset))
                 .setView(YumiorFormControls.dialogInput(input, tideDialogProvider(), false, false))
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                 .setPositiveButton(YumiLocale.getString(R.string.Save), (dialog, which) -> {
+                    if (!modal.accepts(dialog)) return;
                     boolean saved = YumiConfig.saveUiStylePreset(UiStyleManager.getCurrent(),
                             input.getText().toString(), UiStyleManager.profile());
                     Toast.makeText(context, YumiLocale.getString(saved
                             ? R.string.YumiInterfacePresetSaved : R.string.YumiInterfacePresetSaveFailed), Toast.LENGTH_SHORT).show();
                     updateList();
-                }).show();
+                }));
     }
 
     private void showRenamePresetDialog(UiStylePreset preset) {
         Context context = getParentActivity();
         if (context == null) return;
+        AppearanceDialogOwner modal = new AppearanceDialogOwner(context);
+        if (!modal.current()) return;
         EditText input = new EditText(context);
         input.setSingleLine(true);
         input.setMaxLines(1);
@@ -2365,21 +2442,24 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         input.setTextSize(16);
         input.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8),
                 org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
+        modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                 .setTitle(YumiLocale.getString(R.string.YumiRenameInterfacePreset))
                 .setView(YumiorFormControls.dialogInput(input, tideDialogProvider(), false, false))
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                 .setPositiveButton(YumiLocale.getString(R.string.Save), (dialog, which) -> {
+                    if (!modal.accepts(dialog)) return;
                     boolean renamed = YumiConfig.renameUiStylePreset(preset.id, input.getText().toString());
                     Toast.makeText(context, YumiLocale.getString(renamed
                             ? R.string.YumiInterfacePresetRenamed : R.string.YumiInterfacePresetSaveFailed), Toast.LENGTH_SHORT).show();
                     updateList();
-                }).show();
+                }));
     }
 
     private void showYumiSpaceNameDialog(MessagesController.DialogFilter filter) {
         Context context = getParentActivity();
         if (context == null || filter == null || !canEditSpace(filter.id)) return;
+        AppearanceDialogOwner modal = new AppearanceDialogOwner(context);
+        if (!modal.current()) return;
         int account = currentAccount;
         EditText input = new EditText(context);
         input.setSingleLine(true);
@@ -2391,11 +2471,12 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         input.setTextSize(16);
         input.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8),
                 org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
+        modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                 .setTitle(YumiLocale.formatString("YumiRenameSpace", R.string.YumiRenameSpace, filter.name))
                 .setView(YumiorFormControls.dialogInput(input, tideDialogProvider(), false, false))
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                 .setPositiveButton(YumiLocale.getString(R.string.Save), (dialog, which) -> {
+                    if (!modal.accepts(dialog)) return;
                     if (!canEditSpace(filter.id)) return;
                     String previousName = org.telegram.messenger.yumigram.style.YumiSpaceLabels.get(account, filter.id, "");
                     String newName = org.telegram.messenger.yumigram.style.YumiSpaceLabels.sanitize(input.getText().toString());
@@ -2411,12 +2492,14 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                     }
                     updateList();
                     refreshYumiSpaces();
-                }).show();
+                }));
     }
 
     private void showYumiSpaceIconDialog(MessagesController.DialogFilter filter) {
         Context context = getParentActivity();
         if (context == null || filter == null || !canEditSpace(filter.id)) return;
+        AppearanceDialogOwner modal = new AppearanceDialogOwner(context);
+        if (!modal.current()) return;
         int account = currentAccount;
         String[] icons = org.telegram.messenger.yumigram.style.YumiSpaceIcons.choices();
         CharSequence[] choices = new CharSequence[icons.length];
@@ -2424,9 +2507,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         for (int i = 1; i < icons.length; i++) {
             choices[i] = icons[i];
         }
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
+        modal.show(new org.telegram.ui.ActionBar.AlertDialog.Builder(context, tideDialogProvider())
                 .setTitle(YumiLocale.formatString("YumiSpaceIconTitle", R.string.YumiSpaceIconTitle, filter.name))
                 .setItems(choices, (dialog, which) -> {
+                    if (!modal.accepts(dialog)) return;
                     if (canEditSpace(filter.id) && which >= 0 && which < icons.length) {
                         String previous = org.telegram.messenger.yumigram.style.YumiSpaceIcons.get(account, filter.id);
                         org.telegram.messenger.yumigram.style.YumiSpaceIcons.set(account, filter.id, icons[which]);
@@ -2439,6 +2523,6 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                         updateList();
                         refreshYumiSpaces();
                     }
-                }).show();
+                }));
     }
 }

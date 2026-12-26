@@ -181,6 +181,17 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     private boolean disallowInterceptTouchEvents;
     private boolean instantClick;
     private Runnable clickRunnable;
+    private java.util.function.BooleanSupplier currentItemActionGuard;
+
+    /** Optional render-bound action validity for a list that owns the row.
+     * The default null guard preserves ordinary Telegram/plugin gestures. */
+    protected java.util.function.BooleanSupplier captureItemActionGuard(View view, int position) {
+        return null;
+    }
+
+    private static boolean isItemActionCurrent(java.util.function.BooleanSupplier guard) {
+        return guard == null || guard.getAsBoolean();
+    }
     private boolean ignoreOnScroll;
 
     private boolean scrollEnabled = true;
@@ -235,16 +246,23 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         @Override
         public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(host, info);
-            if (host.isEnabled()) {
+            final java.util.function.BooleanSupplier guard = captureItemActionGuard(host, getChildAdapterPosition(host));
+            if (guard != null && !isItemActionCurrent(guard)) {
+                // A flat, explicitly opted-in native TextCell may advertise
+                // its legacy click even while disabled or rebinding.
+                info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+            } else if (host.isEnabled()) {
                 info.addAction(AccessibilityNodeInfo.ACTION_CLICK);
             }
         }
 
         @Override
         public boolean performAccessibilityAction(View host, int action, android.os.Bundle arguments) {
-            if (action == AccessibilityNodeInfo.ACTION_CLICK && onItemAccessibilityClickListener != null
-                    && onItemAccessibilityClickListener.onItemAccessibilityClick(host)) {
-                return true;
+            if (action == AccessibilityNodeInfo.ACTION_CLICK) {
+                final java.util.function.BooleanSupplier guard = captureItemActionGuard(host, getChildAdapterPosition(host));
+                if (!isItemActionCurrent(guard)) return false;
+                if (onItemAccessibilityClickListener != null
+                        && onItemAccessibilityClickListener.onItemAccessibilityClick(host)) return true;
             }
             return super.performAccessibilityAction(host, action, arguments);
         }
@@ -1199,10 +1217,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     if (cv != null && (onItemClickListener != null || onItemClickListenerExtended != null)) {
                         final float x = e.getX();
                         final float y = e.getY();
-                        onChildPressed(cv, x, y, true);
+                        final java.util.function.BooleanSupplier actionGuard = currentItemActionGuard;
+                        if (isItemActionCurrent(actionGuard)) onChildPressed(cv, x, y, true);
                         final View view = cv;
                         final int position = currentChildPosition;
-                        if (instantClick && position != -1) {
+                        if (instantClick && position != -1 && isItemActionCurrent(actionGuard)) {
                             try {
                                 view.playSoundEffect(SoundEffectConstants.CLICK);
                             } catch (Exception ignore) {}
@@ -1221,7 +1240,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                 }
                                 if (view != null) {
                                     onChildPressed(view, 0, 0, false);
-                                    if (!instantClick) {
+                                    if (!instantClick && isItemActionCurrent(actionGuard)) {
                                         try {
                                             view.playSoundEffect(SoundEffectConstants.CLICK);
                                         } catch (Exception ignore) {}
@@ -1242,6 +1261,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                             AndroidUtilities.cancelRunOnUIThread(selectChildRunnable);
                             selectChildRunnable = null;
                             currentChildView = null;
+                            currentItemActionGuard = null;
                             interceptedByChild = false;
                             removeSelection(cv, e);
                         }
@@ -1250,7 +1270,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
                 @Override
                 public void onLongPress(MotionEvent event) {
-                    if (currentChildView == null || currentChildPosition == -1 || onItemLongClickListener == null && onItemLongClickListenerExtended == null) {
+                    if (currentChildView == null || currentChildPosition == -1 || !isItemActionCurrent(currentItemActionGuard)
+                            || onItemLongClickListener == null && onItemLongClickListenerExtended == null) {
                         return;
                     }
                     View child = currentChildView;
@@ -1313,18 +1334,21 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                 // todo: recursion search ???
 
                                 currentChildView = null;
+                                currentItemActionGuard = null;
                                 break;
                             }
                         }
                     }
                 }
                 currentChildPosition = -1;
+                currentItemActionGuard = null;
                 if (currentChildView != null) {
                     if (useLayoutPositionOnClick) {
                         currentChildPosition = view.getChildLayoutPosition(currentChildView);
                     } else {
                         currentChildPosition = view.getChildAdapterPosition(currentChildView);
                     }
+                    currentItemActionGuard = captureItemActionGuard(currentChildView, currentChildPosition);
                     MotionEvent childEvent = MotionEvent.obtain(0, 0, event.getActionMasked(), event.getX() - currentChildView.getLeft(), event.getY() - currentChildView.getTop(), 0);
                     if (currentChildView.onTouchEvent(childEvent)) {
                         interceptedByChild = true;
@@ -1347,12 +1371,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     float y = event.getY();
                     selectChildRunnable = () -> {
                         if (selectChildRunnable != null && currentChildView != null) {
-                            onChildPressed(currentChildView, x, y, true);
+                            if (isItemActionCurrent(currentItemActionGuard)) onChildPressed(currentChildView, x, y, true);
                             selectChildRunnable = null;
                         }
                     };
                     AndroidUtilities.runOnUIThread(selectChildRunnable, ViewConfiguration.getTapTimeout());
-                    if (currentChildView.isEnabled() && canHighlightChildAt(currentChildView, x - currentChildView.getX(), y - currentChildView.getY())) {
+                    if (isItemActionCurrent(currentItemActionGuard) && currentChildView.isEnabled() && canHighlightChildAt(currentChildView, x - currentChildView.getX(), y - currentChildView.getY())) {
                         positionSelector(currentChildPosition, currentChildView);
                         if (selectorDrawable != null) {
                             final Drawable d = selectorDrawable.getCurrent();
@@ -1381,6 +1405,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     View pressedChild = currentChildView;
                     onChildPressed(currentChildView, 0, 0, false);
                     currentChildView = null;
+                    currentItemActionGuard = null;
                     interceptedByChild = false;
                     removeSelection(pressedChild, event);
 
@@ -1483,6 +1508,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 onChildPressed(currentChildView, 0, 0, false);
             }
             currentChildView = null;
+            currentItemActionGuard = null;
             removeSelection(child, null);
         }
         selectorRect.setEmpty();
@@ -1588,6 +1614,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     View child = currentChildView;
                     onChildPressed(currentChildView, 0, 0, false);
                     currentChildView = null;
+                    currentItemActionGuard = null;
                     removeSelection(child, null);
                     interceptedByChild = false;
                 }
@@ -2512,6 +2539,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             View child = currentChildView;
             onChildPressed(currentChildView, 0, 0, false);
             currentChildView = null;
+            currentItemActionGuard = null;
             if (animated) {
                 removeSelection(child, null);
             }

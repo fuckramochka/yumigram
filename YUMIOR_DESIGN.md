@@ -74,3 +74,26 @@ height for a larger font or narrow width, measure the real content instead of
 truncating it. Long content may scroll; it must not get hidden behind controls
 or pretend to fit. Explicitly opt in from the built-in settings pages; plugin
 and stock screens are not a test surface for Yumior changes.
+
+### Native interaction and state acceptance
+
+- Text over a composed/tinted surface must retain at least 4.5:1 contrast.
+  Press/focus feedback on Yumior custom targets uses the shared transparent
+  outline in `YumiorStyle.outlineFeedback` (3dp pressed, 2dp focused);
+  it must not obscure text or a real progress indicator. Non-text control
+  boundaries need at least 3:1 contrast against the surface they occupy.
+- Native grouped rows and specifically opted-in flat rows use the existing
+  native click callback with the rendered action identity. A delayed touch
+  or accessibility action must not target a replaced, detached, disabled,
+  or otherwise stale row. Other clients and plugin lists keep stock routing.
+- A settings view rebuilt with a closed search field starts with no hidden
+  transient query. Real saved filters, user settings and favorites remain.
+- Modals are attached-page/account-owned. Dismiss the current modal before
+  a follow-up, reject obsolete callbacks, and do not write credentials or
+  preferences from a retired view. Use real Android text fields and actions.
+- Timed labels reflect current controller state; maintain at most one
+  refresh while the page is visible. Unknown transfer length is not 0%;
+  progress and cancellation actions must belong to the displayed release.
+- Native acceptance is documented in
+  `TMessagesProj_AppTests/YUMIOR_ACCEPTANCE.md`. Host source checks do not
+  substitute for the isolated Android test suite or actual device review.

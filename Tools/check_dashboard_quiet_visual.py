@@ -25,13 +25,12 @@ for source in (
     "setBackgroundColor(tokens.surface);",
     "hero.setBackgroundColor(tokens.hero)",
     "hero.setPadding(dp(16), dp(14), dp(16), dp(12));",
-    "paintTarget(release, () -> tokens.heroInk, 12)",
-    "paintTarget(tile, () -> tokens.accent, 12)",
-    "paintTarget(edit, () -> tokens.accent, 12)",
+    "paintTarget(release, releaseCopy, () -> tokens.releaseSurface, () -> tokens.releaseInk, 12)",
+    "paintTarget(tile, () -> tokens.rowSurface, () -> tokens.accent, 12)",
+    "paintTarget(edit, () -> tokens.surface, () -> tokens.accent, 12)",
     "target.setMinimumHeight(dp(48));",
-    "android.R.attr.state_focused",
-    "focus.setStroke(dp(2), focusInk)",
-    "android.R.attr.state_pressed",
+    "feedback.setForeground(YumiorStyle.outlineFeedback(",
+    "surface.getAsInt(), focusColor.getAsInt(), radius)",
     "LocaleController.isRTL",
     "target.setLayoutDirection(View.LAYOUT_DIRECTION_LTR)",
     "if (!rtl) target.addView(icon, dp(24), dp(24));",
@@ -236,7 +235,7 @@ if len(sys.argv) > 2:
 java = """public class Check {
   static class YumiorTokens {
     int surface,hero,ink,secondaryInk,heroInk,accent,onAccent,divider,
-        controlOutline,quickSurface,quickInk,heroAccent,quickAccent,seam,rowSurface,releaseSurface,releaseInk,releaseAccent;
+        controlOutline,quickSurface,quickInk,heroAccent,quickAccent,rowSurface,releaseSurface,releaseInk,releaseAccent;
   }
 """ + method(now, "static int widthDpForBounds(") + "\n" + "\n" + "\n" + method(now, "static boolean samePalette(") + "\n" + method(now, "static int styleColumnsForWidth(") + "\n" + method(now, "static boolean stackShortcutsForWidth(") + """
   static class WidthBase {

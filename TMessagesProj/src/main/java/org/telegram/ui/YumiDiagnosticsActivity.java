@@ -51,6 +51,9 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
 
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
+        // The newly created native search field is closed and empty. Keep
+        // category/period/error filters, but reset transient text filtering.
+        query = "";
         fragmentView = super.createView(context);
         if (listView.adapter != null) {
             listView.adapter.setYumiTideControlsEnabled(true);
@@ -58,11 +61,20 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         }
         listView.setSections();
         YumiorPageDecoration.flatten(listView);
+        final View searchHost = fragmentView;
         simpleActionBar.createMenu().addItem(0,R.drawable.outline_header_search,resourceProvider)
                 .setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
-                    @Override public void onSearchCollapse() { query = ""; refresh(); }
+                    @Override public void onSearchCollapse() {
+                        if (searchHost != fragmentView || isFinished || query.isEmpty()) return;
+                        query = "";
+                        refresh();
+                    }
                     @Override public void onTextChanged(android.widget.EditText value) {
-                        query = value.getText().toString().trim().toLowerCase(Locale.ROOT);
+                        if (searchHost != fragmentView || isFinished || simpleActionBar == null
+                                || !simpleActionBar.isSearchFieldVisible() || simpleActionBar.getSearchField() != value) return;
+                        String next = value.getText().toString().trim().toLowerCase(Locale.ROOT);
+                        if (query.equals(next)) return;
+                        query = next;
                         refresh();
                     }
                 }).setSearchFieldHint(getString(R.string.Search));

@@ -41,10 +41,24 @@ public class UniversalRecyclerView extends RecyclerListView {
     /** Native list delayed clicks can outlive a row bind. Never deliver a
      * disabled or stale grouped action; preserve every unscoped route. */
     private boolean canDispatchYumiorRow(View view, int position, UItem item) {
-        if (!adapter.isYumiTideGroupedRow(view)) return true;
-        return item != null && item.enabled && view.isEnabled()
+        if (!adapter.isYumiTideNativeActionRow(view)) return true;
+        final UniversalAdapter.NativeActionIdentity bound = adapter.getYumiorBoundAction(view);
+        return item != null && item.enabled && view.isEnabled() && view.isAttachedToWindow()
                 && position != NO_POSITION && getChildAdapterPosition(view) == position
-                && adapter.isYumiTideGroupedPosition(position);
+                && adapter.isYumiTideNativeActionPosition(position)
+                && bound != null && bound.matches(item);
+    }
+
+    @Override
+    protected java.util.function.BooleanSupplier captureItemActionGuard(View view, int position) {
+        if (!adapter.isYumiTideNativeActionRow(view)) return super.captureItemActionGuard(view, position);
+        final UniversalAdapter.NativeActionIdentity pressed = adapter.getYumiorBoundAction(view);
+        if (pressed == null || !canDispatchYumiorRow(view, position, adapter.getItem(position))) return () -> false;
+        return () -> {
+            final UItem current = adapter.getItem(position);
+            return pressed != null && adapter.isYumiTideNativeActionRow(view)
+                    && pressed.matches(current) && canDispatchYumiorRow(view, position, current);
+        };
     }
 
     private boolean doNotDetachViews;
@@ -152,7 +166,7 @@ public class UniversalRecyclerView extends RecyclerListView {
             // RecyclerListView delegate exposes CLICK; its default View action
             // does not know UniversalRecyclerView's item callback.
             setOnItemAccessibilityClickListener(view -> {
-                if (!adapter.isYumiTideGroupedRow(view)) return false;
+                if (!adapter.isYumiTideNativeActionRow(view)) return false;
                 final int position = getChildAdapterPosition(view);
                 final UItem item = adapter.getItem(position);
                 if (!canDispatchYumiorRow(view, position, item)) return false;

@@ -218,23 +218,24 @@ public class YumiUpdateManager {
 
     public static void cancelDownload() {
         if (!isDownloading) return;
-        pauseDownloadRequested = false;
         cancelDownloadRequested = true;
+        pauseDownloadRequested = false;
         YumiDownloadEngine engine = activeEngine;
         if (engine != null) engine.stop();
     }
 
     /** Cancel a paused job too, removing only its partial files for this immutable release. */
-    public static synchronized void cancelDownload(UpdateInfo update) {
+    public static synchronized boolean cancelDownload(UpdateInfo update) {
         if (isDownloading) {
-            if (matchesActiveDownload(update)) cancelDownload();
-            return;
+            if (!matchesActiveDownload(update)) return false;
+            cancelDownload();
+            return true;
         }
         if (update == null || TextUtils.isEmpty(update.tagName) || TextUtils.isEmpty(update.sha256)
                 || !update.sha256.matches("[a-fA-F0-9]{64}")
-                || activeDownloadTag != null && !matchesActiveDownload(update)) return;
+                || activeDownloadTag != null && !matchesActiveDownload(update)) return false;
         Context context = ApplicationLoader.applicationContext;
-        if (context == null) return;
+        if (context == null) return false;
         File root = new File(context.getCacheDir(), "yumi_updates");
         deleteTree(new File(root, "blocks-" + update.sha256));
         new File(root, apkFileName(update, true)).delete();
@@ -243,6 +244,7 @@ public class YumiUpdateManager {
         activeDownloadBytes = activeDownloadTotal = 0;
         activeDownloadPaused = activeDownloadVerifying = false;
         cancelDownloadRequested = pauseDownloadRequested = false;
+        return true;
     }
 
     private static void deleteTree(File path) {
@@ -252,18 +254,19 @@ public class YumiUpdateManager {
     }
 
     public static void pauseDownload() {
-        if (!isDownloading) return;
-        cancelDownloadRequested = false;
+        if (!isDownloading || cancelDownloadRequested) return;
         pauseDownloadRequested = true;
         YumiDownloadEngine engine = activeEngine;
         if (engine != null) engine.stop();
     }
 
     public static synchronized boolean pauseDownload(UpdateInfo update) {
-        if (!isDownloading || !matchesActiveDownload(update)) return false;
+        if (!isDownloading || cancelDownloadRequested || !matchesActiveDownload(update)) return false;
         pauseDownload();
         return true;
     }
+
+    static boolean isCancellationRequested() { return cancelDownloadRequested; }
 
     private static boolean matchesActiveDownload(UpdateInfo update) {
         return update != null && !TextUtils.isEmpty(update.tagName) && !TextUtils.isEmpty(update.sha256)
@@ -625,7 +628,7 @@ public class YumiUpdateManager {
                 });
             } catch (Exception e) {
                 final boolean cancelled = cancelDownloadRequested;
-                final boolean paused = pauseDownloadRequested;
+                final boolean paused = !cancelled && pauseDownloadRequested;
                 activeDownloadPaused = paused;
                 activeDownloadVerifying = false;
                 if (cancelled) engine.discard();

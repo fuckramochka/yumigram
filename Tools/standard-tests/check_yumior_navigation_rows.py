@@ -289,7 +289,21 @@ universal=(base/'Components/UniversalRecyclerView.java').read_text()
 route=universal[universal.index('        if (onClick != null) {'):universal.index('        DefaultItemAnimator itemAnimator')]
 gate=actual_block(universal,'private boolean canDispatchYumiorRow(')
 scoped='\n'.join(actual_block(adapter,sig) for sig in (
-    'boolean isYumiTideGroupedRow(', 'boolean isYumiTideGroupedPosition('))
+    'boolean isYumiTideGroupedRow(', 'boolean isYumiTideGroupedPosition(',
+    'private static boolean isTideGroupType(', 'private boolean isYumiTideExplicitNativeAction(',
+    'boolean isYumiTideNativeActionRow(', 'boolean isYumiTideNativeActionPosition(',
+    'static final class NativeActionIdentity', 'private void bindYumiorAction(', 'NativeActionIdentity getYumiorBoundAction('))
+capture=actual_block(universal,'protected java.util.function.BooleanSupplier captureItemActionGuard(')
+is_current=actual_block(recycler,'private static boolean isItemActionCurrent(')
+assert 'currentItemActionGuard = captureItemActionGuard(currentChildView, currentChildPosition);' in recycler
+assert 'final java.util.function.BooleanSupplier actionGuard = currentItemActionGuard;' in recycler
+assert 'if (instantClick && position != -1 && isItemActionCurrent(actionGuard))' in recycler
+assert 'if (!instantClick && isItemActionCurrent(actionGuard))' in recycler
+assert '!isItemActionCurrent(currentItemActionGuard)' in recycler
+assert 'if (guard != null && !isItemActionCurrent(guard))' in recycler
+assert 'info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);' in recycler
+assert 'if (!isItemActionCurrent(guard)) return false;' in recycler
+assert 'if (tide) bindYumiorAction(holder.itemView, item, grouped);' in adapter
 actual_surface_grouped=actual_block(surface,'public boolean isGrouped(')
 with tempfile.TemporaryDirectory(prefix="yumior-group-action-") as td:
     d=Path(td)
@@ -301,12 +315,16 @@ import org.telegram.ui.Components.yumior.YumiorGroupSurface;
 public class ActionRoute {
  static final int NO_POSITION=-1;
  static class View {
-  Object background; boolean enabled=true; int position=0;
-  Object getBackground(){return background;} boolean isEnabled(){return enabled;} int getWidth(){return 320;} int getHeight(){return 52;}
+  Object background; boolean enabled=true,attached=true; int position=0;
+  Object getBackground(){return background;} boolean isEnabled(){return enabled;} boolean isAttachedToWindow(){return attached;} int getWidth(){return 320;} int getHeight(){return 52;}
  }
- static class UItem {boolean enabled=true,grouped=true;}
- static class Adapter {
+ static final int VIEW_TYPE_TEXT=1,VIEW_TYPE_CHECK=2,VIEW_TYPE_RADIO=3;
+ static class TextUtils {static boolean equals(CharSequence a,CharSequence b){return Objects.equals(a,b);}}
+ static class UItem {boolean enabled=true,grouped=true,transparent,checked; int id=5,viewType=1; Object settingItem,object,object2; String text="Action A",textValue="Value";}
+ static class UniversalAdapter {
   boolean yumiTideGroupedRowsEnabled=true; Object yumiTideControls=new Object(); UItem item=new UItem();
+  int[] yumiTideNativeActionIds;
+  WeakHashMap<View,NativeActionIdentity> yumiTideBoundActions;
   UItem getItem(int i){return i==0?item:null;}
   boolean isTideGroupedItem(UItem item,int position){return item!=null&&item.grouped;}
   __ADAPTER__
@@ -316,12 +334,16 @@ public class ActionRoute {
  interface Physical {void hit(View v,int pos,float x,float y);}
  interface LongPhysical {boolean hit(View v,int pos,float x,float y);}
  interface Access {boolean hit(View v);}
- Adapter adapter=new Adapter(); Physical physical; LongPhysical longPhysical; Access access;
+ static final BaseList base=new BaseList();
+ static class BaseList {protected java.util.function.BooleanSupplier captureItemActionGuard(View view,int position){return null;}}
+ UniversalAdapter adapter=new UniversalAdapter(); Physical physical; LongPhysical longPhysical; Access access;
  void setOnItemClickListener(Physical p){physical=p;}
  void setOnItemLongClickListener(LongPhysical p){longPhysical=p;}
  void setOnItemAccessibilityClickListener(Access a){access=a;}
  int getChildAdapterPosition(View v){return v.position;}
  __GATE__
+ __CAPTURE__
+ __CURRENT__
  int taps,longs;
  void setup(Click onClick,Long onLongClick){
  __ROUTE__
@@ -333,9 +355,11 @@ public class ActionRoute {
  public static void main(String[] args){
   ActionRoute r=new ActionRoute();r.setup((u,v,p,x,y)->r.taps++,(u,v,p,x,y)->{r.longs++;return true;});
   View v=new View();YumiorGroupSurface s=new YumiorGroupSurface();v.background=s;
+  r.adapter.bindYumiorAction(v,r.adapter.item,true);
   r.physical(v,0,true);r.access(v,true);r.longTap(v,0,true);
   r.adapter.item.enabled=false;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
-  r.adapter.item.enabled=true;v.enabled=false;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
+  var initiallyDisabled=r.captureItemActionGuard(v,0);
+  r.adapter.item.enabled=true;ck(!isItemActionCurrent(initiallyDisabled));v.enabled=false;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
   v.enabled=true;v.position=-1;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
   v.position=1;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
   v.position=0;r.adapter.item.grouped=false;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
@@ -343,6 +367,7 @@ public class ActionRoute {
   // Unscoped existing behavior remains exactly the old route, including a
   // flat presentation and legacy disabled callbacks owned by their screen.
   r.adapter.item.enabled=false;s.flat=true;
+  r.adapter.bindYumiorAction(v,r.adapter.item,false);
   r.physical(v,0,true);r.access(v,false);r.longTap(v,0,true);
   s.flat=false;r.adapter.yumiTideGroupedRowsEnabled=false;
   r.physical(v,0,true);r.access(v,false);r.longTap(v,0,true);
@@ -351,10 +376,37 @@ public class ActionRoute {
   r.adapter.yumiTideControls=new Object();v.background=new Object();
   r.physical(v,0,true);r.access(v,false);r.longTap(v,0,true);
   v.background=s;r.adapter.item=null;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
+
+  // Actual guarded action closure captured before the delayed dispatch.
+  r.adapter.item=new UItem();s.flat=false;r.adapter.bindYumiorAction(v,r.adapter.item,true);
+  var press=r.captureItemActionGuard(v,0);ck(isItemActionCurrent(press));
+  r.adapter.item=new UItem();r.adapter.bindYumiorAction(v,r.adapter.item,true);
+  ck(isItemActionCurrent(press)); // equivalent rebind remains usable
+  r.adapter.item.text="Action B";r.adapter.bindYumiorAction(v,r.adapter.item,true);
+  ck(!isItemActionCurrent(press)); // same holder/position, different action
+  var next=r.captureItemActionGuard(v,0);
+  r.adapter.item.id=6;r.adapter.bindYumiorAction(v,r.adapter.item,true);
+  ck(!isItemActionCurrent(next));
+  r.adapter.item.id=5;r.adapter.item.text="Action A";r.adapter.bindYumiorAction(v,r.adapter.item,true);
+  r.adapter.item.textValue="Another version";ck(!isItemActionCurrent(press)); // updated logical target before bind
+  r.adapter.item.textValue="Value";r.adapter.bindYumiorAction(v,r.adapter.item,true);
+  r.adapter.item.checked=true;r.adapter.bindYumiorAction(v,r.adapter.item,true);ck(!isItemActionCurrent(press));
+  r.adapter.item.checked=false;r.adapter.bindYumiorAction(v,r.adapter.item,true);ck(isItemActionCurrent(press));
+  v.attached=false;ck(!isItemActionCurrent(press));v.attached=true;
+  s.flat=true;r.adapter.bindYumiorAction(v,r.adapter.item,false);ck(!isItemActionCurrent(press));ck(r.captureItemActionGuard(v,0)==null);
+  // Favorites-like benign bind/reorder presentation: only explicit ID routes.
+  r.adapter.yumiTideNativeActionIds=new int[]{5};r.adapter.item.grouped=false;
+  r.adapter.bindYumiorAction(v,r.adapter.item,false);
+  r.physical(v,0,true);r.access(v,true);r.longTap(v,0,true);
+  var flatPress=r.captureItemActionGuard(v,0);ck(isItemActionCurrent(flatPress));
+  r.adapter.item.object=new Object();r.adapter.bindYumiorAction(v,r.adapter.item,false);ck(!isItemActionCurrent(flatPress));
+  r.adapter.item.enabled=false;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
+  r.adapter.item.enabled=true;r.adapter.item.settingItem=new Object();r.adapter.bindYumiorAction(v,r.adapter.item,false);
+  ck(r.captureItemActionGuard(v,0)==null);r.access(v,false);r.physical(v,0,true);
   System.out.println("PASS actual grouped native touch, accessibility and long-click routing: "+n);
  }
 }
-'''.replace('__ADAPTER__',scoped).replace('__GATE__',gate).replace('__ROUTE__',route)
+'''.replace('__ADAPTER__',scoped).replace('__GATE__',gate).replace('__CAPTURE__',capture.replace('super.captureItemActionGuard(view, position)', 'base.captureItemActionGuard(view, position)')).replace('__CURRENT__',is_current).replace('__ROUTE__',route)
     test=d/'ActionRoute.java';test.write_text(code)
     subprocess.run(['javac','-d',td,str(sf),str(test)],check=True)
     subprocess.run(['java','-cp',td,'ActionRoute'],check=True)

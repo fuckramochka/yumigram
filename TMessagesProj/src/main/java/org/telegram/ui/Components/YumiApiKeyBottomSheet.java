@@ -43,6 +43,11 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
     }
 
     private final EditText inputField;
+    private java.util.function.BooleanSupplier saveAllowed = () -> true;
+
+    public void setSaveAllowed(java.util.function.BooleanSupplier allowed) {
+        saveAllowed = allowed;
+    }
 
     public YumiApiKeyBottomSheet(Context context, String currentKey, OnKeySavedListener listener) {
         this(context, currentKey, null, listener);
@@ -243,7 +248,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         saveBtn.setPadding(0, dp(12), 0, dp(12));
         if (tide) styleTideAction(saveBtn, tokens, true);
         saveBtn.setOnClickListener(v -> {
-            if (!saveBtn.isEnabled()) return;
+            if (!saveBtn.isEnabled() || isDismissed() || !saveAllowed.getAsBoolean()) return;
             String key = inputField.getText().toString().trim();
             if (!YumiConfig.setAiApiKey(key)) {
                 android.widget.Toast.makeText(context,

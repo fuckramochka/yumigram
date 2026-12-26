@@ -20,12 +20,17 @@ assert 'WeakReference<YumiUpdateActivity>' in extract('private void syncDownload
 for method in ('public View createView(','public void onResume(','public void onPause(','public void onFragmentDestroy('):
     assert 'invalidateDownloadRead()' in extract(method)
 click=extract('protected void onClick(')
-assert 'if (!downloadStateKnown) { syncDownloadState(); return; }' in click
-assert click.count('YumiUpdateDownloadService.start(getParentActivity(), updateInfo)')==1
-assert click.count('YumiUpdateManager.pauseDownload(updateInfo)')==1
-assert click.count('YumiUpdateDownloadService.cancel(getParentActivity(), updateInfo)')==1
+assert 'if (!downloadStateKnown || installTarget == null) { syncDownloadState(); return; }' in click
+assert click.count('YumiUpdateDownloadService.start(getParentActivity(), installTarget)')==1
+assert click.count('YumiUpdateManager.pauseDownload(pauseTarget)')==1
+assert click.count('YumiUpdateDownloadService.cancel(getParentActivity(), cancelTarget)')==1
 assert click.count('YumiUpdateDownloadService.cancel(getParentActivity(), paused)')==1
 assert click.count('YumiUpdateManager.installApk(getParentActivity(), readyApkFile)')==1
+assert 'YumiUpdateManager.UpdateInfo installTarget = actionTarget(item, false)' in click
+assert 'YumiUpdateManager.UpdateInfo cancelTarget = actionTarget(item, false)' in click
+assert 'YumiUpdateManager.UpdateInfo paused = actionTarget(item, true)' in click
+assert 'if (!YumiUpdateDownloadService.cancel(getParentActivity(), cancelTarget))' in click
+assert 'if (!YumiUpdateDownloadService.cancel(getParentActivity(), paused))' in click
 assert 'notifyBlockedDownload = true' in click and 'preparingDownload = true' in click
 assert 'invalidateDownloadRead()' in extract('private static void checkForStableUpdate(')
 form=extract('private void showDeveloperTokenDialog(')

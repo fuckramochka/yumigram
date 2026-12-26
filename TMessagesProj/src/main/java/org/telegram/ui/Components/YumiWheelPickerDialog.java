@@ -52,6 +52,13 @@ public class YumiWheelPickerDialog extends BottomSheet {
     private final List<String> items;
     private int selectedIndex;
     private final OnItemSelectedListener listener;
+    private java.util.function.BooleanSupplier selectionAllowed = () -> true;
+    private boolean ownedSelection;
+
+    public void setSelectionAllowed(java.util.function.BooleanSupplier allowed) {
+        selectionAllowed = allowed;
+        ownedSelection = true;
+    }
 
     private RecyclerView recyclerView;
     private WheelAdapter adapter;
@@ -182,8 +189,16 @@ public class YumiWheelPickerDialog extends BottomSheet {
         }
 
         confirmButton.setOnClickListener(v -> {
+            if (!v.isEnabled() || isDismissed() || !selectionAllowed.getAsBoolean()) return;
             if (listener != null && selectedIndex >= 0 && selectedIndex < items.size()) {
-                listener.onSelected(selectedIndex, items.get(selectedIndex));
+                int index = selectedIndex;
+                String value = items.get(index);
+                if (ownedSelection) {
+                    v.setEnabled(false);
+                    setOnDismissListener((android.content.DialogInterface.OnDismissListener) dialog -> listener.onSelected(index, value));
+                } else {
+                    listener.onSelected(selectedIndex, items.get(selectedIndex));
+                }
             }
             dismiss();
         });
@@ -284,7 +299,8 @@ public class YumiWheelPickerDialog extends BottomSheet {
         });
         final boolean[] applied = {false};
         apply.setOnClickListener(v -> {
-            if (applied[0] || selectedIndex < 0 || selectedIndex >= items.size()) return;
+            if (applied[0] || isDismissed() || !selectionAllowed.getAsBoolean()
+                    || selectedIndex < 0 || selectedIndex >= items.size()) return;
             applied[0] = true;
             v.setEnabled(false);
             int index = selectedIndex;

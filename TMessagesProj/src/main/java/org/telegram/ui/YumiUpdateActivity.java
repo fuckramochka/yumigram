@@ -61,6 +61,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     private String downloadProgress = null;
     private String otherDownloadInfo = null;
     private YumiUpdateManager.UpdateInfo otherPausedAsset;
+    private UpdateActionTicket currentActionTicket, otherActionTicket;
     private boolean downloadPaused;
     private long pausedDownloadBytes, pausedDownloadTotal;
     private File readyApkFile = null;
@@ -251,6 +252,40 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 && before.verifying == after.verifying && before.bytes == after.bytes
                 && before.total == after.total && TextUtils.equals(before.tag, after.tag)
                 && TextUtils.equals(before.sha256, after.sha256);
+    }
+
+    /** Native adapter binds this immutable owner object to the displayed row.
+     * Keep a canonical object across unchanged metadata/progress updates so
+     * the adapter need not retire the same real action every half second. */
+    private static final class UpdateActionTicket {
+        final YumiUpdateManager.UpdateInfo target;
+        final long generation;
+        UpdateActionTicket(YumiUpdateManager.UpdateInfo target, long generation) {
+            this.target = target;
+            this.generation = generation;
+        }
+    }
+
+    private UItem withUpdateTicket(UItem row, YumiUpdateManager.UpdateInfo expected, boolean other) {
+        if (expected == null) return row.setEnabled(false);
+        UpdateActionTicket ticket = other ? otherActionTicket : currentActionTicket;
+        if (ticket == null || ticket.generation != downloadReadGeneration
+                || !sameAsset(expected, ticket.target.tagName, ticket.target.sha256)) {
+            ticket = new UpdateActionTicket(expected, downloadReadGeneration);
+            if (other) otherActionTicket = ticket;
+            else currentActionTicket = ticket;
+        }
+        row.object = ticket;
+        return row;
+    }
+
+    private YumiUpdateManager.UpdateInfo actionTarget(UItem row, boolean other) {
+        UpdateActionTicket current = other ? otherActionTicket : currentActionTicket;
+        YumiUpdateManager.UpdateInfo expected = other ? otherPausedAsset : updateInfo;
+        if (row == null || !row.enabled || current == null || row.object != current
+                || current.generation != downloadReadGeneration
+                || !sameAsset(expected, current.target.tagName, current.target.sha256)) return null;
+        return current.target;
     }
 
     private void syncDownloadState() {
@@ -484,8 +519,9 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         items.add(UItem.asCustom(hero));
         if (!TextUtils.isEmpty(otherDownloadInfo)) items.add(UItem.asShadow(otherDownloadInfo));
         if (otherPausedAsset != null) {
-            items.add(UItem.asButton(ID_CANCEL_OTHER_DOWNLOAD, R.drawable.msg_cancel,
-                    YumiLocale.getString(R.string.YumiUpdateCancelDownload), otherPausedAsset.tagName).red());
+            items.add(withUpdateTicket(UItem.asButton(ID_CANCEL_OTHER_DOWNLOAD, R.drawable.msg_cancel,
+                    YumiLocale.getString(R.string.YumiUpdateCancelDownload), otherPausedAsset.tagName).red(),
+                    otherPausedAsset, true));
         }
 
         // 3. Action Section: Check button
@@ -526,16 +562,18 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 }
 
                 if (downloadProgress == null && TextUtils.isEmpty(otherDownloadInfo))
-                    items.add(UItem.asButton(ID_DOWNLOAD_INSTALL, R.drawable.msg_download, buttonText, updateInfo.tagName)
-                            .accent().setEnabled(downloadStateKnown));
+                    items.add(withUpdateTicket(UItem.asButton(ID_DOWNLOAD_INSTALL, R.drawable.msg_download, buttonText, updateInfo.tagName)
+                            .accent().setEnabled(downloadStateKnown), updateInfo, false));
                 if (downloadProgress != null) {
                     if (!verifying) {
-                        items.add(UItem.asButton(ID_PAUSE_DOWNLOAD, R.drawable.ic_pause,
-                                YumiLocale.getString(R.string.YumiUpdatePauseDownload)));
+                        items.add(withUpdateTicket(UItem.asButton(ID_PAUSE_DOWNLOAD, R.drawable.ic_pause,
+                                YumiLocale.getString(R.string.YumiUpdatePauseDownload)), updateInfo, false));
                     }
-                    items.add(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel, YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red());
+                    items.add(withUpdateTicket(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel,
+                            YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red(), updateInfo, false));
                 } else if (downloadPaused) {
-                    items.add(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel, YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red());
+                    items.add(withUpdateTicket(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel,
+                            YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red(), updateInfo, false));
                 }
 
                 if (!TextUtils.isEmpty(updateInfo.changelog)) {
@@ -549,8 +587,8 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 // eligible for resume, but must remain cancellable so it cannot
                 // reserve the shared downloader and block another release.
                 if (downloadPaused) {
-                    items.add(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel,
-                            YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red());
+                    items.add(withUpdateTicket(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel,
+                            YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red(), updateInfo, false));
                 }
             }
         }
@@ -647,7 +685,8 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 break;
 
             case ID_DOWNLOAD_INSTALL:
-                if (!downloadStateKnown) { syncDownloadState(); return; }
+                YumiUpdateManager.UpdateInfo installTarget = actionTarget(item, false);
+                if (!downloadStateKnown || installTarget == null) { syncDownloadState(); return; }
                 if (readyApkFile != null && readyApkFile.exists()) {
                     YumiUpdateManager.installApk(getParentActivity(), readyApkFile);
                     return;
@@ -672,7 +711,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 updateList();
 
                 try {
-                    boolean started = YumiUpdateDownloadService.start(getParentActivity(), updateInfo);
+                    boolean started = YumiUpdateDownloadService.start(getParentActivity(), installTarget);
                     if (!started) {
                         downloadProgress = null;
                         notifyBlockedDownload = true;
@@ -692,14 +731,21 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 break;
 
             case ID_PAUSE_DOWNLOAD:
+                YumiUpdateManager.UpdateInfo pauseTarget = actionTarget(item, false);
+                if (pauseTarget == null) { syncDownloadState(); return; }
                 invalidateDownloadRead();
-                YumiUpdateManager.pauseDownload(updateInfo);
+                YumiUpdateManager.pauseDownload(pauseTarget);
                 syncDownloadState();
                 break;
 
             case ID_CANCEL_DOWNLOAD:
+                YumiUpdateManager.UpdateInfo cancelTarget = actionTarget(item, false);
+                if (cancelTarget == null) { syncDownloadState(); return; }
                 invalidateDownloadRead();
-                YumiUpdateDownloadService.cancel(getParentActivity(), updateInfo);
+                if (!YumiUpdateDownloadService.cancel(getParentActivity(), cancelTarget)) {
+                    syncDownloadState();
+                    return;
+                }
                 downloadProgress = null;
                 downloadPaused = false;
                 verifying = false;
@@ -711,10 +757,13 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 break;
 
             case ID_CANCEL_OTHER_DOWNLOAD:
-                YumiUpdateManager.UpdateInfo paused = otherPausedAsset;
-                if (paused == null) return;
+                YumiUpdateManager.UpdateInfo paused = actionTarget(item, true);
+                if (paused == null) { syncDownloadState(); return; }
                 invalidateDownloadRead();
-                YumiUpdateDownloadService.cancel(getParentActivity(), paused);
+                if (!YumiUpdateDownloadService.cancel(getParentActivity(), paused)) {
+                    syncDownloadState();
+                    return;
+                }
                 otherPausedAsset = null;
                 otherDownloadInfo = null;
                 syncDownloadState();

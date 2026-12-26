@@ -135,6 +135,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     private boolean settingsRowSurfacesEnabled;
     private YumiorControls yumiTideControls;
     private int[] yumiTideNavigationIds;
+    private int[] yumiTideNativeActionIds;
+    // Scoped only; weak holder keys avoid extending a recycled row's lifetime.
+    private java.util.WeakHashMap<View, NativeActionIdentity> yumiTideBoundActions;
     private boolean yumiTideResetHeadersEnabled;
     private boolean yumiTideGroupedRowsEnabled;
     private boolean holderCreated;
@@ -361,6 +364,62 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 && isTideGroupedItem(getItem(position), position);
     }
 
+    private boolean isYumiTideExplicitNativeAction(UItem item) {
+        return yumiTideControls != null && yumiTideGroupedRowsEnabled && yumiTideNativeActionIds != null
+                && item != null && isTideGroupType(item.viewType) && item.settingItem == null
+                && !item.transparent && java.util.Arrays.binarySearch(yumiTideNativeActionIds, item.id) >= 0;
+    }
+
+    boolean isYumiTideNativeActionRow(View view) {
+        return isYumiTideGroupedRow(view) || (yumiTideControls != null && yumiTideGroupedRowsEnabled
+                && view != null && yumiTideBoundActions != null && yumiTideBoundActions.containsKey(view)
+                && view.getBackground() instanceof org.telegram.ui.Components.yumior.YumiorGroupSurface);
+    }
+
+    boolean isYumiTideNativeActionPosition(int position) {
+        return isYumiTideGroupedPosition(position) || isYumiTideExplicitNativeAction(getItem(position));
+    }
+
+    // Compare the actual render-bound action, not a mutable adapter position.
+    // A visually/semantically identical rebind is allowed; changes in target,
+    // title, value, or checked state require a fresh deliberate interaction.
+    static final class NativeActionIdentity {
+        final int id, type;
+        final Object target, secondaryTarget;
+        final String title, value;
+        final boolean checked;
+
+        NativeActionIdentity(UItem item) {
+            id = item.id;
+            type = item.viewType;
+            target = item.object;
+            secondaryTarget = item.object2;
+            title = item.text == null ? null : item.text.toString();
+            value = item.textValue == null ? null : item.textValue.toString();
+            checked = item.checked;
+        }
+
+        boolean matches(UItem item) {
+            return item != null && id == item.id && type == item.viewType
+                    && target == item.object && secondaryTarget == item.object2
+                    && checked == item.checked && TextUtils.equals(title, item.text)
+                    && TextUtils.equals(value, item.textValue);
+        }
+    }
+
+    private void bindYumiorAction(View view, UItem item, boolean grouped) {
+        if (grouped || isYumiTideExplicitNativeAction(item)) {
+            if (yumiTideBoundActions == null) yumiTideBoundActions = new java.util.WeakHashMap<>();
+            yumiTideBoundActions.put(view, new NativeActionIdentity(item));
+        } else if (yumiTideBoundActions != null) {
+            yumiTideBoundActions.remove(view);
+        }
+    }
+
+    NativeActionIdentity getYumiorBoundAction(View view) {
+        return yumiTideBoundActions == null ? null : yumiTideBoundActions.get(view);
+    }
+
     private int tideGroupEdges(int position) {
         if (!isTideGroupedItem(getItem(position), position)) return -1;
         return (!isTideGroupedItem(getItem(position - 1), position - 1) ? 1 : 0)
@@ -421,6 +480,8 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         }
         yumiTideControls = enabled ? new YumiorControls(resourcesProvider) : null;
         yumiTideNavigationIds = null;
+        yumiTideNativeActionIds = null;
+        yumiTideBoundActions = null;
         yumiTideResetHeadersEnabled = false;
         yumiTideGroupedRowsEnabled = false;
         notifyDataSetChanged();
@@ -434,6 +495,14 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         if (yumiTideControls == null || holderCreated || (listView != null && listView.isComputingLayout())) return;
         yumiTideNavigationIds = ids == null ? null : ids.clone();
         if (yumiTideNavigationIds != null) java.util.Arrays.sort(yumiTideNavigationIds);
+    }
+
+    /** Allow named native rows with harmless bind/reorder presentation to
+     * use the same scoped action semantics without changing their geometry. */
+    public void setYumiTideNativeActionIds(int... ids) {
+        if (yumiTideControls == null || holderCreated || (listView != null && listView.isComputingLayout())) return;
+        yumiTideNativeActionIds = ids == null ? null : ids.clone();
+        if (yumiTideNativeActionIds != null) java.util.Arrays.sort(yumiTideNativeActionIds);
     }
 
     /** Settings-local hub chrome; configure only before native holders exist. */
@@ -1300,6 +1369,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         if (item.bind != null) {
             item.bind.run(holder.itemView);
         }
+        if (tide) bindYumiorAction(holder.itemView, item, grouped);
         if (!tide && settingsRowSurfacesEnabled && shouldStyleAsSettingsRow(viewType)) {
             StyleComponentFactory.applySettingsRowSurface(holder.itemView, resourcesProvider);
         }

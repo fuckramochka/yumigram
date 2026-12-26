@@ -70,6 +70,12 @@ python3 Tools/check_dashboard_quiet_visual.py
 python3 Tools/check_dashboard_hub_clarity.py
 python3 Tools/check_yumior_release_snapshot.py
 python3 Tools/check_yumi_search_dispatch.py
+python3 Tools/check_yumior_search_rebuild.py
+python3 Tools/standard-tests/check_yumior_sleep_timer_tick.py
+python3 Tools/standard-tests/check_yumior_appearance_state.py
+python3 Tools/standard-tests/check_yumior_ai_modal_owner.py
+python3 Tools/standard-tests/check_yumior_update_cancel_ownership.py
+python3 Tools/check_dashboard_outline_contrast.py
 python3 Tools/standard-tests/check_yumior_hub_forms.py
 python3 Tools/standard-tests/check_yumior_update_async.py
 python3 Tools/android-smoke/check_yumior_device_suite.py

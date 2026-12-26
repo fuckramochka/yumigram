@@ -102,6 +102,11 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        // Native view rebuilds retain this fragment but replace its toolbar.
+        // A new closed search field must never start with invisible filtering.
+        settingsQuery = "";
+        settingsSearchItem = null;
+        settingsSearchHint = null;
         settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
         YumiSettingsRegistry.beginTracking(this);
         if (dashboard != null) dashboard.stopReleaseStatusPolling();
@@ -161,7 +166,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
                     @Override
                     public void onTextChanged(android.widget.EditText editText) {
-                        if (searchHost == fragmentView && settingsSearchItem != null && settingsSearchItem.getSearchField() == editText)
+                        if (searchHost == fragmentView && simpleActionBar != null && simpleActionBar.isSearchFieldVisible()
+                                && settingsSearchItem != null && settingsSearchItem.getSearchField() == editText)
                             applySettingsQuery(editText.getText().toString());
                     }
                 });

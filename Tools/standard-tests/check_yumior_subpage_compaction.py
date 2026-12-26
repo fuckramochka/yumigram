@@ -82,7 +82,9 @@ ck("boolean ready = available && downloadStateKnown && readyApkFile != null;" in
     "if (ready) {\n                    buttonText = YumiLocale.getString(R.string.YumiUpdateInstallNow)" in update and
     "case READY -> R.string.YumiUpdateApkReadyTitle;" in update,"truthful ready status")
 ck("items.add(available ? check : check.accent());" in update and
-   "items.add(UItem.asButton(ID_DOWNLOAD_INSTALL" in update,"actual primary action hierarchy")
+   "items.add(withUpdateTicket(UItem.asButton(ID_DOWNLOAD_INSTALL" in update and
+   ".accent().setEnabled(downloadStateKnown), updateInfo, false)" in update,
+   "actual primary action hierarchy and current displayed release ticket")
 ck("headerRow.addView(icon, dp(32), dp(32));" in hero and
    "headerRow.addView(labels, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));" in hero,
    "compact real status card, no large vertical hero")

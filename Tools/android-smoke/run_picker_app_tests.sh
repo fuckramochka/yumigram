@@ -253,12 +253,12 @@ device shell pm list instrumentation | grep -Fq "instrumentation:$component (tar
 # Exercise these actual Android View implementations with one target install.
 native_views=org.telegram.ui.YumiStylePickerRenderingTest,org.telegram.ui.YumiDockHubAccessibilityTest,org.telegram.ui.YumiSeekBarInputTest,org.telegram.ui.YumiTabletRailLayoutTest,org.telegram.ui.YumiStyleStudioLayoutTest,com.exteragram.messenger.badges.UserBadgeNameLayoutTest
 if [[ $yumior == true ]]; then
-    native_views=org.telegram.ui.YumiorNativeControlsTest,org.telegram.ui.YumiorNativeFormsTest,org.telegram.ui.YumiorNativeGroupedRowsTest,org.telegram.ui.YumiorHeaderRenderingTest,org.telegram.ui.YumiorStatusRenderingTest
+    native_views=org.telegram.ui.YumiorNativeControlsTest,org.telegram.ui.YumiorNativeFormsTest,org.telegram.ui.YumiorNativeGroupedRowsTest,org.telegram.ui.YumiorHeaderRenderingTest,org.telegram.ui.YumiorStatusRenderingTest,org.telegram.ui.YumiorAppearanceContrastTest
 fi
 timeout 10m "$adb" -H 127.0.0.1 -P "$chosen_adb_port" -s "$serial" shell am instrument -w -r \
     -e class "$native_views" "${capture_args[@]}" "$component" | tee "$tmp/result.txt"
 if [[ $yumior == true ]]; then
-    grep -Eq '^OK \(6 tests\)[[:space:]]*$' "$tmp/result.txt"
+    grep -Eq '^OK \(9 tests\)[[:space:]]*$' "$tmp/result.txt"
 else
     grep -Eq '^OK \(7 tests\)[[:space:]]*$' "$tmp/result.txt"
 fi

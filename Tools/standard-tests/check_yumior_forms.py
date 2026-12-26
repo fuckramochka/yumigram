@@ -117,7 +117,9 @@ public class FormReplay {
     final Object context = new Object();
     Listener listener;
     Consumer<Object> close;
-    boolean dismissRequested, closed;
+    boolean dismissRequested, closed, allowed=true;
+    java.util.function.BooleanSupplier saveAllowed = () -> allowed;
+    boolean isDismissed(){return dismissRequested || closed;}
     void dismiss(){dismissRequested=true;}
     void setOnDismissListener(Consumer<Object> callback){close=callback;}
     void retire(){ closed=true; if(close!=null){var cb=close;close=null;cb.accept(this);} }
@@ -130,6 +132,9 @@ public class FormReplay {
         f.listener=key->{ck(f.closed,"success callback after actual dialog retirement"); ck(key.equals("test-value"),"original trimmed form input");callbacks[0]++;};
         f.inputField.value="  test-value  ";
         f.bind();
+        f.allowed=false; f.saveBtn.fire();
+        ck(YumiConfig.writes==0&&!f.dismissRequested&&f.saveBtn.enabled,"stale owner cannot invoke secure setter");
+        f.allowed=true;
         YumiConfig.accept=false; f.saveBtn.fire();
         ck(!f.dismissRequested&&f.saveBtn.enabled&&callbacks[0]==0,"secure setter failure leaves editing available");
         ck(YumiConfig.writes==1&&android.widget.Toast.notices==1,"one setter and actual failure notice");
@@ -137,6 +142,8 @@ public class FormReplay {
         ck(f.dismissRequested&&!f.saveBtn.enabled&&callbacks[0]==0,"success retires, no early callback");
         f.saveBtn.fire(); ck(YumiConfig.writes==2,"duplicate click denied");
         f.retire(); f.retire(); ck(callbacks[0]==1,"callback delivered once");
+        var retired=new FormReplay();retired.bind();retired.closed=true;retired.saveBtn.fire();
+        ck(YumiConfig.writes==2,"dismissed sheet cannot invoke secure setter");
         var empty=new FormReplay();empty.bind();empty.saveBtn.fire();
         ck(empty.dismissRequested&&YumiConfig.last.isEmpty(),"original empty-input clear behavior preserved");
         ck(downloadProgressLabel(42,42,100).equals("2:42"),"real percent");

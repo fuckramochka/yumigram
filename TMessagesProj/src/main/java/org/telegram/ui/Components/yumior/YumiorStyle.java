@@ -87,6 +87,25 @@ public final class YumiorStyle {
         return base;
     }
 
+    /** Foreground only: never tint text or replace a theme-bound backing. */
+    public static Drawable outlineFeedback(int backingFill, int ink, float radiusDp) {
+        int contrastOutline = YumiorTokens.ensure(ink, backingFill, 3);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{-android.R.attr.state_enabled}, rounded(0x00000000, radiusDp));
+        states.addState(new int[]{android.R.attr.state_pressed}, feedbackOutline(contrastOutline, radiusDp, 3));
+        states.addState(new int[]{android.R.attr.state_focused}, feedbackOutline(contrastOutline, radiusDp, 2));
+        states.addState(new int[0], rounded(0x00000000, radiusDp));
+        return states;
+    }
+
+    private static Drawable feedbackOutline(int color, float radiusDp, float strokeDp) {
+        GradientDrawable stroke = new GradientDrawable();
+        stroke.setColor(0x00000000);
+        stroke.setCornerRadius(dp(radiusDp));
+        stroke.setStroke(Math.max(1, dp(strokeDp)), color);
+        return stroke;
+    }
+
     private static GradientDrawable choiceSurface(int fill, int outline, float strokeDp) {
         GradientDrawable surface = new GradientDrawable();
         surface.setColor(fill);
