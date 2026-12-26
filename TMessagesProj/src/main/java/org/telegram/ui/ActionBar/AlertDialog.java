@@ -45,6 +45,7 @@ import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.OvershootInterpolator;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -79,6 +80,10 @@ import org.telegram.ui.Components.RLottieImageView;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.spoilers.SpoilersTextView;
+import org.telegram.ui.Components.yumior.YumiorControls;
+import org.telegram.ui.Components.yumior.YumiorDialogActions;
+import org.telegram.ui.Components.yumior.YumiorStyle;
+import org.telegram.ui.Components.yumior.YumiorTokens;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.Stars.BalanceCloud;
 import org.telegram.ui.Stars.StarsIntroActivity;
@@ -293,6 +298,77 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         }
     }
 
+    private boolean usesYumiorDialog() {
+        return resourcesProvider instanceof YumiorControls;
+    }
+
+    private boolean hasYumiorScrollingHeader() {
+        return usesYumiorDialog() && progressViewStyle == ALERT_TYPE_MESSAGE;
+    }
+
+    private void attachYumiorScrollingHeader() {
+        // One native body scroller, not a title scroller nested into another.
+        // Move existing views before attaching message, choices and IME fields.
+        for (View child : new View[] {topImageView, topView, titleContainer, subtitleTextView}) {
+            if (child == null) continue;
+            ViewGroup.LayoutParams params = child.getLayoutParams();
+            containerView.removeView(child);
+            if (child == titleContainer || child == subtitleTextView) {
+                params.width = LayoutHelper.MATCH_PARENT;
+            }
+            scrollContainer.addView(child, params);
+        }
+        if (titleTextView != null) {
+            titleTextView.getLayoutParams().width = LayoutHelper.MATCH_PARENT;
+        }
+        if (secondTitleTextView != null) {
+            // An arbitrarily wide secondary title must not obscure the first.
+            titleContainer.removeView(secondTitleTextView);
+            int index = scrollContainer.indexOfChild(titleContainer) + 1;
+            scrollContainer.addView(secondTitleTextView, index, LayoutHelper.createLinear(
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                    LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 24, 0, 24, 8));
+        }
+    }
+
+    private Drawable yumiorActionBackground(TextView view, int color) {
+        YumiorTokens tokens = ((YumiorControls) resourcesProvider).getTokens();
+        boolean primary = Integer.valueOf(Dialog.BUTTON_POSITIVE).equals(view.getTag());
+        int candidate = YumiorTokens.mix(tokens.surface, color, .10);
+        // Preserve native red/destructive and caller-provided foreground colors.
+        // A tint must not lower a previously readable theme's contrast.
+        int fill = primary && YumiorTokens.contrast(color, candidate) >= 4.5 ? candidate : tokens.surface;
+        return YumiorStyle.choiceBackground(fill, color, YumiorTokens.ensure(color, fill, 3), primary);
+    }
+
+    private void applyDialogActionBackground(TextView view, int color) {
+        if (usesYumiorDialog()) {
+            view.setBackground(yumiorActionBackground(view, color));
+            view.setPadding(dp(14), dp(10), dp(14), dp(10));
+        } else {
+            view.setBackground(Theme.getRoundRectSelectorDrawable(dialogButtonRadius(), color));
+        }
+    }
+
+    private void addYumiorAction(TextView view) {
+        view.setSingleLine(false);
+        view.setMaxLines(Integer.MAX_VALUE);
+        view.setEllipsize(null);
+        view.setMinHeight(dp(YumiorTokens.MIN_TARGET_DP));
+        view.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+        view.setFocusable(true);
+        view.setGravity(Gravity.CENTER);
+        view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName("android.widget.Button");
+            }
+        });
+        applyDialogActionBackground(view, view.getCurrentTextColor());
+        ((YumiorDialogActions) buttonsLayout).addAction(view);
+    }
+
     private int dialogButtonRadius() {
         if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
@@ -301,7 +377,11 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         return dp(org.telegram.messenger.yumigram.style.UiStyleManager.shapes().buttonRadius);
     }
 
-    private static void setInterfaceTextSize(TextView view, float sizeSp) {
+    private static void setInterfaceTextSize(TextView view, float sizeSp, Theme.ResourcesProvider resourcesProvider) {
+        if (resourcesProvider instanceof YumiorControls) {
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+            return;
+        }
         if (org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                 == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM) {
             view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeSp);
@@ -316,42 +396,90 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         private final Theme.ResourcesProvider resourcesProvider;
         private TextView textView;
         private ImageView imageView;
+        private final boolean yumior;
+        private int lastSurface, lastInk, lastOutline;
+        private boolean lastMotion, colorsBound;
 
         public AlertDialogCell(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context);
             this.resourcesProvider = resourcesProvider;
+            yumior = resourcesProvider instanceof YumiorControls;
 
             final boolean isStandard = org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent()
                     == org.telegram.messenger.yumigram.style.InterfaceStyle.STANDARD_TELEGRAM;
-            Drawable rowSelector = isStandard
-                    ? Theme.createSelectorDrawable(getThemedColor(Theme.key_dialogButtonSelector), 2)
-                    : Theme.getRoundRectSelectorDrawable(
-                            dp(org.telegram.messenger.yumigram.style.UiStyleManager.spec().menu.itemRadius),
-                            getThemedColor(Theme.key_dialogButtonSelector));
-            ThemeBind.selectorBackground(this, rowSelector, null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
-            final int horizontalInset = isStandard ? 23
+            if (!yumior) {
+                Drawable rowSelector = isStandard
+                        ? Theme.createSelectorDrawable(getThemedColor(Theme.key_dialogButtonSelector), 2)
+                        : Theme.getRoundRectSelectorDrawable(
+                                dp(org.telegram.messenger.yumigram.style.UiStyleManager.spec().menu.itemRadius),
+                                getThemedColor(Theme.key_dialogButtonSelector));
+                ThemeBind.selectorBackground(this, rowSelector, null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
+            }
+            final int horizontalInset = yumior ? 12 : isStandard ? 23
                     : org.telegram.messenger.yumigram.style.UiStyleManager.spec().menu.horizontalInset;
-            setPadding(dp(horizontalInset), 0, dp(horizontalInset), 0);
+            setPadding(dp(horizontalInset), yumior ? dp(8) : 0, dp(horizontalInset), yumior ? dp(8) : 0);
+            if (yumior) {
+                setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+                setFocusable(true);
+                setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                updateYumiorColors();
+            }
 
             imageView = new ImageView(context);
             imageView.setScaleType(ImageView.ScaleType.CENTER);
             ThemeBind.colorFilter(imageView, Theme.key_dialogIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
-            addView(imageView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT)));
+            addView(imageView, LayoutHelper.createFrame(yumior ? 28 : LayoutHelper.WRAP_CONTENT, 40, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT)));
 
             textView = new TextView(context);
-            textView.setLines(1);
-            textView.setSingleLine(true);
-            textView.setGravity(Gravity.CENTER_HORIZONTAL);
-            textView.setEllipsize(TextUtils.TruncateAt.END);
+            if (yumior) {
+                textView.setSingleLine(false);
+                textView.setMaxLines(Integer.MAX_VALUE);
+                textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+                textView.setTextDirection(LocaleController.isRTL ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+                textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                imageView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            } else {
+                textView.setLines(1);
+                textView.setSingleLine(true);
+                textView.setGravity(Gravity.CENTER_HORIZONTAL);
+                textView.setEllipsize(TextUtils.TruncateAt.END);
+            }
             ThemeBind.textColor(textView, Theme.key_dialogTextBlack, resourcesProvider);
-            setInterfaceTextSize(textView, 16);
-            addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
+            setInterfaceTextSize(textView, 16, resourcesProvider);
+            addView(textView, LayoutHelper.createFrame(yumior ? LayoutHelper.MATCH_PARENT : LayoutHelper.WRAP_CONTENT,
+                    LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
         }
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (yumior) {
+                updateYumiorColors();
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                return;
+            }
             final int itemHeight = org.telegram.messenger.yumigram.style.UiStyleManager.spec().menu.itemHeight;
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(itemHeight), MeasureSpec.EXACTLY));
+        }
+
+        void updateYumiorColors() {
+            if (!yumior) return;
+            YumiorTokens tokens = ((YumiorControls) resourcesProvider).getTokens();
+            boolean motion = YumiorStyle.motionAllowed();
+            if (colorsBound && lastSurface == tokens.surface && lastInk == tokens.ink
+                    && lastOutline == tokens.controlOutline && lastMotion == motion) return;
+            colorsBound = true;
+            lastSurface = tokens.surface;
+            lastInk = tokens.ink;
+            lastOutline = tokens.controlOutline;
+            lastMotion = motion;
+            setBackground(YumiorStyle.choiceBackground(tokens.surface, tokens.ink, tokens.controlOutline, false));
+            setPadding(dp(12), dp(8), dp(12), dp(8));
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            if (yumior && isClickable()) info.setClassName("android.widget.Button");
         }
 
         public void setTextColor(int color) {
@@ -364,12 +492,14 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
         public void setTextAndIcon(CharSequence text, int icon) {
             textView.setText(text);
+            if (yumior) setContentDescription(text);
             if (icon != 0) {
                 imageView.setImageResource(icon);
                 imageView.setVisibility(VISIBLE);
-                textView.setPadding(LocaleController.isRTL ? 0 : dp(56), 0, LocaleController.isRTL ? dp(56) : 0, 0);
+                int inset = dp(yumior ? 40 : 56);
+                textView.setPadding(LocaleController.isRTL ? 0 : inset, 0, LocaleController.isRTL ? inset : 0, 0);
             } else {
-                imageView.setVisibility(INVISIBLE);
+                imageView.setVisibility(yumior ? GONE : INVISIBLE);
                 textView.setPadding(0, 0, 0, 0);
             }
         }
@@ -390,8 +520,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         progressViewStyle = progressStyle;
         backgroundColor = getThemedColor(backgroundColorKey = Theme.key_dialogBackground);
         final boolean isDark = AndroidUtilities.computePerceivedBrightness(backgroundColor) < 0.721f;
-        blurredNativeBackground = supportsNativeBlur() && progressViewStyle == ALERT_TYPE_MESSAGE;
-        blurredBackground = (blurredNativeBackground || !supportsNativeBlur() && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR)) && isDark;
+        blurredNativeBackground = !usesYumiorDialog() && supportsNativeBlur() && progressViewStyle == ALERT_TYPE_MESSAGE;
+        blurredBackground = !usesYumiorDialog() && (blurredNativeBackground || !supportsNativeBlur() && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR)) && isDark;
 
         backgroundPaddings = new Rect();
         if (progressStyle != ALERT_TYPE_SPINNER || blurredBackground) {
@@ -474,11 +604,28 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 int availableHeight = maxContentHeight = height - getPaddingTop() - getPaddingBottom();
                 int availableWidth = width - getPaddingLeft() - getPaddingRight();
 
-                int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(availableWidth - dp(48), MeasureSpec.EXACTLY);
+                if (usesYumiorDialog()) availableWidth = Math.max(0, availableWidth);
+                int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(usesYumiorDialog()
+                        ? Math.max(0, availableWidth - dp(48)) : availableWidth - dp(48), MeasureSpec.EXACTLY);
                 int childFullWidthMeasureSpec = MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.EXACTLY);
                 LayoutParams layoutParams;
 
-                if (buttonsLayout != null) {
+                final boolean scrollingHeader = hasYumiorScrollingHeader();
+                if (buttonsLayout != null && scrollingHeader) {
+                    // Allocate footer against the actual window before any long
+                    // title/body view measures. Its actions scroll independently
+                    // only when their full accessible height exceeds this cap.
+                    final boolean hasBody = titleContainer != null || subtitleTextView != null
+                            || topImageView != null || topView != null || aboveMessageView != null || bottomView != null
+                            || customView != null || items != null
+                            || messageTextView != null && messageTextView.getVisibility() == VISIBLE;
+                    layoutParams = (LayoutParams) buttonsLayout.getLayoutParams();
+                    int footerMargin = layoutParams.bottomMargin + layoutParams.topMargin;
+                    buttonsLayout.measure(childFullWidthMeasureSpec, MeasureSpec.makeMeasureSpec(
+                            YumiorDialogActions.footerHeightLimit(availableHeight, footerMargin, hasBody), MeasureSpec.AT_MOST));
+                    availableHeight -= buttonsLayout.getMeasuredHeight() + footerMargin;
+                }
+                if (buttonsLayout != null && !usesYumiorDialog()) {
                     int count = buttonsLayout.getChildCount();
                     for (int a = 0; a < count; a++) {
                         View child = buttonsLayout.getChildAt(a);
@@ -491,32 +638,34 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     layoutParams = (LayoutParams) buttonsLayout.getLayoutParams();
                     availableHeight -= buttonsLayout.getMeasuredHeight() + layoutParams.bottomMargin + layoutParams.topMargin;
                 }
-                if (secondTitleTextView != null) {
+                if (!scrollingHeader && secondTitleTextView != null) {
                     secondTitleTextView.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(childWidthMeasureSpec), MeasureSpec.AT_MOST), heightMeasureSpec);
                 }
-                if (titleTextView != null) {
+                if (!scrollingHeader && titleTextView != null) {
                     if (secondTitleTextView != null) {
-                        titleTextView.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(childWidthMeasureSpec) - secondTitleTextView.getMeasuredWidth() - dp(8), MeasureSpec.EXACTLY), heightMeasureSpec);
+                        int titleWidth = MeasureSpec.getSize(childWidthMeasureSpec) - secondTitleTextView.getMeasuredWidth() - dp(8);
+                        titleTextView.measure(MeasureSpec.makeMeasureSpec(usesYumiorDialog() ? Math.max(0, titleWidth) : titleWidth,
+                                MeasureSpec.EXACTLY), heightMeasureSpec);
                     } else {
                         titleTextView.measure(childWidthMeasureSpec, heightMeasureSpec);
                     }
                 }
-                if (titleContainer != null) {
+                if (!scrollingHeader && titleContainer != null) {
                     titleContainer.measure(childWidthMeasureSpec, heightMeasureSpec);
                     layoutParams = (LayoutParams) titleContainer.getLayoutParams();
                     availableHeight -= titleContainer.getMeasuredHeight() + layoutParams.bottomMargin + layoutParams.topMargin;
                 }
-                if (subtitleTextView != null) {
+                if (!scrollingHeader && subtitleTextView != null) {
                     subtitleTextView.measure(childWidthMeasureSpec, heightMeasureSpec);
                     layoutParams = (LayoutParams) subtitleTextView.getLayoutParams();
                     availableHeight -= subtitleTextView.getMeasuredHeight() + layoutParams.bottomMargin + layoutParams.topMargin;
                 }
-                if (topImageView != null) {
+                if (!scrollingHeader && topImageView != null) {
                     topImageView.measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(topHeight), MeasureSpec.EXACTLY));
                     availableHeight -= topImageView.getMeasuredHeight();
                 }
                 if (topView != null) {
-                    int w = width;
+                    int w = scrollingHeader ? availableWidth : width;
                     int h;
                     if (aspectRatio >= 0) {
                         if (aspectRatio == 0) {
@@ -527,13 +676,28 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                         }
                         topView.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
                         topView.getLayoutParams().height = h;
-                    } else {
+                    } else if (!scrollingHeader) {
                         topView.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightMeasureSpec);
+                    } else {
+                        topView.getLayoutParams().height = LayoutHelper.WRAP_CONTENT;
                     }
-                    availableHeight -= topView.getMeasuredHeight();
+                    if (!scrollingHeader) availableHeight -= topView.getMeasuredHeight();
                 }
+                if (buttonsLayout != null && usesYumiorDialog() && !scrollingHeader) {
+                    // Preserve some body space on tiny windows / IME resize;
+                    // the native footer scrolls independently only if needed.
+                    boolean hasBody = customView != null || items != null
+                            || messageTextView != null && messageTextView.getVisibility() == VISIBLE;
+                    int reserve = hasBody ? Math.min(dp(96), Math.max(0, availableHeight) / 3) : 0;
+                    buttonsLayout.measure(childFullWidthMeasureSpec, MeasureSpec.makeMeasureSpec(
+                            Math.max(0, availableHeight - reserve), MeasureSpec.AT_MOST));
+                    layoutParams = (LayoutParams) buttonsLayout.getLayoutParams();
+                    availableHeight -= buttonsLayout.getMeasuredHeight() + layoutParams.bottomMargin + layoutParams.topMargin;
+                }
+                if (usesYumiorDialog()) availableHeight = Math.max(0, availableHeight);
                 if (progressViewStyle == ALERT_TYPE_MESSAGE) {
                     layoutParams = (LayoutParams) contentScrollView.getLayoutParams();
+                    if (scrollingHeader) layoutParams.topMargin = layoutParams.bottomMargin = 0;
 
                     if (customView != null) {
                         layoutParams.topMargin = titleTextView == null && messageTextView.getVisibility() == GONE && items == null ? dp(16) : 0;
@@ -546,7 +710,14 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                         layoutParams.bottomMargin = dp(20);
                     }
 
+                    if (scrollingHeader) {
+                        // Padding participates in body scroll range; margins
+                        // outside it could consume the entire tiny viewport.
+                        scrollContainer.setPadding(0, layoutParams.topMargin, 0, layoutParams.bottomMargin);
+                        layoutParams.topMargin = layoutParams.bottomMargin = 0;
+                    }
                     availableHeight -= layoutParams.bottomMargin + layoutParams.topMargin;
+                    if (usesYumiorDialog()) availableHeight = Math.max(0, availableHeight);
                     contentScrollView.measure(childFullWidthMeasureSpec, MeasureSpec.makeMeasureSpec(availableHeight, MeasureSpec.AT_MOST));
                     availableHeight -= contentScrollView.getMeasuredHeight();
                 } else {
@@ -572,7 +743,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     }
                 }
 
-                setMeasuredDimension(width, maxContentHeight - availableHeight + getPaddingTop() + getPaddingBottom() - (topAnimationIsNew ? dp(8) : 0));
+                setMeasuredDimension(width, maxContentHeight - availableHeight + getPaddingTop() + getPaddingBottom() - (topAnimationIsNew && !scrollingHeader ? dp(8) : 0));
                 inLayout = false;
 
                 if (lastScreenWidth != AndroidUtilities.displaySize.x) {
@@ -621,7 +792,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 int x = (r - l - progressViewContainer.getMeasuredWidth()) / 2;
                 int y = (b - t - progressViewContainer.getMeasuredHeight()) / 2;
                 progressViewContainer.layout(x, y, x + progressViewContainer.getMeasuredWidth(), y + progressViewContainer.getMeasuredHeight());
-            } else if (contentScrollView != null) {
+            } else if (contentScrollView != null && !usesYumiorDialog()) {
                 if (onScrollChangedListener == null) {
                     onScrollChangedListener = () -> {
                         runShadowAnimation(0, titleTextView != null && contentScrollView.getScrollY() > scrollContainer.getTop());
@@ -703,7 +874,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         protected void dispatchDraw(Canvas canvas) {
             if (drawBackground && !blurredBackground) {
                 shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
-                if (topView != null && notDrawBackgroundOnTopView) {
+                if (topView != null && notDrawBackgroundOnTopView && !hasYumiorScrollingHeader()) {
                     int clipTop = topView.getBottom();
                     canvas.save();
                     canvas.clipRect(0, clipTop, getMeasuredWidth(), getMeasuredHeight());
@@ -800,6 +971,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 lineProgressView.setProgressColor(getThemedColor(Theme.key_dialogLineProgress));
                 lineProgressView.setBackColor(getThemedColor(Theme.key_dialogLineProgressBackground));
                 lineProgressView.invalidate();
+            }
+            if (usesYumiorDialog()) {
+                for (AlertDialogCell cell : itemViews) cell.updateYumiorColors();
             }
             if (contentScrollView != null) {
                 final int glow = getThemedColor(Theme.key_dialogScrollGlow);
@@ -951,7 +1125,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             titleTextView.cacheType = AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW;
             titleTextView.setText(title);
             titleTextView.setTextColor(lastTitleTextColor = getThemedColor(Theme.key_dialogTextBlack)); // re-applied in updateThemeColors unless customTextColor
-            setInterfaceTextSize(titleTextView, 20);
+            setInterfaceTextSize(titleTextView, 20, resourcesProvider);
             titleTextView.setTypeface(AndroidUtilities.bold());
             titleTextView.setGravity((topAnimationIsNew ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
             titleContainer.addView(titleTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (topAnimationIsNew ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 0, 19, 0, topAnimationIsNew ? 4 : (subtitle != null ? 2 : (items != null ? 14 : 10))));
@@ -961,7 +1135,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             secondTitleTextView = new TextView(getContext());
             secondTitleTextView.setText(secondTitle);
             ThemeBind.textColor(secondTitleTextView, Theme.key_dialogTextGray3, themedColors);
-            setInterfaceTextSize(secondTitleTextView, 18);
+            setInterfaceTextSize(secondTitleTextView, 18, resourcesProvider);
             secondTitleTextView.setGravity((LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP);
             titleContainer.addView(secondTitleTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, 0, 21, 0, 0));
         }
@@ -970,47 +1144,51 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             subtitleTextView = new TextView(getContext());
             subtitleTextView.setText(subtitle);
             ThemeBind.textColor(subtitleTextView, Theme.key_dialogIcon, themedColors);
-            setInterfaceTextSize(subtitleTextView, 14);
+            setInterfaceTextSize(subtitleTextView, 14, resourcesProvider);
             subtitleTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
             containerView.addView(subtitleTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 24, 0, 24, items != null ? 14 : 10));
         }
 
         if (progressViewStyle == ALERT_TYPE_MESSAGE) {
-            shadow[0] = (BitmapDrawable) getContext().getResources().getDrawable(R.drawable.header_shadow).mutate();
-            shadow[1] = (BitmapDrawable) getContext().getResources().getDrawable(R.drawable.header_shadow_reverse).mutate();
-            shadow[0].setAlpha(0);
-            shadow[1].setAlpha(0);
-            shadow[0].setCallback(this);
-            shadow[1].setCallback(this);
+            if (!usesYumiorDialog()) {
+                shadow[0] = (BitmapDrawable) getContext().getResources().getDrawable(R.drawable.header_shadow).mutate();
+                shadow[1] = (BitmapDrawable) getContext().getResources().getDrawable(R.drawable.header_shadow_reverse).mutate();
+                shadow[0].setAlpha(0);
+                shadow[1].setAlpha(0);
+                shadow[0].setCallback(this);
+                shadow[1].setCallback(this);
+            }
 
             contentScrollView = new ScrollView(getContext()) {
                 @Override
                 protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
                     boolean result = super.drawChild(canvas, child, drawingTime);
-                    if (shadow[0].getPaint().getAlpha() != 0) {
+                    if (!usesYumiorDialog() && shadow[0].getPaint().getAlpha() != 0) {
                         shadow[0].setBounds(0, getScrollY(), getMeasuredWidth(), getScrollY() + dp(3));
                         shadow[0].draw(canvas);
                     }
-                    if (shadow[1].getPaint().getAlpha() != 0) {
+                    if (!usesYumiorDialog() && shadow[1].getPaint().getAlpha() != 0) {
                         shadow[1].setBounds(0, getScrollY() + getMeasuredHeight() - dp(3), getMeasuredWidth(), getScrollY() + getMeasuredHeight());
                         shadow[1].draw(canvas);
                     }
                     return result;
                 }
             };
-            contentScrollView.setVerticalScrollBarEnabled(false);
+            contentScrollView.setVerticalScrollBarEnabled(usesYumiorDialog());
+            if (usesYumiorDialog()) contentScrollView.setOverScrollMode(View.OVER_SCROLL_NEVER);
             AndroidUtilities.setScrollViewEdgeEffectColor(contentScrollView, getThemedColor(Theme.key_dialogScrollGlow));
             containerView.addView(contentScrollView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
 
             scrollContainer = new LinearLayout(getContext());
             scrollContainer.setOrientation(LinearLayout.VERTICAL);
             contentScrollView.addView(scrollContainer, new ScrollView.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            if (hasYumiorScrollingHeader()) attachYumiorScrollingHeader();
         }
 
         messageTextView = new EffectsTextView(getContext());
         NotificationCenter.listenEmojiLoading(messageTextView);
         messageTextView.setTextColor(lastMessageTextColor = getThemedColor(topAnimationIsNew ? Theme.key_windowBackgroundWhiteGrayText : Theme.key_dialogTextBlack)); // re-applied in updateThemeColors unless customTextColor
-        setInterfaceTextSize(messageTextView, 16);
+        setInterfaceTextSize(messageTextView, 16, resourcesProvider);
         messageTextView.setMovementMethod(new AndroidUtilities.LinkMovementMethodMy());
         ThemeBind.linkTextColor(messageTextView, Theme.key_dialogTextLink, themedColors);
         if (!messageTextViewClickable) {
@@ -1074,7 +1252,12 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 cell.setTextAndIcon(items[a], itemIcons != null ? itemIcons[a] : 0);
                 cell.setTag(a);
                 itemViews.add(cell);
-                scrollContainer.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
+                if (usesYumiorDialog()) {
+                    scrollContainer.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT,
+                            LayoutHelper.WRAP_CONTENT, 12, 0, 12, 0));
+                } else {
+                    scrollContainer.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
+                }
                 cell.setOnClickListener(v -> {
                     if (onClickListener != null) {
                         onClickListener.onClick(AlertDialog.this, (Integer) v.getTag());
@@ -1091,7 +1274,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             scrollContainer.addView(customView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, customViewHeight));
         }
         if (hasButtons) {
-            if (!verticalButtons) {
+            if (!usesYumiorDialog() && !verticalButtons) {
                 int buttonsWidth = 0;
                 TextPaint paint = new TextPaint();
                 paint.setTextSize(dp(16));
@@ -1122,7 +1305,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     }
                 }
             }
-            if (verticalButtons) {
+            if (usesYumiorDialog()) {
+                buttonsLayout = new YumiorDialogActions(getContext(), verticalButtons);
+            } else if (verticalButtons) {
                 LinearLayout linearLayout = new LinearLayout(getContext());
                 linearLayout.setOrientation(LinearLayout.VERTICAL);
                 buttonsLayout = linearLayout;
@@ -1258,15 +1443,17 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     }
                 };
             }
-            if (bottomView != null) {
+            if (usesYumiorDialog()) {
+                buttonsLayout.setPadding(dp(16), dp(8), dp(16), dp(12));
+            } else if (bottomView != null) {
                 buttonsLayout.setPadding(dp(16), 0, dp(16), dp(4));
                 buttonsLayout.setTranslationY(-dp(6));
             } else {
                 buttonsLayout.setPadding(dp(8), dp(8), dp(8), dp(8));
             }
             containerView.addView(buttonsLayout, LayoutHelper.createLinear(
-                LayoutHelper.MATCH_PARENT, buttonsInTwoRows ? 96 : 52));
-            if (topAnimationIsNew) {
+                LayoutHelper.MATCH_PARENT, usesYumiorDialog() ? LayoutHelper.WRAP_CONTENT : buttonsInTwoRows ? 96 : 52));
+            if (topAnimationIsNew && !usesYumiorDialog()) {
                 buttonsLayout.setTranslationY(-dp(8));
             }
 
@@ -1281,19 +1468,21 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     @Override
                     public void setTextColor(int color) {
                         super.setTextColor(color);
-                        setBackground(Theme.getRoundRectSelectorDrawable(dialogButtonRadius(), color));
+                        applyDialogActionBackground(this, color);
                     }
                 };
                 textView.setMinWidth(dp(64));
                 textView.setTag(Dialog.BUTTON_POSITIVE);
-                setInterfaceTextSize(textView, 16);
+                setInterfaceTextSize(textView, 16, resourcesProvider);
                 ThemeBind.textColor(textView, dialogButtonColorKey, themedColors);
                 textView.setGravity(Gravity.CENTER);
                 textView.setTypeface(AndroidUtilities.bold());
                 textView.setText(positiveButtonText);
                 textView.setBackground(Theme.getRoundRectSelectorDrawable(dialogButtonRadius(), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
-                if (verticalButtons) {
+                if (usesYumiorDialog()) {
+                    addYumiorAction(textView);
+                } else if (verticalButtons) {
                     buttonsLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL));
                 } else {
                     buttonsLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.RIGHT));
@@ -1320,12 +1509,12 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     @Override
                     public void setTextColor(int color) {
                         super.setTextColor(color);
-                        setBackground(Theme.getRoundRectSelectorDrawable(dialogButtonRadius(), color));
+                        applyDialogActionBackground(this, color);
                     }
                 };
                 textView.setMinWidth(dp(64));
                 textView.setTag(Dialog.BUTTON_NEGATIVE);
-                setInterfaceTextSize(textView, 16);
+                setInterfaceTextSize(textView, 16, resourcesProvider);
                 ThemeBind.textColor(textView, dialogButtonColorKey, themedColors);
                 textView.setGravity(Gravity.CENTER);
                 textView.setTypeface(AndroidUtilities.bold());
@@ -1334,7 +1523,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setText(negativeButtonText.toString());
                 textView.setBackground(Theme.getRoundRectSelectorDrawable(dialogButtonRadius(), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
-                if (verticalButtons) {
+                if (usesYumiorDialog()) {
+                    addYumiorAction(textView);
+                } else if (verticalButtons) {
                     buttonsLayout.addView(textView, 0, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL));
                 } else {
                     buttonsLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.RIGHT));
@@ -1361,12 +1552,12 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     @Override
                     public void setTextColor(int color) {
                         super.setTextColor(color);
-                        setBackground(Theme.getRoundRectSelectorDrawable(dialogButtonRadius(), color));
+                        applyDialogActionBackground(this, color);
                     }
                 };
                 textView.setMinWidth(dp(64));
                 textView.setTag(Dialog.BUTTON_NEUTRAL);
-                setInterfaceTextSize(textView, 16);
+                setInterfaceTextSize(textView, 16, resourcesProvider);
                 ThemeBind.textColor(textView, dialogButtonColorKey, themedColors);
                 textView.setGravity(Gravity.CENTER);
                 textView.setTypeface(AndroidUtilities.bold());
@@ -1375,7 +1566,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setText(neutralButtonText.toString());
                 textView.setBackground(Theme.getRoundRectSelectorDrawable(dialogButtonRadius(), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
-                if (verticalButtons) {
+                if (usesYumiorDialog()) {
+                    addYumiorAction(textView);
+                } else if (verticalButtons) {
                     buttonsLayout.addView(textView, 1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL));
                 } else {
                     buttonsLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.LEFT));
@@ -1402,12 +1595,16 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     @Override
                     public void setTextColor(int color) {
                         super.setTextColor(color);
-                        setBackgroundDrawable(Theme.getRoundRectSelectorDrawable(dialogButtonRadius(), color));
+                        if (usesYumiorDialog()) {
+                            applyDialogActionBackground(this, color);
+                        } else {
+                            setBackgroundDrawable(Theme.getRoundRectSelectorDrawable(dialogButtonRadius(), color));
+                        }
                     }
                 };
                 textView.setMinWidth(dp(64));
                 textView.setTag(AlertDialog.BUTTON_NEGATIVE_2);
-                setInterfaceTextSize(textView, 16);
+                setInterfaceTextSize(textView, 16, resourcesProvider);
                 ThemeBind.textColor(textView, dialogButtonColorKey, themedColors);
                 textView.setGravity(Gravity.CENTER);
                 textView.setTypeface(AndroidUtilities.bold());
@@ -1416,7 +1613,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setText(negative2ButtonText.toString());
                 textView.setBackground(Theme.getRoundRectSelectorDrawable(dialogButtonRadius(), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
-                if (verticalButtons) {
+                if (usesYumiorDialog()) {
+                    addYumiorAction(textView);
+                } else if (verticalButtons) {
                     buttonsLayout.addView(textView, 0, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL));
                 } else {
                     buttonsLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.RIGHT));
@@ -1432,7 +1631,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 });
             }
 
-            if (verticalButtons) {
+            if (verticalButtons && !usesYumiorDialog()) {
                 for (int i = 1; i < buttonsLayout.getChildCount(); i++) {
                     ((ViewGroup.MarginLayoutParams) buttonsLayout.getChildAt(i).getLayoutParams()).topMargin = dp(6);
                 }
@@ -1510,6 +1709,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             }
         }
 
+        if (usesYumiorDialog() && !YumiorStyle.motionAllowed()) {
+            window.setWindowAnimations(R.style.DialogNoAnimation);
+        }
         window.setAttributes(params);
 
         return rootView;
@@ -1928,6 +2130,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     }
 
     public ViewGroup getButtonsLayout() {
+        if (buttonsLayout instanceof YumiorDialogActions) {
+            return ((YumiorDialogActions) buttonsLayout).actionContainer();
+        }
         return buttonsLayout;
     }
 

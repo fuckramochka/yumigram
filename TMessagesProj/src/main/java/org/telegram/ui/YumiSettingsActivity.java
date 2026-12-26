@@ -57,6 +57,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     private static final int ID_MENU_FAVORITES = 15;
     private static final int REQUEST_EXPORT_BACKUP = 5510, REQUEST_IMPORT_BACKUP = 5511;
     private String settingsQuery = "";
+    private ActionBarMenuItem settingsSearchItem;
+    private String settingsSearchHint;
     private String pendingBackup;
     private int backupAccount = -1;
     private long backupOwner;
@@ -164,13 +166,34 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                         updateSettingsList();
                     }
                 });
-        search.setSearchFieldHint(YumiLocale.getString(R.string.Search));
+        settingsSearchItem = search;
+        settingsSearchHint = YumiLocale.getString(R.string.Search);
+        search.setSearchFieldHint(settingsSearchHint);
         org.telegram.messenger.NotificationCenter.getGlobalInstance().addObserver(this,
                 org.telegram.messenger.NotificationCenter.pluginSettingsRegistered);
         org.telegram.messenger.NotificationCenter.getGlobalInstance().addObserver(this,
                 org.telegram.messenger.NotificationCenter.pluginSettingsUnregistered);
         loadMissingPluginSettings();
         return fragmentView;
+    }
+
+    /** The dashboard and rows already rebind on resume; do the same for
+     * localized chrome without touching the current search query/focus. */
+    private void refreshHubChrome() {
+        if (simpleActionBar == null || fragmentView == null) return;
+        String title = YumiLocale.getString(R.string.Settings);
+        if (!android.text.TextUtils.equals(simpleActionBar.getTitle(), title)) {
+            simpleActionBar.setTitle(title);
+        }
+        CharSequence paneTitle = getTitle();
+        if (!android.text.TextUtils.equals(androidx.core.view.ViewCompat.getAccessibilityPaneTitle(fragmentView), paneTitle)) {
+            androidx.core.view.ViewCompat.setAccessibilityPaneTitle(fragmentView, paneTitle);
+        }
+        String hint = YumiLocale.getString(R.string.Search);
+        if (settingsSearchItem != null && !android.text.TextUtils.equals(settingsSearchHint, hint)) {
+            settingsSearchHint = hint;
+            settingsSearchItem.setSearchFieldHint(hint);
+        }
     }
 
     @Override
@@ -266,6 +289,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (!hasMainTabs) return;
         applyDockBottomInset(mSystemInsets.bottom);
         YumiorHeaderContinuity.applyHubTopViewport(simpleActionBar, listView, mSystemInsets.top);
+        refreshHubChrome();
         if (dashboard != null) dashboard.refresh();
         updateSettingsList();
     }
@@ -291,11 +315,12 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 boolean header = false;
                 for (YumiSettingsRegistry.Entry entry : results) {
                     if (!entry.section.equals(section)) continue;
-                    if (!header) addResettableHeader(items, getString(label), section);
+                    // The group name already gives the path. Reset controls
+                    // belong to the complete section, not a filtered subset.
+                    if (!header) items.add(UItem.asGraySection(getString(label)));
                     header = true;
                     boolean checked = Boolean.TRUE.equals(YumiSettingsRegistry.getBoolean(entry.key));
-                    String state = getString(settingsPathTitle(entry)) + " · "
-                            + getString(checked ? R.string.YumiOn : R.string.YumiOff);
+                    String state = getString(checked ? R.string.YumiOn : R.string.YumiOff);
                     if (dashboard != null && dashboard.isFavorite(entry.key)) state += " · " + getString(R.string.YumiPinnedShort);
                     UItem row = UItem.asButton(100 + YumiSettingsRegistry.entries().indexOf(entry),
                             getString(entry.title), state);
@@ -319,7 +344,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (matches("ai agent assistant copilot gemini model models primary fallback local api key token settings artificial intelligence искусственный интеллект ии агент перевод ответ суммаризация модель основная резервная локальная ключ api токен", R.string.YumiMenuAI))
             items.add(UItem.asButton(ID_MENU_AI, R.drawable.yumior_tide_ai, getString(R.string.YumiMenuAI)));
 
-        try {
+        pluginMenuItems = java.util.Collections.emptyList();
+        if (searching) try {
             pluginMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
                     PluginsConstants.MenuItemTypes.MAIN_MENU,
                     MenuContextBuilder.from(this).build());
@@ -400,10 +426,6 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     private boolean matches(String terms, int label) {
         String query = settingsQuery == null ? "" : settingsQuery.trim();
         return query.isEmpty() || YumiSettingsRegistry.matches(query, terms + " " + getString(label));
-    }
-
-    private int settingsPathTitle(YumiSettingsRegistry.Entry entry) {
-        return YumiSettingsRegistry.searchPathTitle(entry);
     }
 
     private void addResettableHeader(ArrayList<UItem> items, CharSequence title, String scope) {
@@ -535,6 +557,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             showSettingsAccountChanged();
             return;
         }
+        refreshHubChrome();
         if (dashboard != null) {
             dashboard.refresh();
             // refresh() already binds both status panels immediately.
@@ -688,7 +711,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                                         if (dockChanged) YumiActionDock.resetPreferences(getParentActivity(), currentAccount);
                                         dashboard.refresh();
                                         updateSettingsList();
-                                    }).show());
+                                    }).create());
                         }).create());
                 break;
             case ID_DIAGNOSTICS:
@@ -1082,11 +1105,17 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
                         if (action == 0) {
                             boolean added = dashboard.toggleFavorite(entry.key);
-                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
-                                    .setMessage(YumiLocale.formatString(added ? "YumiFavoriteAdded" : "YumiFavoriteRemoved",
-                                            added ? R.string.YumiFavoriteAdded : R.string.YumiFavoriteRemoved, getString(entry.title)))
-                                    .setPositiveButton(getString(R.string.OK), null).create());
+                            dialog.dismiss();
                             updateSettingsList();
+                            // The action has completed; do not make the user
+                            // dismiss a second confirmation to continue searching.
+                            Context context = getParentActivity();
+                            if (context != null) {
+                                android.widget.Toast.makeText(context, YumiLocale.formatString(
+                                        added ? "YumiFavoriteAdded" : "YumiFavoriteRemoved",
+                                        added ? R.string.YumiFavoriteAdded : R.string.YumiFavoriteRemoved,
+                                        getString(entry.title)), android.widget.Toast.LENGTH_SHORT).show();
+                            }
                             return;
                         }
                         boolean before = Boolean.TRUE.equals(YumiSettingsRegistry.getBoolean(entry.key));

@@ -22,13 +22,19 @@ public final class YumiorGroupSurface extends Drawable implements Theme.Colorabl
     private final Path path = new Path();
     private final RectF shape = new RectF();
     private final float[] radii = new float[8];
-    private boolean first, last;
+    private boolean first, last, flat;
     private int color, alpha = 255;
     private YumiorGroupSurface(Theme.ResourcesProvider provider) {
         this.provider = provider;
         updateColors();
     }
     public static void bind(View view, Theme.ResourcesProvider provider, boolean first, boolean last) {
+        bind(view, provider, first, last, false);
+    }
+    public static void bindFlat(View view, Theme.ResourcesProvider provider) {
+        bind(view, provider, false, false, true);
+    }
+    private static void bind(View view, Theme.ResourcesProvider provider, boolean first, boolean last, boolean flat) {
         final Drawable old = view.getBackground();
         final YumiorGroupSurface surface;
         if (old instanceof YumiorGroupSurface && ((YumiorGroupSurface) old).provider == provider) {
@@ -37,13 +43,14 @@ public final class YumiorGroupSurface extends Drawable implements Theme.Colorabl
             surface = new YumiorGroupSurface(provider);
             view.setBackground(surface);
         }
-        surface.setEdges(first, last);
+        surface.setEdges(first, last, flat);
         surface.updateColors();
     }
-    private void setEdges(boolean first, boolean last) {
-        if (this.first == first && this.last == last) return;
+    private void setEdges(boolean first, boolean last, boolean flat) {
+        if (this.first == first && this.last == last && this.flat == flat) return;
         this.first = first;
         this.last = last;
+        this.flat = flat;
         rebuildPath(getBounds());
         invalidateSelf();
     }
@@ -52,9 +59,9 @@ public final class YumiorGroupSurface extends Drawable implements Theme.Colorabl
         rebuildPath(bounds);
     }
     private void rebuildPath(Rect b) {
-        float inset = YumiorRowLayout.groupInset(b.width(), AndroidUtilities.dp(12));
+        float inset = flat ? 0f : YumiorRowLayout.groupInset(b.width(), AndroidUtilities.dp(12));
         shape.set(b.left + inset, b.top, b.right - inset, b.bottom);
-        float radius = YumiorRowLayout.groupRadius(shape.width(), shape.height(), AndroidUtilities.dp(16));
+        float radius = flat ? 0f : YumiorRowLayout.groupRadius(shape.width(), shape.height(), AndroidUtilities.dp(16));
         // Only exposed corners: middle rows meet on exact shared edges.
         for (int i = 0; i < radii.length; i++) radii[i] = (i < 4 ? first : last) ? radius : 0f;
         path.reset();
@@ -62,7 +69,8 @@ public final class YumiorGroupSurface extends Drawable implements Theme.Colorabl
     }
     @Override public void updateColors() {
         final int next = provider instanceof YumiorControls
-                ? ((YumiorControls) provider).getTokens().rowSurface : Theme.getColor(Theme.key_windowBackgroundGray, provider);
+                ? (flat ? ((YumiorControls) provider).getTokens().sectionSurface
+                : ((YumiorControls) provider).getTokens().rowSurface) : Theme.getColor(Theme.key_windowBackgroundGray, provider);
         if (color == next) return;
         color = next;
         invalidateSelf();

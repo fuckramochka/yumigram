@@ -113,16 +113,19 @@ assert "wide ? getString(labels[action]) : compactLabel(action), 14" in now
 assert "stackShortcutsForWidth(dashboardWidthDp(), effectiveTextScale())" in now
 assert "addQuietHorizontal(tile, icon, copy, wide ? dragHandle : null)" in now
 assert "pair.addView(tile, 0, lp)" in now
-assert "text(wide ? value(action) : compactValue(action), 13, false)" in now
+assert "String state = shortcutSummary(action, wide);" in now
+assert 'if (!TextUtils.isEmpty(state))' in now
+assert 'TextView summary = text(state, 13, false);' in now
 assert 'tile.setContentDescription(getString(labels[action]) + ", " + value(action)' in now
 assert "YumiorTokens.ensure(tokens.ink, fill, 4.5)" in now
 assert "indicator.setImageResource(R.drawable.yumior_tide_selected)" in now
 assert "indicator.setVisibility(selected ? View.VISIBLE : View.INVISIBLE)" in now
 assert "label.setIncludeFontPadding(true);" in now
 compact_state = method(now, "private String compactValue(")
-for source in ("YumiConfig.isAiEnabled()", "YumiConfig.isLocalAi()", "UiStyleManager.getCurrent()",
-               "YumiConfig.isEqualizerEnabled()", "R.string.YumiTideQuickBadgeStyles"):
+for source in ("YumiConfig.isAiEnabled()", "YumiConfig.isLocalAi()", "UiStyleManager.getCurrent()"):
     assert source in compact_state, source
+assert "case 3" not in compact_state and "case 4" not in compact_state
+assert 'return action == 1 || action == 2 ? (wide ? value(action) : compactValue(action)) : "";' in now
 for locale in ("values", "values-uk", "values-ru", "values-de"):
     strings = (root / "TMessagesProj/src/main/res" / locale / "strings.xml").read_text()
     assert strings.count('name="Settings"') == 1, locale

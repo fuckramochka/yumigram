@@ -2,6 +2,7 @@ package org.telegram.ui.Components.yumior;
 
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.view.View;
 import android.view.ViewGroup;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -18,8 +19,8 @@ import java.lang.ref.WeakReference;
  *
  * BaseFragment's normal glass screens deliberately scroll through their padded
  * safe area beneath a translucent action bar. Settings opt out of that fade,
- * keep the native insets and buttons, clip the list at its existing padding,
- * and remove the decorative extra 6dp that previously overlapped the first row.
+ * keep the native insets and buttons, clip the list at its physical safe
+ * viewport, and remove the decorative extra 6dp that previously overlapped the first row.
  */
 public final class YumiorHeaderContinuity {
     private YumiorHeaderContinuity() {}
@@ -34,7 +35,7 @@ public final class YumiorHeaderContinuity {
                 && !(background instanceof GlassFadeBlurredDrawable)) return;
         list.setClipToPadding(true);
         header.setExtraHeight(0);
-        if (background instanceof SolidHeader) {
+        if (background instanceof SolidHeader && ((SolidHeader) background).isOwnedBy(header, provider)) {
             ((SolidHeader) background).updateColors();
             return;
         }
@@ -55,6 +56,15 @@ public final class YumiorHeaderContinuity {
      * The bottom overscan/dock reserve and both horizontal insets stay native.
      */
     public static void applyHubTopViewport(SimpleActionBar header, ViewGroup list, int systemTop) {
+        applyTopViewport(header, list, systemTop, 0);
+    }
+
+    /** Stable, undecorated breathing room on every detail route, including search. */
+    public static void applyDetailTopViewport(SimpleActionBar header, ViewGroup list, int systemTop) {
+        applyTopViewport(header, list, systemTop, AndroidUtilities.dp(8));
+    }
+
+    private static void applyTopViewport(SimpleActionBar header, ViewGroup list, int systemTop, int topContentPadding) {
         if (header == null || list == null || !(header.getBackground() instanceof SolidHeader)
                 || !(list.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
         ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) list.getLayoutParams();
@@ -64,10 +74,21 @@ public final class YumiorHeaderContinuity {
             margins.topMargin = top;
             list.requestLayout();
         }
-        if (list.getPaddingTop() != 0) {
-            list.setPadding(list.getPaddingLeft(), 0, list.getPaddingRight(), list.getPaddingBottom());
+        if (list.getPaddingTop() != topContentPadding) {
+            list.setPadding(list.getPaddingLeft(), topContentPadding, list.getPaddingRight(), list.getPaddingBottom());
         }
         list.setClipToPadding(true);
+        // An actual fading framework scrollbar, aligned to the padded safe
+        // viewport. No separate overlay, fast-scroll control, or content
+        // position calculation. The parent consumes horizontal system insets
+        // on VERTICAL edge-to-edge fragments; never apply them a second time.
+        if (list.getScrollBarStyle() != View.SCROLLBARS_INSIDE_OVERLAY) {
+            list.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+        }
+        if (!list.isVerticalScrollBarEnabled()) list.setVerticalScrollBarEnabled(true);
+        if (!list.isScrollbarFadingEnabled()) list.setScrollbarFadingEnabled(true);
+        int edge = YumiorStyle.isRtl(list) ? View.SCROLLBAR_POSITION_LEFT : View.SCROLLBAR_POSITION_RIGHT;
+        if (list.getVerticalScrollbarPosition() != edge) list.setVerticalScrollbarPosition(edge);
     }
 
     // Matches BaseFragment#getSimpleGlassTopInset and SimpleActionBar#onMeasure,
@@ -107,6 +128,10 @@ public final class YumiorHeaderContinuity {
             this.header = new WeakReference<>(header);
             this.provider = provider;
             updateColors();
+        }
+
+        boolean isOwnedBy(SimpleActionBar bar, Theme.ResourcesProvider provider) {
+            return header.get() == bar && this.provider == provider;
         }
 
         @Override public void updateColors() {

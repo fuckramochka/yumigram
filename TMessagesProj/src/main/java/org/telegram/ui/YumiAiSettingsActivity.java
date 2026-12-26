@@ -122,7 +122,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     /** Built-in settings entry only. The AI workspace itself keeps its existing renderer. */
     private final class TideAgentHero extends LinearLayout implements org.telegram.ui.ActionBar.Theme.Colorable {
         private final ImageView mark, arrow;
-        private final TextView title, subtitle, status;
+        private final TextView title;
         private final LinearLayout labels;
         private boolean rtl;
         private int previousSurface, previousInk, previousAccent, previousSecondary;
@@ -143,18 +143,10 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             labels = new LinearLayout(context);
             labels.setOrientation(LinearLayout.VERTICAL);
             title = new TextView(context);
-            title.setText(YumiLocale.getString(R.string.YumiAiWorkspaceTitle));
+            // The mode and model are real values in their own settings rows below.
+            // Do not duplicate them or suggest a disabled agent is online.
+            title.setText(YumiLocale.getString(R.string.YumiTideOpenAiWorkspace));
             labels.addView(title, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2));
-            subtitle = new TextView(context);
-            subtitle.setText(YumiLocale.getString(R.string.YumiAiSettingsHeroSubtitle));
-            labels.addView(subtitle, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
-            status = new TextView(context);
-            String modelName = YumiConfig.isLocalAi()
-                    ? YumiLocalAiManager.getModelInfo(YumiConfig.getAiLocalModelId()).name
-                    : YumiConfig.getAiPrimaryModel();
-            status.setText(YumiLocale.getString(YumiConfig.isLocalAi() ? R.string.YumiAiModeLocal : R.string.YumiAiModeCloud)
-                    + "  ·  " + modelName);
-            labels.addView(status, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 3, 0, 0));
             addView(labels, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
 
             arrow = new ImageView(context);
@@ -165,7 +157,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             applyDirection(org.telegram.messenger.LocaleController.isRTL);
             labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            setContentDescription(title.getText() + ", " + subtitle.getText() + ", " + status.getText());
+            setContentDescription(title.getText());
             setFocusable(true);
             setAccessibilityDelegate(new View.AccessibilityDelegate() {
                 @Override public void onInitializeAccessibilityNodeInfo(View host,
@@ -185,10 +177,8 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             rtl = nextRtl;
             setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             labels.setPadding(YumiorStyle.dp(rtl ? 6 : 10), 0, YumiorStyle.dp(rtl ? 10 : 6), 0);
-            for (TextView label : new TextView[]{title, subtitle, status}) {
-                label.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                label.setTextDirection(rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
-            }
+            title.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            title.setTextDirection(rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
             arrow.setScaleX(rtl ? -1f : 1f);
         }
 
@@ -220,11 +210,9 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             previousAccent = t.quickAccent;
             previousSecondary = t.secondaryInk;
             final int mutedInk = YumiorTokens.ensure(t.secondaryInk, t.quickSurface, 4.5);
-            setBackground(YumiorStyle.ripple(t.quickSurface, t.quickInk, 24));
+            setBackground(YumiorStyle.ripple(t.quickSurface, t.quickInk, YumiorStyle.CHOICE_RADIUS_DP));
             mark.setColorFilter(t.quickAccent, android.graphics.PorterDuff.Mode.SRC_IN);
             YumiorStyle.text(title, 16, t.quickInk, true);
-            YumiorStyle.text(subtitle, 13, mutedInk, false);
-            YumiorStyle.text(status, 12, t.quickAccent, true);
             arrow.setColorFilter(mutedInk, android.graphics.PorterDuff.Mode.SRC_IN);
         }
     }
@@ -264,11 +252,10 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        addTideSeam(items);
         // 1. One visual entry point to the AI workspace.
         Context context = getParentActivity();
         if (context != null) items.add(UItem.asCustomShadow(createAgentHero(context), android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
-        else items.add(UItem.asButton(ID_AI_OPEN_COPILOT, R.drawable.msg_bot, YumiLocale.getString(R.string.YumiAiOpenCopilot)));
+        else items.add(UItem.asButton(ID_AI_OPEN_COPILOT, R.drawable.msg_bot, YumiLocale.getString(R.string.YumiTideOpenAiWorkspace)));
 
         // 2. Master AI Agent Switch
         boolean aiEnabled = YumiConfig.isAiEnabled();
@@ -301,17 +288,20 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiAiMode)));
         boolean isLocal = YumiConfig.isLocalAi();
         String modeText = isLocal ? YumiLocale.getString(R.string.YumiAiModeLocal) : YumiLocale.getString(R.string.YumiAiModeCloud);
-        items.add(UItem.asButton(ID_AI_MODE_TOGGLE, R.drawable.player_new_repeatall, modeText,
-                YumiLocale.getString(R.string.YumiAiModeTapToSwitch)));
+        String modeValue = !isLocal && downloadStatus != null ? modeText + "\n" + downloadStatus : modeText;
+        items.add(UItem.asButton(ID_AI_MODE_TOGGLE, R.drawable.player_new_repeatall,
+                YumiLocale.getString(R.string.YumiAiModeChange), modeValue)
+                .setEnabled(isLocal || downloadStatus == null));
 
         if (!isLocal) {
             // Cloud Gemini Settings
-            String key = YumiConfig.getAiApiKey();
-            String keyMasked = TextUtils.isEmpty(key) ? YumiLocale.getString(R.string.YumiCloudApiKeyNotSet) : "••••••••" + key.substring(Math.max(0, key.length() - 4));
-
+            // Show setup status, not characters from the stored secret or a claim
+            // that the provider has authenticated it. Editing remains in the key sheet.
+            String keyStatus = YumiLocale.getString(TextUtils.isEmpty(YumiConfig.getAiApiKey())
+                    ? R.string.YumiCloudApiKeyNotSet : R.string.YumiAiKeyConfigured);
             items.add(UItem.asButton(ID_AI_GET_KEY, R.drawable.msg_link,
-                    YumiLocale.getString(R.string.YumiAiGetApiKey), "aistudio.google.com"));
-            items.add(UItem.asButton(ID_AI_API_KEY, YumiLocale.getString(R.string.YumiAiApiKeyTitle), keyMasked));
+                    YumiLocale.getString(R.string.YumiAiGetApiKey)));
+            items.add(UItem.asButton(ID_AI_API_KEY, YumiLocale.getString(R.string.YumiAiApiKeyTitle), keyStatus));
             items.add(UItem.asButton(ID_AI_PRIMARY_MODEL, YumiLocale.getString(R.string.YumiAiSelectPrimaryModel), YumiConfig.getAiPrimaryModel()));
             items.add(UItem.asButton(ID_AI_FALLBACK_MODEL, YumiLocale.getString(R.string.YumiAiSelectFallbackModel), YumiConfig.getAiFallbackModel()));
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiCloudModeDesc)));
@@ -321,14 +311,21 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             boolean downloaded = YumiLocalAiManager.isModelDownloaded(modelInfo.id);
             if (!YumiLocalAiManager.isLocalInferenceSupported()) {
                 items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiLocalUnsupportedInfo)));
-                if (downloaded) items.add(UItem.asButton(ID_AI_DOWNLOAD_LOCAL, YumiLocale.getString(R.string.YumiAiRemoveLocalModel)));
+                if (downloaded) appendLocalDownloadAction(items, true);
             } else {
-                items.add(UItem.asButton(ID_AI_LOCAL_MODEL, YumiLocale.getString(R.string.YumiAiSelectLocalModel), modelInfo.name + " (" + modelInfo.size + ")"));
-                String btnText = downloadStatus != null ? downloadStatus : (downloaded ? YumiLocale.getString(R.string.YumiAiRemoveLocalModel) : YumiLocale.getString(R.string.YumiAiDownloadLocal));
-                items.add(UItem.asButton(ID_AI_DOWNLOAD_LOCAL, btnText));
+                items.add(UItem.asButton(ID_AI_LOCAL_MODEL, YumiLocale.getString(R.string.YumiAiSelectLocalModel), modelInfo.name + " (" + modelInfo.size + ")")
+                        .setEnabled(downloadStatus == null));
+                appendLocalDownloadAction(items, downloaded);
                 items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiLocalModeDesc)));
             }
         }
+    }
+
+    private void appendLocalDownloadAction(ArrayList<UItem> items, boolean downloaded) {
+        // Stable action title; operation state is a real secondary value, not a
+        // changing button label. In-progress taps already had no effect.
+        String action = YumiLocale.getString(downloaded ? R.string.YumiAiRemoveLocalModel : R.string.YumiAiDownloadLocal);
+        items.add(UItem.asButton(ID_AI_DOWNLOAD_LOCAL, action, downloadStatus).setEnabled(downloadStatus == null));
     }
 
     @Override
@@ -443,6 +440,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     private void showApiKeySheet() {
         if (getParentActivity() == null) return;
         new YumiApiKeyBottomSheet(getParentActivity(), YumiConfig.getAiApiKey(), tideDialogProvider(), key -> {
+            if (settingsPageDestroyed || getParentActivity() == null) return;
             updateList();
             if (!TextUtils.isEmpty(key)) {
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip,
@@ -480,7 +478,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         for (int i = 0; i < list.size(); i++) {
             YumiLocalAiManager.LocalModelInfo m = list.get(i);
             boolean dl = YumiLocalAiManager.isModelDownloaded(m.id);
-            names.add(m.name + " (" + m.size + ")" + (dl ? " ✅" : ""));
+            names.add(m.name + " (" + m.size + ")" + (dl ? " · " + YumiLocale.getString(R.string.YumiAiLocalModelReady) : ""));
             if (m.id.equals(currentId)) {
                 initialIndex = i;
             }
@@ -565,14 +563,15 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             return;
         }
 
-        downloadStatus = "⏳ 0%...";
+        // No percentage before the downloader supplies actual progress.
+        downloadStatus = YumiLocale.getString(R.string.Downloading);
         updateList();
 
         YumiLocalAiManager.downloadModel(info.id, new YumiLocalAiManager.DownloadProgressCallback() {
             @Override
             public void onProgress(int percent, long downloadedBytes, long totalBytes) {
                 if (!isDownloadUiCurrent(generation, account, owner)) return;
-                downloadStatus = "⏳ " + percent + "% (" + (downloadedBytes / (1024 * 1024)) + "/" + (totalBytes / (1024 * 1024)) + " MB)";
+                downloadStatus = downloadProgressLabel(percent, downloadedBytes, totalBytes);
                 updateList();
             }
 
@@ -606,6 +605,17 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                 }
             }
         });
+    }
+
+    private static String downloadProgressLabel(int percent, long downloadedBytes, long totalBytes) {
+        if (totalBytes > 0 && downloadedBytes >= 0 && downloadedBytes <= totalBytes && percent >= 0 && percent <= 100) {
+            return YumiLocale.formatString("YumiTideDownloadingPercent", R.string.YumiTideDownloadingPercent, percent);
+        }
+        if (downloadedBytes > 0) {
+            return YumiLocale.formatString("YumiTideDownloadingBytes", R.string.YumiTideDownloadingBytes,
+                    org.telegram.messenger.AndroidUtilities.formatFileSize(downloadedBytes));
+        }
+        return YumiLocale.getString(R.string.Downloading);
     }
 
     private boolean isDownloadUiCurrent(long generation, int account, long owner) {

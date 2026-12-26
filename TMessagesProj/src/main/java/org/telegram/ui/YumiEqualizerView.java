@@ -38,13 +38,19 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
     private int accentColor;
     private final boolean tideSettings;
     private int tideOutline;
-    private int tideChartSurface, tideChartInk, tideChartAccent, tideChartOutline;
     private final Theme.ResourcesProvider tideProvider;
     private final java.util.ArrayList<TextView> tideLabels = new java.util.ArrayList<>();
     private final java.util.ArrayList<SeekBar> tideSliders = new java.util.ArrayList<>();
     private LinearGradient areaGrad;
     private int lastPlotH;
     private int selected = -1;
+    private boolean curveValid = true;
+    private Runnable pendingReload;
+    private final Runnable dispatchReload = () -> {
+        Runnable reload = pendingReload;
+        pendingReload = null;
+        if (reload != null && isAttachedToWindow()) reload.run();
+    };
 
     public YumiEqualizerView(Context context, Curve curve, Runnable reload) {
         this(context, curve, reload,
@@ -71,19 +77,24 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         this.tideSettings = tideSettings;
         this.tideOutline = tideOutline;
         this.tideProvider = tideProvider;
-        if (tideSettings) applyTideChartTokens(YumiorTokens.resolve(tideProvider));
         setOrientation(VERTICAL);
         int inset = UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
                 ? 12 : UiStyleManager.spacing().contentInset;
         if (tideSettings) inset = YumiorTokens.EDGE_DP;
         setPadding(dp(inset), dp(8), dp(inset), dp(10));
-        plot = new View(context) {
-            @Override protected void onDraw(Canvas canvas) { render(canvas, getWidth(), getHeight()); }
-        };
-        if (tideSettings) plot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams plotLp = new LayoutParams(MATCH_PARENT, dp(tideSettings ? 92 : 122));
-        plotLp.bottomMargin = dp(8);
-        addView(plot, plotLp);
+        // Settings show the actual native gain controls, not a second
+        // interpolated graph suggesting a measured frequency response.
+        // Keep the existing full-player rendering exactly on its legacy path.
+        if (tideSettings) {
+            plot = null;
+        } else {
+            plot = new View(context) {
+                @Override protected void onDraw(Canvas canvas) { render(canvas, getWidth(), getHeight()); }
+            };
+            LinearLayout.LayoutParams plotLp = new LayoutParams(MATCH_PARENT, dp(122));
+            plotLp.bottomMargin = dp(8);
+            addView(plot, plotLp);
+        }
         for (int i = 0; i < curve.gain.length; i++) {
             int band = i;
             LinearLayout row = new LinearLayout(context);
@@ -109,38 +120,55 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
             }
             seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 private boolean changed;
+                private boolean tracking;
                 private int originalGain;
                 public void onStartTrackingTouch(SeekBar bar) {
                     changed = false;
+                    tracking = true;
                     originalGain = curve.gain[band];
                     selected = band;
-                    plot.invalidate();
+                    if (plot != null) plot.invalidate();
                 }
                 public void onStopTrackingTouch(SeekBar bar) {
+                    tracking = false;
                     selected = -1;
-                    plot.invalidate();
+                    if (plot != null) plot.invalidate();
                     if (changed && originalGain != curve.gain[band]) {
-                        org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
-                                org.telegram.messenger.R.string.YumiMusicShort,
-                                formatFrequency(curve.frequency[band]) + " · " + db(originalGain),
-                                formatFrequency(curve.frequency[band]) + " · " + db(curve.gain[band]));
+                        recordGainChange(band, originalGain, curve.gain[band]);
                     }
                     if (changed) {
-                        post(reload);
+                        scheduleReload(reload);
                     }
+                    changed = false;
                 }
                 public void onProgressChanged(SeekBar bar, int position, boolean user) {
                     if (!user) return;
                     int value = position + curve.min;
+                    int previous = curve.gain[band];
+                    if (tideSettings && value == previous) return;
                     if (!curve.adjust(band, value)) {
+                        curveValid = false;
+                        // Keep the UI tied to the last accepted hardware value.
+                        if (tideSettings) bar.setProgress(curve.gain[band] - curve.min);
                         bar.setEnabled(false);
-                        post(reload);
+                        scheduleReload(reload);
                         return;
                     }
                     changed = true;
-                    gain.setText(db(value));
-                    seek.setContentDescription(frequency.getText() + ", " + gain.getText());
-                    plot.invalidate();
+                    int accepted = tideSettings ? curve.gain[band] : value;
+                    String display = db(accepted);
+                    if (!tideSettings || !android.text.TextUtils.equals(gain.getText(), display)) {
+                        gain.setText(display);
+                        seek.setContentDescription(frequency.getText() + ", " + gain.getText());
+                    }
+                    if (plot != null) plot.invalidate();
+                    if (tideSettings && !tracking) {
+                        // Keyboard / accessibility ACTION_SET_PROGRESS has no
+                        // touch-stop callback. Commit its exact accepted step.
+                        recordGainChange(band, previous, accepted);
+                        changed = false;
+                        scheduleReload(reload);
+                    }
                 }
             });
             if (tideSettings) {
@@ -158,6 +186,24 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         }
     }
 
+    private void scheduleReload(Runnable reload) {
+        if (!tideSettings) {
+            post(reload);
+            return;
+        }
+        pendingReload = reload;
+        removeCallbacks(dispatchReload);
+        post(dispatchReload);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (tideSettings) {
+            removeCallbacks(dispatchReload);
+            pendingReload = null;
+        }
+        super.onDetachedFromWindow();
+    }
+
     /** Widths are actual measured pixels; the slider keeps a usable width and 48dp height. */
     static boolean fitsTideBand(int width, int frequencyWidth, int gainWidth,
                                 int gap, int minimumSlider, float fontScale) {
@@ -173,6 +219,8 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         private final String[] gainBounds;
         private boolean horizontal, rtl;
         private int gap, labelHeight;
+        private int lastGainLabelWidth = -1, reservedGainHeight;
+        private float lastGainTextSize = -1;
 
         TideBandLayout(Context context, TextView frequency, SeekBar seek, TextView gain, String[] gainBounds) {
             super(context);
@@ -221,12 +269,38 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
             } else {
                 int first = width / 2;
                 frequency.measure(MeasureSpec.makeMeasureSpec(first, MeasureSpec.EXACTLY), natural);
-                gain.measure(MeasureSpec.makeMeasureSpec(width - first, MeasureSpec.EXACTLY), natural);
+                final int gainLabelWidth = width - first;
+                // At very large text the signed extrema can wrap. Reserve the
+                // maximum natural height before a drag, not its current digits.
+                int stableHeight = stableGainHeight(gainLabelWidth);
+                gain.measure(MeasureSpec.makeMeasureSpec(gainLabelWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(stableHeight, MeasureSpec.EXACTLY));
                 seek.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(target, MeasureSpec.EXACTLY));
                 labelHeight = Math.max(frequency.getMeasuredHeight(), gain.getMeasuredHeight());
                 setMeasuredDimension(width, labelHeight + target);
             }
+        }
+
+        private int stableGainHeight(int width) {
+            float textSize = gain.getPaint().getTextSize();
+            if (lastGainLabelWidth != width || lastGainTextSize != textSize) {
+                lastGainLabelWidth = width;
+                lastGainTextSize = textSize;
+                int contentWidth = Math.max(1, width - gain.getCompoundPaddingLeft() - gain.getCompoundPaddingRight());
+                reservedGainHeight = 0;
+                for (String bound : gainBounds) {
+                    android.text.StaticLayout layout = android.text.StaticLayout.Builder.obtain(bound, 0, bound.length(),
+                                    gain.getPaint(), contentWidth)
+                            .setIncludePad(gain.getIncludeFontPadding())
+                            .setLineSpacing(gain.getLineSpacingExtra(), gain.getLineSpacingMultiplier())
+                            .setBreakStrategy(gain.getBreakStrategy())
+                            .setHyphenationFrequency(gain.getHyphenationFrequency()).build();
+                    reservedGainHeight = Math.max(reservedGainHeight, layout.getHeight()
+                            + gain.getCompoundPaddingTop() + gain.getCompoundPaddingBottom());
+                }
+            }
+            return Math.max(1, reservedGainHeight);
         }
 
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -252,26 +326,27 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         }
     }
 
-    private boolean applyTideChartTokens(YumiorTokens t) {
-        int outline = YumiorTokens.mix(t.quickSurface,
-                YumiorTokens.ensure(t.controlOutline, t.quickSurface, 3), .42);
-        boolean changed = tideChartSurface != t.quickSurface || tideChartInk != t.quickInk
-                || tideChartAccent != t.quickAccent || tideChartOutline != outline;
-        tideChartSurface = t.quickSurface;
-        tideChartInk = t.quickInk;
-        tideChartAccent = t.quickAccent;
-        tideChartOutline = outline;
-        return changed;
+    private void recordGainChange(int band, int before, int after) {
+        if (before == after) return;
+        org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
+                org.telegram.messenger.R.string.YumiMusicShort,
+                formatFrequency(curve.frequency[band]) + " · " + db(before),
+                formatFrequency(curve.frequency[band]) + " · " + db(after));
+    }
+
+    /** The controller listener drops the cached view on audio-session changes.
+     * For ordinary refreshes keep the exact focused/dragged native sliders when
+     * their accepted band values and hardware bounds are still current. */
+    boolean matchesCurve(Curve current) {
+        return curveValid && current != null && curve.min == current.min && curve.max == current.max
+                && java.util.Arrays.equals(curve.frequency, current.frequency)
+                && java.util.Arrays.equals(curve.gain, current.gain);
     }
 
     @Override public void updateColors() {
         if (!tideSettings) return;
         YumiorTokens t = YumiorTokens.resolve(tideProvider);
-        boolean chartChanged = applyTideChartTokens(t);
-        if (textColor == t.ink && accentColor == t.accent && tideOutline == t.controlOutline) {
-            if (chartChanged) plot.invalidate();
-            return;
-        }
+        if (textColor == t.ink && accentColor == t.accent && tideOutline == t.controlOutline) return;
         textColor = t.ink;
         accentColor = t.accent;
         tideOutline = t.controlOutline;
@@ -281,12 +356,11 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
             slider.setProgressTintList(ColorStateList.valueOf(t.accent));
             slider.setProgressBackgroundTintList(ColorStateList.valueOf(t.controlOutline));
         }
-        plot.invalidate();
     }
 
     private TextView label() {
         TextView text = new TextView(getContext());
-        text.setTextSize(tideSettings ? UiStyleManager.scaledTextSize(12.5f) : 12.5f);
+        text.setTextSize(tideSettings ? UiStyleManager.scaledTextSize(YumiorTokens.CAPTION_SP) : 12.5f);
         text.setTextColor(tideSettings ? textColor : ColorUtils.setAlphaComponent(textColor, 220));
         if (Build.VERSION.SDK_INT >= 21) text.setFontFeatureSettings("tnum");
         return text;
@@ -303,24 +377,24 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
 
     private void render(Canvas c, int width, int height) {
         if (width <= 0 || height <= 0) return;
-        int inset = dp(tideSettings ? 14 : UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+        int inset = dp(UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
                 ? 14 : UiStyleManager.spacing().sectionInset);
-        int graphInk = tideSettings ? tideChartInk : textColor;
-        int graphAccent = tideSettings ? tideChartAccent : accentColor;
+        int graphInk = textColor;
+        int graphAccent = accentColor;
         float step = (width - 2f * inset) / Math.max(1, curve.gain.length - 1);
         float span = (height - 2f * inset) / Math.max(1, curve.max - curve.min);
         float baseline = inset + curve.max * span;
 
         ink.setStyle(Paint.Style.FILL);
-        ink.setColor(tideSettings ? tideChartSurface : ColorUtils.setAlphaComponent(accentColor, 18));
-        float radius = dp(tideSettings ? 18 : UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
+        ink.setColor(ColorUtils.setAlphaComponent(accentColor, 18));
+        float radius = dp(UiStyleManager.getCurrent() == InterfaceStyle.STANDARD_TELEGRAM
                 ? 18 : UiStyleManager.shapes().cardRadius);
         c.drawRoundRect(0, 0, width, height, radius, radius, ink);
 
         // Subtle border around graph surface
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeWidth(Math.max(1f, dp(0.75f)));
-        ink.setColor(tideSettings ? tideChartOutline : ColorUtils.setAlphaComponent(textColor, 26));
+        ink.setColor(ColorUtils.setAlphaComponent(textColor, 26));
         c.drawRoundRect(0.5f, 0.5f, width - 0.5f, height - 0.5f, radius, radius, ink);
 
         // 0 dB reference line
@@ -356,11 +430,8 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         fillPath.lineTo(firstX, baseline);
         fillPath.close();
 
-        // TIDE uses a restrained flat fill; the existing player gradient is unchanged.
-        if (tideSettings) {
-            fillPaint.setShader(null);
-            fillPaint.setColor(ColorUtils.setAlphaComponent(graphAccent, 35));
-        } else if (areaGrad == null || lastPlotH != height) {
+        // Existing full-player graph, not rendered in Yumior settings.
+        if (areaGrad == null || lastPlotH != height) {
             lastPlotH = height;
             areaGrad = new LinearGradient(0, inset, 0, height - inset,
                     ColorUtils.setAlphaComponent(accentColor, 82),

@@ -231,6 +231,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         final boolean enabled = grouped && resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
         if (tideGroupedRow == enabled) return;
         tideGroupedRow = enabled;
+        if (!enabled) imageView.setAlpha(1f);
         // Scoped-only visual treatment; reset on rebind to the native typeface.
         textView.setTypeface(enabled
                 ? android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
@@ -278,7 +279,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         final float desiredTitleWidth = title == null ? 0 : Layout.getDesiredWidth(title, textView.getTextPaint());
         org.telegram.ui.Components.yumior.YumiorRowLayout widths =
                 org.telegram.ui.Components.yumior.YumiorRowLayout.plan(content, desiredTitleWidth, desiredValueWidth, dp(12), withValue,
-                        withValue && TextUtils.indexOf(valueText, '\n') >= 0, tideGroupedRow && tideNavigation);
+                        withValue && TextUtils.indexOf(valueText, '\n') >= 0, tideGroupedRow);
         tideStackedValue = widths.stackedValue;
         final int valueWidth = widths.valueWidth;
         final int titleWidth = widths.titleWidth;
@@ -406,6 +407,20 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         super.setEnabled(enabled);
         if (checkBox != null) {
             checkBox.setEnabled(enabled);
+        }
+        if (tideGroupedRow) {
+            final float textAlpha = enabled ? 1f : .72f;
+            textView.animate().cancel();
+            subtitleView.animate().cancel();
+            valueTextView.animate().cancel();
+            valueSpoilersTextView.animate().cancel();
+            textView.setAlpha(textAlpha);
+            subtitleView.setAlpha(textAlpha);
+            valueTextView.setAlpha(textAlpha);
+            valueSpoilersTextView.setAlpha(textAlpha);
+            imageView.setAlpha(enabled ? 1f : .55f);
+            if (tideWrappedValueView != null) tideWrappedValueView.setAlpha(textAlpha);
+            return;
         }
         if (animated) {
             textView.animate().alpha(enabled ? 1.0f : 0.5f).start();
@@ -1152,7 +1167,11 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
                 info.setText(text);
             }
         }
-        info.addAction(AccessibilityNodeInfo.ACTION_CLICK);
+        if (!tideGroupedRow || isEnabled()) {
+            info.addAction(AccessibilityNodeInfo.ACTION_CLICK);
+        } else {
+            info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+        }
     }
 
     public void setNeedDivider(boolean needDivider) {
@@ -1189,8 +1208,9 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         this.drawLoading = drawLoading;
         this.loadingSize = size;
 
-        if (!animated) {
+        if (!animated || tideGroupedRow && !org.telegram.ui.Components.yumior.YumiorStyle.motionAllowed()) {
             drawLoadingProgress = drawLoading ? 1f : 0f;
+            if (tideGroupedRow) measureDelay = false;
         } else {
             measureDelay = true;
         }
@@ -1229,40 +1249,48 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        final boolean staticLoading = tideGroupedRow && (drawLoading || drawLoadingProgress != 0)
+                && !org.telegram.ui.Components.yumior.YumiorStyle.motionAllowed();
+        if (staticLoading) {
+            drawLoadingProgress = drawLoading ? 1f : 0f;
+            loadingProgress = .5f;
+        }
         if (drawLoading || drawLoadingProgress != 0) {
             if (paint == null) {
                 paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 paint.setColor(Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider));
             }
             //LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT;
-            if (incrementLoadingProgress) {
-                loadingProgress += 16 / 1000f;
-                if (loadingProgress > 1f) {
-                    loadingProgress = 1f;
-                    incrementLoadingProgress = false;
+            if (!staticLoading) {
+                if (incrementLoadingProgress) {
+                    loadingProgress += 16 / 1000f;
+                    if (loadingProgress > 1f) {
+                        loadingProgress = 1f;
+                        incrementLoadingProgress = false;
+                    }
+                } else {
+                    loadingProgress -= 16 / 1000f;
+                    if (loadingProgress < 0) {
+                        loadingProgress = 0;
+                        incrementLoadingProgress = true;
+                    }
                 }
-            } else {
-                loadingProgress -= 16 / 1000f;
-                if (loadingProgress < 0) {
-                    loadingProgress = 0;
-                    incrementLoadingProgress = true;
-                }
-            }
 
-            if (changeProgressStartDelay > 0) {
-                changeProgressStartDelay -= 15;
-            } else if (drawLoading && drawLoadingProgress != 1f) {
-                drawLoadingProgress += 16 / 150f;
-                if (drawLoadingProgress > 1f) {
-                    drawLoadingProgress = 1f;
+                if (changeProgressStartDelay > 0) {
+                    changeProgressStartDelay -= 15;
+                } else if (drawLoading && drawLoadingProgress != 1f) {
+                    drawLoadingProgress += 16 / 150f;
+                    if (drawLoadingProgress > 1f) {
+                        drawLoadingProgress = 1f;
+                    }
+                } else if (!drawLoading && drawLoadingProgress != 0) {
+                    drawLoadingProgress -= 16 / 150f;
+                    if (drawLoadingProgress < 0) {
+                        drawLoadingProgress = 0;
+                    }
                 }
-            } else if (!drawLoading && drawLoadingProgress != 0) {
-                drawLoadingProgress -= 16 / 150f;
-                if (drawLoadingProgress < 0) {
-                    drawLoadingProgress = 0;
-                }
-            }
 
+            }
             float alpha = (0.6f + 0.4f * loadingProgress) * drawLoadingProgress;
             paint.setAlpha((int) (255 * alpha));
             int cy = getMeasuredHeight() >> 1;
@@ -1277,10 +1305,11 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
                 AndroidUtilities.rectTmp.right = getMeasuredWidth() - AndroidUtilities.rectTmp.right;
             }
             canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(3), dp(3), paint);
-            invalidate();
+            if (!staticLoading) invalidate();
         }
-        valueTextView.setAlpha((1f - drawLoadingProgress) * (emojiDrawable == null ? 1f : 1f - emojiDrawable.isNotEmpty()) * (isEnabled() ? 1.0f : 0.5f));
-        valueSpoilersTextView.setAlpha((1f - drawLoadingProgress) * (emojiDrawable == null ? 1f : 1f - emojiDrawable.isNotEmpty()) * (isEnabled() ? 1.0f : 0.5f));
+        final float disabledAlpha = tideGroupedRow ? .72f : .5f;
+        valueTextView.setAlpha((1f - drawLoadingProgress) * (emojiDrawable == null ? 1f : 1f - emojiDrawable.isNotEmpty()) * (isEnabled() ? 1.0f : disabledAlpha));
+        valueSpoilersTextView.setAlpha((1f - drawLoadingProgress) * (emojiDrawable == null ? 1f : 1f - emojiDrawable.isNotEmpty()) * (isEnabled() ? 1.0f : disabledAlpha));
         if (tideWrappedValueView != null && tideWrappedValueView.getVisibility() == VISIBLE) {
             // Same disabled/loading alpha as the existing value; no second visible or accessible value.
             tideWrappedValueView.setAlpha(valueTextView.getAlpha());

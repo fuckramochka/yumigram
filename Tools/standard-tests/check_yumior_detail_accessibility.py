@@ -20,7 +20,9 @@ def block(s, signature):
 assert 'applyDirection(org.telegram.messenger.LocaleController.isRTL);' in hero
 assert 'setContentDescription(title.getText()' in hero
 assert 'presentFragment(new YumiAiCopilotActivity())' in hero
+assert 'subtitle.setGravity' not in block(hero,'private void applyDirection(') and 'status.setGravity' not in block(hero,'private void applyDirection(')
 assert 'android:supportsRtl="false"' in (root/'TMessagesProj/src/main/AndroidManifest.xml').read_text()
+assert 'private final boolean tideText;' in radio
 for child in ('textView', 'valueTextView', 'radioButton'):
     assert child+'.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);' in radio
 java = '''
@@ -70,7 +72,7 @@ class Indicator {boolean checked; boolean isChecked(){return checked;}}
 class TypedValue {static final int COMPLEX_UNIT_SP=2,COMPLEX_UNIT_DIP=1;}
 class UiStyleManager {static int textSizeUnit(){return 2;}static float scaledTextSize(int s){return s*1.3f;}}
 class Radio extends Base {
- boolean tideText=true,scalableText; final TextView textView=new TextView(),valueTextView=new TextView(); final Indicator radioButton=new Indicator();
+ boolean tideText=true,scalableText,tideGroupedRow; final TextView textView=new TextView(),valueTextView=new TextView(); final Indicator radioButton=new Indicator();
  void updateLayout(){}
  __RADIO__
 }
@@ -87,7 +89,7 @@ public class Test {
     geometry(h,new int[]{198,40,14},new int[]{230,188,34});
     h.onLayout(false,40,20,280,82);geometry(h,new int[]{198,40,14},new int[]{230,188,34});
     ck(h.labels.leftPadding==6&&h.labels.rightPadding==10&&h.arrow.scale==-1,"physical rtl padding/arrow");
-    for(TextView t:new TextView[]{h.title,h.subtitle,h.status})ck(t.gravity==Gravity.RIGHT&&t.dx==View.TEXT_DIRECTION_FIRST_STRONG_RTL,"rtl label");
+    ck(h.title.gravity==Gravity.RIGHT&&h.title.dx==View.TEXT_DIRECTION_FIRST_STRONG_RTL,"rtl title");
     org.telegram.messenger.LocaleController.isRTL=false;h.onMeasure(240,62);h.onLayout(true,40,20,280,82);
     geometry(h,new int[]{10,52,206},new int[]{42,200,226});ck(h.labels.leftPadding==10&&h.labels.rightPadding==6&&h.arrow.scale==1,"ltr restored");
     ck(h.title.gravity==Gravity.LEFT&&h.title.dx==View.TEXT_DIRECTION_FIRST_STRONG_LTR,"ltr label");
@@ -101,9 +103,13 @@ public class Test {
    ck(n.text.toString().equals("Style"),"no empty separator");
    r.setScalableText(true);ck(r.textView.maxLines==Integer.MAX_VALUE&&r.textView.ellipsize==null&&!r.textView.singleLine,"fallback permits wrapping");
    r.setScalableText(false);ck(r.textView.maxLines==1&&r.textView.ellipsize==TextUtils.TruncateAt.END&&r.textView.singleLine,"recycled ordinary line limit restored");
-   r.tideText=false;n=new AccessibilityNodeInfo();r.onInitializeAccessibilityNodeInfo(n);
+   r.tideGroupedRow=true;r.setScalableText(false);ck(r.textView.maxLines==Integer.MAX_VALUE&&!r.textView.singleLine,"grouped radio always measures natural label");
+   r.tideGroupedRow=false;r.setScalableText(false);
+   ck(r.textView.maxLines==1&&r.textView.ellipsize==TextUtils.TruncateAt.END,"grouped to flat scoped recycle restores line limit");
+   // tideText is final in the actual cell; a stock holder is a new instance.
+   Radio stock=new Radio();stock.tideText=false;n=new AccessibilityNodeInfo();stock.onInitializeAccessibilityNodeInfo(n);
    ck(n.className.equals("default")&&!n.checkable&&n.text.equals("default"),"non-TIDE semantics unchanged");
-   r.setScalableText(true);ck(r.textView.maxLines==1&&r.textView.ellipsize==TextUtils.TruncateAt.END,"non-TIDE new cap logic inactive");
+   stock.setScalableText(true);ck(stock.textView.maxLines==1&&stock.textView.ellipsize==TextUtils.TruncateAt.END,"non-TIDE new cap logic inactive");
    System.out.println("PASS "+checks+" native extracted detail methods (synthetic JVM)");
  }
 }

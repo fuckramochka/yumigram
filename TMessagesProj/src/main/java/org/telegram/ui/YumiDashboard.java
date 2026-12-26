@@ -191,9 +191,9 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         };
     }
 
-    // The full value remains in the native tile accessibility description and
-    // in narrow/large-text rows. Compact phone shortcuts display only the
-    // essential localized state, not the provider name or a three-line list.
+    // Only meaningful top-level states are visible as supporting copy.
+    // EQ state, feature listings, and generic "Manage" remain out of these
+    // compact navigation controls; their full accessible descriptions remain.
     private String compactValue(int action) {
         return switch (action) {
             case 1 -> !YumiConfig.isAiEnabled() ? getString(R.string.YumiOff)
@@ -205,11 +205,12 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                 case LIQUID_GLASS_IOS -> R.string.YumiStyleLiquidGlass;
                 case YUMI -> R.string.YumiStyleYumi;
             });
-            case 3 -> getString(R.string.YumiTideQuickEqualizer) + " · "
-                    + getString(YumiConfig.isEqualizerEnabled() ? R.string.YumiOn : R.string.YumiOff);
-            case 4 -> getString(R.string.YumiTideQuickBadgeStyles);
-            default -> getString(R.string.YumiTideQuickManage);
+            default -> "";
         };
+    }
+
+    private String shortcutSummary(int action, boolean wide) {
+        return action == 1 || action == 2 ? (wide ? value(action) : compactValue(action)) : "";
     }
 
     private String compactLabel(int action) {
@@ -681,9 +682,17 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         LinearLayout nowPlayingCopy = new LinearLayout(getContext());
         nowPlayingCopy.setOrientation(VERTICAL);
         nowPlayingCopy.setPadding(dp(10), 0, dp(8), 0);
-        nowPlayingTitle = text(getString(R.string.YumiNowPlaying), 12, false);
-
-        nowPlayingArtist = text("", 14, true);
+        // Show the actual metadata instead of a redundant "Now playing"
+        // eyebrow. Keep two physical text lines regardless of metadata length.
+        // Full title and artist remain in the panel's accessible description.
+        nowPlayingTitle = text("", 15, true);
+        nowPlayingArtist = text("", 13, false);
+        nowPlayingTitle.setSingleLine(true);
+        nowPlayingArtist.setSingleLine(true);
+        nowPlayingTitle.setEllipsize(TextUtils.TruncateAt.END);
+        nowPlayingArtist.setEllipsize(TextUtils.TruncateAt.END);
+        nowPlayingTitle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        nowPlayingArtist.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         nowPlayingCopy.addView(nowPlayingTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         nowPlayingCopy.addView(nowPlayingArtist, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
@@ -804,12 +813,15 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             label.setIncludeFontPadding(true);
             label.setGravity(gravity);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            TextView summary = text(wide ? value(action) : compactValue(action), 13, false);
-            summary.setIncludeFontPadding(true);
-            summary.setGravity(gravity);
-            summary.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             copy.addView(label, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            copy.addView(summary, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            String state = shortcutSummary(action, wide);
+            if (!TextUtils.isEmpty(state)) {
+                TextView summary = text(state, 13, false);
+                summary.setIncludeFontPadding(true);
+                summary.setGravity(gravity);
+                summary.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                copy.addView(summary, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            }
             ImageView dragHandle = new ImageView(getContext());
             dragHandle.setImageResource(R.drawable.yumi_drag_handle);
             bindPalette(() -> dragHandle.setColorFilter(tokens.secondaryInk));
@@ -898,6 +910,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                 prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet()));
         if (!favorites.isEmpty()) {
             TextView pinned = text(getString(R.string.YumiPinnedSettings), 14, true);
+            androidx.core.view.ViewCompat.setAccessibilityHeading(pinned, true);
             pinned.setPadding(dp(6), dp(16), dp(6), dp(8));
             addInset(pinned);
             for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
@@ -917,11 +930,21 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                 item.setFocusable(true);
                 item.setClickable(true);
                 item.setContentDescription(getString(entry.title) + ", " + state);
+                item.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                    @Override public void onInitializeAccessibilityNodeInfo(View host,
+                            android.view.accessibility.AccessibilityNodeInfo info) {
+                        super.onInitializeAccessibilityNodeInfo(host, info);
+                        info.setClassName(android.widget.Button.class.getName());
+                        info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                                android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK,
+                                getString(R.string.YumiFavoriteRemoveAction)));
+                    }
+                });
                 item.setOnClickListener(v -> owner.openSetting(entry.section, entry.title, entry.key));
                 item.setOnLongClickListener(v -> {
                     if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return true; }
+                    // toggleFavorite performs the single owner-checked rebuild.
                     toggleFavorite(entry.key);
-                    refresh();
                     return true;
                 });
                 LayoutParams itemParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -1064,8 +1087,11 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         }
         setNowPlayingCover(cover);
         String playing = getString(R.string.YumiNowPlaying);
-        if (!sameTrack || !TextUtils.equals(nowPlayingTitle.getText(), playing)) nowPlayingTitle.setText(playing);
-        if (!sameTrack || !TextUtils.equals(nowPlayingArtist.getText(), trackLabel)) nowPlayingArtist.setText(trackLabel);
+        boolean hasTitle = !TextUtils.isEmpty(title);
+        String visibleTitle = hasTitle ? title : trackLabel;
+        String visibleArtist = hasTitle && !TextUtils.isEmpty(artist) ? artist : "";
+        if (!sameTrack || !TextUtils.equals(nowPlayingTitle.getText(), visibleTitle)) nowPlayingTitle.setText(visibleTitle);
+        if (!sameTrack || !TextUtils.equals(nowPlayingArtist.getText(), visibleArtist)) nowPlayingArtist.setText(visibleArtist);
         String progressDescription = playing + ", " + trackLabel;
         if (!sameTrack || !TextUtils.equals(nowPlayingProgress.getContentDescription(), progressDescription)) {
             nowPlayingProgress.setContentDescription(progressDescription);

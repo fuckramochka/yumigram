@@ -124,6 +124,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         devProgressBar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
         devProgressBar.setMax(100);
         devProgressBar.setProgress(0);
+        devProgressBar.setVisibility(View.INVISIBLE);
         devProgressView.addView(devProgressBar, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         devProgressText = new TextView(context);
         devProgressText.setTextSize(14);
@@ -215,10 +216,10 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 || !updateInfo.sha256.equalsIgnoreCase(pausedAsset.sha256))) {
             otherPausedAsset = pausedAsset;
             YumiUpdateManager.DownloadSnapshot pausedState = YumiUpdateManager.getDownloadSnapshot(pausedAsset);
-            int percent = pausedState.total > 0 ? (int) Math.min(100, pausedState.bytes * 100 / pausedState.total) : 0;
+            int percent = YumiTransferPresentation.percent(pausedState.bytes, pausedState.total);
             otherDownloadInfo = YumiLocale.formatString("YumiUpdateDifferentPaused",
-                    R.string.YumiUpdateDifferentPaused, pausedAsset.tagName, percent,
-                    AndroidUtilities.formatFileSize(pausedState.bytes), AndroidUtilities.formatFileSize(pausedState.total));
+                    R.string.YumiUpdateDifferentPaused, pausedAsset.tagName,
+                    formatTransferBytes(pausedState.bytes, pausedState.total, percent));
             downloadProgress = null;
             downloadPaused = false;
             downloadFailed = false;
@@ -237,10 +238,10 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         if (!matchesAsset) {
             if (state.active) {
                 otherPausedAsset = null;
-                int percent = state.total > 0 ? (int) Math.min(100, state.bytes * 100 / state.total) : 0;
+                int percent = YumiTransferPresentation.percent(state.bytes, state.total);
                 otherDownloadInfo = YumiLocale.formatString("YumiUpdateDifferentDownload",
-                        R.string.YumiUpdateDifferentDownload, state.tag, percent,
-                        AndroidUtilities.formatFileSize(state.bytes), AndroidUtilities.formatFileSize(state.total));
+                        R.string.YumiUpdateDifferentDownload, state.tag,
+                        formatTransferBytes(state.bytes, state.total, percent));
                 // These controls and samples belong to updateInfo. Never leave them
                 // attached to a different release that is using the shared service.
                 downloadProgress = null;
@@ -266,7 +267,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         }
         otherDownloadInfo = null;
         if (state.active) {
-            int percent = state.total > 0 ? (int) Math.min(100, state.bytes * 100 / state.total) : 0;
+            int percent = YumiTransferPresentation.percent(state.bytes, state.total);
             long now = android.os.SystemClock.uptimeMillis();
             boolean wasVerifying = verifying;
             boolean wasPaused = downloadPaused;
@@ -288,7 +289,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 speedSampleBytes = state.bytes;
             }
             String speed = lastSpeedBytesPerSecond > 0
-                    ? AndroidUtilities.formatFileSize(lastSpeedBytesPerSecond) + "/" + YumiLocale.getString(R.string.YumiUpdateSeconds) : "…";
+                    ? " · " + AndroidUtilities.formatFileSize(lastSpeedBytesPerSecond) + "/" + YumiLocale.getString(R.string.YumiUpdateSeconds) : "";
             long remaining = lastSpeedBytesPerSecond > 0 && state.total > state.bytes
                     ? (state.total - state.bytes) / lastSpeedBytesPerSecond : -1;
             String eta = remaining >= 0 ? " · ≈ " + org.telegram.messenger.LocaleController.formatDuration(
@@ -297,8 +298,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             downloadFailed = false;
             pausedDownloadBytes = pausedDownloadTotal = 0;
             verifying = state.verifying;
-            downloadProgress = percent + "%   ·   " + AndroidUtilities.formatFileSize(state.bytes)
-                    + " / " + AndroidUtilities.formatFileSize(state.total) + "   ·   " + speed + eta;
+            downloadProgress = formatTransferBytes(state.bytes, state.total, percent) + speed + eta;
             boolean renderProgress = percent != lastRenderedProgress || lastProgressRenderTime == 0
                     || now - lastProgressRenderTime >= 500
                     || wasVerifying != verifying || wasPaused;
@@ -331,7 +331,6 @@ public class YumiUpdateActivity extends YumiSettingsPage {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        addTideSeam(items);
         if (actions) {
             fillActions(items);
             return;
@@ -353,13 +352,10 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             default -> hasUpdateAvailable == null ? R.string.YumiMenuUpdate : R.string.YumiUpdateLatest;
         };
         String version = YumiUpdateManager.CURRENT_VERSION + (available ? " → " + updateInfo.tagName : "");
-        int pausedPercent = pausedDownloadTotal > 0
-                ? (int) Math.min(100, pausedDownloadBytes * 100 / pausedDownloadTotal) : 0;
-        String pausedInfo = downloadPaused && pausedDownloadTotal > 0
-                ? YumiLocale.formatString("YumiUpdatePausedProgress", R.string.YumiUpdatePausedProgress,
-                AndroidUtilities.formatFileSize(pausedDownloadBytes),
-                AndroidUtilities.formatFileSize(pausedDownloadTotal), pausedPercent) : null;
-        hero.bind(state, YumiLocale.getString(title), version + "  ·  arm64-v8a",
+        int pausedPercent = YumiTransferPresentation.percent(pausedDownloadBytes, pausedDownloadTotal);
+        String pausedInfo = downloadPaused
+                ? formatTransferBytes(pausedDownloadBytes, pausedDownloadTotal, pausedPercent) : null;
+        hero.bind(state, YumiLocale.getString(title), version,
                 verifying ? null : downloadProgress != null ? downloadProgress : pausedInfo,
                 downloadPaused ? pausedPercent : lastRenderedProgress);
         items.add(UItem.asCustom(hero));
@@ -373,14 +369,15 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         String checkTitle = isChecking ? YumiLocale.getString(R.string.YumiUpdateChecking)
                 : YumiLocale.getString(failed || downloadFailed ? R.string.YumiUpdateRetry : R.string.YumiUpdateCheckButton);
         if (downloadProgress == null && !downloadPaused && TextUtils.isEmpty(otherDownloadInfo)) {
-            UItem check = UItem.asButton(ID_CHECK_NOW, R.drawable.msg_download_settings, checkTitle);
+            UItem check = UItem.asButton(ID_CHECK_NOW, R.drawable.msg_download_settings, checkTitle).setEnabled(!isChecking);
             // Installation/download is the primary action when a newer release exists.
             items.add(available ? check : check.accent());
         }
 
         // 4. Update status & Release Details
         if (hasUpdateAvailable != null && updateInfo != null) {
-            items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiUpdateCardHeader)));
+            if (hasUpdateAvailable || downloadPaused)
+                items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiUpdateCardHeader)));
 
             if (hasUpdateAvailable) {
                 if (updateInfo.apkSize > 0) {
@@ -399,8 +396,10 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 } else if (downloadProgress != null) {
                     buttonText = downloadProgress;
                 } else {
-                    String sizeStr = updateInfo.apkSize > 0 ? AndroidUtilities.formatFileSize(updateInfo.apkSize) : "arm64";
-                    buttonText = YumiLocale.formatString("YumiUpdateDownloadInstall", R.string.YumiUpdateDownloadInstall, sizeStr);
+                    buttonText = updateInfo.apkSize > 0
+                            ? YumiLocale.formatString("YumiUpdateDownloadInstall", R.string.YumiUpdateDownloadInstall,
+                                    AndroidUtilities.formatFileSize(updateInfo.apkSize))
+                            : YumiLocale.getString(R.string.YumiUpdateDownloadInstallPlain);
                 }
 
                 if (downloadProgress == null && TextUtils.isEmpty(otherDownloadInfo))
@@ -420,18 +419,12 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                     items.add(UItem.asShadow(updateInfo.changelog));
                 }
             } else {
-                items.add(UItem.asShadow(YumiLocale.formatString("YumiUpdateLatestInfo", R.string.YumiUpdateLatestInfo, YumiUpdateManager.CURRENT_VERSION)));
+                // The hero already shows the current version and current status.
                 // A saved partial download can outlive an app update (for example,
                 // when the APK was installed outside this screen). It is no longer
                 // eligible for resume, but must remain cancellable so it cannot
                 // reserve the shared downloader and block another release.
                 if (downloadPaused) {
-                    if (pausedDownloadTotal > 0) {
-                        items.add(UItem.asShadow(YumiLocale.formatString("YumiUpdatePausedProgress",
-                                R.string.YumiUpdatePausedProgress,
-                                AndroidUtilities.formatFileSize(pausedDownloadBytes),
-                                AndroidUtilities.formatFileSize(pausedDownloadTotal), pausedPercent)));
-                    }
                     items.add(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel,
                             YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red());
                 }
@@ -446,6 +439,12 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));
 
         items.add(UItem.asButton(ID_ACTIONS, R.drawable.msg_download_settings, YumiLocale.getString(R.string.YumiActionsTitle)));
+    }
+
+    private static String formatTransferBytes(long bytes, long total, int percent) {
+        String done = AndroidUtilities.formatFileSize(YumiTransferPresentation.safeBytes(bytes));
+        return percent >= 0 && total > 0 ? percent + "% · " + done + " / "
+                + AndroidUtilities.formatFileSize(total) : done;
     }
 
     private String formatPublishedDate(String value) {
@@ -535,7 +534,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
 
                 failed = verifying = false;
                 downloadFailed = false;
-                downloadProgress = "0%";
+                downloadProgress = YumiLocale.getString(R.string.YumiUpdatePreparingDownload);
                 downloadPaused = false;
                 pausedDownloadBytes = pausedDownloadTotal = 0;
                 lastRenderedProgress = -1;
@@ -638,6 +637,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 devInstallNotice = 0;
                 devProgressView.setVisibility(View.VISIBLE);
                 devProgressBar.setProgress(0);
+                devProgressBar.setVisibility(View.INVISIBLE);
                 devProgressText.setText(YumiLocale.getString(R.string.YumiActionsLookup));
                 updateList();
                 lookupDeveloperRun(new WeakReference<>(this));
@@ -727,7 +727,9 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 YumiUpdateActivity activity = activityRef.get();
                 if (activity == null || !activity.canUpdateDownloadUi()
                         || activity.devProgressView == null || activity.devProgressText == null || activity.devProgressBar == null) return;
-                activity.devProgressBar.setProgress(percent);
+                int measuredPercent = YumiTransferPresentation.percent(downloaded, total);
+                activity.devProgressBar.setVisibility(measuredPercent >= 0 ? View.VISIBLE : View.INVISIBLE);
+                if (measuredPercent >= 0) activity.devProgressBar.setProgress(measuredPercent);
                 long now = android.os.SystemClock.uptimeMillis();
                 if (activity.devSpeedSampleTime == 0 || now - activity.devSpeedSampleTime >= 1000) {
                     long elapsed = activity.devSpeedSampleTime == 0 ? 0 : now - activity.devSpeedSampleTime;
@@ -739,14 +741,13 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                     activity.devSpeedSampleBytes = downloaded;
                 }
                 String speed = activity.devSpeedBytesPerSecond > 0
-                        ? AndroidUtilities.formatFileSize(activity.devSpeedBytesPerSecond) + "/"
-                        + YumiLocale.getString(R.string.YumiUpdateSeconds) : "…";
+                        ? " · " + AndroidUtilities.formatFileSize(activity.devSpeedBytesPerSecond) + "/"
+                        + YumiLocale.getString(R.string.YumiUpdateSeconds) : "";
                 long remaining = activity.devSpeedBytesPerSecond > 0 && total > downloaded
                         ? (total - downloaded) / activity.devSpeedBytesPerSecond : -1;
                 String eta = remaining >= 0 ? " · ≈ " + org.telegram.messenger.LocaleController.formatDuration(
                         (int) Math.min(Integer.MAX_VALUE, remaining)) : "";
-                activity.devProgressText.setText(percent + "%  " + AndroidUtilities.formatFileSize(downloaded)
-                        + " / " + AndroidUtilities.formatFileSize(total) + "  ·  " + speed + eta);
+                activity.devProgressText.setText(formatTransferBytes(downloaded, total, measuredPercent) + speed + eta);
             }
 
             @Override

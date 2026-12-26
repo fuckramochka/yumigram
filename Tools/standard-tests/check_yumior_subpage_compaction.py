@@ -82,12 +82,12 @@ ck("boolean ready = available && readyApkFile != null && readyApkFile.isFile();"
     "case READY -> R.string.YumiUpdateApkReadyTitle;" in update,"truthful ready status")
 ck("items.add(available ? check : check.accent());" in update and
    "items.add(UItem.asButton(ID_DOWNLOAD_INSTALL" in update,"actual primary action hierarchy")
-ck("statusCard.addView(logo = new Logo(context), dp(52), dp(52));" in hero and
+ck("statusCard.addView(icon, dp(32), dp(32));" in hero and
    "statusCard.addView(labels, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));" in hero,
    "compact real status card, no large vertical hero")
-ck("logo.progress = Math.max(0, Math.min(100, percent)) / 100f" in hero,"existing real progress")
+ck("track.setVisibility(!transfer ? GONE : percent >= 0 ? VISIBLE : INVISIBLE)" in hero,"honest measured progress")
 ck("setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO)" in hero and
-   "detail.setVisibility(info == null ? GONE : VISIBLE)" in hero,"decorative icon and live details")
+   "detail.setVisibility(transfer ? VISIBLE : GONE)" in hero,"accessible status text and real transfer details")
 ck("new TideBandLayout(context, frequency, seek, gain," in eq and
    "seek.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP))" in eq,"one real native seek per band")
 ck("seek.setMax(curve.max - curve.min)" in eq and "curve.adjust(band, value)" in eq,

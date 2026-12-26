@@ -47,6 +47,16 @@ t4_dispatch = {
 t4_config_tokens = {
  'YumiInterfaceSettingsActivity':'c199b16820fbf42a9d143da41b07892804f2c66e74f85971cccebc776453f5c4',
 }
+# T10: reviewed sequential native import/preset confirmation, no changed actions.
+t10_dispatch = {
+ ('YumiPlayerSettingsActivity','protected void onClick('): 'db195be29e941b0c7e80cffd2fa498233dfa3b6514d305ec4b02b723d98c596f',
+ ('YumiMusicFavoritesActivity','protected void onClick('): '7142e7088d8b79450293e846138e74f3f08b4135546f19be3c692edcb166e26d',
+ ('YumiMusicFavoritesActivity','protected boolean onLongClick('): 'd1fec1bb590c445f9a0474cb984c34e1e90da94177805c7de7f55edd68b3de8d',
+ ('YumiInterfaceSettingsActivity','protected boolean onLongClick('): 'c9fc7a0995ab5058025b681ff7cee51813fbdced50af2580eda3320f7f4c6fed',
+}
+t10_token_hashes = {
+ 'YumiAiSettingsActivity':'3c3f9720d353a0122e406d32b55b6ca8b78f0de1b07737bf71ab00de2a1f884c',
+}
 pages=['YumiInterfaceSettingsActivity','YumiPlayerSettingsActivity','YumiAiSettingsActivity','YumiUpdateActivity','YumiMusicFavoritesActivity','YumiDiagnosticsActivity']
 for p in pages:
  new=src(candidate,p)
@@ -54,12 +64,15 @@ for p in pages:
  for needle, fingerprint in contract[p]['methods'].items():
   expected=t3_dispatch.get((p,needle),fingerprint) if has_t3_dialogs else fingerprint
   if has_t4_groups: expected=t4_dispatch.get((p,needle),expected)
+  expected=t10_dispatch.get((p,needle),expected)
   body=method(new,needle)
   if p=='YumiUpdateActivity' and needle=='protected void onClick(':
    route = '            case ID_OPEN_PATCH:\n                org.telegram.messenger.yumigram.update.YumiPatchImportActivity.openPicker(getParentActivity());\n                break;\n'
    if route in body:
     ck(body.count(route)==1, 'T8 patch route unique')
     body=body.replace(route,'',1)
+   body=body.replace('downloadProgress = YumiLocale.getString(R.string.YumiUpdatePreparingDownload);','downloadProgress = "0%";',1)
+   body=body.replace('                devProgressBar.setVisibility(View.INVISIBLE);\n','',1)
   ck(digest(body)==expected,p+' dispatch '+needle)
  ids=lambda x:re.findall(r'private static final int [A-Z][A-Z_0-9]+\s*=[^;]+;',x)
  declared=ids(new)
@@ -68,7 +81,7 @@ for p in pages:
   declared.remove('private static final int ID_OPEN_PATCH = 11;')
  ck(digest(declared)==contract[p]['ids'],p+' all IDs')
  ck('YumiorPageDecoration.flatten(listView)' in new,p+' flattened local body')
- ck('addTideSeam(items)' in new or 'tideDecoration.addTo(items' in new,p+' seam')
+ ck('addTideSeam(items)' not in new and 'tideDecoration.addTo(items' not in new,p+' no ornamental spacer')
 for p in pages:
  new=src(candidate,p)
  # Every stored configuration getter/setter/registry action remains in the same sequence.
@@ -78,6 +91,7 @@ for p in pages:
  if p=='YumiInterfaceSettingsActivity':
   b.remove('UiStyleManager.getCurrent(')
  expected=t4_config_tokens.get(p,contract[p]['tokens']) if has_t4_groups else contract[p]['tokens']
+ expected=t10_token_hashes.get(p,expected)
  ck(digest(b)==expected,p+' config and actions')
  ck('whiteSectionStart(' not in new and 'whiteSectionEnd(' not in new,p+' no white sections')
 new=src(candidate,'YumiInterfaceSettingsActivity')
@@ -89,9 +103,9 @@ ck('if (currentStyle == InterfaceStyle.YUMI)' in new,'spaces conditional')
 ck('if (YumiConfig.isTikTokMediaEnabled())' in new,'media dependent controls')
 for p in ['YumiMusicFavoritesActivity','YumiDiagnosticsActivity']:
  ck('extends UniversalFragment' in src(candidate,p),p+' superclass unchanged')
- ck('if (query.isEmpty()) tideDecoration.addTo' in src(candidate,p),p+' no decorative search results')
+ ck('tideDecoration.addTo' not in src(candidate,p),p+' no query-dependent spacer')
 new=src(candidate,'YumiPlayerSettingsActivity')
-ck('YumiEqualizerView.forTide(getContext(), curve, refresh, getResourceProvider())' in new,'settings EQ opt-in')
+ck('YumiEqualizerView.forTide(getContext(), curve, refreshBands, getResourceProvider())' in new,'settings EQ opt-in')
 ck('if (YumiConfig.isSpotifyPlayerEnabled())' in new,'dependent Spotify colors')
 ck('if (YumiConfig.isEqualizerEnabled())' in new and 'if (curve == null)' in new,'actual curve guard')
 eq=src(candidate,'YumiEqualizerView')
@@ -100,13 +114,13 @@ ck('seek.setMax(curve.max - curve.min)' in eq and 'curve.adjust(band, value)' in
 ck('if (!tideSettings) return;' in eq,'legacy EQ theme callback no-op')
 ck('this(context, curve, reload, textColor, accentColor, false, 0, null)' in eq,'legacy constructor unchanged path')
 ck('dp(YumiorTokens.MIN_TARGET_DP)' in eq,'tide sliders touch targets')
-ck('else if (areaGrad == null || lastPlotH != height)' in eq,'legacy gradient intact')
+ck('if (areaGrad == null || lastPlotH != height)' in eq and 'plot = null;' in eq and 'new LinearGradient(' in eq,'legacy gradient intact, scoped graph omitted')
 basePage=src(candidate,'YumiSettingsPage')
 ck('setYumiTideControlsEnabled(true)' in basePage,'native base opt-in')
 decor=src(candidate,'Components/yumior/YumiorPageDecoration')
-for s in ['setEnabled(false)','IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS','setClickable(false)','YumiorStyle.isRtl(this)','lastSurface == tokens.surface','lastRtl == rtl','getYumiTideControlsProvider()']:
- ck(s in decor,'decoration '+s)
-ck('Theme.Colorable' in decor,'dynamic theme bind')
+for s in ['SeamView','asCustomShadow','LayerDrawable']:
+ ck(s not in decor,'no decorative adapter row '+s)
+ck('getYumiTideControlsProvider()' in decor,'scoped provider')
 ck('setSectionsDrawBackground(false)' in decor or 'disableSections()' in decor,'visual card paint scoped removal')
 pluginPath='TMessagesProj/src/main/java/com/exteragram/messenger/plugins/ui/PluginsActivity.kt'
 plugin=(candidate/pluginPath).read_text()

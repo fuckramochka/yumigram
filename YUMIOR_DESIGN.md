@@ -49,3 +49,28 @@ user's chosen Telegram appearance and the real behavior/data behind controls.
 
 Source of requirements: the two design-rule images shared by the project owner
 in chat; this document translates those principles into Yumior-specific checks.
+
+## Component implementation contract
+
+Use the design system before writing a one-off settings screen. The native
+component is the source of truth for behavior; the Yumior layer supplies
+the visual and interaction contract without changing Telegram's global theme.
+
+| Need | Reuse |
+|---|---|
+| Theme, contrast and surfaces | `YumiorTokens` semantic colors, `YumiorControls` adapter-local resources provider |
+| Text, focus, pressed/disabled state | `YumiorStyle` typography and state drawables; native item callbacks |
+| Navigation and setting groups | `YumiorGroupSurface` + `YumiorRowLayout` in explicitly opted-in native adapters |
+| Discrete choices | `YumiorChoiceGroup` and real checked radio semantics; measured fallback rows |
+| Switches | Scoped Yumior rendering of the native switch and its existing whole-row setting route |
+| Dialogs and input forms | Native dialog with Yumior provider, adaptive labeled actions, native text input/validation |
+| Page boundary | `YumiorHeaderContinuity` and `YumiorPageDecoration`, stable opaque toolbar viewport and native scrollbar |
+| Dashboard | `YumiorDashboardLayout` measured slot geometry, real release and playback state |
+| Loading and progress | Actual confirmed state; reserve stable visual space; indeterminate/unknown instead of fabricated percentage |
+
+Follow the same rules for hover/focus, touch, loading, disabled, pending,
+selected, error and reduced-motion states. When a component must change its
+height for a larger font or narrow width, measure the real content instead of
+truncating it. Long content may scroll; it must not get hidden behind controls
+or pretend to fit. Explicitly opt in from the built-in settings pages; plugin
+and stock screens are not a test surface for Yumior changes.

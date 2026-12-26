@@ -42,6 +42,7 @@ public class DialogRadioCell extends FrameLayout {
     private boolean needDivider;
     private boolean scalableText;
     private final boolean tideText;
+    private boolean tideGroupedRow;
     private int padding = 23;
 
     public DialogRadioCell(Context context) {
@@ -115,7 +116,37 @@ public class DialogRadioCell extends FrameLayout {
         }
     }
 
+    public void setTideGroupedRow(boolean grouped) {
+        final boolean next = grouped && tideText;
+        if (tideGroupedRow == next) return;
+        tideGroupedRow = next;
+        textView.setTypeface(next
+                ? android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                : android.graphics.Typeface.DEFAULT);
+        valueTextView.setTextSize(next ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, next ? 13 : 16);
+        valueTextView.setSingleLine(!next);
+        valueTextView.setMaxLines(next ? Integer.MAX_VALUE : 1);
+        valueTextView.setEllipsize(next ? null : TextUtils.TruncateAt.END);
+        if (!next) {
+            radioButton.setEnabled(isEnabled());
+            textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            valueTextView.setGravity((LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
+            valueTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT,
+                    (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, padding, 0, padding, 0));
+        }
+        updateLayout();
+    }
+
     public void setScalableText(boolean scalableText) {
+        if (tideGroupedRow) {
+            this.scalableText = true;
+            textView.setSingleLine(false);
+            textView.setMaxLines(Integer.MAX_VALUE);
+            textView.setEllipsize(null);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            updateLayout();
+            return;
+        }
         if (this.scalableText != scalableText) {
             this.scalableText = scalableText;
             textView.setSingleLine(!scalableText);
@@ -132,6 +163,19 @@ public class DialogRadioCell extends FrameLayout {
     }
 
     private void updateLayout() {
+        if (tideGroupedRow) {
+            final boolean rtl = LocaleController.isRTL;
+            final int gravity = (rtl ? Gravity.RIGHT : Gravity.LEFT);
+            textView.setGravity(gravity | Gravity.TOP);
+            valueTextView.setGravity(gravity | Gravity.TOP);
+            textView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                    gravity | Gravity.TOP, rtl ? 60 : 28, 0, rtl ? 28 : 60, 0));
+            valueTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                    gravity | Gravity.TOP, rtl ? 60 : 28, 0, rtl ? 28 : 60, 0));
+            radioButton.setLayoutParams(LayoutHelper.createFrame(22, 22,
+                    (rtl ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, 26, 0, 26, 0));
+            return;
+        }
         textView.setLayoutParams(
             valueTextView.getVisibility() == View.VISIBLE ?
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? padding : 61, 0, LocaleController.isRTL ? 61 : padding, 0) :
@@ -149,6 +193,28 @@ public class DialogRadioCell extends FrameLayout {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int rowWidth = MeasureSpec.getSize(widthMeasureSpec);
         final int dividerHeight = needDivider ? 1 : 0;
+        if (tideGroupedRow) {
+            // Measured text block + native trailing indication: even a translated
+            // long value does not squeeze away title or overlap its check target.
+            final boolean rtl = LocaleController.isRTL;
+            final int start = dp(28), end = dp(60);
+            final int exactWidth = MeasureSpec.makeMeasureSpec(Math.max(0, rowWidth - start - end
+                    - getPaddingLeft() - getPaddingRight()), MeasureSpec.EXACTLY);
+            final int natural = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            textView.measure(exactWidth, natural);
+            final boolean value = valueTextView.getVisibility() == VISIBLE;
+            if (value) valueTextView.measure(exactWidth, natural);
+            final org.telegram.messenger.yumigram.style.SettingsTextLayout fit =
+                    org.telegram.messenger.yumigram.style.SettingsTextLayout.fit(dp(value ? 64 : 52),
+                            textView.getMeasuredHeight(), value ? valueTextView.getMeasuredHeight() : 0, dp(4), dp(10), dividerHeight);
+            configureGroupedTextPosition(textView, rtl, start, end, fit.titleTop);
+            configureGroupedTextPosition(valueTextView, rtl, start, end, fit.valueTop);
+            final LayoutParams indicator = (LayoutParams) radioButton.getLayoutParams();
+            indicator.gravity = (rtl ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL;
+            super.onMeasure(MeasureSpec.makeMeasureSpec(rowWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(fit.height + getPaddingTop() + getPaddingBottom(), MeasureSpec.EXACTLY));
+            return;
+        }
         if (scalableText && valueTextView.getVisibility() == View.GONE) {
             final int textWidth = MeasureSpec.makeMeasureSpec(
                     Math.max(0, rowWidth - getPaddingLeft() - getPaddingRight() - dp(61 + padding)),
@@ -170,6 +236,17 @@ public class DialogRadioCell extends FrameLayout {
             availableWidth -= valueTextView.getMeasuredWidth() + dp(12);
         }
         textView.measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+    }
+
+    private void configureGroupedTextPosition(TextView text, boolean rtl, int start, int end, int top) {
+        final LayoutParams params = (LayoutParams) text.getLayoutParams();
+        params.width = LayoutParams.MATCH_PARENT;
+        params.height = LayoutParams.WRAP_CONTENT;
+        params.gravity = (rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP;
+        params.leftMargin = rtl ? end : start;
+        params.rightMargin = rtl ? start : end;
+        params.topMargin = top;
+        text.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
     }
 
     public void setTextColor(int color) {
@@ -219,6 +296,16 @@ public class DialogRadioCell extends FrameLayout {
 
     public void setEnabled(boolean value, boolean animated) {
         super.setEnabled(value);
+        if (tideGroupedRow) {
+            textView.animate().cancel();
+            valueTextView.animate().cancel();
+            radioButton.animate().cancel();
+            textView.setAlpha(value ? 1f : .72f);
+            valueTextView.setAlpha(value ? 1f : .72f);
+            radioButton.setAlpha(value ? 1f : .55f);
+            radioButton.setEnabled(value);
+            return;
+        }
         if (animated) {
             textView.animate().alpha(value ? 1.0f : 0.5f).start();
             valueTextView.animate().alpha(value ? 1.0f : 0.5f).start();

@@ -315,6 +315,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     private void updateInternal(boolean animated) {
         if (listView != null && listView.isComputingLayout())
             return;
+        // Snapshot positional section membership before the old reorder ranges
+        // are cleared. Dragging rows must not carry first/last rounded caps.
+        final int[] oldTideEdges = animated && yumiTideGroupedRowsEnabled ? tideGroupEdgesSnapshot(items) : null;
         oldItems.clear();
         oldItems.addAll(items);
         items.clear();
@@ -329,25 +332,42 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 // Native DiffUtil compares item content, not the neighboring row
                 // types. Search/filter changes may preserve a row while changing
                 // its rounded edge/divider; rebind only those surviving rows.
-                if (yumiTideGroupedRowsEnabled) notifyTideGroupEdgeChanges();
+                if (oldTideEdges != null) notifyTideGroupEdgeChanges(oldTideEdges);
             } else {
                 notifyDataSetChanged();
             }
         }
     }
 
-    private static int tideGroupEdges(ArrayList<UItem> rows, int position) {
-        final boolean first = position == 0 || rows.get(position - 1).viewType != VIEW_TYPE_TEXT;
-        final boolean last = position == rows.size() - 1 || rows.get(position + 1).viewType != VIEW_TYPE_TEXT;
-        return (first ? 1 : 0) | (last ? 2 : 0);
+    /** Only native plain destination, switch and radio rows may share a section plane.
+     * Custom/factory/plugin/slider/reorder rows retain their own drawing and gestures. */
+    private static boolean isTideGroupType(int type) {
+        return type == VIEW_TYPE_TEXT || type == VIEW_TYPE_CHECK || type == VIEW_TYPE_RADIO;
     }
 
-    private void notifyTideGroupEdgeChanges() {
+    private boolean isTideGroupedItem(UItem item, int position) {
+        return item != null && isTideGroupType(item.viewType) && item.settingItem == null
+                && !item.transparent && item.bind == null && !isReorderItem(position);
+    }
+
+    private int tideGroupEdges(int position) {
+        if (!isTideGroupedItem(getItem(position), position)) return -1;
+        return (!isTideGroupedItem(getItem(position - 1), position - 1) ? 1 : 0)
+                | (!isTideGroupedItem(getItem(position + 1), position + 1) ? 2 : 0);
+    }
+
+    private int[] tideGroupEdgesSnapshot(ArrayList<UItem> rows) {
+        final int[] edges = new int[rows.size()];
+        for (int i = 0; i < edges.length; ++i) edges[i] = tideGroupEdges(i);
+        return edges;
+    }
+
+    private void notifyTideGroupEdgeChanges(int[] oldEdges) {
         for (int position = 0; position < items.size(); position++) {
             UItem item = items.get(position);
-            if (item.viewType != VIEW_TYPE_TEXT) continue;
+            if (!isTideGroupType(item.viewType)) continue;
             int oldPosition = oldItems.indexOf(item);
-            if (oldPosition >= 0 && tideGroupEdges(oldItems, oldPosition) != tideGroupEdges(items, position)) {
+            if (oldPosition >= 0 && oldPosition < oldEdges.length && oldEdges[oldPosition] != tideGroupEdges(position)) {
                 notifyItemChanged(position);
             }
         }
@@ -712,8 +732,8 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 break;
         }
         if (tide) {
-            // Grouped hub holders receive their exact first/middle/last shape on bind.
-            if (!(yumiTideGroupedRowsEnabled && viewType == VIEW_TYPE_TEXT)) {
+            // Compatible grouped holders receive the view's exact section shape on bind.
+            if (!(yumiTideGroupedRowsEnabled && isTideGroupType(viewType))) {
                 yumiTideControls.applySurface(view, isTideRowSurface(viewType));
             }
         } else if (shouldApplyBackground(viewType)) {
@@ -760,8 +780,10 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         if (item == null) return;
         final int viewType = holder.getItemViewType();
         final boolean tide = shouldUseYumiTideControls(viewType);
-        final boolean grouped = tide && yumiTideGroupedRowsEnabled && viewType == VIEW_TYPE_TEXT;
-        final boolean divider = hasDivider(position) && (!grouped || nextItem != null && nextItem.viewType == VIEW_TYPE_TEXT);
+        final int groupEdges = tide && yumiTideGroupedRowsEnabled && isTideGroupType(viewType)
+                ? tideGroupEdges(position) : -1;
+        final boolean grouped = groupEdges >= 0;
+        final boolean divider = hasDivider(position) && !grouped;
         if (tide) yumiTideControls.refresh();
         updateColors(holder);
         if (viewType >= UItem.factoryViewTypeStartsWith) {
@@ -855,6 +877,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             case VIEW_TYPE_CHECK:
             case VIEW_TYPE_CHECKRIPPLE:
                 TextCheckCell checkCell = (TextCheckCell) holder.itemView;
+                checkCell.setTideGroupedRow(grouped);
                 if (checkCell.itemId == item.id) {
                     checkCell.setChecked(item.checked);
                 }
@@ -866,13 +889,15 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                     checkCell.setTextAndCheck(item.text, item.checked, divider);
                 }
                 checkCell.itemId = item.id;
+                if (grouped) checkCell.setEnabled(item.enabled, null); // after visibility/value rebind
                 if (viewType == VIEW_TYPE_CHECKRIPPLE) {
                     ThemeBind.backgroundColor(holder.itemView, item.checked ? Theme.key_windowBackgroundChecked : Theme.key_windowBackgroundUnchecked);
                 }
                 break;
             case VIEW_TYPE_RADIO: {
                 DialogRadioCell radioCell = (DialogRadioCell) holder.itemView;
-                radioCell.setScalableText((tide || item.scalableRadio) && TextUtils.isEmpty(item.textValue));
+                radioCell.setTideGroupedRow(grouped);
+                radioCell.setScalableText(grouped || (tide || item.scalableRadio) && TextUtils.isEmpty(item.textValue));
                 if (radioCell.itemId == item.id) {
                     radioCell.setChecked(item.checked, !tide || org.telegram.ui.Components.yumior.YumiorStyle.motionAllowed());
                     radioCell.setEnabled(item.enabled, !tide || org.telegram.ui.Components.yumior.YumiorStyle.motionAllowed());
@@ -1251,8 +1276,12 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             }
             if (grouped) {
                 org.telegram.ui.Components.yumior.YumiorGroupSurface.bind(holder.itemView, yumiTideControls,
-                        prevItem == null || prevItem.viewType != VIEW_TYPE_TEXT,
-                        nextItem == null || nextItem.viewType != VIEW_TYPE_TEXT);
+                        (groupEdges & 1) != 0, (groupEdges & 2) != 0);
+            } else if (yumiTideGroupedRowsEnabled && isTideGroupType(viewType)) {
+                // Keep a non-grouped/reorder holder's theme surface as the same
+                // recyclable Drawable family, without registering a background
+                // color binding which could later replace the grouped shape.
+                org.telegram.ui.Components.yumior.YumiorGroupSurface.bindFlat(holder.itemView, yumiTideControls);
             } else {
                 yumiTideControls.applySurface(holder.itemView, isTideRowSurface(viewType));
             }

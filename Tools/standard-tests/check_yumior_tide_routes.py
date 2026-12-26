@@ -46,8 +46,8 @@ for p in base.rglob("*"):
 assert callers==allowed,("Scope violation: TIDE adapter opt-ins",callers)
 # Existing child page decorator is purely visual and accessibility-hidden.
 decor=(ui/"Components/yumior/YumiorPageDecoration.java").read_text()
-assert "YumiorStyle.isRtl(this)" in decor and "setEnabled(false)" in decor
-assert "IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS" in decor and "setClickable(false)" in decor
+assert "SeamView" not in decor and "asCustomShadow" not in decor
+assert "getYumiTideControlsProvider()" in decor and "disableSections()" in decor
 # Compile only extracted production action blocks and actual pure selection model.
 # Resource/history/UiStyleManager stubs expose side-effect counters, no app data or runtime.
 source="""

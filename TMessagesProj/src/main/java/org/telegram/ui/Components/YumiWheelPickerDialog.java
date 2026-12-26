@@ -13,6 +13,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -76,9 +78,13 @@ public class YumiWheelPickerDialog extends BottomSheet {
                 Math.round(56 * context.getResources().getConfiguration().fontScale))) : 46;
         final int viewportDp = tide ? rowHeightDp * 3 : 174;
         final int paddingDp = (viewportDp - rowHeightDp) / 2;
-        this.items = items;
-        this.selectedIndex = Math.max(0, Math.min(initialIndex, items.size() - 1));
+        this.items = tide ? new java.util.ArrayList<>(items) : items;
+        this.selectedIndex = tide && this.items.isEmpty() ? -1 : Math.max(0, Math.min(initialIndex, this.items.size() - 1));
         this.listener = listener;
+        if (tide) {
+            buildTideList(context, title);
+            return;
+        }
 
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -192,6 +198,136 @@ public class YumiWheelPickerDialog extends BottomSheet {
                 recyclerView.post(this::updateVisualScales);
             }
         });
+    }
+
+    /** A deliberate setting choice is a native radio list, not an animated
+     * carousel. Long model names remain readable at large font sizes. */
+    private void buildTideList(Context context, String title) {
+        final LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        final int edge = dp(YumiorTokens.EDGE_DP);
+        root.setPadding(edge, dp(16), edge, dp(16));
+        root.setBackgroundColor(tokens.surface);
+
+        TextView heading = new TextView(context);
+        YumiorStyle.text(heading, YumiorTokens.TITLE_SP, tokens.ink, true);
+        heading.setText(title);
+        heading.setGravity(YumiorStyle.isRtl(root) ? Gravity.RIGHT : Gravity.LEFT);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(heading, true);
+        root.addView(heading, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        final LinearLayout options = new LinearLayout(context);
+        options.setOrientation(LinearLayout.VERTICAL);
+        final ScrollView scroll = new ScrollView(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                // One scroll viewport contains title, all options and Apply.
+                // A short landscape/IME window can never strand the footer
+                // outside a separately capped list.
+                int bound = tideViewportBound(dp(560), getResources().getDisplayMetrics().heightPixels,
+                        MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED
+                                ? -1 : MeasureSpec.getSize(heightSpec));
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(bound, MeasureSpec.AT_MOST));
+            }
+        };
+        scroll.setFillViewport(false);
+        root.addView(options, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                0, 8, 0, 8));
+
+        final RadioButton[] buttons = new RadioButton[items.size()];
+        for (int i = 0; i < items.size(); i++) {
+            final int option = i;
+            RadioButton row = new RadioButton(context) {
+                @Override public void toggle() {}
+            };
+            YumiorStyle.text(row, YumiorTokens.LABEL_SP, tokens.ink, true);
+            row.setText(items.get(i));
+            row.setSingleLine(false);
+            row.setMaxLines(Integer.MAX_VALUE);
+            row.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY);
+            row.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+            row.setLayoutDirection(YumiorStyle.isRtl(root) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            row.setTextDirection(YumiorStyle.isRtl(root) ? View.TEXT_DIRECTION_FIRST_STRONG_RTL
+                    : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+            row.setGravity(Gravity.CENTER_VERTICAL | (YumiorStyle.isRtl(root) ? Gravity.RIGHT : Gravity.LEFT));
+            row.setMinHeight(dp(YumiorTokens.MIN_TARGET_DP));
+            row.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+            row.setFocusable(true);
+            row.setPadding(dp(8), dp(10), dp(8), dp(10));
+            row.setButtonTintList(new ColorStateList(
+                    new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                    new int[]{tokens.accent, tokens.controlOutline}));
+            buttons[i] = row;
+            options.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            styleOption(row, option == selectedIndex);
+            row.setOnClickListener(v -> {
+                if (selectedIndex == option) return;
+                int old = selectedIndex;
+                selectedIndex = option;
+                if (old >= 0 && old < buttons.length) styleOption(buttons[old], false);
+                styleOption(row, true);
+            });
+        }
+        TextView apply = new TextView(context);
+        YumiorStyle.text(apply, YumiorTokens.ROW_LABEL_SP, tokens.onAccent, true);
+        apply.setText(YumiLocale.getString(R.string.Apply));
+        apply.setGravity(Gravity.CENTER);
+        apply.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+        apply.setPadding(dp(12), dp(10), dp(12), dp(10));
+        apply.setBackground(YumiorStyle.choiceBackground(tokens.accent, tokens.onAccent, tokens.onAccent, false));
+        apply.setFocusable(true);
+        apply.setEnabled(selectedIndex >= 0);
+        apply.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(android.widget.Button.class.getName());
+            }
+        });
+        final boolean[] applied = {false};
+        apply.setOnClickListener(v -> {
+            if (applied[0] || selectedIndex < 0 || selectedIndex >= items.size()) return;
+            applied[0] = true;
+            v.setEnabled(false);
+            int index = selectedIndex;
+            String value = items.get(index);
+            // Dialog's actual dismiss event is later than BottomSheet.onHide.
+            // In particular, a local-model choice may open a download
+            // confirmation: do not stack it over this sheet.
+            setOnDismissListener((android.content.DialogInterface.OnDismissListener) dialog -> {
+                if (listener != null) listener.onSelected(index, value);
+            });
+            dismiss();
+        });
+        root.addView(apply, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        scroll.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        setCustomView(scroll);
+        if (selectedIndex >= 0) {
+            scroll.post(() -> {
+                if (!isDismissed() && selectedIndex < buttons.length) {
+                    final View selected = buttons[selectedIndex];
+                    int top = options.getTop() + selected.getTop();
+                    int bottom = options.getTop() + selected.getBottom();
+                    if (bottom > scroll.getHeight()) scroll.scrollTo(0, top);
+                }
+            });
+        }
+    }
+
+    static int tideViewportBound(int preferredMax, int displayHeight, int availableParent) {
+        int bound = Math.max(1, Math.min(preferredMax, (int) (Math.max(0, displayHeight) * .75f)));
+        if (availableParent >= 0) bound = Math.min(bound, availableParent);
+        return bound;
+    }
+
+    private void styleOption(RadioButton row, boolean checked) {
+        row.setChecked(checked);
+        int fill = checked ? YumiorTokens.mix(tokens.rowSurface, tokens.accent, .10) : tokens.surface;
+        int ink = YumiorTokens.ensure(tokens.ink, fill, 4.5);
+        int outline = YumiorTokens.ensure(tokens.accent, fill, 3);
+        row.setTextColor(ink);
+        row.setBackground(YumiorStyle.choiceBackground(fill, ink, outline, checked));
+        // Background changes must not alter the option's native text/hit box.
+        row.setPadding(dp(8), dp(10), dp(8), dp(10));
     }
 
     private void updateVisualScales() {

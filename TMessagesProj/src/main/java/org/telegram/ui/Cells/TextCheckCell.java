@@ -69,6 +69,7 @@ public class TextCheckCell extends FrameLayout {
     ImageView imageView;
     private boolean isRTL;
     private boolean adaptiveTextLayout = true;
+    private boolean tideGroupedRow;
 
     public static final Property<TextCheckCell, Float> ANIMATION_PROGRESS = new AnimationProperties.FloatProperty<TextCheckCell>("animationProgress") {
         @Override
@@ -146,6 +147,30 @@ public class TextCheckCell extends FrameLayout {
         return resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
     }
 
+    /** The built-in grouped adapter uses this native switch row as a single action. */
+    public void setTideGroupedRow(boolean grouped) {
+        final boolean next = grouped && usesTideTextLayout();
+        if (tideGroupedRow == next) return;
+        tideGroupedRow = next;
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, next ? 16 : UiStyleManager.scaledTextSize(16));
+        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, next ? 13 : UiStyleManager.scaledTextSize(13));
+        textView.setTypeface(next ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.DEFAULT);
+        final int semantics = next ? IMPORTANT_FOR_ACCESSIBILITY_NO : IMPORTANT_FOR_ACCESSIBILITY_AUTO;
+        textView.setImportantForAccessibility(semantics);
+        valueTextView.setImportantForAccessibility(semantics);
+        checkBox.setImportantForAccessibility(semantics);
+        setImportantForAccessibility(next ? IMPORTANT_FOR_ACCESSIBILITY_YES : IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        if (!next) {
+            checkBox.setEnabled(isEnabled());
+            textView.setAlpha(isEnabled() ? 1f : .5f);
+            valueTextView.setAlpha(isEnabled() ? 1f : .5f);
+            checkBox.setAlpha(isEnabled() ? 1f : .5f);
+        }
+        final LayoutParams switchParams = (LayoutParams) checkBox.getLayoutParams();
+        switchParams.leftMargin = switchParams.rightMargin = AndroidUtilities.dp(next ? 26 : 22);
+        requestLayout();
+    }
+
     private boolean usesAdaptiveTextLayout() {
         return adaptiveTextLayout && (usesTideTextLayout() || UiStyleManager.getCurrent() != InterfaceStyle.STANDARD_TELEGRAM);
     }
@@ -163,8 +188,10 @@ public class TextCheckCell extends FrameLayout {
         }
         final int width = MeasureSpec.getSize(widthSpec);
         final boolean withValue = valueTextView.getVisibility() == VISIBLE;
-        final int start = AndroidUtilities.dp(imageView != null && imageView.getVisibility() == VISIBLE ? 65 : padding);
-        final int end = AndroidUtilities.dp(checkBox.getVisibility() == VISIBLE ? 70 : 21);
+        final int start = AndroidUtilities.dp(imageView != null && imageView.getVisibility() == VISIBLE ? 65
+                : tideGroupedRow ? Math.max(28, padding) : padding);
+        final int end = AndroidUtilities.dp(checkBox.getVisibility() == VISIBLE
+                ? (tideGroupedRow ? 74 : 70) : (tideGroupedRow ? 28 : 21));
         final int textWidth = Math.max(0, width - getPaddingLeft() - getPaddingRight() - start - end);
         final int exactWidth = MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY);
         final int naturalHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
@@ -172,11 +199,12 @@ public class TextCheckCell extends FrameLayout {
         if (withValue) {
             valueTextView.measure(exactWidth, naturalHeight);
         }
-        final int minimum = withValue ? UiStyleManager.settingsMetrics().valueRowHeight : height;
+        final int minimum = tideGroupedRow ? (withValue ? 64 : 52)
+                : withValue ? UiStyleManager.settingsMetrics().valueRowHeight : height;
         final SettingsTextLayout fit = SettingsTextLayout.fit(
                 Math.max(0, AndroidUtilities.dp(Math.max(48, minimum)) - getPaddingTop() - getPaddingBottom()),
                 textView.getMeasuredHeight(), withValue ? valueTextView.getMeasuredHeight() : 0,
-                AndroidUtilities.dp(3), AndroidUtilities.dp(9), needDivider ? 1 : 0);
+                AndroidUtilities.dp(tideGroupedRow ? 4 : 3), AndroidUtilities.dp(tideGroupedRow ? 10 : 9), needDivider ? 1 : 0);
         configureTextPosition(textView, start, end, fit.titleTop);
         configureTextPosition(valueTextView, start, end, fit.valueTop);
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
@@ -203,6 +231,19 @@ public class TextCheckCell extends FrameLayout {
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
+        checkBox.setEnabled(enabled);
+        if (tideGroupedRow) applyGroupedEnabled(enabled);
+    }
+
+    private void applyGroupedEnabled(boolean enabled) {
+        textView.animate().cancel();
+        valueTextView.animate().cancel();
+        checkBox.animate().cancel();
+        // Keep disabled labels legible; the actual inactive switch and native
+        // disabled accessibility semantics communicate that the row is inactive.
+        textView.setAlpha(enabled ? 1f : .72f);
+        valueTextView.setAlpha(enabled ? 1f : .72f);
+        checkBox.setAlpha(enabled ? 1f : .55f);
         checkBox.setEnabled(enabled);
     }
 
@@ -376,6 +417,10 @@ public class TextCheckCell extends FrameLayout {
 
     public void setEnabled(boolean value, ArrayList<Animator> animators) {
         super.setEnabled(value);
+        if (tideGroupedRow) {
+            applyGroupedEnabled(value);
+            return;
+        }
         if (animators != null) {
             animators.add(ObjectAnimator.ofFloat(textView, View.ALPHA, value ? 1.0f : 0.5f));
             animators.add(ObjectAnimator.ofFloat(checkBox, View.ALPHA, value ? 1.0f : 0.5f));
@@ -392,7 +437,7 @@ public class TextCheckCell extends FrameLayout {
     }
 
     public void setChecked(boolean checked) {
-        checkBox.setChecked(checked, true);
+        checkBox.setChecked(checked, !tideGroupedRow || org.telegram.ui.Components.yumior.YumiorStyle.motionAllowed());
     }
 
     public boolean isChecked() {

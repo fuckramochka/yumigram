@@ -23,12 +23,13 @@ import java.util.Locale;
 /** Private, account-local list of saved audio documents. */
 public final class YumiMusicFavoritesActivity extends UniversalFragment implements NotificationCenter.NotificationCenterDelegate {
     private static final int TRACK = 1;
-    private final YumiorPageDecoration tideDecoration = new YumiorPageDecoration();
     private final ArrayList<MessageObject> tracks = new ArrayList<>();
     private String query = "";
     private long owner;
+    private boolean ownerBound;
     private int reorderSectionId = -1;
     private boolean reorderMode;
+    private org.telegram.ui.ActionBar.ActionBarMenuItem reorderAction;
 
     @Override protected CharSequence getTitle() { return YumiLocale.getString(R.string.YumiMusicFavorites); }
     @Override protected boolean useSimpleActionBar() { return true; }
@@ -37,25 +38,34 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
 
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
+        if (!ownerBound) {
+            owner = currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
+                    ? UserConfig.getInstance(currentAccount).getClientUserId() : 0;
+            ownerBound = true;
+        }
         fragmentView = super.createView(context);
-        if (listView.adapter != null) listView.adapter.setYumiTideControlsEnabled(true);
+        if (listView.adapter != null) {
+            listView.adapter.setYumiTideControlsEnabled(true);
+            listView.adapter.setYumiTideGroupedRowsEnabled(true);
+            listView.adapter.setYumiTideNavigationIds(TRACK);
+        }
         listView.setSections();
         YumiorPageDecoration.flatten(listView);
-        org.telegram.ui.ActionBar.ActionBarMenuItem reorder = simpleActionBar.createMenu()
-                .addItem(1, R.drawable.list_reorder, resourceProvider);
-        reorder.setContentDescription(YumiLocale.getString(R.string.YumiMusicFavoritesReorder));
-        reorder.setOnClickListener(v -> {
-                    reorderMode = !reorderMode;
-                    listView.allowReorder(reorderMode && query.isEmpty());
-                    refresh();
-                });
+        reorderAction = simpleActionBar.createMenu().addItem(1, R.drawable.list_reorder, resourceProvider);
+        reorderAction.setOnClickListener(v -> {
+            if (!ownerCurrent() || !query.isEmpty() || tracks.size() < 2) return;
+            reorderMode = !reorderMode;
+            updateReorderAction();
+            refresh();
+        });
+        updateReorderAction();
         simpleActionBar.createMenu().addItem(0, R.drawable.outline_header_search, resourceProvider)
                 .setIsSearchField(true).setActionBarMenuItemSearchListener(
                         new org.telegram.ui.ActionBar.ActionBarMenuItem.ActionBarMenuItemSearchListener() {
-                            @Override public void onSearchCollapse() { query = ""; listView.allowReorder(reorderMode); refresh(); }
+                            @Override public void onSearchCollapse() { query = ""; updateReorderAction(); refresh(); }
                             @Override public void onTextChanged(android.widget.EditText input) {
                                 query = input.getText().toString().trim().toLowerCase(Locale.ROOT);
-                                listView.allowReorder(reorderMode && query.isEmpty());
+                                updateReorderAction();
                                 refresh();
                             }
                         }).setSearchFieldHint(YumiLocale.getString(R.string.Search));
@@ -68,6 +78,12 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
     @Override protected void onViewCreated(View view) {
         super.onViewCreated(view);
         org.telegram.ui.Components.yumior.YumiorHeaderContinuity.install(simpleActionBar, listView, getResourceProvider());
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.applyDetailTopViewport(simpleActionBar, listView, mSystemInsets.top);
+    }
+
+    @Override public void onInsets(int left, int top, int right, int bottom) {
+        super.onInsets(left, top, right, bottom);
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.applyDetailTopViewport(simpleActionBar, listView, top);
     }
 
     @Override public void onResume() {
@@ -80,6 +96,7 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
     }
 
     @Override public void onPause() {
+        YumiMusicLibrary.unlisten(libraryChanged);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidStart);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
@@ -99,30 +116,70 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
                 || id == NotificationCenter.messagePlayingDidReset) refresh();
     }
 
+    private long documentId(MessageObject track) {
+        return track != null && track.currentAccount == currentAccount && track.getDocument() != null
+                ? track.getDocument().id : 0;
+    }
+
+    private MessageObject currentFavorite(MessageObject expected) {
+        long id = documentId(expected);
+        if (id <= 0 || !ownerCurrent()) return null;
+        for (MessageObject track : tracks) {
+            if (documentId(track) == id) return track;
+        }
+        return null;
+    }
+
+    private void updateReorderAction() {
+        boolean available = ownerCurrent() && query.isEmpty() && tracks.size() >= 2;
+        if (tracks.size() < 2 || !ownerCurrent()) reorderMode = false;
+        if (listView != null) listView.allowReorder(available && reorderMode);
+        if (reorderAction != null) {
+            reorderAction.setEnabled(available);
+            reorderAction.setAlpha(available ? 1f : .5f);
+            reorderAction.setIcon(reorderMode ? R.drawable.msg_check_s : R.drawable.list_reorder, false);
+            reorderAction.setContentDescription(YumiLocale.getString(reorderMode
+                    ? R.string.YumiSpaceReorderDone : R.string.YumiMusicFavoritesReorder));
+        }
+    }
+
     private void reload() {
-        owner = currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
-                ? UserConfig.getInstance(currentAccount).getClientUserId() : 0;
-        tracks.clear();
-        if (owner != 0 && currentAccount == UserConfig.selectedAccount)
-            tracks.addAll(YumiMusicLibrary.messages(currentAccount, owner));
+        // The owner is captured at screen creation, not silently replaced
+        // if a different account user occupies this slot during a callback.
+        if (!ownerCurrent()) {
+            tracks.clear();
+        } else {
+            java.util.HashMap<Long, MessageObject> queued = new java.util.HashMap<>();
+            ArrayList<MessageObject> activeQueue = MediaController.getInstance().getPlaylist();
+            // The private library creates fresh synthetic IDs on every read.
+            // Preserve only existing exact queue-owned wrappers, so a real
+            // current favorite doesn't acquire a fake new playback identity.
+            for (MessageObject old : tracks) {
+                if (documentId(old) > 0 && activeQueue.contains(old)) queued.put(documentId(old), old);
+            }
+            ArrayList<MessageObject> fresh = YumiMusicLibrary.messages(currentAccount, owner);
+            tracks.clear();
+            for (MessageObject track : fresh) {
+                MessageObject current = queued.get(documentId(track));
+                tracks.add(current == null ? track : current);
+            }
+        }
+        updateReorderAction();
         refresh();
     }
 
     @Override protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        if (query.isEmpty()) tideDecoration.addTo(items, getParentActivity(), getResourceProvider());
         reorderSectionId = -1;
         if (owner == 0 || currentAccount != UserConfig.selectedAccount
                 || owner != UserConfig.getInstance(currentAccount).getClientUserId()) {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSettingsAccountChanged)));
             return;
         }
-        items.add(UItem.asShadow(YumiLocale.formatString("YumiMusicFavoritesCount",
-                R.string.YumiMusicFavoritesCount, tracks.size())));
         if (tracks.isEmpty()) {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiMusicFavoritesEmpty)));
             return;
         }
-        if (reorderMode && query.isEmpty()) reorderSectionId = adapter.reorderSectionStart();
+        if (reorderMode && query.isEmpty() && tracks.size() >= 2) reorderSectionId = adapter.reorderSectionStart();
         MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
         String playbackState = playing == null ? null : YumiLocale.getString(
                 MediaController.getInstance().isMessagePaused()
@@ -131,12 +188,19 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
         for (MessageObject track : tracks) {
             String title = track.getMusicTitle();
             String author = track.getMusicAuthor();
+            if (android.text.TextUtils.isEmpty(title)) title = YumiLocale.getString(R.string.AudioUnknownTitle);
+            if (android.text.TextUtils.isEmpty(author)) author = YumiLocale.getString(R.string.AudioUnknownArtist);
             if (!query.isEmpty() && !(title + " " + author).toLowerCase(Locale.ROOT).contains(query)) continue;
-            if (playbackState != null && playing.currentAccount == track.currentAccount
-                    && playing.getDialogId() == track.getDialogId() && playing.getId() == track.getId()) {
-                author = author == null || author.isEmpty() ? playbackState : author + " · " + playbackState;
-            }
-            UItem row = UItem.asButton(TRACK, R.drawable.yumi_category_player, title, author);
+            boolean current = playbackState != null && playing.currentAccount == track.currentAccount
+                    && playing.getDialogId() == track.getDialogId() && playing.getId() == track.getId()
+                    && documentId(playing) == documentId(track);
+            int icon = current ? MediaController.getInstance().isMessagePaused()
+                    ? R.drawable.filled_gift_play_24 : R.drawable.filled_gift_pause_24 : R.drawable.yumi_category_player;
+            UItem row = UItem.asButton(TRACK, icon, title, author);
+            if (current) row.accent();
+            // The status is a real playback state, not an extra line that
+            // changes the row's height or author copy as audio starts/stops.
+            row.onBind(v -> androidx.core.view.ViewCompat.setStateDescription(v, current ? playbackState : null));
             row.object = track;
             items.add(row);
             shown++;
@@ -148,13 +212,20 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
     }
 
     private void whenReordered(int sectionId, ArrayList<UItem> items) {
-        if (sectionId != reorderSectionId || !ownerCurrent()) return;
+        if (sectionId != reorderSectionId || !ownerCurrent() || !query.isEmpty() || !reorderMode) return;
         ArrayList<MessageObject> ordered = new ArrayList<>();
-        for (UItem item : items) if (item.object instanceof MessageObject) ordered.add((MessageObject) item.object);
-        if (ordered.size() != tracks.size()) return;
-        tracks.clear();
-        tracks.addAll(ordered);
-        if (!YumiMusicLibrary.saveOrder(currentAccount, owner, tracks)) {
+        java.util.HashSet<Long> seen = new java.util.HashSet<>();
+        for (UItem item : items) {
+            if (!(item.object instanceof MessageObject)) continue;
+            MessageObject current = currentFavorite((MessageObject) item.object);
+            if (current == null || !seen.add(documentId(current))) { reload(); return; }
+            ordered.add(current);
+        }
+        if (ordered.size() != tracks.size()) { reload(); return; }
+        if (YumiMusicLibrary.saveOrder(currentAccount, owner, ordered)) {
+            tracks.clear();
+            tracks.addAll(ordered);
+        } else {
             if (getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
                     YumiLocale.getString(R.string.YumiMusicFavoritesOrderFailed),
                     android.widget.Toast.LENGTH_LONG).show();
@@ -165,11 +236,13 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
     @Override protected void onClick(UItem item, View view, int position, float x, float y) {
         if (item.id != TRACK || !(item.object instanceof MessageObject)) return;
         if (!ownerCurrent()) { reload(); return; }
-        MessageObject selected = (MessageObject) item.object;
+        MessageObject selected = currentFavorite((MessageObject) item.object);
+        if (selected == null) { reload(); return; }
         MediaController controller = MediaController.getInstance();
         MessageObject playing = controller.getPlayingMessageObject();
         if (playing != null && playing.currentAccount == currentAccount
-                && playing.getDialogId() == selected.getDialogId() && playing.getId() == selected.getId()) {
+                && playing.getDialogId() == selected.getDialogId() && playing.getId() == selected.getId()
+                && documentId(playing) == documentId(selected)) {
             boolean resume = controller.isMessagePaused();
             boolean changed = resume ? controller.playMessage(playing) : controller.pauseMessage(playing);
             if (!changed && getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
@@ -193,15 +266,16 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
     @Override protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         if (item.id != TRACK || !(item.object instanceof MessageObject)) return false;
         if (!ownerCurrent()) { reload(); return true; }
-        MessageObject track = (MessageObject) item.object;
+        MessageObject track = currentFavorite((MessageObject) item.object);
+        if (track == null) { reload(); return true; }
         showDialog(new AlertDialog.Builder(getParentActivity(), YumiorPageDecoration.providerFor(listView, getResourceProvider()))
                 .setTitle(YumiLocale.getString(R.string.YumiMusicFavoritesRemove))
                 .setMessage(track.getMusicTitle())
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
-                .setPositiveButton(YumiLocale.getString(R.string.Delete), (dialog, which) -> {
-                    if (!ownerCurrent()) { reload(); return; }
-                    YumiMusicLibrary.remove(currentAccount, owner,
-                            track.getDocument() == null ? 0 : track.getDocument().id);
+                .setPositiveButton(YumiLocale.getString(R.string.Remove), (dialog, which) -> {
+                    MessageObject current = currentFavorite(track);
+                    if (current == null) { reload(); return; }
+                    YumiMusicLibrary.remove(currentAccount, owner, documentId(current));
                 }).create());
         return true;
     }

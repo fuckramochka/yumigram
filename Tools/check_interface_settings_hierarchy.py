@@ -61,7 +61,8 @@ assert "public boolean scalableRadio;" in items
 assert "scalableRadio != item.scalableRadio" in items
 adapter = (component / "UniversalAdapter.java").read_text()
 assert re.search(r"DialogRadioCell radioCell = \(DialogRadioCell\) holder.itemView;\s*"
-                 r"radioCell.setScalableText\(\(tide \|\| item.scalableRadio\) && TextUtils.isEmpty\(item.textValue\)\);\s*"
+                 r"radioCell.setTideGroupedRow\(grouped\);\s*"
+                 r"radioCell.setScalableText\(grouped \|\| \(tide \|\| item.scalableRadio\) && TextUtils.isEmpty\(item.textValue\)\);\s*"
                  r"if \(radioCell.itemId == item.id\)", adapter)
 assert "final boolean tide = shouldUseYumiTideControls(viewType);" in adapter
 assert "return yumiTideControls != null && switch (viewType)" in adapter

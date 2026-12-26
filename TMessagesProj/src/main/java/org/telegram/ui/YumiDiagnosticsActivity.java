@@ -34,7 +34,6 @@ import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
 
 public class YumiDiagnosticsActivity extends UniversalFragment {
     private static final int RECORD = 1, CATEGORY = 2, PERIOD = 3, ERRORS = 4, SDK = 5, EXPORT = 6, CLEAR = 7;
-    private final YumiorPageDecoration tideDecoration = new YumiorPageDecoration();
     private static final int SAVE = 5501;
     private String query = "", preview = "", pending;
     private int category, period;
@@ -53,7 +52,10 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
         fragmentView = super.createView(context);
-        if (listView.adapter != null) listView.adapter.setYumiTideControlsEnabled(true);
+        if (listView.adapter != null) {
+            listView.adapter.setYumiTideControlsEnabled(true);
+            listView.adapter.setYumiTideGroupedRowsEnabled(true);
+        }
         listView.setSections();
         YumiorPageDecoration.flatten(listView);
         simpleActionBar.createMenu().addItem(0,R.drawable.outline_header_search,resourceProvider)
@@ -72,6 +74,12 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
     @Override protected void onViewCreated(View view) {
         super.onViewCreated(view);
         org.telegram.ui.Components.yumior.YumiorHeaderContinuity.install(simpleActionBar, listView, getResourceProvider());
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.applyDetailTopViewport(simpleActionBar, listView, mSystemInsets.top);
+    }
+
+    @Override public void onInsets(int left, int top, int right, int bottom) {
+        super.onInsets(left, top, right, bottom);
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.applyDetailTopViewport(simpleActionBar, listView, top);
     }
 
     private String[] components() {
@@ -115,7 +123,6 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
     }
 
     @Override protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        if (query.isEmpty()) tideDecoration.addTo(items, getParentActivity(), getResourceProvider());
         String[] supportedAbis = Build.SUPPORTED_ABIS;
         String primaryAbi = supportedAbis == null || supportedAbis.length == 0 ? Build.UNKNOWN : supportedAbis[0];
         String system = "Yumigram " + YumiUpdateManager.CURRENT_VERSION + " · " + primaryAbi
@@ -134,7 +141,9 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         var rows = YumiDiagnostics.snapshot();
         long reportTime = System.currentTimeMillis();
         long cutoff = reportTime - ages[period];
-        DateFormat format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
+        Locale locale = org.telegram.messenger.LocaleController.getInstance().getCurrentLocale();
+        DateFormat format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM,
+                locale == null ? Locale.getDefault() : locale);
         StringBuilder report = new StringBuilder(system);
         report.append("\n\n").append(org.telegram.messenger.yumigram.util.YumiLocale.formatString(
                 "YumiLogReportFilters", R.string.YumiLogReportFilters,
@@ -157,10 +166,14 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
                     ? YumiDiagnostics.crashDetails(row.time) : "";
             String trace = details.isEmpty() ? "" : getString(R.string.YumiLogCrashTrace) + "\n" + details;
             if (!(line + "\n" + trace).toLowerCase(Locale.ROOT).contains(query)) continue;
-            items.add(UItem.asShadow(line));
+            // Keep the overview readable; full sanitized stack frames remain
+            // available in the exact report and searchable by the existing filter.
+            String summary = eventName(row.event) + "\n" + format.format(new Date(row.time))
+                    + " · " + names[group] + " · " + getString(row.event.error ? R.string.YumiLogError : R.string.YumiLogInfo);
+            items.add(UItem.asShadow(summary));
             report.append("\n\n").append(line);
             if (!trace.isEmpty()) {
-                items.add(UItem.asShadow(trace));
+                if (!query.isEmpty() && trace.toLowerCase(Locale.ROOT).contains(query)) items.add(UItem.asShadow(trace));
                 report.append("\n").append(trace);
             }
             found++;

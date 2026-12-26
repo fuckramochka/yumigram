@@ -1,0 +1,60 @@
+package org.telegram.ui.Components.yumior;
+
+import android.graphics.Color;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+import org.telegram.ui.ActionBar.Theme;
+
+import static org.telegram.messenger.AndroidUtilities.dp;
+
+/** Scoped native form styling; never changes the input type, text, filters or stored values. */
+public final class YumiorFormControls {
+    private YumiorFormControls() {}
+
+    public static void styleInput(EditText field, YumiorTokens tokens, boolean multiline, boolean technicalLtr) {
+        if (tokens == null) return;
+        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, YumiorTokens.ROW_LABEL_SP);
+        field.setTextColor(YumiorTokens.ensure(tokens.ink, tokens.rowSurface, 4.5));
+        field.setHintTextColor(YumiorTokens.ensure(tokens.secondaryInk, tokens.rowSurface, 4.5));
+        field.setBackground(YumiorStyle.choiceBackground(tokens.rowSurface, tokens.ink, tokens.controlOutline, false));
+        field.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+        field.setPadding(dp(12), dp(10), dp(12), dp(10));
+        boolean rtl = YumiorStyle.isRtl(field);
+        field.setGravity((technicalLtr || !rtl ? Gravity.LEFT : Gravity.RIGHT)
+                | (multiline ? Gravity.TOP : Gravity.CENTER_VERTICAL));
+        field.setTextDirection(technicalLtr ? View.TEXT_DIRECTION_LTR
+                : rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+    }
+
+    /** Dialog content inset is outside the field, so the background/focus stays coherent. */
+    public static View dialogInput(EditText field, Theme.ResourcesProvider provider, boolean multiline, boolean technicalLtr) {
+        if (!(provider instanceof YumiorControls)) return field;
+        YumiorTokens tokens = ((YumiorControls) provider).getTokens();
+        styleInput(field, tokens, multiline, technicalLtr);
+        FrameLayout inset = new FrameLayout(field.getContext());
+        inset.setPadding(dp(YumiorTokens.EDGE_DP), dp(4), dp(YumiorTokens.EDGE_DP), dp(4));
+        inset.addView(field, new FrameLayout.LayoutParams(-1, -2));
+        return inset;
+    }
+
+    /** Secondary text actions are flat, full-width rows, not decorative capsules. */
+    public static void plainAction(TextView action, YumiorTokens tokens) {
+        YumiorStyle.text(action, YumiorTokens.ROW_LABEL_SP,
+                YumiorTokens.ensure(tokens.accent, tokens.surface, 4.5), true);
+        action.setBackground(YumiorStyle.ripple(Color.TRANSPARENT, tokens.accent, YumiorStyle.CHOICE_RADIUS_DP));
+        action.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
+        action.setPadding(dp(12), dp(8), dp(12), dp(8));
+        action.setGravity((YumiorStyle.isRtl(action) ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        action.setFocusable(true);
+    }
+
+    public static boolean stackFooter(int widthDp, float fontScale) {
+        // Below this width/scale, two longer localized action labels may wrap
+        // unpredictably. Keep separate full-width action rows with natural height.
+        return widthDp < 360 || !Float.isFinite(fontScale) || fontScale >= 1.25f;
+    }
+}

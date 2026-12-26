@@ -91,7 +91,8 @@ class Check{
   public void onFragmentDestroy(){isFinished=true;}
  }
  static class YumiSettingsActivity extends BaseFragment{
-  long settingsOwner=42;YumiDashboard dashboard;int errors,updates;
+  long settingsOwner=42;YumiDashboard dashboard;int errors,updates,chromeRefreshes;
+  void refreshHubChrome(){chromeRefreshes++;}
   void showSettingsAccountChanged(){errors++;}
   void updateSettingsList(){updates++;}
   void createDashboard(){Context context=new Context();CONSTRUCT}
@@ -153,7 +154,8 @@ class Check{
   // Stale account owner is checked before either bind, no selected-account data.
   org.telegram.messenger.UserConfig.selectedAccount=1;h=d.release;d.releaseStatusHandler.step(1200);
   req(d.release==h,"stale selected slot cannot poll");queue(d,0,"stale slot not rescheduled");
-  o.onResume();req(o.errors==1,"existing stale account UX preserved");
+  int chrome=o.chromeRefreshes;o.onResume();req(o.errors==1,"existing stale account UX preserved");
+  req(o.chromeRefreshes==chrome,"stale account does not rebind localized chrome");
   org.telegram.messenger.UserConfig.selectedAccount=0;o.onResume();queue(d,1,"current owner resume recovers");
   org.telegram.messenger.UserConfig.owners[0]=700;h=d.release;d.releaseStatusHandler.step(1200);
   req(d.release==h,"same slot replacement owner cannot poll");queue(d,0,"reused owner stopped");

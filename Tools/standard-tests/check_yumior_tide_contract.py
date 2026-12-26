@@ -428,6 +428,19 @@ T4_AI_ROUTE_HASHES = [
     "c5504d9ef20557346372322b9f764a07e168cebf38ad2910283fa73392a8ace0",
 ]
 has_t4_groups = "private void appendTideChoice(" in (ROOT/"TMessagesProj/src/main/java/org/telegram/ui/YumiInterfaceSettingsActivity.java").read_text()
+# T10 explicitly reviewed action/lifecycle differences; independent native route
+# and model regression fixtures exercise these exact changed paths. Other hashes stay pinned.
+T10_REVIEWED_METHOD_HASHES = {
+    ('YumiSettingsActivity.java', 'onLongClick'): ['dc6728d3fff3b0da5f6ae114173a2f16f7eaf3ee0f1e26a83ec024844811d729'],  # Pin toggle once + non-modal feedback
+    ('YumiInterfaceSettingsActivity.java', 'onLongClick'): ['4408ba62fd295b7b7cb157abf89391f241351ce733b2b8d19f5d6579311a3526'],  # Sequential native confirmation
+    ('YumiPlayerSettingsActivity.java', 'startSleepTimer'): ['da2346135de104caddd0317d63af58426ea6609a42d8fe0a2f5970484d841df0'],  # Inline validated timer form
+    ('YumiPlayerSettingsActivity.java', 'onFragmentDestroy'): ['ea12975b865330483f3becde28b4b019c435741a95d9972b99597c5b27d6987c'],  # Cached control lifecycle
+    ('YumiAiSettingsActivity.java', 'startLocalModelDownload'): ['14d5f042098bfd77d9724bd88367147da98369fd4a11f0c1aa4148f935837147', '0ac3ddda3e3fc2eba98e27c18f6323e0ce79b713e60a007b9413891b97f6c2c0'],  # Truthful preparation/owner state
+    ('YumiUpdateActivity.java', 'syncDownloadState'): ['c217154a9ccb9f81fe8f545a53e87483a4b12f0d328667b9d5131b42474edd2c'],  # Measured progress formatting only
+    ('YumiUpdateActivity.java', 'downloadDeveloperArtifact'): ['8e3f79a1222652854644992569f8dc2d1150bb5a9027c0850236d2dbfef13fc7'],  # Measured progress formatting only
+    ('YumiMusicFavoritesActivity.java', 'reload'): ['e6a1b9aafacd06139d48c071b7e1c81926e2d6518b99327b75004ca1cb1d6ea8'],  # Owner-scoped favorite display
+    ('YumiMusicFavoritesActivity.java', 'whenReordered'): ['92ad4839817f025a2ba005f4496aab967b339cac40959177c14f0f340783dd6c'],  # Exact current document permutation
+}
 for rel,expected in CONTRACT["methods"].items():
     src=(ROOT/rel).read_text()
     for name,hashes in expected.items():
@@ -436,6 +449,7 @@ for rel,expected in CONTRACT["methods"].items():
         expected_hashes=T3_DIALOG_METHOD_HASHES.get(key,hashes) if has_t3_dialogs else hashes
         if has_t3_hub_chrome: expected_hashes=T3_HUB_CHROME_METHOD_HASHES.get(key,expected_hashes)
         if has_t4_groups and key==("YumiSettingsActivity.java","pageForSearch"): expected_hashes=T4_AI_ROUTE_HASHES
+        expected_hashes = T10_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         check(actual==expected_hashes,"Protected action/lifecycle method: "+key[0]+"."+name)
 for rel,expected in CONTRACT["ids"].items():
     src=(ROOT/rel).read_text()

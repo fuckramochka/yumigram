@@ -47,7 +47,7 @@ class Motion {
   if(key.endsWith("Percent"))return (key.contains("Paused")?"Paused":"Downloading")+" · "+args[0]+"%";
   if(key.endsWith("Bytes"))return key+" · "+args[0];
   return key+Arrays.toString(args);}}
- static class MessageObject {int currentAccount;float audioProgress;boolean music=true;String title="Song";boolean isMusic(){return music;}String getMusicTitle(){return title;}String getMusicAuthor(){return "Artist";}}
+ static class MessageObject {int currentAccount;float audioProgress;boolean music=true;String title="Song",artist="Artist";boolean isMusic(){return music;}String getMusicTitle(){return title;}String getMusicAuthor(){return artist;}}
  static class Bitmap {boolean isRecycled(){return false;}}
  static class AudioInfo {Bitmap getCover(){return null;}}
  static class MediaController {static MediaController m=new MediaController();static MediaController getInstance(){return m;}MessageObject track; boolean paused;MessageObject getPlayingMessageObject(){return track;}AudioInfo getAudioInfo(){return null;}boolean isMessagePaused(){return paused;}}
@@ -93,7 +93,12 @@ class Motion {
  for(int i=1;i<=10;i++){m.track.audioProgress=i/10f;bindNowPlaying();}
  ck(writes==nowPlayingArtist.writes&&title==nowPlayingTitle.writes&&pa==nowPlayingPanel.changes&&pr==nowPlayingProgress.changes,"duplicate same track binding");
  ck(nowPlayingProgress.progress==1000,"live progress");m.paused=true;bindNowPlaying();ck(nowPlayingToggle.desc.equals("Play")&&!nowPlayingGlyph.pause,"pause change");
- m.track.title="changed";bindNowPlaying();ck(nowPlayingArtist.txt.contains("changed"),"metadata change");
+ ck(nowPlayingTitle.txt.equals("Song")&&nowPlayingArtist.txt.equals("Artist"),"actual metadata no eyebrow");
+ m.track.title="changed";bindNowPlaying();ck(nowPlayingTitle.txt.equals("changed")&&nowPlayingArtist.txt.equals("Artist"),"title metadata change");
+ m.track.artist="long Artist "+"x".repeat(300);bindNowPlaying();ck(nowPlayingArtist.txt.equals(m.track.artist)&&nowPlayingPanel.desc.contains(m.track.artist),"full artist metadata retained for accessibility");
+ m.track.title=null;bindNowPlaying();ck(nowPlayingTitle.txt.equals(m.track.artist)&&nowPlayingArtist.txt.isEmpty(),"artist supplies missing title without duplication");
+ m.track.artist=null;bindNowPlaying();ck(nowPlayingTitle.txt.equals(getString(R.string.Music))&&nowPlayingArtist.txt.isEmpty(),"localized no-metadata fallback");
+ m.track.title="Only title";bindNowPlaying();ck(nowPlayingTitle.txt.equals("Only title")&&nowPlayingArtist.txt.isEmpty(),"missing artist preserves actual title");
  nowPlayingSeeking=true;nowPlayingSeekTrack=m.track;var prior=m.track;m.track=new MessageObject();bindNowPlaying();
  ck(nowPlayingSeekTrack==null&&nowPlayingSeeking,"transition invalidates old drag");m.track=prior;bindNowPlaying();ck(nowPlayingSeekTrack==null,"A B A drag");
  System.out.println("PASS exact extracted release/motion binders: 101 progress states; full bytes in a11y and narrow/large/unknown; 10 unchanged polls; pause and track metadata/seek ownership");

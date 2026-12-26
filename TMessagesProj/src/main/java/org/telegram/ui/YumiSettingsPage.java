@@ -9,11 +9,8 @@ import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalFragment;
 import org.telegram.ui.Components.yumior.YumiorPageDecoration;
 
-import java.util.ArrayList;
-
 /** Resolve after the adapter has applied conditional rows and headers. */
 abstract class YumiSettingsPage extends UniversalFragment {
-    private final YumiorPageDecoration tideDecoration = new YumiorPageDecoration();
     int searchTitle;
     int searchItemId;
 
@@ -23,6 +20,7 @@ abstract class YumiSettingsPage extends UniversalFragment {
         if (listView != null && listView.adapter != null) {
             listView.adapter.setSettingsRowSurfacesEnabled(true);
             listView.adapter.setYumiTideControlsEnabled(true);
+            listView.adapter.setYumiTideGroupedRowsEnabled(true);
         }
         return result;
     }
@@ -32,14 +30,16 @@ abstract class YumiSettingsPage extends UniversalFragment {
     @Override protected void onViewCreated(android.view.View view) {
         super.onViewCreated(view);
         org.telegram.ui.Components.yumior.YumiorHeaderContinuity.install(simpleActionBar, listView, getResourceProvider());
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.applyDetailTopViewport(simpleActionBar, listView, mSystemInsets.top);
+    }
+
+    @Override public void onInsets(int left, int top, int right, int bottom) {
+        super.onInsets(left, top, right, bottom);
+        org.telegram.ui.Components.yumior.YumiorHeaderContinuity.applyDetailTopViewport(simpleActionBar, listView, top);
     }
 
     final org.telegram.ui.ActionBar.Theme.ResourcesProvider tideDialogProvider() {
         return YumiorPageDecoration.providerFor(listView, getResourceProvider());
-    }
-
-    final void addTideSeam(ArrayList<UItem> items) {
-        tideDecoration.addTo(items, getParentActivity(), getResourceProvider());
     }
 
     final void revealSearchTarget() {

@@ -21,7 +21,7 @@ assert 'getMeasuredWidth() - (LocaleController.isRTL ? dividerLeft : dividerEnd)
 assert 'isTideCompactRow() && heightDp == 50 ? 48 : Math.max(50, heightDp)' in cell
 assert 'textView.setTextSizePx(tideTextSize(16))' in cell
 assert 'tideGroupedRow ? Math.max(52, heightDp)' in cell
-assert 'tideGroupedRow && tideNavigation);' in cell
+assert 'withValue && TextUtils.indexOf(valueText,' in cell and 'tideGroupedRow);' in cell
 assert 'tideTextSize(isTideCompactRow() ? 13 : 14)' in cell
 assert 'if (isTideCompactRow()) return colourful ? 62 : 60;' in cell
 assert 'if (tideGroupedRow) return colourful ? 62 : 58;' in cell
@@ -39,16 +39,24 @@ assert 'YumiorRowLayout.plan(content' in cell
 gray=(base/'Cells/GraySectionCell.java').read_text()
 surface=(base/'Components/yumior/YumiorGroupSurface.java').read_text()
 assert 'setYumiTideGroupedRowsEnabled(boolean enabled)' in adapter
-assert 'tide && yumiTideGroupedRowsEnabled && viewType == VIEW_TYPE_TEXT' in adapter
-assert 'prevItem == null || prevItem.viewType != VIEW_TYPE_TEXT' in adapter
-assert 'nextItem == null || nextItem.viewType != VIEW_TYPE_TEXT' in adapter
+assert 'tide && yumiTideGroupedRowsEnabled && isTideGroupType(viewType)' in adapter
+assert '(groupEdges & 1) != 0, (groupEdges & 2) != 0' in adapter
+assert 'final boolean grouped = groupEdges >= 0;' in adapter
+assert 'return type == VIEW_TYPE_TEXT || type == VIEW_TYPE_CHECK || type == VIEW_TYPE_RADIO;' in adapter
+assert '!item.transparent && item.bind == null && !isReorderItem(position)' in adapter
+assert 'YumiorGroupSurface.bindFlat(holder.itemView, yumiTideControls)' in adapter
+assert 'checkCell.setTideGroupedRow(grouped)' in adapter
+assert 'radioCell.setTideGroupedRow(grouped)' in adapter
+assert 'final boolean divider = hasDivider(position) && !grouped;' in adapter
 assert 'cell.setTideGroupedRow(grouped);' in adapter
 assert 'final boolean rowDivider = divider && !grouped;' in adapter
 bind=adapter.split('final boolean rowDivider = divider && !grouped;',1)[1].split('if (item.accent)',1)[0]
 assert bind.count(', rowDivider);')==8 and ', divider);' not in bind
-assert 'if (yumiTideGroupedRowsEnabled) notifyTideGroupEdgeChanges();' in adapter
+assert 'if (oldTideEdges != null) notifyTideGroupEdgeChanges(oldTideEdges);' in adapter
 assert 'int oldPosition = oldItems.indexOf(item);' in adapter
-assert 'tideGroupEdges(oldItems, oldPosition) != tideGroupEdges(items, position)' in adapter
+assert 'oldEdges[oldPosition] != tideGroupEdges(position)' in adapter
+assert adapter.index('final int[] oldTideEdges = animated') < adapter.index('oldItems.clear();')
+assert 'tideGroupEdgesSnapshot(items)' in adapter
 assert 'notifyItemChanged(position);' in adapter
 
 assert 'tide && viewType == VIEW_TYPE_CHECK && item.text != null && !TextUtils.isEmpty(item.textValue)' in adapter
@@ -68,8 +76,9 @@ assert 'titleWidth = Math.max(1, usable - actionWidth)' in gray
 assert 'Math.max(textView.getMeasuredHeight() + dp(12),' in gray
 assert 'old instanceof YumiorGroupSurface' in surface
 assert 'canvas.drawPath(path, paint)' in surface
-assert 'getTokens().rowSurface' in surface
+assert 'getTokens().rowSurface' in surface and 'getTokens().sectionSurface' in surface
 assert 'radii[i] = (i < 4 ? first : last) ? radius : 0f;' in surface
+
 assert 'path.addRoundRect(shape, radii, Path.Direction.CW)' in surface
 assert 'rebuildPath(getBounds())' in surface and 'onBoundsChange(Rect bounds)' in surface
 assert 'hairline' not in surface
@@ -159,7 +168,7 @@ public class AndroidUtilities {public static int density=1;public static int dp(
 public class Theme {public interface ResourcesProvider{} public interface Colorable{void updateColors();}
 public static int key_windowBackgroundGray=1; public static int getColor(int k,ResourcesProvider p){return 0xff222222;} }''',
         'org/telegram/ui/Components/yumior/YumiorControls.java':'''package org.telegram.ui.Components.yumior;import org.telegram.ui.ActionBar.Theme;
-public class YumiorControls implements Theme.ResourcesProvider{public final Tokens tokens=new Tokens();public static class Tokens{public int rowSurface=0xff343434;} public Tokens getTokens(){return tokens;}}''',
+public class YumiorControls implements Theme.ResourcesProvider{public final Tokens tokens=new Tokens();public static class Tokens{public int rowSurface=0xff343434,sectionSurface=0xff222222;} public Tokens getTokens(){return tokens;}}''',
         'org/telegram/ui/Components/yumior/SurfaceTest.java':'''package org.telegram.ui.Components.yumior;
 import android.graphics.*;import android.view.View;import org.telegram.messenger.AndroidUtilities;
 class SurfaceTest {
@@ -191,6 +200,12 @@ class SurfaceTest {
   YumiorGroupSurface.bind(row,another,true,true);check(previous!=row.getBackground());
   var replacement=(YumiorGroupSurface)row.getBackground();replacement.setBounds(0,0,320,60);
   another.tokens.rowSurface=0xff485767;replacement.updateColors();Canvas c=new Canvas();replacement.draw(c);check(c.color==another.tokens.rowSurface);
+  YumiorGroupSurface.bindFlat(row,another);check(replacement==row.getBackground());Canvas flat=new Canvas();
+  replacement.draw(flat);eq(flat.drawn.left,0);eq(flat.drawn.right,320);check(flat.color==another.tokens.sectionSurface);
+  replacement.clipSelector(flat,new Rect(9,12,329,72));eq(flat.clipped.left,9);eq(flat.clipped.right,329);
+  for(float r:flat.radii)eq(r,0);
+  YumiorGroupSurface.bind(row,another,true,true);check(replacement==row.getBackground());Canvas rebound=new Canvas();
+  replacement.draw(rebound);check(rebound.color==another.tokens.rowSurface);check(rebound.drawn.left>0);
   System.out.println("PASS actual section Drawable recycled edge state, themed paint, translated selector clipping: "+n);
  }
 }'''
@@ -200,3 +215,70 @@ class SurfaceTest {
     subprocess.run(['javac','-d',td, str(base/'Components/yumior/YumiorRowLayout.java'),
                     str(base/'Components/yumior/YumiorGroupSurface.java'),*(str(d/p) for p in stubs)],check=True)
     subprocess.run(['java','-cp',td,'org.telegram.ui.Components.yumior.SurfaceTest'],check=True)
+
+# Execute actual adapter grouping/edge rebind logic with synthetic UItems and reorder membership.
+def actual_block(source,signature):
+    start=source.index(signature);body=source.index('{', start);depth=1
+    for i in range(body+1,len(source)):
+        depth+=(source[i]=='{')-(source[i]=='}')
+        if depth==0:return source[start:i+1]
+    raise AssertionError(signature)
+
+checkcell=(base/'Cells/TextCheckCell.java').read_text()
+radiocell=(base/'Cells/DialogRadioCell.java').read_text()
+assert 'boolean next = grouped && usesTideTextLayout()' in checkcell
+assert 'next ? IMPORTANT_FOR_ACCESSIBILITY_NO : IMPORTANT_FOR_ACCESSIBILITY_AUTO' in checkcell
+assert 'tideGroupedRow ? (withValue ? 64 : 52)' in checkcell
+assert 'tideGroupedRow ? 74 : 70' in checkcell
+assert 'if (grouped) checkCell.setEnabled(item.enabled, null);' in adapter
+assert 'boolean next = grouped && tideText' in radiocell
+assert 'SettingsTextLayout.fit(dp(value ? 64 : 52)' in radiocell
+assert 'if (tideGroupedRow) {' in actual_block(radiocell,'public void setScalableText(')
+assert 'if (!tideGroupedRow || isEnabled())' in cell
+assert 'if (!staticLoading) invalidate();' in cell
+assert 'tideGroupedRow && (drawLoading || drawLoadingProgress != 0)' in cell
+with tempfile.TemporaryDirectory(prefix="yumior-mixed-group-") as td:
+    d=Path(td)
+    methods='\n'.join(actual_block(adapter,sig) for sig in (
+        'private static boolean isTideGroupType(', 'private boolean isTideGroupedItem(',
+        'private int tideGroupEdges(', 'private int[] tideGroupEdgesSnapshot(', 'private void notifyTideGroupEdgeChanges(',
+        'public UItem getItem('))
+    src='''import java.util.*;
+public class Mixed {
+ static final int VIEW_TYPE_TEXT=1,VIEW_TYPE_CHECK=2,VIEW_TYPE_RADIO=3,VIEW_TYPE_CUSTOM=4,VIEW_TYPE_SLIDE=5,
+ VIEW_TYPE_CHECKRIPPLE=6,VIEW_TYPE_RADIO_2=7,VIEW_TYPE_HEADER=8,VIEW_TYPE_SHADOW=9;
+ static class UItem{int viewType,id;boolean transparent; Object settingItem,bind; UItem(int type,int id){viewType=type;this.id=id;}
+ public boolean equals(Object o){return o instanceof UItem u&&u.id==id&&u.viewType==viewType;}}
+ ArrayList<UItem> items=new ArrayList<>(),oldItems=new ArrayList<>(); BitSet reorders=new BitSet();
+ List<Integer> notified=new ArrayList<>();
+ boolean isReorderItem(int i){return i>=0&&reorders.get(i);}
+ void notifyItemChanged(int i){notified.add(i);}
+ __METHODS__
+ static int n;
+ static void ck(boolean b){n++;if(!b)throw new AssertionError("assertion "+n);}
+ void test(int[] expected){int[] actual=tideGroupEdgesSnapshot(items);ck(Arrays.equals(expected,actual));}
+ public static void main(String[] args){
+    Mixed m=new Mixed();
+    for(int type:new int[]{VIEW_TYPE_TEXT,VIEW_TYPE_CHECK,VIEW_TYPE_RADIO})ck(isTideGroupType(type));
+    for(int type:new int[]{VIEW_TYPE_CUSTOM,VIEW_TYPE_SLIDE,VIEW_TYPE_CHECKRIPPLE,VIEW_TYPE_RADIO_2,VIEW_TYPE_HEADER,VIEW_TYPE_SHADOW})ck(!isTideGroupType(type));
+    m.items.addAll(List.of(new UItem(8,1),new UItem(1,2),new UItem(2,3),new UItem(3,4),new UItem(4,5),new UItem(1,6)));
+    m.test(new int[]{-1,1,0,2,-1,3});
+    int[] old=m.tideGroupEdgesSnapshot(m.items);m.oldItems.addAll(m.items);
+    // A reorder range cuts a panel; no row being moved has rounded caps.
+    m.reorders.set(2,4);m.test(new int[]{-1,3,-1,-1,-1,3});
+    m.notifyTideGroupEdgeChanges(old);ck(m.notified.equals(List.of(1,2,3)));m.notified.clear();
+    old=m.tideGroupEdgesSnapshot(m.items);m.reorders.clear();m.notifyTideGroupEdgeChanges(old);
+    ck(m.notified.equals(List.of(1,2,3)));m.notified.clear();
+    m.items.get(2).bind=new Object();m.test(new int[]{-1,3,-1,3,-1,3});
+    m.items.get(2).bind=null;m.items.get(2).settingItem=new Object();m.test(new int[]{-1,3,-1,3,-1,3});
+    m.items.get(2).settingItem=null;m.items.get(2).transparent=true;m.test(new int[]{-1,3,-1,3,-1,3});
+    m.items.get(2).transparent=false;old=m.tideGroupEdgesSnapshot(m.items);
+    m.oldItems=new ArrayList<>(m.items);m.items.remove(3);m.test(new int[]{-1,1,2,-1,3});
+    m.notifyTideGroupEdgeChanges(old);ck(m.notified.equals(List.of(2)));
+    System.out.println("PASS mixed native section grouping, exclusions and exact positional rebound: "+n);
+ }
+}
+'''.replace('__METHODS__',methods)
+    f=d/'Mixed.java';f.write_text(src)
+    subprocess.run(['javac','-d',td,str(f)],check=True)
+    subprocess.run(['java','-cp',td,'Mixed'],check=True)

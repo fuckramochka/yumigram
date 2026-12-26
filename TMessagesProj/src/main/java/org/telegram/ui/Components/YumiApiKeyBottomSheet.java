@@ -16,6 +16,7 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -28,6 +29,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.yumior.YumiorStyle;
 import org.telegram.ui.Components.yumior.YumiorControls;
 import org.telegram.ui.Components.yumior.YumiorTokens;
+import org.telegram.ui.Components.yumior.YumiorFormControls;
 
 /**
  * Modern, beautiful Gemini API Key input BottomSheet.
@@ -68,7 +70,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
 
         // Title
         TextView titleView = new TextView(context);
-        titleView.setText((tide ? "" : "🔑 ") + YumiLocale.getString(R.string.YumiAiApiKeyTitle));
+        titleView.setText(YumiLocale.getString(R.string.YumiAiApiKeyTitle));
         titleView.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, tide ? YumiorTokens.TITLE_SP : 20);
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
@@ -96,12 +98,15 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         inputBg.setCornerRadius(dp(tide ? 20 : 12));
         inputBg.setColor(tide ? tokens.rowSurface : Theme.getColor(Theme.key_windowBackgroundGray, provider));
         inputBg.setStroke(dp(1), tide ? tokens.controlOutline : Theme.getColor(Theme.key_divider, provider));
-        inputContainer.setBackground(inputBg);
-        inputContainer.setPadding(dp(tide ? 12 : 14), dp(tide ? 8 : 4), dp(tide ? 12 : 6), dp(tide ? 8 : 4));
+        // Scoped Yumior puts focus feedback on the actual input rather
+        // than on a surrounding decorative card.
+        if (!tide) {
+            inputContainer.setBackground(inputBg);
+            inputContainer.setPadding(dp(14), dp(4), dp(6), dp(4));
+        }
 
         inputField = new EditText(context);
-        inputField.setHint("AIzaSy...");
-        inputField.setText(currentKey != null ? currentKey : "");
+        inputField.setHint(YumiLocale.getString(R.string.YumiAiApiKeyHint));
         inputField.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 15);
         inputField.setTextColor(tide ? tokens.ink : Theme.getColor(Theme.key_dialogTextBlack, provider));
         inputField.setHintTextColor(tide ? tokens.secondaryInk : Theme.getColor(Theme.key_dialogTextGray2, provider));
@@ -109,8 +114,14 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         inputField.setSingleLine(true);
         inputField.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        inputField.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+        inputField.setText(currentKey != null ? currentKey : "");
+        inputField.setTextDirection(View.TEXT_DIRECTION_LTR);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            inputField.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        }
         if (tide) {
-            inputField.setMinimumHeight(dp(48));
+            YumiorFormControls.styleInput(inputField, tokens, false, true);
             inputContainer.addView(inputField, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         } else {
             inputContainer.addView(inputField, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f));
@@ -119,8 +130,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         LinearLayout keyActions = inputContainer;
         if (tide) {
             keyActions = new LinearLayout(context);
-            keyActions.setOrientation(LinearLayout.HORIZONTAL);
-            keyActions.setGravity(Gravity.CENTER_VERTICAL);
+            keyActions.setOrientation(LinearLayout.VERTICAL);
             inputContainer.addView(keyActions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
 
@@ -139,15 +149,14 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         });
         if (tide) {
             styleTideKeyAction(visibilityButton, tokens);
-            visibilityButton.setGravity(Gravity.CENTER);
-            keyActions.addView(visibilityButton, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f));
+            keyActions.addView(visibilityButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         } else {
             inputContainer.addView(visibilityButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
         }
 
         // Paste button
         TextView pasteButton = new TextView(context);
-        pasteButton.setText((tide ? "" : "📋 ") + YumiLocale.getString(R.string.YumiPaste));
+        pasteButton.setText(YumiLocale.getString(R.string.YumiPaste));
         pasteButton.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 13);
         pasteButton.setTypeface(AndroidUtilities.bold());
         pasteButton.setTextColor(accent);
@@ -170,8 +179,7 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         });
         if (tide) {
             styleTideKeyAction(pasteButton, tokens);
-            pasteButton.setGravity(Gravity.CENTER);
-            keyActions.addView(pasteButton, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f));
+            keyActions.addView(pasteButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         } else {
             inputContainer.addView(pasteButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
         }
@@ -180,15 +188,14 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
 
         // Direct link to get API Key
         TextView getKeyLink = new TextView(context);
-        getKeyLink.setText((tide ? "" : "🔗 ") + YumiLocale.getString(R.string.YumiAiGetFreeKey));
+        getKeyLink.setText(YumiLocale.getString(R.string.YumiAiGetFreeKey));
         getKeyLink.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 13);
         getKeyLink.setTextColor(tide ? accent : Theme.getColor(Theme.key_chat_messageLinkIn, provider));
         if (tide) getKeyLink.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
         getKeyLink.setGravity(tide ? (YumiorStyle.isRtl(root) ? Gravity.RIGHT : Gravity.LEFT) : Gravity.CENTER);
         getKeyLink.setPadding(0, dp(4), 0, dp(tide ? 8 : 16));
         if (tide) {
-            YumiorStyle.text(getKeyLink, YumiorTokens.CAPTION_SP, tokens.accent, true);
-            getKeyLink.setBackground(YumiorStyle.ripple(android.graphics.Color.TRANSPARENT, tokens.accent, 12));
+            YumiorFormControls.plainAction(getKeyLink, tokens);
         }
         getKeyLink.setOnClickListener(v -> {
             try {
@@ -200,7 +207,9 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
 
         // Bottom action buttons: Cancel and Save
         LinearLayout buttonsRow = new LinearLayout(context);
-        buttonsRow.setOrientation(LinearLayout.HORIZONTAL);
+        boolean stacked = tide && YumiorFormControls.stackFooter(context.getResources().getConfiguration().screenWidthDp,
+                context.getResources().getConfiguration().fontScale);
+        buttonsRow.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
 
         TextView cancelBtn = new TextView(context);
         cancelBtn.setText(YumiLocale.getString(R.string.Cancel));
@@ -215,7 +224,11 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         cancelBtn.setPadding(0, dp(12), 0, dp(12));
         if (tide) styleTideAction(cancelBtn, tokens, false);
         cancelBtn.setOnClickListener(v -> dismiss());
-        buttonsRow.addView(cancelBtn, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, 0, 0, 8, 0));
+        if (stacked) {
+            buttonsRow.addView(cancelBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
+        } else {
+            buttonsRow.addView(cancelBtn, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, 0, 0, 8, 0));
+        }
 
         TextView saveBtn = new TextView(context);
         saveBtn.setText(YumiLocale.getString(R.string.Save));
@@ -230,37 +243,47 @@ public class YumiApiKeyBottomSheet extends BottomSheet {
         saveBtn.setPadding(0, dp(12), 0, dp(12));
         if (tide) styleTideAction(saveBtn, tokens, true);
         saveBtn.setOnClickListener(v -> {
+            if (!saveBtn.isEnabled()) return;
             String key = inputField.getText().toString().trim();
             if (!YumiConfig.setAiApiKey(key)) {
                 android.widget.Toast.makeText(context,
                         YumiLocale.getString(R.string.YumiAiKeySecureStorageError), android.widget.Toast.LENGTH_LONG).show();
                 return;
             }
+            // Retire the sheet (and keyboard) before calling the settings
+            // success route. Clear/retry behavior remains in the secure setter.
+            saveBtn.setEnabled(false);
             if (listener != null) {
-                listener.onKeySaved(key);
+                setOnDismissListener(dialog -> listener.onKeySaved(key));
             }
             dismiss();
         });
-        buttonsRow.addView(saveBtn, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, 8, 0, 0, 0));
+        if (stacked) {
+            buttonsRow.addView(saveBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        } else {
+            buttonsRow.addView(saveBtn, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, 8, 0, 0, 0));
+        }
 
         root.addView(buttonsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        setCustomView(root);
+        // Preserve native BottomSheet resizing, but allow the complete form to
+        // remain reachable in a short keyboard viewport or at large font scales.
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(false);
+        scroll.setNestedScrollingEnabled(true);
+        scroll.addView(root, new ScrollView.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        setCustomView(scroll);
     }
 
     private static void styleTideKeyAction(TextView button, YumiorTokens tokens) {
-        YumiorStyle.text(button, YumiorTokens.ROW_VALUE_SP, tokens.accent, true);
-        button.setBackground(YumiorStyle.ripple(tokens.rowSurface, tokens.accent, YumiorTokens.PILL_RADIUS_DP));
-        button.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
-        button.setPadding(dp(8), dp(10), dp(8), dp(10));
-        button.setGravity(Gravity.CENTER);
+        YumiorFormControls.plainAction(button, tokens);
     }
 
     private static void styleTideAction(TextView button, YumiorTokens tokens, boolean primary) {
         int fill = primary ? tokens.accent : tokens.rowSurface;
         int ink = primary ? tokens.onAccent : tokens.ink;
         YumiorStyle.text(button, YumiorTokens.ROW_LABEL_SP, ink, true);
-        button.setBackground(YumiorStyle.ripple(fill, ink, YumiorTokens.PILL_RADIUS_DP));
+        button.setBackground(YumiorStyle.ripple(fill, ink, YumiorStyle.CHOICE_RADIUS_DP));
         button.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
         button.setPadding(dp(10), dp(10), dp(10), dp(10));
         button.setGravity(Gravity.CENTER);
