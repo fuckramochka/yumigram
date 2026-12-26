@@ -35,6 +35,7 @@ import androidx.annotation.Keep;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.ui.Components.yumior.YumiorControls;
+import org.telegram.ui.Components.yumior.YumiorStyle;
 import org.telegram.ui.Components.yumior.YumiorTokens;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.BaseCell;
@@ -118,6 +119,12 @@ public class Switch extends View implements Theme.Colorable {
 
     @Keep
     public void setProgress(float value) {
+        // A motion-policy change may arrive halfway through an already
+        // running animator, before the adapter next rebinds the same row.
+        if (checkAnimator != null && usesTidePlainRenderer() && !YumiorStyle.motionAllowed()) {
+            cancelCheckAnimator();
+            value = isChecked ? 1.0f : 0.0f;
+        }
         if (progress == value) {
             return;
         }
@@ -286,6 +293,17 @@ public class Switch extends View implements Theme.Colorable {
     }
 
     public void setChecked(boolean checked, int iconType, boolean animated) {
+        if (iconType == 0 && usesTidePlainRenderer()) {
+            // Same-ID adapter updates must also settle the old animator. The
+            // stock/icon/error paths retain their original animation behavior.
+            if (!animated || !YumiorStyle.motionAllowed()) {
+                animated = false;
+                cancelCheckAnimator();
+                if (checked == isChecked) setProgress(checked ? 1.0f : 0.0f);
+            } else if (checked != isChecked) {
+                cancelCheckAnimator();
+            }
+        }
         if (checked != isChecked) {
             isChecked = checked;
             if (attachedToWindow && animated) {

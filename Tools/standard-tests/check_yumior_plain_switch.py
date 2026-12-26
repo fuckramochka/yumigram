@@ -34,13 +34,26 @@ assert 'tideCheckProgress(p)' in plain and 'tideCheckColor(track, thumb)' in pla
 assert 'Theme.key_windowBackgroundGray' in plain
 assert 'setChecked(' not in plain and 'startAnimation(' not in plain and 'invalidate(' not in plain
 assert 'if (usesTidePlainRenderer()) {\n            drawTidePlainSwitch(canvas);\n            return;' in source
+progress_method=block(source,'public void setProgress(')
+checked_method=block(source,'public void setChecked(boolean checked, int iconType')
+assert 'checkAnimator != null && usesTidePlainRenderer() && !YumiorStyle.motionAllowed()' in progress_method
+assert 'if (iconType == 0 && usesTidePlainRenderer()) {' in checked_method
+assert 'if (checked == isChecked) setProgress(checked ? 1.0f : 0.0f);' in checked_method
 assert 'info.setClassName("android.widget.Switch");' in source and 'info.setChecked(isChecked);' in source
 for sig in ('tidePlain ? android.util.TypedValue.COMPLEX_UNIT_SP','height = 36;','!animated && !text2 && textColorKey == Theme.key_windowBackgroundWhiteBlueHeader','Theme.key_graySectionText','tidePlain ? LayoutHelper.WRAP_CONTENT','textView.setMaxLines(Integer.MAX_VALUE)','ViewCompat.setAccessibilityHeading(this, true)'):
     assert sig in header,sig
 if len(sys.argv)>4:
     old=(Path(sys.argv[4])/'TMessagesProj/src/main/java/org/telegram/ui/Components/Switch.java').read_text()
     for sig in ('public void setProgress(','public void setChecked(boolean checked, int iconType','private void animateToCheckedState(','public void setDrawRipple(','public void setOverrideColor(','public void onInitializeAccessibilityNodeInfo('):
-        assert block(old,sig)==block(source,sig),sig
+        old_method, new_method = block(old,sig), block(source,sig)
+        # The scoped guards precede, and do not modify, the original branches.
+        if sig.startswith('public void setProgress('):
+            marker='\n        if (progress == value)'
+            new_method=new_method[:new_method.index('{')+1]+new_method[new_method.index(marker):]
+        elif sig.startswith('public void setChecked(boolean checked, int iconType'):
+            marker='\n        if (checked != isChecked)'
+            new_method=new_method[:new_method.index('{')+1]+new_method[new_method.index(marker):]
+        assert old_method==new_method,sig
     gate_text='        if (usesTidePlainRenderer()) {\n            drawTidePlainSwitch(canvas);\n            return;\n        }\n'
     assert block(old,'protected void onDraw(')==block(source,'protected void onDraw(').replace(gate_text,'')
 with tempfile.TemporaryDirectory() as tmp:
@@ -78,11 +91,63 @@ public static void main(String[] args){Random rng=new Random(971); int checks=0;
     out=d/'out';out.mkdir()
     subprocess.run(javac+['-d',str(out),theme,roles,str(tokens),tests],check=True)
     subprocess.run(['java','-cp',str(out),'Test'],check=True)
+    motion=put('MotionTest.java', """public class MotionTest {
+    static class YumiorStyle { static boolean allowed=true; static boolean motionAllowed(){return allowed;} }
+    static class Animator { boolean canceled; void cancel(){canceled=true;} }
+    interface OnCheckedChangeListener {void onCheckedChanged(MotionTest view,boolean checked);}
+    Animator checkAnimator;
+    boolean scoped=true, attachedToWindow=true, isChecked;
+    float progress;
+    int starts, callbacks;
+    OnCheckedChangeListener onCheckedChangeListener=(view,checked)->callbacks++;
+    boolean usesTidePlainRenderer(){return scoped;}
+    void invalidate(){}
+    void animateToCheckedState(boolean checked){starts++;checkAnimator=new Animator();}
+    void setDrawIconType(int type,boolean animate){}
+    """+block(source,'private void cancelCheckAnimator()')+progress_method+checked_method+"""
+    static void assertTrue(boolean b,String m){if(!b)throw new AssertionError(m);}
+    public static void main(String[] a){
+      MotionTest v=new MotionTest();
+      v.setChecked(true,0,true);
+      assertTrue(v.starts==1&&v.callbacks==1&&v.checkAnimator!=null,"normal scoped animation");
+      v.setProgress(.3f);
+      Animator old=v.checkAnimator;
+      YumiorStyle.allowed=false;
+      v.setChecked(true,0,true);
+      assertTrue(old.canceled&&v.checkAnimator==null&&v.progress==1f&&v.callbacks==1,"same-state reduced-motion rebind settles");
+      v.setChecked(false,0,true);
+      assertTrue(v.progress==0f&&v.starts==1&&v.callbacks==2,"reduced-motion toggle snaps");
+      YumiorStyle.allowed=true;
+      v.setChecked(true,0,true);v.setProgress(.2f);old=v.checkAnimator;
+      YumiorStyle.allowed=false;
+      v.setProgress(.4f);
+      assertTrue(old.canceled&&v.checkAnimator==null&&v.progress==1f,"live reduction during animation settles");
+      YumiorStyle.allowed=true;
+      v.setChecked(false,0,true);old=v.checkAnimator;
+      v.setChecked(true,0,true);
+      assertTrue(old.canceled&&v.checkAnimator!=old&&v.starts==4,"scoped rapid retarget cancels old animator");
+      old=v.checkAnimator;v.setProgress(.6f);
+      v.setChecked(true,0,false);
+      assertTrue(old.canceled&&v.progress==1f&&v.checkAnimator==null,"nonanimated same-state recycle");
+      YumiorStyle.allowed=false;
+      MotionTest stock=new MotionTest();stock.scoped=false;stock.setChecked(true,0,true);
+      assertTrue(stock.starts==1&&stock.checkAnimator!=null,"unscoped behavior untouched");
+      old=stock.checkAnimator;stock.setProgress(.3f);stock.setChecked(true,0,true);
+      assertTrue(stock.checkAnimator==old&&!old.canceled&&stock.progress==.3f,"unscoped same state unchanged");
+      MotionTest icon=new MotionTest();icon.setChecked(true,2,true);
+      assertTrue(icon.starts==1&&icon.checkAnimator!=null,"nonplain requested icon unaffected");
+      System.out.println("PASS 9 extracted scoped switch motion/recycle/retarget and stock-path checks");
+    }
+}""")
+    subprocess.run(javac+['-d',str(out),motion],check=True)
+    subprocess.run(['java','-cp',str(out),'MotionTest'],check=True)
+
     if sdk:
         files=[theme,roles]
         def add(name,src):files.append(put(name,src))
         add('org/telegram/messenger/AndroidUtilities.java','package org.telegram.messenger;public class AndroidUtilities {public static float density=1; public static int dp(float x){return 0;} public static float dpf2(float x){return x;}public static android.graphics.Typeface bold(){return null;}}')
         add('org/telegram/messenger/LocaleController.java','package org.telegram.messenger;public class LocaleController {public static boolean isRTL;}')
+        add('org/telegram/ui/Components/yumior/YumiorStyle.java','package org.telegram.ui.Components.yumior;public class YumiorStyle {public static boolean motionAllowed(){return true;}}')
         add('org/telegram/ui/Components/yumior/YumiorControls.java','package org.telegram.ui.Components.yumior;public class YumiorControls implements org.telegram.ui.ActionBar.Theme.ResourcesProvider {}')
         add('org/telegram/ui/Cells/BaseCell.java','package org.telegram.ui.Cells;public class BaseCell {public static class RippleDrawableSafe extends android.graphics.drawable.RippleDrawable {public RippleDrawableSafe(android.content.res.ColorStateList c,android.graphics.drawable.Drawable x,android.graphics.drawable.Drawable y){super(c,x,y);}}}')
         add('org/telegram/ui/Components/CubicBezierInterpolator.java','package org.telegram.ui.Components;public class CubicBezierInterpolator{public static Object EASE_OUT_QUINT;}')
