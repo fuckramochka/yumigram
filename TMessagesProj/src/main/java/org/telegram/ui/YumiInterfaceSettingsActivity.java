@@ -2064,7 +2064,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                             YumiLocale.getString(R.string.Delete)
                     }, (dialog, which) -> {
                         if (!modal.accepts(dialog)) return;
-                        if (dialog.isDismissed() || isFinished || getParentActivity() == null) return;
+                        if (isFinished || getParentActivity() == null) return;
                         // Native AlertDialog invokes this callback before its automatic
                         // dismiss. The next form/confirmation must not overlap it.
                         dialog.dismiss();
@@ -2111,7 +2111,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                         if (!canEditSpace(filter.id) || which < 0 || which >= actions.size()) return;
                         int action = actions.get(which);
                         if (action == 0) {
-                            if (dialog.isDismissed() || isFinished || getParentActivity() == null) return;
+                            if (isFinished || getParentActivity() == null) return;
                             dialog.dismiss();
                             showYumiSpaceNameDialog(filter);
                         } else if (canEditSpace(filter.id)) {
@@ -2233,8 +2233,13 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                     && UserConfig.getInstance(account).getClientUserId() == owner;
         }
 
-        boolean accepts(org.telegram.ui.ActionBar.AlertDialog dialog) {
-            return current() && dialog != null && !dialog.isDismissed() && dialog.isShowing();
+        // Item clicks use Android DialogInterface; action buttons use the
+        // native Telegram AlertDialog type. Reject foreign dialog instances.
+        boolean accepts(android.content.DialogInterface candidate) {
+            if (!(candidate instanceof org.telegram.ui.ActionBar.AlertDialog)) return false;
+            org.telegram.ui.ActionBar.AlertDialog dialog =
+                    (org.telegram.ui.ActionBar.AlertDialog) candidate;
+            return current() && !dialog.isDismissed() && dialog.isShowing();
         }
 
         void show(org.telegram.ui.ActionBar.AlertDialog.Builder builder) {

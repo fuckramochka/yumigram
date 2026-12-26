@@ -65,12 +65,20 @@ assert 'orderedCustomIds(currentAccount, currentFilters)' in move
 assert 'describeSpaceOrder(after, currentFilters)' in move
 owner=block(src,'private final class AppearanceDialogOwner')
 assert 'showDialog(builder.create())' in owner and 'dialog.isShowing()' in owner
+# Telegram's actual item-click API takes android.content.DialogInterface,
+# unlike action buttons. A host test using AlertDialog for both hides javac errors.
+native = (ui/'ActionBar/AlertDialog.java').read_text()
+assert 'public Builder setItems(CharSequence[] items, final OnClickListener onClickListener)' in native
+assert 'onClickListener.onClick(AlertDialog.this, (Integer) v.getTag())' in native
+assert 'boolean accepts(android.content.DialogInterface candidate)' in owner
+assert 'dialog.isDismissed()' not in longclick
+assert 'dialog.isDismissed()' not in block(src,'private void showYumiSpaceIconDialog(')
 
 # Exercise extracted actual owner predicate/method against synthetic page/account/window states.
 with tempfile.TemporaryDirectory() as tmp:
     d=Path(tmp)
     java=d/'Test.java'
-    owner=owner.replace('org.telegram.ui.ActionBar.AlertDialog','AlertDialog')
+    owner=owner.replace('org.telegram.ui.ActionBar.AlertDialog','AlertDialog').replace('android.content.DialogInterface','DialogInterface')
     java.write_text('''
 public class Test{
  static class Context{}
@@ -80,8 +88,11 @@ public class Test{
    static UserConfig getInstance(int account){return new UserConfig();}
    long getClientUserId(){return user;}
  }
- static class AlertDialog{
+ interface DialogInterface {void dismiss();}
+ interface ItemClick {void onClick(DialogInterface dialog,int which);}
+ static class AlertDialog implements DialogInterface{
    boolean dismissed,showing=true;
+   public void dismiss(){dismissed=true;}
    boolean isDismissed(){return dismissed;} boolean isShowing(){return showing;}
    static class Builder{AlertDialog create(){return new AlertDialog();}}
  }
@@ -106,7 +117,12 @@ public class Test{
    UserConfig.selectedAccount=2;expect(!o.current(),"changed selected account");UserConfig.selectedAccount=1;
    UserConfig.user=321;expect(!o.current(),"reused account slot");UserConfig.user=123;
    expect(o.accepts(dialog),"restored current fixture");
-   System.out.println("PASS 14 extracted actual appearance dialog owner checks");
+   int[] hits={0};
+   ItemClick item=(candidate,which)->{if(!o.accepts(candidate))return;hits[0]++;candidate.dismiss();};
+   item.onClick(()->{},0);expect(hits[0]==0,"foreign Android dialog rejected");
+   item.onClick(dialog,0);expect(hits[0]==1&&dialog.dismissed,"real item callback type accepted");
+   item.onClick(dialog,0);expect(hits[0]==1,"dismissed item callback rejected");
+   System.out.println("PASS 17 extracted actual appearance dialog owner checks");
  }
  public static void main(String[] args){new Test().run();}
 }
