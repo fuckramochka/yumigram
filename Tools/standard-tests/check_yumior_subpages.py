@@ -50,7 +50,7 @@ t4_config_tokens = {
 # T10: reviewed sequential native import/preset confirmation, no changed actions.
 t10_dispatch = {
  ('YumiUpdateActivity','protected void onClick('): '04bf56e6f7518f8b792efdd583c5b4a8f16b6c40667e4d2a7230ddfc2abb6cc8', # T13 immutable displayed update action tickets, same async read/installer
- ('YumiPlayerSettingsActivity','protected void onClick('): '0eb427adb479761d283f4b732a22255c508cef45c91952e86b3d8f59abff2ebb',
+ ('YumiPlayerSettingsActivity','protected void onClick('): '7405b741be5f6f33376304dca600cab690ce9296178004a3ab9b12e1db9059ce',
  ('YumiMusicFavoritesActivity','protected void onClick('): '93b0151eb31eb7dd31649f301b5d30c99a3d4ff1454eedcc786df26b0ab181cc',
  ('YumiMusicFavoritesActivity','protected boolean onLongClick('): '172892a57f4df9a53e138afee95a4dbe36b80bfe81087fdfe81554b8232fa940',
  ('YumiInterfaceSettingsActivity','protected void onClick('): 'b70c8e7d963410eacba0830ea3d6d81879ad0e9b0d1334817eb2306deb2064c8', # T13 scoped reset guard

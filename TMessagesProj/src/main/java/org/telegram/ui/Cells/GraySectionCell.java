@@ -31,6 +31,7 @@ import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.yumior.YumiorStyle;
 
 import java.util.List;
 import java.util.HashSet;
@@ -45,6 +46,7 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
     private TextView tideResetAction;
     private Object tideResetScope;
     private String tideResetTitle, tideResetLabel;
+    private int resetOutlineSurface, resetOutlineInk;
     private final boolean tide;
     private int layerHeight = 32;
 
@@ -105,7 +107,20 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
         setBackgroundColor(noBackground ? 0 : getThemedColor(Theme.key_graySection));
         textView.setTextColor(getThemedColor(Theme.key_graySectionText));
         rightTextView.setTextColor(getThemedColor(Theme.key_graySectionText));
-        if (tideResetAction != null) tideResetAction.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        if (tideResetAction != null) updateTideResetColors();
+    }
+
+    private void updateTideResetColors() {
+        // The hub's section and its transparent list/header backing share this
+        // exact opaque Yumior token. Do not tint the backing beneath the label.
+        final int surface = getThemedColor(Theme.key_graySection);
+        final int ink = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
+        tideResetAction.setTextColor(ink);
+        if (tideResetAction.getForeground() == null || resetOutlineSurface != surface || resetOutlineInk != ink) {
+            resetOutlineSurface = surface;
+            resetOutlineInk = ink;
+            tideResetAction.setForeground(YumiorStyle.outlineFeedback(surface, ink, YumiorStyle.CHOICE_RADIUS_DP));
+        }
     }
 
     @Override
@@ -229,9 +244,7 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
             tideResetAction.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY);
             tideResetAction.setFocusable(true);
             ThemeBind.textColor(tideResetAction, Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
-            ThemeBind.selectorBackground(tideResetAction,
-                    Theme.createSelectorDrawable(getThemedColor(Theme.key_settings_listSelector), 2),
-                    null, ThemeBind.of(Theme.key_settings_listSelector), resourcesProvider);
+            updateTideResetColors();
             addView(tideResetAction, LayoutHelper.createFrame(48, LayoutHelper.MATCH_PARENT,
                     (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP,
                     sectionPaddingDp, 0, sectionPaddingDp, 0));
@@ -248,7 +261,9 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
         tideResetAction.setOnClickListener(v -> {
             if (listener != null && v == bound && bound == tideResetAction
                     && isAttachedToWindow() && bound.isAttachedToWindow()
-                    && isEnabled() && bound.isEnabled() && bound.isShown()) listener.onClick(v);
+                    // SelectionAdapter disables the non-clickable heading
+                    // itself. Its distinct, enabled Reset child is actionable.
+                    && bound.isEnabled() && bound.isShown()) listener.onClick(v);
         });
         tideResetAction.setVisibility(VISIBLE);
     }

@@ -382,6 +382,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         } else {
             items.add(UItem.asCustom(dashboard));
         }
+        int routeSectionStart = items.size();
         if (!searching) addResettableHeader(items, getString(R.string.YumiPersonalGroup), "personalization");
         if (matches("interface style glass pixel yumi design theme density text size avatar profile message shape дизайн интерфейс стиль щільність розмір профіль аватар", R.string.YumiMenuInterface))
             items.add(UItem.asButton(ID_MENU_INTERFACE, R.drawable.yumior_tide_interface, getString(R.string.YumiMenuInterface), YumiDashboard.style()));
@@ -391,10 +392,17 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             items.add(UItem.asButton(ID_MENU_FAVORITES, R.drawable.yumior_tide_favorite, getString(R.string.YumiMusicFavorites)));
         if (matches("badge badges frame layers pixel animation бейджі бейджики значки анімація анимация", R.string.YumigramBadgeTitle))
             items.add(UItem.asButton(ID_BADGES, R.drawable.yumior_tide_badge, getString(R.string.YumigramBadgeTitle)));
+        if (searching) insertSearchSectionHeader(items, routeSectionStart, R.string.YumiPersonalGroup);
+        routeSectionStart = items.size();
         if (!searching) addResettableHeader(items, getString(R.string.YumiToolsGroup), "ai");
         if (matches("ai agent assistant copilot gemini model models primary fallback local api key token settings artificial intelligence искусственный интеллект ии агент перевод ответ суммаризация модель основная резервная локальная ключ api токен", R.string.YumiMenuAI))
             items.add(UItem.asButton(ID_MENU_AI, R.drawable.yumior_tide_ai, getString(R.string.YumiMenuAI)));
 
+        if (matches("plugin plugins extension плагин плагины расширения", R.string.YumiSectionPlugins))
+            items.add(UItem.asButton(ID_PLUGINS, R.drawable.yumior_tide_plugins, getString(R.string.YumiSectionPlugins)));
+        if (searching) insertSearchSectionHeader(items, routeSectionStart, R.string.YumiToolsGroup);
+
+        int pluginSectionStart = items.size();
         pluginMenuItems = java.util.Collections.emptyList();
         if (searching) try {
             pluginMenuItems = PluginsController.getInstance().getMenuItemsForLocation(
@@ -453,8 +461,9 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 recordPluginIndexFailure("Yumigram settings plugin setting index failed");
             }
         }
-        if (matches("plugin plugins extension плагин плагины расширения", R.string.YumiSectionPlugins))
-            items.add(UItem.asButton(ID_PLUGINS, R.drawable.yumior_tide_plugins, getString(R.string.YumiSectionPlugins)));
+        if (searching) insertSearchSectionHeader(items, pluginSectionStart, R.string.YumiSectionPlugins);
+
+        routeSectionStart = items.size();
         if (!searching) addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates");
         if (matches("update release notes version versions history changelog download install stable apk developer builds token github actions automatic auto check automatically background scheduled проверка обновлений автоматическая проверка обновлений автоматически фоновая автоматична перевірка оновлень оновлення", R.string.YumiMenuUpdate))
             // Home already shows the installed version on the release card.
@@ -477,9 +486,16 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             if (isResetSearchIntent(settingsQuery) && matches("reset settings restore defaults clear configuration сброс сбросить настройки восстановить значения по умолчанию скинути налаштування відновити типові zurücksetzen wiederherstellen", R.string.YumiResetAll))
                 items.add(UItem.asButton(ID_RESET, R.drawable.yumior_tide_reset, getString(R.string.YumiResetAll)).red());
         }
+        if (searching) insertSearchSectionHeader(items, routeSectionStart, R.string.YumiSystemGroup);
         if (!settingsQuery.trim().isEmpty() && items.size() == firstResult) {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSettingsNoResults)));
         }
+    }
+
+    /** Search destinations belong to their real settings categories, never
+     * to the preceding matching setting or plugin. Avoid empty/reset headers. */
+    private static void insertSearchSectionHeader(ArrayList<UItem> items, int start, int label) {
+        if (items.size() > start) items.add(start, UItem.asGraySection(getString(label)));
     }
 
     private static boolean isResetSearchIntent(String query) {

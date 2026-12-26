@@ -30,7 +30,7 @@ assert 'timerDialog.setDismissDialogByButtons(false);' in custom
 assert 'modal.show(timerDialog);' in custom
 preset = source[source.index('case ID_PRESETS:'):source.index('case ID_EQUALIZER:')]
 assert preset.index('if (visibleDialog != null) break;') < preset.index('new PlayerDialogOwner()')
-assert preset.index('if (!modal.accepts(d)) return;') < preset.index('curve.preset(index)')
+assert preset.index('if (!modal.accepts(d) || index < 0 || index >= options.length) return;') < preset.index('curve.preset(index)')
 
 fixture = r'''
 import java.util.*;

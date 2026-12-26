@@ -104,6 +104,10 @@ python3 Tools/check_dashboard_physical_rtl.py
 python3 Tools/check_yumior_search_empty_transliteration.py
 python3 Tools/player-tests/check_yumior_music_control_skin.py
 python3 Tools/standard-tests/check_yumior_gray_section.py
+# T19 real search grouping and AI pressed/focus contrast.
+python3 Tools/check_yumior_search_sections.py
+python3 Tools/standard-tests/check_yumior_ai_hero_feedback.py
+python3 Tools/player-tests/check_yumior_eq_preset_choices.py
 python3 Tools/android-smoke/check_yumior_device_suite.py
 python3 Tools/check_dashboard_feedback.py .
 python3 Tools/check_dashboard_motion.py

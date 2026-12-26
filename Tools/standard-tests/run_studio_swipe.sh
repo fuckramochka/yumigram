@@ -41,3 +41,5 @@ PYTEST
 python3 "$root/Tools/standard-tests/check_yumior_preview_card_measure.py" "$root"
 
 python3 "$root/Tools/standard-tests/check_yumior_studio_viewport.py" "$root"
+
+python3 "$root/Tools/standard-tests/check_yumior_studio_gesture.py" "$root"

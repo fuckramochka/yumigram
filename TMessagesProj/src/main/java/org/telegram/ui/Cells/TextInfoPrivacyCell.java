@@ -43,6 +43,8 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
     private int bottomPadding = 17;
     private int fixedSize;
     private boolean isRTL;
+    private boolean yumiorCaptionDirectionApplied;
+    private int yumiorCaptionOriginalDirection;
 
     private CharSequence text;
     private final Theme.ResourcesProvider resourcesProvider;
@@ -231,6 +233,26 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
 
     public void setTextGravity(int gravity) {
         textView.setGravity(gravity);
+    }
+
+    /** Keep the app's explicit locale on Yumior captions even when framework
+     * RTL is disabled. Restore the native effective direction on reuse in a
+     * centered shadow, empty spacer or non-Yumior row. Never touch a native
+     * row that has not received the scoped override. */
+    public void setYumiorCaptionDirection(boolean enabled, boolean rtl) {
+        if (!enabled) {
+            if (yumiorCaptionDirectionApplied) {
+                textView.setTextDirection(yumiorCaptionOriginalDirection);
+                yumiorCaptionDirectionApplied = false;
+            }
+            return;
+        }
+        if (!yumiorCaptionDirectionApplied) {
+            yumiorCaptionOriginalDirection = textView.getTextDirection();
+            yumiorCaptionDirectionApplied = true;
+        }
+        int direction = rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR;
+        if (textView.getTextDirection() != direction) textView.setTextDirection(direction);
     }
 
     @Override

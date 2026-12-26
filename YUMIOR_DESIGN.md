@@ -186,3 +186,21 @@ the initiating page's selection or mutation.
   never invent a percentage, build or time.
 - Empty transliteration is not a wildcard. Meaningful localized and
   wrong-keyboard-layout queries keep the established matching routes.
+
+### Final interaction and caption checks
+
+- The section header is deliberately not a list tap target. Its independent
+  enabled reset child remains actionable; reject a disabled/retired child,
+  not the intentionally disabled parent. Press/focus feedback is transparent
+  and contrast-safe, as for the AI hero.
+- Search keeps setting matches, top-level settings destinations and plugins
+  in truthful localized groups. No empty header or reset action in search.
+- Scoped plain captions explicitly align to app locale even with framework
+  RTL disabled, and recycling restores the previously observed native style.
+- Native immediate radio rows represent only a committed preset. Custom and
+  default EQ modes show no selected option; a rejected hardware change
+  refreshes actual state with a localized failure message, not optimistic UI.
+- A Studio gesture that starts while the active vertical surface can scroll
+  toward its beginning belongs to that surface for the whole gesture. A new
+  gesture at the top retains native sheet dismissal. Horizontal and fixed
+  controls keep their ordinary paths.

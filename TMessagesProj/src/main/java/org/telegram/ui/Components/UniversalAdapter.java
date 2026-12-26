@@ -1096,12 +1096,17 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         cell2.setFixedSize(0);
                         cell2.setText(item.text);
                     }
+                    final boolean localizedCaption = tide && !item.accent && !TextUtils.isEmpty(item.text);
+                    cell2.setYumiorCaptionDirection(localizedCaption, LocaleController.isRTL);
                     if (item.accent) { // asCenterShadow
                         cell2.setTextGravity(Gravity.CENTER);
                         cell2.getTextView().setWidth(Math.min(HintView2.cutInFancyHalf(cell2.getText(), cell2.getTextView().getPaint()), AndroidUtilities.displaySize.x - dp(60)));
                         cell2.getTextView().setPadding(0, dp(17), 0, dp(17));
                     } else {
-                        cell2.setTextGravity(Gravity.START);
+                        // Telegram handles RTL itself; START remains left on
+                        // installs with framework supportsRtl=false.
+                        cell2.setTextGravity(localizedCaption
+                                ? (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) : Gravity.START);
                         cell2.getTextView().setMinWidth(0);
                         cell2.getTextView().setMaxWidth(AndroidUtilities.displaySize.x);
                         if (tide && !TextUtils.isEmpty(item.text)) {

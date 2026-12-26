@@ -318,7 +318,9 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             previousAccent = t.quickAccent;
             previousSecondary = t.secondaryInk;
             final int mutedInk = YumiorTokens.ensure(t.secondaryInk, t.quickSurface, 4.5);
-            setBackground(YumiorStyle.ripple(t.quickSurface, t.quickInk, YumiorStyle.CHOICE_RADIUS_DP));
+            // Keep the actual card fill and its threshold-contrast label
+            // identical under press/focus; reuse the shared solid outline.
+            setBackground(YumiorStyle.choiceBackground(t.quickSurface, t.quickInk, t.controlOutline, false));
             mark.setColorFilter(t.quickAccent, android.graphics.PorterDuff.Mode.SRC_IN);
             YumiorStyle.text(title, 16, t.quickInk, true);
             arrow.setColorFilter(mutedInk, android.graphics.PorterDuff.Mode.SRC_IN);

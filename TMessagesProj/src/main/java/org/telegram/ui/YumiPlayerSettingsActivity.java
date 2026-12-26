@@ -257,14 +257,14 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                 if (visibleDialog != null) break;
                 PlayerDialogOwner modal = new PlayerDialogOwner();
                 var curve = YumiPlayerController.curve();
-                if (modal.current() && curve != null) {
+                if (modal.current() && curve != null && curve.presets.length > 0) {
                     String[] options = curve.presets.clone();
-                    if (curve.currentPreset >= 0 && curve.currentPreset < options.length)
-                        options[curve.currentPreset] = "✓  " + options[curve.currentPreset];
-                    modal.show(new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
-                            .setTitle(YumiLocale.getString(R.string.YumiEqPresets))
-                            .setItems(options, (d, index) -> {
-                                if (!modal.accepts(d)) return;
+                    final org.telegram.ui.ActionBar.Theme.ResourcesProvider provider = tideDialogProvider();
+                    final AlertDialog[] displayed = new AlertDialog[1];
+                    View choices = org.telegram.ui.Components.yumior.YumiorImmediateRadioList.create(
+                            getParentActivity(), provider, options, curve.currentPreset, index -> {
+                                AlertDialog d = displayed[0];
+                                if (!modal.accepts(d) || index < 0 || index >= options.length) return;
                                 int previous = curve.currentPreset;
                                 if (curve.preset(index)) {
                                     var appliedCurve = YumiPlayerController.curve();
@@ -280,8 +280,18 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                                             R.string.YumiEqPresets, before, after);
                                     equalizerView = null;
                                     updateList();
+                                } else {
+                                    showPresetFailure();
                                 }
-                            }).create());
+                                d.dismiss();
+                            });
+                    displayed[0] = new AlertDialog.Builder(getParentActivity(), provider)
+                            .setTitle(YumiLocale.getString(R.string.YumiEqPresets))
+                            .setView(choices)
+                            .create();
+                    modal.show(displayed[0]);
+                } else if (modal.current()) {
+                    showPresetFailure();
                 }
                 break;
             case ID_EQUALIZER:
@@ -296,6 +306,15 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                 presentFragment(new YumiMusicFavoritesActivity());
                 break;
         }
+    }
+
+    private void showPresetFailure() {
+        // Re-query the existing device state after a rejected or retired
+        // native equalizer operation instead of showing an optimistic preset.
+        equalizerView = null;
+        updateList();
+        if (getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
+                YumiLocale.getString(R.string.YumiEventEqFailed), android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void showSleepTimerOptions() {

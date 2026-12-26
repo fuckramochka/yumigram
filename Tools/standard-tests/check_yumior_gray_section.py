@@ -9,6 +9,7 @@ import tempfile,subprocess
 root=Path(__file__).resolve().parents[2]
 ui=root/'TMessagesProj/src/main/java/org/telegram/ui'
 gray=(ui/'Cells/GraySectionCell.java').read_text()
+style=(ui/'Components/yumior/YumiorStyle.java').read_text()
 adapter=(ui/'Components/UniversalAdapter.java').read_text()
 def method(source,signature):
     a=source.index(signature);b=source.index('{',a)+1;depth=1
@@ -21,12 +22,24 @@ assert '''else if (tide && yumiTideResetHeadersEnabled && item.clickCallback == 
                         && TextUtils.isEmpty(item.subtext)) {
                     sectionCell.setText(item.text);''' in adapter
 assert 'textView.setMaxLines(Integer.MAX_VALUE);' in gray and 'textView.setEllipsize(null);' in gray
+assert 'YumiorStyle.outlineFeedback(surface, ink, YumiorStyle.CHOICE_RADIUS_DP)' in gray
+assert 'ThemeBind.selectorBackground(tideResetAction' not in gray
+assert 'if (tideResetAction != null) updateTideResetColors();' in gray
+assert 'stroke.setColor(0x00000000);' in method(style,'private static Drawable feedbackOutline(')
+
+# The adapter marks section headings non-clickable; RecyclerListView disables
+# only the parent header on attachment, not its independent Reset child.
+assert 'VIEW_TYPE_GRAY_SECTION' not in method(adapter, 'public boolean isEnabled(RecyclerView.ViewHolder holder)')
+recycler=(ui/'Components/RecyclerListView.java').read_text()
+assert 'child.setEnabled(((SelectionAdapter) getAdapter()).isEnabled(holder));' in method(recycler,'public void onChildAttachedToWindow(View child)')
+
 sections='\n'.join(method(gray,k) for k in (
-    'protected void onMeasure(', 'public void setTideResetAction(CharSequence title, CharSequence action, Object scope',
+    'protected void onMeasure(', 'private void updateTideResetColors(', 'public void setTideResetAction(CharSequence title, CharSequence action, Object scope',
     'private void hideRightLabel(', 'public void clearTideResetAction(', 'protected void onDetachedFromWindow(',
     'public void setText(CharSequence text)'))
 fixture=r'''
 import java.util.*;
+import org.telegram.ui.Components.yumior.YumiorTokens;
 class android {
  static class graphics {static class Typeface{static final int NORMAL=0;static Object create(String s,int m){return null;}}}
  static class os {static class Build{static class VERSION{static final int SDK_INT=36;}}}
@@ -43,8 +56,9 @@ class TextUtils {
  static boolean isEmpty(CharSequence a){return a==null||a.length()==0;}
  static CharSequence concat(CharSequence...a){StringBuilder s=new StringBuilder();for(CharSequence v:a)s.append(v);return s;}
 }
-class Theme {static final int key_windowBackgroundWhiteGrayText=1,key_settings_listSelector=2;static Object createSelectorDrawable(int a,int b){return null;}}
+class Theme {static final int key_windowBackgroundWhiteGrayText=1,key_settings_listSelector=2,key_graySection=3;static Object createSelectorDrawable(int a,int b){return null;}}
 class ThemeBind {static void textColor(View v,int i,Object p){}static Object of(int i){return null;}static void selectorBackground(View v,Object a,Object b,Object c,Object d){}}
+class YumiorStyle {static final int CHOICE_RADIUS_DP=14;static Outline outlineFeedback(int surface,int ink,float radius){return new Outline(surface,ink);} static class Outline {int surface,ink;Outline(int s,int i){surface=s;ink=i;}}}
 class MeasureSpec {
  static final int EXACTLY=0x40000000,UNSPECIFIED=0;
  static int makeMeasureSpec(int sz,int mode){return Math.max(0,sz)|mode;}
@@ -56,6 +70,9 @@ class View {
  int visibility=VISIBLE,width,height,gravity,dir,minHeight,paddingH,paddingV,retired;
  boolean enabled=true,attached=true,clickable,pressed;
  String description,tooltip;
+ Object foreground;
+ void setForeground(Object d){foreground=d;}
+ Object getForeground(){return foreground;}
  FrameLayout.LayoutParams params=new FrameLayout.LayoutParams();
  OnClickListener click;
  void setVisibility(int v){visibility=v;}
@@ -96,6 +113,7 @@ class TextView extends View {
  CharSequence text;
  TextView(Object c){}
  public CharSequence getAccessibilityClassName(){return "TextView";}
+ void setTextColor(int ink){}
  void setTextSize(int u,int s){}void setTypeface(Object t){}void setSingleLine(boolean s){}void setMaxLines(int n){}void setEllipsize(Object e){}
  void setHyphenationFrequency(int n){}void setBreakStrategy(int n){}
  void setText(CharSequence s){text=s;}void setText(CharSequence s,boolean a){text=s;}
@@ -113,8 +131,10 @@ public class GrayReplay extends FrameLayout{
  TextView textView=new TextView(null),rightTextView=new TextView(null),tideResetAction;
  Object tideResetScope,resourcesProvider;
  String tideResetTitle,tideResetLabel;
+ int resetOutlineSurface,resetOutlineInk;
  Object getContext(){return null;}
- int getThemedColor(int k){return k;}
+ int themeGeneration;
+ int getThemedColor(int k){return k+themeGeneration;}
  static int dp(int v){return v;}
  void setText(CharSequence l,CharSequence r,OnClickListener listener){textView.setText(l);rightTextView.setText(r);rightTextView.setOnClickListener(listener);rightTextView.setVisibility(VISIBLE);}
  METHODS
@@ -132,8 +152,14 @@ public class GrayReplay extends FrameLayout{
   LocaleController.isRTL=true;invokeMeasure(g,320);
   ck(g.textView.dir==View.TEXT_DIRECTION_FIRST_STRONG_RTL&&g.textView.params.gravity==(Gravity.RIGHT|Gravity.TOP),"direction refreshed after recycle");
   final int[] clicks={0,0};
+  g.setEnabled(false); // Actual SelectionAdapter header state at attach.
   g.setTideResetAction(longLabel,reset,"A",v->clicks[0]++);
   TextView a=g.tideResetAction;View.OnClickListener delayedA=a.click;
+  ck(a.getForeground() instanceof YumiorStyle.Outline,"shared outline installed instead of tint");
+  YumiorStyle.Outline outline=(YumiorStyle.Outline)a.getForeground();
+  ck(outline.surface==Theme.key_graySection&&outline.ink==Theme.key_windowBackgroundWhiteGrayText,"actual backing and label roles");
+  g.updateTideResetColors();ck(a.getForeground()==outline,"no redundant drawable replacement on same theme");
+  g.themeGeneration=1;g.updateTideResetColors();ck(a.getForeground()!=outline,"theme change refreshes outline on current binding");
   h=invokeMeasure(g,320);
   ck(a.minHeight==48&&g.textView.params.leftMargin>a.params.leftMargin&&h>=g.textView.height+12&&h>=a.height,"RTL reset separate columns and natural height");
   ck(a.params.gravity==(Gravity.LEFT|Gravity.TOP)&&a.params.height==-1,"RTL physical action side");
@@ -144,7 +170,10 @@ public class GrayReplay extends FrameLayout{
   ck(b!=a&&!a.attached&&!a.enabled&&a.retired==1&&a.click==null,"changed scope retires actual old native child");
   a.performClick();delayedA.onClick(a);
   ck(clicks[0]==0&&clicks[1]==0,"old deferred native and captured callback cannot invoke new binding");
-  b.performClick();ck(clicks[1]==1,"current intended attached action once");
+  ck(!g.enabled&&b.enabled,"non-clickable header and independent enabled Reset");
+  b.performClick();ck(clicks[1]==1,"current intended attached child once despite disabled header");
+  b.setEnabled(false);b.performClick();ck(clicks[1]==1,"disabled independent Reset rejects programmatic/stale action");
+  b.setEnabled(true);
   g.setTideResetAction(longLabel,reset,"A",v->clicks[0]++);
   ck(g.tideResetAction!=a,"ABA requires fresh actual child");
   delayedA.onClick(a);ck(clicks[0]==0,"old A never resurrects");
@@ -172,12 +201,22 @@ public class GrayReplay extends FrameLayout{
     }
    }
   }
-  System.out.println("PASS "+n+" actual gray section host measurement/RTL/retirement/rebind/stock assertions");
+  Random random=new Random(1938);int oldFailures=0;
+  for(int i=0;i<1000;i++){
+    YumiorTokens t=YumiorTokens.fromColors(random.nextInt(),random.nextInt(),random.nextInt(),random.nextInt(),random.nextInt(),random.nextInt(),random.nextInt());
+    ck(YumiorTokens.contrast(t.secondaryInk,t.sectionSurface)>=4.5,"untinted actual reset label backing");
+    ck(YumiorTokens.contrast(YumiorTokens.ensure(t.secondaryInk,t.sectionSurface,3),t.sectionSurface)>=3,"shared visible focus outline");
+    if(YumiorTokens.contrast(t.secondaryInk,YumiorTokens.mix(t.sectionSurface,t.accent,40.0/255))<4.5)oldFailures++;
+  }
+  ck(oldFailures>0,"old pressed selector could reduce valid label contrast");
+  System.out.println("PASS "+n+" actual gray section host measurement/RTL/retirement/rebind/stock and palette assertions; old selector maximum tint failed on "+oldFailures+" synthetic palettes");
  }
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
     tmp=Path(tmp)
     src=tmp/'GrayReplay.java';src.write_text(fixture.replace('METHODS',sections))
-    subprocess.run(['java','-m','jdk.compiler/com.sun.tools.javac.Main','-d',str(tmp),str(src),str(ui/'Components/yumior/YumiorRowLayout.java')],check=True)
+    theme=tmp/'Theme.java';theme.write_text('package org.telegram.ui.ActionBar;public class Theme {public interface ResourcesProvider{}}')
+    roles=tmp/'ThemeRoles.java';roles.write_text('package org.telegram.messenger.yumigram.style;public class ThemeRoles{public int background,surface,primaryText,secondaryText,accent,outline,error;public static ThemeRoles resolve(org.telegram.ui.ActionBar.Theme.ResourcesProvider p){return null;}}')
+    subprocess.run(['java','-m','jdk.compiler/com.sun.tools.javac.Main','-d',str(tmp),str(src),str(theme),str(roles),str(ui/'Components/yumior/YumiorRowLayout.java'),str(ui/'Components/yumior/YumiorTokens.java')],check=True)
     subprocess.run(['java','-cp',str(tmp),'GrayReplay'],check=True)
