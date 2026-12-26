@@ -19,6 +19,10 @@ guard=method(p,"private boolean isProfileRowClickValid(")
 route=method(p,"private boolean performProfileV2NoteAccessibilityClick(")
 delegate=method(r,"public boolean performAccessibilityAction(View host, int action, android.os.Bundle arguments)").replace("android.os.Bundle","Bundle")
 click=method(r,"public void clickItem(View item, int position)")
+# ProfileActivity uses the stock list, not a Yumior UniversalRecyclerView.
+# Exercise the exact default guard and predicate rather than mocking a result.
+default_guard=method(r,"protected java.util.function.BooleanSupplier captureItemActionGuard(")
+is_current=method(r,"private static boolean isItemActionCurrent(")
 assert "if (profileClickV2) {\n            profileClickList.setOnItemAccessibilityClickListener" in p
 assert "profileClickDialog, view));" in p
 assert "if (getParentActivity() == null || !isProfileRowClickValid(profileClickV2," in p
@@ -73,6 +77,9 @@ class RecyclerListView extends View{
  interface OnItemAccessibilityClickListener {boolean onItemAccessibilityClick(View view);}
  OnItemClickListener onItemClickListener;OnItemClickListenerExtended onItemClickListenerExtended;
  OnItemAccessibilityClickListener onItemAccessibilityClickListener;
+""" + default_guard + "\n" + is_current + r"""
+ boolean stockGuardIsNull(View row){return captureItemActionGuard(row, getChildAdapterPosition(row))==null
+      && isItemActionCurrent(captureItemActionGuard(row,getChildAdapterPosition(row)));}
  View.AccessibilityDelegate accessibilityDelegate = new View.AccessibilityDelegate(){
 """ + delegate + r"""
  };
@@ -105,7 +112,9 @@ class NoteClickCheck extends View {
  static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
  void reject(String name){check(!click(row)&&opened==1,name);}
  public static void main(String[] args){
-   NoteClickCheck c=new NoteClickCheck();check(c.click(c.row)&&c.opened==1&&c.row.events==1,"valid note host opens existing menu once");
+   NoteClickCheck c=new NoteClickCheck();
+   check(c.listView.stockGuardIsNull(c.row),"stock list has no scoped guard");
+   check(c.click(c.row)&&c.opened==1&&c.row.events==1,"valid note host opens existing menu once");
    View more=new View();more.parent=c.row;
    check(!c.click(more)&&c.opened==1,"child More/QR cannot invoke host route");
    c.listView.position=3;c.reject("different row");c.listView.position=4;
@@ -141,7 +150,9 @@ class NoteClickCheck extends View {
    c.v2=false;c.reject("legacy default");c.v2=true;
    RecyclerListView old=c.listView;c.listView=new RecyclerListView();
    check(!old.accessibilityDelegate.performAccessibilityAction(c.row,16,null)&&c.opened==1,"replaced list rejects captured callback");
-   check(!c.listView.accessibilityDelegate.performAccessibilityAction(c.row,16,null),"ordinary list default fallback");
+   int defaults=c.listView.accessibilityDelegate.defaults;
+   check(!c.listView.accessibilityDelegate.performAccessibilityAction(c.row,16,null)
+      && c.listView.accessibilityDelegate.defaults==defaults+1,"ordinary list default fallback unchanged");
    check(!old.accessibilityDelegate.performAccessibilityAction(c.row,64,null),"non-click native fallback");
    check(c.row.events==1,"no hidden/stale event or menu action");
    // Editor can mutate the exact cached full-user instance before its old
