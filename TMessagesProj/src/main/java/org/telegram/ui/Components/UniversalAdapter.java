@@ -816,28 +816,30 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             case VIEW_TYPE_TEXT:
                 TextCell cell = (TextCell) holder.itemView;
                 cell.setTideGroupedRow(grouped);
+                // A connected Yumior section is separated as a whole, not underlined per row.
+                final boolean rowDivider = divider && !grouped;
                 cell.setTideNavigation(tide && yumiTideNavigationIds != null
                         && item.enabled && !item.locked && !item.red
                         && java.util.Arrays.binarySearch(yumiTideNavigationIds, item.id) >= 0);
                 if (item.object instanceof TLRPC.Document) {
-                    cell.setTextAndSticker(item.text, (TLRPC.Document) item.object, divider);
+                    cell.setTextAndSticker(item.text, (TLRPC.Document) item.object, rowDivider);
                 } else if (item.object instanceof String) {
-                    cell.setTextAndSticker(item.text, (String) item.object, divider);
+                    cell.setTextAndSticker(item.text, (String) item.object, rowDivider);
                 } else if (TextUtils.isEmpty(item.textValue)) {
                     if (item.object instanceof Drawable) {
-                        cell.setTextAndIcon(item.text, (Drawable) item.object, divider);
+                        cell.setTextAndIcon(item.text, (Drawable) item.object, rowDivider);
                     } else if (item.iconResId == 0) {
-                        cell.setText(item.text, divider);
+                        cell.setText(item.text, rowDivider);
                     } else {
-                        cell.setTextAndIcon(item.text, item.iconResId, divider);
+                        cell.setTextAndIcon(item.text, item.iconResId, rowDivider);
                     }
                 } else {
                     if (item.object instanceof Drawable) {
-                        cell.setTextAndValueAndIcon(item.text, item.textValue, (Drawable) item.object, divider);
+                        cell.setTextAndValueAndIcon(item.text, item.textValue, (Drawable) item.object, rowDivider);
                     } else if (item.iconResId == 0) {
-                        cell.setTextAndValue(item.text, item.textValue, divider);
+                        cell.setTextAndValue(item.text, item.textValue, rowDivider);
                     } else {
-                        cell.setTextAndValueAndIcon(item.text, item.textValue, item.iconResId, divider);
+                        cell.setTextAndValueAndIcon(item.text, item.textValue, item.iconResId, rowDivider);
                     }
                 }
                 if (item.accent) {

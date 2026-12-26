@@ -40,7 +40,7 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
     private FrameLayout.LayoutParams rightTextViewLayoutParams;
     private final Theme.ResourcesProvider resourcesProvider;
     private final int sectionPaddingDp;
-    private android.widget.ImageView tideResetAction;
+    private TextView tideResetAction;
     private int layerHeight = 32;
 
     public GraySectionCell(Context context) {
@@ -62,7 +62,8 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
 
         textView = new AnimatedEmojiSpan.TextViewEmojis(getContext());
         textView.setTextSize(tide ? TypedValue.COMPLEX_UNIT_SP : TypedValue.COMPLEX_UNIT_DIP, 14);
-        textView.setTypeface(AndroidUtilities.bold());
+        textView.setTypeface(tide ? android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                : AndroidUtilities.bold());
         ThemeBind.textColor(textView, Theme.key_graySectionText, resourcesProvider);
         textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, padding, 0, padding, 0));
@@ -94,6 +95,7 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
         setBackgroundColor(noBackground ? 0 : getThemedColor(Theme.key_graySection));
         textView.setTextColor(getThemedColor(Theme.key_graySectionText));
         rightTextView.setTextColor(getThemedColor(Theme.key_graySectionText));
+        if (tideResetAction != null) tideResetAction.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
     }
 
     @Override
@@ -101,11 +103,28 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
         final int width = MeasureSpec.getSize(widthMeasureSpec);
         int height = dp(layerHeight);
         if (tideResetAction != null && tideResetAction.getVisibility() == VISIBLE) {
-            // Preserve the 48dp action and measure natural wrapped title height.
-            final int titleWidth = Math.max(1, width - dp(sectionPaddingDp * 2 + 48));
+            // A real, localized action can be wider than an icon. Keep a distinct,
+            // at-least-48dp target and let both title and action wrap independently.
+            final int gap = dp(8);
+            final int usable = Math.max(1, width - dp(sectionPaddingDp * 2) - gap);
+            final int desired = (int) Math.ceil(android.text.Layout.getDesiredWidth(
+                    tideResetAction.getText(), tideResetAction.getPaint())) + dp(16);
+            final int actionWidth = org.telegram.ui.Components.yumior.YumiorRowLayout.sectionActionWidth(usable, desired, dp(48));
+            final FrameLayout.LayoutParams actionParams = (FrameLayout.LayoutParams) tideResetAction.getLayoutParams();
+            actionParams.width = actionWidth;
+            actionParams.gravity = (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP;
+            final FrameLayout.LayoutParams titleParams = (FrameLayout.LayoutParams) textView.getLayoutParams();
+            titleParams.gravity = (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP;
+            textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            titleParams.leftMargin = dp(sectionPaddingDp) + (LocaleController.isRTL ? actionWidth + gap : 0);
+            titleParams.rightMargin = dp(sectionPaddingDp) + (LocaleController.isRTL ? 0 : actionWidth + gap);
+            final int titleWidth = Math.max(1, usable - actionWidth);
             textView.measure(MeasureSpec.makeMeasureSpec(titleWidth, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-            height = Math.max(height, textView.getMeasuredHeight() + dp(12));
+            tideResetAction.measure(MeasureSpec.makeMeasureSpec(actionWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            height = Math.max(height, Math.max(textView.getMeasuredHeight() + dp(12),
+                    tideResetAction.getMeasuredHeight()));
         }
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
@@ -125,23 +144,29 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
         return textView.getText();
     }
 
-    /** Compact icon-only reset action on the explicitly opted-in Yumigram hub. */
+    /** Explicitly named reset action on the opted-in Yumigram hub. */
     public void setTideResetAction(CharSequence title, CharSequence action, OnClickListener listener) {
         if (!(resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls)) {
             setText(title, action, listener);
             return;
         }
         if (tideResetAction == null) {
-            tideResetAction = new android.widget.ImageView(getContext()) {
+            tideResetAction = new TextView(getContext()) {
                 @Override
                 public CharSequence getAccessibilityClassName() {
                     return Button.class.getName();
                 }
             };
-            tideResetAction.setImageResource(org.telegram.messenger.R.drawable.msg_retry);
-            tideResetAction.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            tideResetAction.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            tideResetAction.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            tideResetAction.setGravity(Gravity.CENTER);
+            tideResetAction.setPadding(dp(8), dp(6), dp(8), dp(6));
+            tideResetAction.setMinimumHeight(dp(48));
+            tideResetAction.setSingleLine(false);
+            tideResetAction.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+            tideResetAction.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY);
             tideResetAction.setFocusable(true);
-            ThemeBind.colorFilter(tideResetAction, Theme.key_graySectionText, resourcesProvider, android.graphics.PorterDuff.Mode.SRC_IN);
+            ThemeBind.textColor(tideResetAction, Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
             ThemeBind.selectorBackground(tideResetAction,
                     Theme.createSelectorDrawable(getThemedColor(Theme.key_settings_listSelector), 2),
                     null, ThemeBind.of(Theme.key_settings_listSelector), resourcesProvider);
@@ -150,10 +175,7 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
                     sectionPaddingDp, 0, sectionPaddingDp, 0));
         }
         textView.setText(title);
-        final FrameLayout.LayoutParams titleParams = (FrameLayout.LayoutParams) textView.getLayoutParams();
-        titleParams.leftMargin = dp(sectionPaddingDp + (LocaleController.isRTL ? 48 : 0));
-        titleParams.rightMargin = dp(sectionPaddingDp + (LocaleController.isRTL ? 0 : 48));
-        textView.setLayoutParams(titleParams);
+        tideResetAction.setText(action);
         rightTextView.setVisibility(GONE);
         rightTextView.setOnClickListener(null);
         tideResetAction.setContentDescription(android.text.TextUtils.concat(action, ": ", title));
@@ -167,6 +189,8 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
         tideResetAction.setVisibility(GONE);
         tideResetAction.setOnClickListener(null);
         tideResetAction.setContentDescription(null);
+        tideResetAction.setText(null);
+        if (android.os.Build.VERSION.SDK_INT >= 26) tideResetAction.setTooltipText(null);
         final FrameLayout.LayoutParams titleParams = (FrameLayout.LayoutParams) textView.getLayoutParams();
         titleParams.leftMargin = titleParams.rightMargin = dp(sectionPaddingDp);
         textView.setLayoutParams(titleParams);

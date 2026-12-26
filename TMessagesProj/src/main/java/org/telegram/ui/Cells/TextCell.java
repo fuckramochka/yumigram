@@ -231,6 +231,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         final boolean enabled = grouped && resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
         if (tideGroupedRow == enabled) return;
         tideGroupedRow = enabled;
+        // Scoped-only visual treatment; reset on rebind to the native typeface.
+        textView.setTypeface(enabled
+                ? android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                : android.graphics.Typeface.DEFAULT);
         requestLayout();
         invalidate();
     }
@@ -240,7 +244,12 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     }
 
     private int tideEndPaddingDp() {
-        return leftPadding + (tideNavigation ? 18 : 0);
+        return tideGroupedRow ? Math.max(leftPadding, 28) : leftPadding + (tideNavigation ? 18 : 0);
+    }
+
+    private int tideStartPaddingDp() {
+        return imageView.getVisibility() == VISIBLE ? offsetFromImage
+                : tideGroupedRow ? Math.max(28, leftPadding) : leftPadding;
     }
 
     private int tideTextSize(float sp) {
@@ -250,7 +259,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
     /** Reflow native title/value views without replacing their identities or click handling. */
     private void measureTideText(int width) {
-        textView.setTextSizePx(tideTextSize(isTideCompactRow() ? 15 : 16));
+        textView.setTextSizePx(tideTextSize(16));
         textView.setMaxLines(Integer.MAX_VALUE);
         subtitleView.setTextSizePx(tideTextSize(13));
         subtitleView.setMaxLines(Integer.MAX_VALUE);
@@ -258,7 +267,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setPadding(0, 0, 0, 0);
         valueTextView.setTranslationY(0);
 
-        final int start = dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
+        final int start = dp(tideStartPaddingDp());
         final int end = dp(tideEndPaddingDp());
         final int content = Math.max(1, width - start - end);
         final boolean withValue = valueTextView.getVisibility() == VISIBLE && !TextUtils.isEmpty(valueText);
@@ -269,7 +278,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         final float desiredTitleWidth = title == null ? 0 : Layout.getDesiredWidth(title, textView.getTextPaint());
         org.telegram.ui.Components.yumior.YumiorRowLayout widths =
                 org.telegram.ui.Components.yumior.YumiorRowLayout.plan(content, desiredTitleWidth, desiredValueWidth, dp(12), withValue,
-                        withValue && TextUtils.indexOf(valueText, '\n') >= 0);
+                        withValue && TextUtils.indexOf(valueText, '\n') >= 0, tideGroupedRow && tideNavigation);
         tideStackedValue = widths.stackedValue;
         final int valueWidth = widths.valueWidth;
         final int titleWidth = widths.titleWidth;
@@ -303,7 +312,8 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         int textHeight = textView.getMeasuredHeight();
         if (subtitleView.getVisibility() == VISIBLE) textHeight += dp(4) + subtitleView.getMeasuredHeight();
         if (withValue) textHeight = tideStackedValue ? textHeight + dp(4) + valueHeight : Math.max(textHeight, valueHeight);
-        final int minimumHeight = isTideCompactRow() && heightDp == 50 ? 48 : Math.max(50, heightDp);
+        final int minimumHeight = tideGroupedRow ? Math.max(52, heightDp)
+                : isTideCompactRow() && heightDp == 50 ? 48 : Math.max(50, heightDp);
         final int height = Math.max(dp(minimumHeight), textHeight + dp(isTideCompactRow() ? 12 : 16));
         if (imageView.getVisibility() == VISIBLE) {
             imageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
@@ -315,7 +325,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     private void layoutTideValue(int width, int height) {
         if (valueTextView.getVisibility() != VISIBLE) return;
         if (!tideStackedValue) {
-            if (tideNavigation) {
+            if (tideNavigation || tideGroupedRow) {
                 final int w = valueTextView.getMeasuredWidth();
                 final int h = valueTextView.getMeasuredHeight();
                 final int x = LocaleController.isRTL ? dp(tideEndPaddingDp()) : width - dp(tideEndPaddingDp()) - w;
@@ -324,7 +334,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             }
             return;
         }
-        final int start = dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
+        final int start = dp(tideStartPaddingDp());
         final int textHeight = textView.getMeasuredHeight();
         final int subtitleHeight = subtitleView.getVisibility() == VISIBLE ? dp(4) + subtitleView.getMeasuredHeight() : 0;
         final View shownValue = tideWrappedValueView != null && tideWrappedValueView.getVisibility() == VISIBLE
@@ -434,10 +444,12 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         viewLeft = LocaleController.isRTL ? dp(leftPadding - 6) : width - valueSpoilersTextView.getMeasuredWidth() - dp(leftPadding - 6);
         valueSpoilersTextView.layout(viewLeft, viewTop, viewLeft + valueSpoilersTextView.getMeasuredWidth(), viewTop + valueSpoilersTextView.getMeasuredHeight());
 
+        final int titleStart = dp(usesTideTextLayout() ? tideStartPaddingDp()
+                : imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
         if (LocaleController.isRTL) {
-            viewLeft = getMeasuredWidth() - textView.getMeasuredWidth() - dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
+            viewLeft = getMeasuredWidth() - textView.getMeasuredWidth() - titleStart;
         } else {
-            viewLeft = dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
+            viewLeft = titleStart;
         }
         if (subtitleView.getVisibility() == View.VISIBLE) {
             int margin = heightDp > 50 ? 4 : 2;
@@ -504,7 +516,12 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             }
         }
         subtitleView.setTextColor(processColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider)));
-        valueTextView.setTextColor(processColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText, resourcesProvider)));
+        valueTextView.setTextColor(processColor(Theme.getColor(tideGroupedRow
+                ? Theme.key_windowBackgroundWhiteGrayText : Theme.key_windowBackgroundWhiteValueText, resourcesProvider)));
+        if (tideWrappedValueView != null) {
+            tideWrappedValueView.setTextColor(processColor(Theme.getColor(tideGroupedRow
+                    ? Theme.key_windowBackgroundWhiteGrayText : Theme.key_windowBackgroundWhiteValueText, resourcesProvider)));
+        }
         valueSpoilersTextView.setTextColor(processColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText, resourcesProvider)));
     }
 
@@ -1084,10 +1101,11 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     }
 
     protected int getDefaultImageLeft() {
-        return isTideCompactRow() ? 24 : compactLayout ? 16 : 21;
+        return tideGroupedRow ? 26 : isTideCompactRow() ? 24 : compactLayout ? 16 : 21;
     }
 
     protected int getOffsetFromImage(boolean colourful) {
+        if (tideGroupedRow) return colourful ? 62 : 58;
         if (isTideCompactRow()) return colourful ? 62 : 60;
         if (compactLayout) {
             return colourful ? 52 : 58;
@@ -1191,7 +1209,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     }
 
     private void drawTideNavigation(Canvas canvas) {
-        if (!tideNavigation || !isEnabled() || !usesTideTextLayout()
+        if (!tideNavigation || tideGroupedRow || !isEnabled() || !usesTideTextLayout()
                 || drawLoading || drawLoadingProgress > 0f
                 || (emojiDrawable != null && emojiDrawable.isNotEmpty() > 0)
                 || getWidth() < dp(112)) return;

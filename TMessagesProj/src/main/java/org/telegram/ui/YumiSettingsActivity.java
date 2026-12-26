@@ -178,12 +178,16 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         super.onViewCreated(view);
         YumiorHeaderContinuity.install(simpleActionBar, listView, getResourceProvider());
         applyDockBottomInset(mSystemInsets.bottom);
+        YumiorHeaderContinuity.applyHubTopViewport(simpleActionBar, listView, mSystemInsets.top);
     }
 
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
         super.onInsets(left, top, right, bottom);
         applyDockBottomInset(bottom);
+        // The native glass inset pass above reinstates the negative top
+        // overscan. Keep the hub's opaque-toolbar viewport physical instead.
+        YumiorHeaderContinuity.applyHubTopViewport(simpleActionBar, listView, top);
     }
 
     private void applyDockBottomInset(int systemBottom) {
@@ -261,6 +265,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     public void onParentTabAppear() {
         if (!hasMainTabs) return;
         applyDockBottomInset(mSystemInsets.bottom);
+        YumiorHeaderContinuity.applyHubTopViewport(simpleActionBar, listView, mSystemInsets.top);
         if (dashboard != null) dashboard.refresh();
         updateSettingsList();
     }

@@ -18,7 +18,10 @@ assert "releaseFill.setColor(tokens.releaseSurface)" in dashboard
 assert "releaseNameView.setTextColor(tokens.releaseInk)" in dashboard
 assert "releaseStatusView.setTextColor(tokens.releaseAccent)" in dashboard
 assert "YumiorDashboardLayout.releasePanelWidth(releasePanel.getWidth(), dashboardPx" in dashboard
-assert "releaseCopy.getPaddingLeft() + releaseCopy.getPaddingRight()" in dashboard
+assert "releaseCopy.setOrientation(VERTICAL)" in dashboard
+assert "releaseStatusView.setMinLines(2)" in dashboard
+assert dashboard.count("releaseCopy.setOrientation(") == 1
+assert "release.addView(progressRow, new LayoutParams(LayoutParams.MATCH_PARENT, dp(3)))" in dashboard
 assert "YumiorDashboardLayout.releaseProgressWidth(panelWidth, panelInsets, dp(120))" in dashboard
 assert "releasePanel == view && view.isAttachedToWindow()" in dashboard
 assert "addView(nowPlayingPanel, nowPlayingParams);" in dashboard
@@ -70,6 +73,16 @@ public class Test {
    for(int i=0;i<5000;i++) palette(r.nextInt()|0xff000000,r.nextInt(),r.nextInt(),r.nextInt(),r.nextInt(),r.nextInt(),r.nextInt());
    check(oldLow>0);
    // A narrow or split-window pane can have less room than the fallback screen width.
+   check(YumiorDashboardLayout.inlineHeader(393,1f));
+   check(!YumiorDashboardLayout.inlineHeader(320,1f));
+   check(!YumiorDashboardLayout.inlineHeader(393,1.3f));
+   check(!YumiorDashboardLayout.inlineHeader(800,Float.NaN));
+   for(int w=160;w<1000;w++) for(float scale:new float[]{1f,1.1f,1.19f,1.2f,1.3f,2f}) {
+     if(YumiorDashboardLayout.inlineHeader(w,scale)) {
+       check(scale<1.2f&&w>=360);
+       check(w-32-YumiorDashboardLayout.IDENTITY_DP-YumiorDashboardLayout.HEADER_GAP_DP>=155);
+     }
+   }
    check(YumiorDashboardLayout.releasePanelWidth(164,375,32,56,56)==164);
    check(YumiorDashboardLayout.releasePanelWidth(0,375,32,56,56)==231);
    check(YumiorDashboardLayout.releasePanelWidth(0,900,96,168,168)==468);

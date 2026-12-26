@@ -2,7 +2,15 @@ package org.telegram.ui.Components.yumior;
 
 /** Physical-pixel layout arithmetic shared by the live hub and host regression tests. */
 public final class YumiorDashboardLayout {
+    public static final int IDENTITY_DP = 144, HEADER_GAP_DP = 12;
+
     private YumiorDashboardLayout() {}
+
+    /** Keep the identity clear of the live update control; reserve both text columns. */
+    public static boolean inlineHeader(int widthDp, float textScale) {
+        return Float.isFinite(textScale) && textScale < 1.2f && widthDp >= 360
+                && widthDp - 32 - IDENTITY_DP - HEADER_GAP_DP >= 155;
+    }
 
     private static int widthAfter(int width, int... reserves) {
         long remaining = Math.max(0, width);

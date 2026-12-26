@@ -4,6 +4,8 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.view.ViewGroup;
 
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
@@ -41,6 +43,39 @@ public final class YumiorHeaderContinuity {
         // Keep the native 46dp buttons, focus/ripple, search/menu and click
         // semantics. Only the high-contrast giant glass circles are toned down.
         header.setButtonsGlassColorProvider(solid);
+    }
+
+    /**
+     * The settings hub has an opaque, fixed header, not a glass pane that
+     * overdraws scrolling content. Give it a physical list viewport starting
+     * below the toolbar instead of a negative top margin + oversized padding.
+     * BaseFragment reapplies its native glass parameters on each inset
+     * callback; this is deliberately recomputed from current insets and
+     * native row metrics, never from a previously applied list padding.
+     * The bottom overscan/dock reserve and both horizontal insets stay native.
+     */
+    public static void applyHubTopViewport(SimpleActionBar header, ViewGroup list, int systemTop) {
+        if (header == null || list == null || !(header.getBackground() instanceof SolidHeader)
+                || !(list.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) list.getLayoutParams();
+        int top = hubTopMargin(systemTop, AndroidUtilities.statusBarHeight, header.getOccupyStatusBar(),
+                ActionBar.getCurrentActionBarHeight(), header.getExtraHeight());
+        if (margins.topMargin != top) {
+            margins.topMargin = top;
+            list.requestLayout();
+        }
+        if (list.getPaddingTop() != 0) {
+            list.setPadding(list.getPaddingLeft(), 0, list.getPaddingRight(), list.getPaddingBottom());
+        }
+        list.setClipToPadding(true);
+    }
+
+    // Matches BaseFragment#getSimpleGlassTopInset and SimpleActionBar#onMeasure,
+    // without restoring a separate status-bar height on top of the stable inset.
+    static int hubTopMargin(int systemTop, int statusHeight, boolean occupyStatusBar, int rowHeight, int extraHeight) {
+        int inset = occupyStatusBar ? Math.max(systemTop, statusHeight) : systemTop;
+        return (int) Math.min(Integer.MAX_VALUE, (long) Math.max(0, inset)
+                + Math.max(0, rowHeight) + Math.max(0, extraHeight));
     }
 
     static boolean compatibleHeader(int candidate, int primary, int secondary, int statusBackground) {

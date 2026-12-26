@@ -12,6 +12,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.TextView;
@@ -24,6 +25,9 @@ import org.telegram.messenger.yumigram.style.UiStyleManager;
 /** Reusable primitives, only called by explicit settings surfaces. */
 public final class YumiorStyle {
     private YumiorStyle() {}
+
+    // One local control radius for selectable tiles and their focus/press feedback.
+    public static final int CHOICE_RADIUS_DP = 14;
     public static int dp(float dp) { return AndroidUtilities.dp(dp); }
 
     /** Let Android scale sp with accessibility settings; never force one-line text. */
@@ -59,6 +63,37 @@ public final class YumiorStyle {
     public static Drawable ripple(int fill, int ink, float radiusDp) {
         return new RippleDrawable(ColorStateList.valueOf((ink & 0x00ffffff) | 0x26000000),
                 rounded(fill, radiusDp), rounded(0xffffffff, radiusDp));
+    }
+
+    /**
+     * Flat selection tile. The chosen state has a quiet solid fill and a border;
+     * a real check mark belongs to its option content. Keyboard focus is an
+     * independently visible outline even when motion is reduced.
+     */
+    public static Drawable choiceBackground(int fill, int ink, int outline, boolean checked) {
+        GradientDrawable content = choiceSurface(fill, outline, checked ? 1.5f : 0f);
+        StateListDrawable base = new StateListDrawable();
+        int focusedOutline = YumiorTokens.ensure(ink, fill, 3);
+        boolean motion = motionAllowed();
+        if (!motion) {
+            // A static outline gives feedback without temporarily reducing the
+            // contrast of the label or its selected mark on custom themes.
+            base.addState(new int[]{android.R.attr.state_pressed},
+                    choiceSurface(fill, focusedOutline, 3f));
+        }
+        base.addState(new int[]{android.R.attr.state_focused}, choiceSurface(fill, focusedOutline, 2f));
+        base.addState(new int[0], content);
+        if (!motion) return base;
+        return new RippleDrawable(ColorStateList.valueOf((ink & 0x00ffffff) | 0x1c000000),
+                base, rounded(0xffffffff, CHOICE_RADIUS_DP));
+    }
+
+    private static GradientDrawable choiceSurface(int fill, int outline, float strokeDp) {
+        GradientDrawable surface = new GradientDrawable();
+        surface.setColor(fill);
+        surface.setCornerRadius(dp(CHOICE_RADIUS_DP));
+        if (strokeDp > 0f) surface.setStroke(Math.max(1, dp(strokeDp)), outline);
+        return surface;
     }
 
     public static Drawable seam(YumiorTokens tokens, int mode, boolean rtl) {

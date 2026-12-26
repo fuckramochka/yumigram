@@ -419,9 +419,28 @@ public class Switch extends View implements Theme.Colorable {
         return thumbColor;
     }
 
+    static float tideTrackCorner(float width, float height) {
+        return Math.max(0f, Math.min(width, height) * .32f);
+    }
+
+    static float tideHandleCorner(float radius) {
+        return Math.max(0f, radius * .47f);
+    }
+
+    static float tideCheckProgress(float progress) {
+        return Float.isFinite(progress) ? Math.max(0f, Math.min(1f, (progress - .45f) / .55f)) : 0f;
+    }
+
+    static int tideCheckColor(int track, int thumb) {
+        if (YumiorTokens.contrast(track, thumb) >= 4.5) return track;
+        return YumiorTokens.contrast(0xff000000, thumb) >= YumiorTokens.contrast(0xffffffff, thumb)
+                ? 0xff000000 : 0xffffffff;
+    }
+
     private void drawTidePlainSwitch(Canvas canvas) {
-        // A filled capsule with an inset thumb, inside the existing 37x20dp
-        // native view. No new click target, values, animation or stored state.
+        // Yumior's compact, outlined toggle has a soft-square handle and a real
+        // on-state check, not another floating pill. The original 37x20dp view
+        // and entire native settings row retain their hit areas and semantics.
         float width = Math.min(getMeasuredWidth(), AndroidUtilities.dpf2(36));
         float height = Math.min(getMeasuredHeight(), AndroidUtilities.dpf2(20));
         if (width <= 0 || height <= 0) return;
@@ -431,16 +450,23 @@ public class Switch extends View implements Theme.Colorable {
         float p = Float.isFinite(progress) ? Math.max(0f, Math.min(1f, progress)) : (isChecked ? 1f : 0f);
         float tx = x + tideThumbCenter(width, height, inset, p, LocaleController.isRTL);
         float ty = getMeasuredHeight() * .5f;
-        int off = Theme.getColor(trackColorKey, resourcesProvider);
+        int offOutline = Theme.getColor(trackColorKey, resourcesProvider);
         int on = Theme.getColor(trackCheckedColorKey, resourcesProvider);
-        int track = YumiorTokens.mix(off, on, p);
+        int background = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
+        int track = YumiorTokens.mix(background, on, p);
+        int edge = tideThumbColor(offOutline, on, background, p);
+        float corner = tideTrackCorner(width, height);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(track);
+        paint.setColor(edge);
         rectF.set(x, y, x + width, y + height);
-        float corner = Math.min(width, height) * .5f;
         canvas.drawRoundRect(rectF, corner, corner, paint);
+        float line = Math.min(AndroidUtilities.dpf2(1.25f), Math.min(width, height) * .22f);
+        paint.setColor(track);
+        rectF.inset(line, line);
+        float innerCorner = Math.max(0f, corner - line);
+        canvas.drawRoundRect(rectF, innerCorner, innerCorner, paint);
 
-        // Keep native press ripple centered on the same moving thumb.
+        // Keep native press ripple centered on the same moving handle.
         if (rippleDrawable != null) {
             int cx = Math.round(tx), cy = Math.round(ty), r = AndroidUtilities.dp(18);
             rippleDrawable.setBounds(cx - r, cy - r, cx + r, cy + r);
@@ -448,8 +474,29 @@ public class Switch extends View implements Theme.Colorable {
         }
         int offThumb = Theme.getColor(Theme.key_switchTrackBlueThumb, resourcesProvider);
         int onThumb = Theme.getColor(Theme.key_switchTrackBlueThumbChecked, resourcesProvider);
-        paint.setColor(tideThumbColor(offThumb, onThumb, track, p));
-        canvas.drawCircle(tx, ty, tideThumbRadius(width, height, inset), paint);
+        int thumb = tideThumbColor(offThumb, onThumb, track, p);
+        float radius = tideThumbRadius(width, height, inset);
+        float handleCorner = tideHandleCorner(radius);
+        paint.setColor(thumb);
+        rectF.set(tx - radius, ty - radius, tx + radius, ty + radius);
+        canvas.drawRoundRect(rectF, handleCorner, handleCorner, paint);
+
+        // Checkmark only becomes visible on approach to the actual on state.
+        // Contrast and size follow the measured handle, with no glyph font or asset.
+        float check = tideCheckProgress(p);
+        if (check > 0f && radius > 0f) {
+            int checkInk = tideCheckColor(track, thumb);
+            paint.setColor(checkInk);
+            paint.setAlpha(Math.round(255f * check));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(radius * .27f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawLine(tx - radius * .52f, ty, tx - radius * .13f, ty + radius * .36f, paint);
+            canvas.drawLine(tx - radius * .13f, ty + radius * .36f, tx + radius * .53f, ty - radius * .37f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setStrokeCap(Paint.Cap.BUTT);
+            paint.setAlpha(255);
+        }
     }
 
     @Override

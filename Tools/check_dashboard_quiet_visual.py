@@ -24,10 +24,10 @@ for source in (
     "tokens = YumiorTokens.resolve(owner.getResourceProvider());",
     "setBackgroundColor(tokens.surface);",
     "hero.setBackgroundColor(tokens.hero)",
-    "YumiorStyle.seam(tokens, YumiorGeometry.HUB, LocaleController.isRTL)",
-    "paintTarget(release, () -> tokens.heroInk, 24)",
-    "paintTarget(tile, () -> tokens.accent, 18)",
-    "paintTarget(edit, () -> tokens.heroInk, 24)",
+    "hero.setPadding(dp(16), dp(14), dp(16), dp(12));",
+    "paintTarget(release, () -> tokens.heroInk, 12)",
+    "paintTarget(tile, () -> tokens.accent, 12)",
+    "paintTarget(edit, () -> tokens.accent, 12)",
     "target.setMinimumHeight(dp(48));",
     "android.R.attr.state_focused",
     "focus.setStroke(dp(2), focusInk)",
@@ -47,7 +47,7 @@ for source in (
     "tile.setOnClickListener(v -> owner.openShortcut(action, v));",
     "tile.setOnLongClickListener",
     "tile.setOnDragListener",
-    "tile.setMinimumHeight(dp(stacked ? 56 : 80))",
+    "tile.setMinimumHeight(dp(wide ? 56 : 60))",
     "private final int[] slots = new int[3]",
     "nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48))",
     "new LayoutParams(LayoutParams.MATCH_PARENT, dp(48))",
@@ -79,16 +79,19 @@ assert "removeAllViews" not in method(now, "@Override public void updateColors()
 assert "refresh()" not in method(now, "@Override public void updateColors()")
 assert "for (Runnable apply : paletteBindings) apply.run()" in now
 assert "samePalette(tokens, next) && raw == activeThemeAccent" in now
-assert "hero.addView(heroActions, heroActionsParams);" in now
-assert "heroActions.addView(edit, editParams);" in now
-assert "quickRowParams.topMargin" not in now
-assert "addView(seam, LayoutParams.MATCH_PARENT, dp(48))" in now
-assert "compactStyleRowFits(shortLabels, styles, active)" in now
+assert "hero.addView(heroActions, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);" in now
+assert "shortcutHeader.addView(edit, dp(48), dp(48));" in now
+assert "YumiorDashboardLayout.inlineHeader(dashboardWidthDp(), effectiveTextScale())" in now
+assert "YumiorStyle.seam(" not in now
+assert "new StyleMiniature(getContext(), StyleSpec.of(style))" in now
+assert "release.addView(progressRow, new LayoutParams(LayoutParams.MATCH_PARENT, dp(3)))" in now
+assert "button.setAccessibilityDelegate(new View.AccessibilityDelegate()" in now
+assert "info.setClassName(android.widget.Button.class.getName())" in now
 assert "widthDpForBounds(getWidth(), getResources().getDisplayMetrics().density" in now
 assert "renderedWidthDp = dashboardWidthDp();" in method(now, "void refresh()")
 assert "renderedWidthDp != dashboardWidthDp()) refresh();" in method(now, "@Override protected void onSizeChanged(")
 assert "widthRefreshPending" in method(now, "@Override protected void onSizeChanged(")
-assert "getString(compact ? shortLabels[i] : styleLabels[i])" in now
+assert "getString(columns > 1 ? shortLabels[i] : styleLabels[i])" in now
 assert "button.setContentDescription(getString(styleLabels[i])" in now
 assert 'simpleActionBar.setTitle(YumiLocale.getString(R.string.Settings));' in owner
 assert 'androidx.core.view.ViewCompat.setAccessibilityPaneTitle(fragmentView, getTitle());' in owner
@@ -101,25 +104,21 @@ assert "setAccessibilityHeading(brandTitle, true)" in now
 assert 'brandTitle.setContentDescription("Yumior · " + getString(R.string.YumiSettings))' in now
 assert "YumiTideAccentTheme" in now
 assert "YumiTideCheckShort" in now
-assert "hero.addView(brand, dp(28), dp(28));" in now
-assert 'text("Yumior", 24, false)' in now
-assert "YumiorStyle.drop(tokens.quickSurface)" not in now
-assert "tile.setBackground(" not in now
-assert "stacked ? getString(labels[action]) : compactLabel(action), 14" in now
-assert "effectiveTextScale()) || !compactQuickLabelsFit()" in now
-assert "quickLabelsFit(available, dp(6) + dp(2), widths)" in now
-assert "measure.measureText(compactLabel(slots[i]))" in now
-assert "new LayoutParams(dp(76), dp(30))" in now
-assert "dp(24), dp(24), Gravity.CENTER" in now
-assert "glyphRow.addView(dragHandle, handleBounds)" in now
-assert "handleBounds.leftMargin = dp(4)" in now
-assert "handleBounds.rightMargin = dp(4)" in now
-assert "tile.addView(label, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)" in now
-assert "text(stacked ? value(action) : compactValue(action), 12, false)" in now
+assert "identity.addView(brand, dp(28), dp(28));" in now
+assert 'text("Yumior", 23, true)' in now
+assert "YumiorStyle.drop(" not in now
+assert "final boolean wide = stacked || slot == 0;" in now
+assert "tile.setBackground(YumiorStyle.rounded(tokens.rowSurface, 12))" in now
+assert "wide ? getString(labels[action]) : compactLabel(action), 14" in now
+assert "stackShortcutsForWidth(dashboardWidthDp(), effectiveTextScale())" in now
+assert "addQuietHorizontal(tile, icon, copy, wide ? dragHandle : null)" in now
+assert "pair.addView(tile, 0, lp)" in now
+assert "text(wide ? value(action) : compactValue(action), 13, false)" in now
 assert 'tile.setContentDescription(getString(labels[action]) + ", " + value(action)' in now
-assert "new android.graphics.drawable.InsetDrawable(fill, 0, dp(4), 0, dp(4))" in now
-assert "button.setIncludeFontPadding(!compact);" in now
-assert "label.setIncludeFontPadding(stacked);" in now
+assert "YumiorTokens.ensure(tokens.ink, fill, 4.5)" in now
+assert "indicator.setImageResource(R.drawable.yumior_tide_selected)" in now
+assert "indicator.setVisibility(selected ? View.VISIBLE : View.INVISIBLE)" in now
+assert "label.setIncludeFontPadding(true);" in now
 compact_state = method(now, "private String compactValue(")
 for source in ("YumiConfig.isAiEnabled()", "YumiConfig.isLocalAi()", "UiStyleManager.getCurrent()",
                "YumiConfig.isEqualizerEnabled()", "R.string.YumiTideQuickBadgeStyles"):
@@ -130,7 +129,9 @@ for locale in ("values", "values-uk", "values-ru", "values-de"):
     for name in ("YumiTideQuickAI", "YumiTideQuickCloud", "YumiTideQuickEqualizer", "YumiTideQuickBadgeStyles", "YumiTideQuickBadges", "YumiTideQuickManage"):
         assert strings.count('name="' + name + '"') == 1, (locale, name)
 assert '+ ", " + fullStatus' in now
-assert "releaseFitsInline(available, measured, textScale)" in now
+assert "releaseCopy.setOrientation(VERTICAL)" in now
+assert "releaseStatusView.setMinLines(2)" in now
+assert "releaseCopy.setOrientation(" not in method(now, "private void bindReleaseStatus()")
 assert "ThemeRoles.resolve(owner.getResourceProvider()).accent" in now
 
 assert ".apply()" not in method(now, "private void addAppearance()")
@@ -203,7 +204,7 @@ if len(sys.argv) > 2:
         assert statement in binder and statement in old_binder, statement
     def drag_actions(source):
         start = source.index("            tile.setOnLongClickListener")
-        end = source.index("            LayoutParams lp = stacked", start)
+        end = source.index("            LayoutParams lp =", start)
         return "\n".join(line.strip() for line in source[start:end].splitlines()
                            if line.strip() and "target.setScale" not in line)
     assert drag_actions(before) == drag_actions(now), "surviving drag reorder actions"
@@ -232,9 +233,9 @@ if len(sys.argv) > 2:
 java = """public class Check {
   static class YumiorTokens {
     int surface,hero,ink,secondaryInk,heroInk,accent,onAccent,divider,
-        controlOutline,quickSurface,quickInk,heroAccent,quickAccent,seam;
+        controlOutline,quickSurface,quickInk,heroAccent,quickAccent,seam,rowSurface,releaseSurface,releaseInk,releaseAccent;
   }
-""" + method(now, "static int widthDpForBounds(") + "\n" + method(now, "static boolean compactStylesFit(") + "\n" + method(now, "static boolean quickLabelsFit(") + "\n" + method(now, "static boolean releaseFitsInline(") + "\n" + method(now, "static boolean samePalette(") + "\n" + method(now, "static int styleColumnsForWidth(") + "\n" + method(now, "static boolean stackShortcutsForWidth(") + """
+""" + method(now, "static int widthDpForBounds(") + "\n" + "\n" + "\n" + method(now, "static boolean samePalette(") + "\n" + method(now, "static int styleColumnsForWidth(") + "\n" + method(now, "static boolean stackShortcutsForWidth(") + """
   static class WidthBase {
     protected void onSizeChanged(int w,int h,int oldw,int oldh) {}
   }
@@ -287,36 +288,6 @@ java = """public class Check {
       } catch(IllegalAccessException ex) { throw new AssertionError(ex); }
     }
     checks+=3;
-    for(int w=160;w<=1200;w++){
-      for(float scale:new float[]{1f,1.1f,1.25f,1.3f,2f}) {
-        float[] widths={56*scale,30*scale,73*scale,39*scale};
-        boolean fits=compactStylesFit(w,52,16,widths);
-        if(fits) {
-          if(w/4<52) throw new AssertionError("compact target");
-          for(float v:widths) if(v+16>w/4) throw new AssertionError("compact overflow");
-        } else {
-          boolean all=w/4>=52;
-          for(float v:widths)all &= v+16<=w/4;
-          if(all)throw new AssertionError("unexpected compact fallback");
-        }
-        boolean release=releaseFitsInline(w,130*scale,scale);
-        if(release!=(scale<1.3f && 130*scale<=w))throw new AssertionError("release reflow");
-        checks+=2;
-      }
-    }
-    if(!quickLabelsFit(349,8,new float[]{74,40,91}))throw new AssertionError("localized full labels");
-    if(!quickLabelsFit(349,8,new float[]{108,10,0}))throw new AssertionError("exact safe tile boundary");
-    if(quickLabelsFit(349,8,new float[]{108.01f,40,51}) || quickLabelsFit(349,8,new float[]{18,40,Float.NaN})
-       || quickLabelsFit(349,8,new float[]{18,40,51,10}) || quickLabelsFit(8,8,new float[]{0,0,0}))
-       throw new AssertionError("uniform stacked fallback");
-    if(!quickLabelsFit(306,8,new float[]{94,40,51}) || quickLabelsFit(306,8,new float[]{94.01f,40,51}))
-       throw new AssertionError("narrow phone boundary");
-    checks+=7;
-    if(!compactStylesFit(361,52,16,new float[]{56,30,73,39}))throw new AssertionError("normal sample fits");
-    if(compactStylesFit(361,52,16,new float[]{56,30,121,39}))throw new AssertionError("long label fallback");
-    if(compactStylesFit(361,52,16,new float[]{56,30,Float.NaN,39}))throw new AssertionError("invalid width");
-    if(releaseFitsInline(200,Float.NaN,1f) || releaseFitsInline(200,100,1.5f))throw new AssertionError("invalid / large release");
-    checks+=4;
     if(widthDpForBounds(480,2f,800)!=240 || widthDpForBounds(0,2f,800)!=800
       || widthDpForBounds(1,Float.NaN,390)!=390 || widthDpForBounds(777,2f,390)!=388)
         throw new AssertionError("actual pane bounds preference");
@@ -326,11 +297,11 @@ java = """public class Check {
         int c=styleColumnsForWidth(w,scale);
         if(c!=1 && c!=2 && c!=4) throw new AssertionError("orphan style cells");
         if(scale>=1.3f && c!=1) throw new AssertionError("large font");
-        if(c>1 && (w-32) / c < 135*Math.max(1f,scale)) throw new AssertionError("narrow label");
+        if(c>1 && (w-32) / c < 156*Math.max(1f,scale)) throw new AssertionError("narrow label");
         if(c==4 && w<600) throw new AssertionError("4 styles on phone");
         boolean stack=stackShortcutsForWidth(w,scale);
-        if((w<350||scale>=1.3f)&&!stack) throw new AssertionError("shortcut fallback");
-        if(!stack && (w-32-12)/3 < 48) throw new AssertionError("touch width");
+        if((w<368||scale>=1.3f)&&!stack) throw new AssertionError("shortcut fallback");
+        if(!stack && (w-32-6)/2 < 48) throw new AssertionError("touch width");
         checks+=6;
       }
     }

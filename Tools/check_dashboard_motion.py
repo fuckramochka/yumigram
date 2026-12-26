@@ -9,7 +9,7 @@ def method(sig):
     while n:
         n+=(s[i]=='{')-(s[i]=='}');i+=1
     return s[a:i]
-body='\n'.join(method(x) for x in ('static boolean releaseFitsInline(', 'private void bindReleaseStatus()', 'private void bindNowPlaying()'))
+body='\n'.join(method(x) for x in ('private void bindReleaseStatus()', 'private void bindNowPlaying()'))
 body=body.replace('org.telegram.messenger.yumigram.util.YumiLocale','YumiLocale').replace('org.telegram.messenger.audioinfo.AudioInfo','AudioInfo')
 names=sorted(set(re.findall(r'R.string.(\w+)',body)))
 defs='static class R {static class string {'+''.join(f'static final int {n}={i};' for i,n in enumerate(names))+'}}'
@@ -66,7 +66,7 @@ class Motion {
  static void ck(boolean x,String s){if(!x)throw new AssertionError(s);}
  void run(){
  releaseNameView.txt="v1.0.38";
- width=393;bindReleaseStatus();ck(releaseCopy.orientation==HORIZONTAL,"normal 393dp idle release fits single line");
+ width=393;bindReleaseStatus();ck(releaseCopy.orientation==VERTICAL,"normal 393dp release reserves stacked status");
  // A measured weighted slot is narrower than the fallback screen estimate.
  // Exercise the real binder and real layout helper, including no-op rebind.
  releasePanel.width=100;releasePanel.paddingLeft=4;releasePanel.paddingRight=6;
@@ -75,7 +75,7 @@ class Motion {
  int widthWrites=releaseProgressView.layoutWrites;bindReleaseStatus();
  ck(releaseProgressView.layoutWrites==widthWrites,"unchanged measured width not rewritten");
  releasePanel.width=0;releasePanel.paddingLeft=releasePanel.paddingRight=0;
- bindReleaseStatus();ck(releaseCopy.orientation==HORIZONTAL&&releaseProgressView.params.width==120,"fallback width recovers");
+ bindReleaseStatus();ck(releaseCopy.orientation==VERTICAL&&releaseProgressView.params.width==120,"fallback width recovers without changing status geometry");
  scale=1.5f;bindReleaseStatus();ck(releaseCopy.orientation==VERTICAL,"large font idle release stacks");
  scale=1;width=400;
  var d=YumiUpdateManager.d;d.active=true;d.total=1000000;
@@ -83,6 +83,7 @@ class Motion {
  for(int p=0;p<=100;p++){d.bytes=p*10000;bindReleaseStatus();ck(releaseCopy.orientation==orientation,"known progress reflow");ck(releaseProgressView.progress==p,"known progress");}
  ck(releaseCopy.changes==orientations,"no orientation writes");
  ck(releaseStatusView.txt.endsWith("100%"),"compact percent");ck(releasePanel.desc.contains("1000000 B"),"full bytes a11y");
+ ck(releaseCopy.changes==0,"no status reorientation from idle into active transfer");
  int desc=releasePanel.changes;bindReleaseStatus();ck(desc==releasePanel.changes,"redundant release description");
  width=320;bindReleaseStatus();ck(releaseCopy.orientation==VERTICAL&&releaseStatusView.txt.contains("1000000 B"),"narrow");
  width=400;scale=1.5f;bindReleaseStatus();ck(releaseCopy.orientation==VERTICAL&&releaseStatusView.txt.contains("1000000 B"),"large");

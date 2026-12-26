@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T5 scoped solid header + clip/inset contract; host and API signature tests, not Android rendering."""
+"""Scoped solid header and hub physical viewport; host and API signature tests, not Android rendering."""
 import argparse
 import re
 from pathlib import Path
@@ -36,7 +36,21 @@ header=(pkg/"YumiorHeaderContinuity.java").read_text()
 assert "list.setClipToPadding(true);" in header
 assert "header.setExtraHeight(0);" in header
 assert "header.setButtonsGlassColorProvider(solid);" in header
-assert "setPadding(" not in header and "setViewLayoutMargins" not in header
+# Only the separate hub viewport method may move the list's top margin or
+# reset top padding. The shared install route remains geometry-neutral.
+install=header[header.index("public static void install("):header.index("public static void applyHubTopViewport(")]
+assert "setPadding(" not in install and "setViewLayoutMargins" not in header
+assert "margins.topMargin = top;" in header
+assert "list.setPadding(list.getPaddingLeft(), 0, list.getPaddingRight(), list.getPaddingBottom());" in header
+assert "header.getBackground() instanceof SolidHeader" in header
+assert "header.getOccupyStatusBar()" in header and "header.getExtraHeight()" in header
+activity=(src/"org/telegram/ui/YumiSettingsActivity.java").read_text()
+assert activity.count("YumiorHeaderContinuity.applyHubTopViewport(")==3
+assert re.search(r"install\(simpleActionBar, listView, getResourceProvider\(\)\);\s*applyDockBottomInset\(mSystemInsets.bottom\);\s*YumiorHeaderContinuity.applyHubTopViewport\(simpleActionBar, listView, mSystemInsets.top\);",activity)
+insets=activity[activity.index("public void onInsets("):activity.index("private void applyDockBottomInset(")]
+assert insets.index("super.onInsets(")<insets.index("applyDockBottomInset(bottom)")<insets.index("YumiorHeaderContinuity.applyHubTopViewport(")
+for name in ("YumiSettingsPage","YumiDiagnosticsActivity","YumiMusicFavoritesActivity"):
+    assert "applyHubTopViewport(" not in (src/f"org/telegram/ui/{name}.java").read_text(),name
 assert not any(x in header for x in ("setTitle(", "setActionBarMenuOnItemClick(", "setBackButtonDrawable(", "setBackButtonImage("))
 with tempfile.TemporaryDirectory() as d:
     d=Path(d)
@@ -55,10 +69,12 @@ public interface BlurredBackgroundColorProvider {int getShadowColor();int getBac
 import android.graphics.drawable.Drawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 public class SimpleActionBar {
- public Drawable background;public boolean search,action,back;public float s,a;public int extra=6,updates;public BlurredBackgroundColorProvider buttons;
+ public Drawable background;public boolean search,action,back;public float s,a;public int extra=6,updates;public boolean occupiesStatus=true;public BlurredBackgroundColorProvider buttons;
  public Drawable getBackground(){return background;}
  public void setBackground(Drawable d){background=d;}
  public void setExtraHeight(int h){extra=h;}
+ public int getExtraHeight(){return extra;}
+ public boolean getOccupyStatusBar(){return occupiesStatus;}
  public void setButtonsGlassColorProvider(BlurredBackgroundColorProvider p){buttons=p;}
  public void updateButtonsGlassColors(){updates++;}
 }''')
@@ -67,8 +83,23 @@ import android.graphics.*;import android.graphics.drawable.Drawable;
 public class GlassFadeBlurredDrawable extends Drawable {
  public void draw(Canvas c){} public void setAlpha(int a){} public void setColorFilter(ColorFilter f){} public int getOpacity(){return -3;}
 }''')
+    util=put("org/telegram/messenger/AndroidUtilities.java", "package org.telegram.messenger; public class AndroidUtilities {public static int statusBarHeight=24;}")
+    action=put("org/telegram/ui/ActionBar/ActionBar.java", "package org.telegram.ui.ActionBar; public class ActionBar {public static int rowHeight=56; public static int getCurrentActionBarHeight(){return rowHeight;}}")
     android=[
-    put("android/view/ViewGroup.java","package android.view;public class ViewGroup {public boolean clip;public final int pT=88,pB=28;public void setClipToPadding(boolean c){clip=c;} }"),
+    put("android/view/ViewGroup.java","""package android.view;public class ViewGroup {
+      public static class LayoutParams {}
+      public static class MarginLayoutParams extends LayoutParams {
+       public int leftMargin=3,topMargin=-8,rightMargin=4,bottomMargin=-20;
+      }
+      public boolean clip;public int pL=5,pT=88,pR=7,pB=28,requests;
+      public LayoutParams margins=new MarginLayoutParams();
+      public LayoutParams getLayoutParams(){return margins;}
+      public void requestLayout(){requests++;}
+      public int getPaddingLeft(){return pL;}public int getPaddingTop(){return pT;}
+      public int getPaddingRight(){return pR;}public int getPaddingBottom(){return pB;}
+      public void setPadding(int l,int t,int r,int b){pL=l;pT=t;pR=r;pB=b;}
+      public void setClipToPadding(boolean c){clip=c;}
+      }"""),
     put("android/graphics/Canvas.java","package android.graphics;public class Canvas {}"),
     put("android/graphics/ColorFilter.java","package android.graphics;public class ColorFilter {}"),
     put("android/graphics/drawable/Drawable.java",'''package android.graphics.drawable; import android.graphics.*;
@@ -108,6 +139,42 @@ public static void main(String[] args) {
  // Unrelated/custom background is not overridden, nor is its clipping policy.
  SimpleActionBar other=new SimpleActionBar();ColorDrawable custom=new ColorDrawable();other.setBackground(custom);ViewGroup otherList=new ViewGroup();
  YumiorHeaderContinuity.install(other,otherList,p);ok(other.getBackground()==custom&&!otherList.clip&&other.extra==6);
+ // Main hub now has physical margins and no native top overscan/padding
+ // under its opaque toolbar, preserving every other reserve.
+ ViewGroup.MarginLayoutParams margins=(ViewGroup.MarginLayoutParams) list.margins;
+ YumiorHeaderContinuity.applyHubTopViewport(bar,list,24);
+ ok(margins.topMargin==80&&list.pT==0&&list.pL==5&&list.pR==7&&list.pB==28);
+ ok(margins.leftMargin==3&&margins.rightMargin==4&&margins.bottomMargin==-20&&list.clip);
+ int requests=list.requests;
+ YumiorHeaderContinuity.applyHubTopViewport(bar,list,24);ok(list.requests==requests);
+ // BaseFragment re-installs glass overscan on inset callback; recompute once.
+ margins.topMargin=-12;list.pT=96;list.pB=116;
+ YumiorHeaderContinuity.applyHubTopViewport(bar,list,28);
+ ok(margins.topMargin==84&&list.pT==0&&list.pB==116);
+ // A modal/layer in portrait or landscape can have no occupied status bar.
+ bar.occupiesStatus=false;ActionBar.rowHeight=48;
+ YumiorHeaderContinuity.applyHubTopViewport(bar,list,0);ok(margins.topMargin==48&&list.pT==0);
+ // Tablet row, stable real inset larger than Android's statusBarHeight.
+ bar.occupiesStatus=true;ActionBar.rowHeight=58;
+ YumiorHeaderContinuity.applyHubTopViewport(bar,list,36);ok(margins.topMargin==94&&list.pT==0);
+ // Custom header and non-margin LP must be left alone.
+ YumiorHeaderContinuity.applyHubTopViewport(other,otherList,24);
+ ok(((ViewGroup.MarginLayoutParams)otherList.margins).topMargin==-8&&otherList.pT==88&&!otherList.clip);
+ ViewGroup notMargin=new ViewGroup();notMargin.margins=new ViewGroup.LayoutParams();
+ YumiorHeaderContinuity.applyHubTopViewport(bar,notMargin,24);ok(notMargin.pT==88&&!notMargin.clip);
+ ok(YumiorHeaderContinuity.hubTopMargin(Integer.MAX_VALUE,Integer.MAX_VALUE,true,56,0)==Integer.MAX_VALUE);
+ ok(YumiorHeaderContinuity.hubTopMargin(-1,-1,false,-1,-1)==0);
+ // In normal geometry this is exactly the old native first-row origin
+ // (negative margin + top reserve), not a second inset. Compare many
+ // synthetic portrait/landscape/cutout/layer/density combinations.
+ for(boolean occupy:new boolean[]{false,true})for(int row:new int[]{48,56,58})
+ for(int i=0;i<=128;i++)for(int st:new int[]{0,16,24,32,52}){
+   int safe=occupy?Math.max(i,st):i;
+   int overscan=Math.max(8,48-safe);
+   int oldOrigin=-overscan+safe+row+overscan;
+   int fixed=YumiorHeaderContinuity.hubTopMargin(i,st,occupy,row,0);
+   ok(fixed==oldOrigin&&fixed>=row+(occupy?st:0));
+ }
  Random rng=new Random(991);for(int i=0;i<2000;i++){
    int c=rng.nextInt()|0xff000000,nativeBg=rng.nextInt()|0xff000000,pr=rng.nextInt(),se=rng.nextInt(),st=rng.nextInt()|0xff000000;
    int result=YumiorHeaderContinuity.chooseHeader(c,nativeBg,st,pr,se);
@@ -117,10 +184,10 @@ public static void main(String[] args) {
    else if(YumiorHeaderContinuity.compatibleHeader(nativeBg,pr,se,st))ok(result==nativeBg);
    else ok(result==st);
  }
- System.out.println("PASS "+n+" header assertions: opaque/clip/height, native state, theme & status, custom scope");
+ System.out.println("PASS "+n+" header assertions: physical viewport, inset continuity, native state, theme & status, custom scope");
 }}
 ''')
-    common=[theme,provider,bar,fade,str(roles),str(pkg/"YumiorTokens.java"),str(pkg/"YumiorHeaderContinuity.java")]
+    common=[theme,provider,bar,fade,util,action,str(roles),str(pkg/"YumiorTokens.java"),str(pkg/"YumiorHeaderContinuity.java")]
     out=d/"out";out.mkdir()
     subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-d",str(out),*common,*android,test],check=True)
     subprocess.run(["java","-cp",str(out),"org.telegram.ui.Components.yumior.Test"],check=True)

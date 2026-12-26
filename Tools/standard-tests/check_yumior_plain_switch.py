@@ -28,6 +28,10 @@ assert re.search(r'holder.itemView instanceof TextCheckCell check\)\s*\{\s*check
 plain=block(source,'private void drawTidePlainSwitch(')
 assert 'getMeasuredWidth(), AndroidUtilities.dpf2(36)' in plain and 'getMeasuredHeight(), AndroidUtilities.dpf2(20)' in plain
 assert 'LocaleController.isRTL' in plain and 'rippleDrawable.draw(canvas)' in plain
+assert 'canvas.drawRoundRect(rectF, handleCorner, handleCorner, paint)' in plain
+assert 'canvas.drawCircle(tx, ty' not in plain
+assert 'tideCheckProgress(p)' in plain and 'tideCheckColor(track, thumb)' in plain
+assert 'Theme.key_windowBackgroundGray' in plain
 assert 'setChecked(' not in plain and 'startAnimation(' not in plain and 'invalidate(' not in plain
 assert 'if (usesTidePlainRenderer()) {\n            drawTidePlainSwitch(canvas);\n            return;' in source
 assert 'info.setClassName("android.widget.Switch");' in source and 'info.setChecked(isChecked);' in source
@@ -47,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp:
     theme_keys=sorted(set(re.findall(r'Theme\.(key_\w+)',source+header)))
     theme=put('org/telegram/ui/ActionBar/Theme.java','package org.telegram.ui.ActionBar; public class Theme {public interface ResourcesProvider {} public interface Colorable{void updateColors();} public static int getColor(int key,ResourcesProvider provider){return 0;}'+''.join('public static final int '+key+'='+str(i+1)+';' for i,key in enumerate(theme_keys))+'}')
     roles=put('org/telegram/messenger/yumigram/style/ThemeRoles.java','package org.telegram.messenger.yumigram.style; public class ThemeRoles { public int background,surface,primaryText,secondaryText,accent,outline,error;public static ThemeRoles resolve(org.telegram.ui.ActionBar.Theme.ResourcesProvider p){return null;} }')
-    methods='\n'.join(block(source,sig) for sig in ('static boolean tidePlainColors(','static float tideThumbRadius(','static float tideThumbCenter(','static int tideThumbColor('))
+    methods='\n'.join(block(source,sig) for sig in ('static boolean tidePlainColors(','static float tideThumbRadius(','static float tideThumbCenter(','static int tideThumbColor(','static float tideTrackCorner(','static float tideHandleCorner(','static float tideCheckProgress(','static int tideCheckColor('))
     tests=put('Test.java','''import org.telegram.ui.Components.yumior.YumiorTokens; import org.telegram.ui.ActionBar.Theme; import java.util.Random;
 public class Test {'''+methods+'''
 public static void main(String[] args){Random rng=new Random(971); int checks=0;
@@ -60,10 +64,15 @@ public static void main(String[] args){Random rng=new Random(971); int checks=0;
   float p=rng.nextFloat(),r=tideThumbRadius(w,h,inset),left=tideThumbCenter(w,h,inset,p,false),right=tideThumbCenter(w,h,inset,p,true);
   if(r<0||2*r>h+.01||left-r<-.01||left+r>w+.01||right-r<-.01||right+r>w+.01||Math.abs(left+right-w)>.01)throw new AssertionError("native bounds/RTL");
   int off=rng.nextInt()|0xff000000,on=rng.nextInt()|0xff000000,track=YumiorTokens.mix(off,on,p),color=tideThumbColor(rng.nextInt()|0xff000000,rng.nextInt()|0xff000000,track,p);
-  if(YumiorTokens.contrast(color,track)<3)throw new AssertionError("thumb intermediate contrast");checks+=2;
+  if(YumiorTokens.contrast(color,track)<3)throw new AssertionError("thumb intermediate contrast");
+  if(tideTrackCorner(w,h)<0||tideTrackCorner(w,h)>Math.min(w,h)*.5f||tideHandleCorner(r)<0||tideHandleCorner(r)>r)throw new AssertionError("soft square radii");
+  if(YumiorTokens.contrast(tideCheckColor(track,color),color)<4.5)throw new AssertionError("visible on check contrast");
+  if(tideCheckProgress(p)<0||tideCheckProgress(p)>1)throw new AssertionError("on check alpha");
+  checks+=5;
  }
  if(tideThumbRadius(36,20,3)!=7||tideThumbCenter(36,20,3,0,false)!=10||tideThumbCenter(36,20,3,1,false)!=26)throw new AssertionError("36×20 geometry");
- System.out.println("PASS plain switch source geometry/RTL and intermediate contrast cases (native stock drawing unchanged)");}
+ if(tideCheckProgress(0f)!=0f||tideCheckProgress(.45f)!=0f||tideCheckProgress(1f)!=1f||tideCheckProgress(Float.NaN)!=0f)throw new AssertionError("only actual on approach gets checkmark");
+ System.out.println("PASS "+checks+" Yumior outline/handle geometry, RTL and intermediate contrast assertions (native stock drawing unchanged)");}
 }''')
     javac=['java','-m','jdk.compiler/com.sun.tools.javac.Main']
     out=d/'out';out.mkdir()

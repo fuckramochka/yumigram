@@ -3,21 +3,27 @@ package org.telegram.ui.Components.yumior;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 
-/** Continuous settings sheet with a quiet inset hairline at the end of a native row run.
- * Native middle-row dividers and click/selection behavior stay with the cells.
+/** One connected, solid-toned section surface, only for the opted-in settings hub.
+ * Interior rows meet without seams; only a section's exposed corners are rounded.
+ * The native list still owns the full-row selector, click and focus semantics.
  */
 public final class YumiorGroupSurface extends Drawable implements Theme.Colorable {
     private final Theme.ResourcesProvider provider;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+    private final RectF shape = new RectF();
+    private final float[] radii = new float[8];
     private boolean first, last;
-    private int color, hairline, alpha = 255;
+    private int color, alpha = 255;
     private YumiorGroupSurface(Theme.ResourcesProvider provider) {
         this.provider = provider;
         updateColors();
@@ -38,28 +44,44 @@ public final class YumiorGroupSurface extends Drawable implements Theme.Colorabl
         if (this.first == first && this.last == last) return;
         this.first = first;
         this.last = last;
+        rebuildPath(getBounds());
         invalidateSelf();
     }
+    @Override protected void onBoundsChange(Rect bounds) {
+        super.onBoundsChange(bounds);
+        rebuildPath(bounds);
+    }
+    private void rebuildPath(Rect b) {
+        float inset = YumiorRowLayout.groupInset(b.width(), AndroidUtilities.dp(12));
+        shape.set(b.left + inset, b.top, b.right - inset, b.bottom);
+        float radius = YumiorRowLayout.groupRadius(shape.width(), shape.height(), AndroidUtilities.dp(16));
+        // Only exposed corners: middle rows meet on exact shared edges.
+        for (int i = 0; i < radii.length; i++) radii[i] = (i < 4 ? first : last) ? radius : 0f;
+        path.reset();
+        if (!shape.isEmpty()) path.addRoundRect(shape, radii, Path.Direction.CW);
+    }
     @Override public void updateColors() {
-        final int next = Theme.getColor(Theme.key_windowBackgroundGray, provider);
-        final int nextHairline = provider instanceof YumiorControls
-                ? ((YumiorControls) provider).getTokens().divider : Theme.getColor(Theme.key_graySectionText, provider);
-        if (color == next && hairline == nextHairline) return;
+        final int next = provider instanceof YumiorControls
+                ? ((YumiorControls) provider).getTokens().rowSurface : Theme.getColor(Theme.key_windowBackgroundGray, provider);
+        if (color == next) return;
         color = next;
-        hairline = nextHairline;
         invalidateSelf();
     }
     @Override public void draw(Canvas canvas) {
-        final Rect b = getBounds();
         paint.setColor(color);
         paint.setAlpha(alpha);
-        canvas.drawRect(b, paint);
-        if (last && b.height() > 0) {
-            final float inset = Math.min(AndroidUtilities.dp(18), b.width() / 4f);
-            paint.setColor(hairline);
-            paint.setAlpha(alpha);
-            canvas.drawRect(b.left + inset, b.bottom - 1, b.right - inset, b.bottom, paint);
-        }
+        canvas.drawPath(path, paint);
+    }
+    /** Clip only selector painting, never the row's native touch bounds.
+     * Called with a saved canvas in the RecyclerListView selector's own coordinates.
+     */
+    public void clipSelector(Canvas canvas, Rect selectorBounds) {
+        final Rect local = getBounds();
+        final float dx = selectorBounds.left - local.left;
+        final float dy = selectorBounds.top - local.top;
+        canvas.translate(dx, dy);
+        canvas.clipPath(path);
+        canvas.translate(-dx, -dy);
     }
     @Override public void setAlpha(int value) {
         if (alpha != value) { alpha = value; invalidateSelf(); }

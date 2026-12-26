@@ -2747,6 +2747,14 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             clipChild(canvas, selectorView);
             selectorDrawable.draw(canvas);
             canvas.restore();
+        } else if (selectorView != null && selectorView.getBackground()
+                instanceof org.telegram.ui.Components.yumior.YumiorGroupSurface yumiorSurface) {
+            // This drawable is attached only to explicit Yumior groups. Keep the
+            // native selector animation/hit area but contain its ink inside the panel.
+            canvas.save();
+            yumiorSurface.clipSelector(canvas, selectorDrawable.getBounds());
+            selectorDrawable.draw(canvas);
+            canvas.restore();
         } else {
             selectorDrawable.draw(canvas);
         }
