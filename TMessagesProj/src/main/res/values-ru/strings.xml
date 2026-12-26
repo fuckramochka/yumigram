@@ -831,6 +831,11 @@
     <string name="YumiLogCrashTrace">Место сбоя (текст исключения и личные данные не сохраняются)</string>
     <string name="YumiLogOsExitTitle">История завершения процесса Android</string>
     <string name="YumiLogOsExitPolicy">Отдельная история Android только для чтения; без текста трассировок и личных данных.</string>
+    <string name="YumiLogOsMetricUnavailable">Нет данных</string>
+    <string name="YumiLogOsLastSample">Последний замер памяти ОС: PSS %1$s · RSS %2$s</string>
+    <string name="YumiLogOsImportance">Важность процесса в Android: %1$s</string>
+    <string name="YumiLogOsExitCode">Код завершения: %1$s</string>
+    <string name="YumiLogOsSignalNumber">Номер сигнала ОС: %1$s</string>
     <string name="YumiLogOsExitUnsupported">Требуется Android 11 или новее.</string>
     <string name="YumiLogOsExitUnavailable">История завершений Android недоступна.</string>
     <string name="YumiLogOsJavaCrash">Сбой Java</string>

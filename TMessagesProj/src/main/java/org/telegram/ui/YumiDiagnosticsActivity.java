@@ -233,7 +233,8 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
                 case SYSTEM_EXIT -> R.string.YumiLogOsSystemExit;
                 default -> R.string.YumiLogOsOtherExit;
             };
-            String line = format.format(new Date(exit.time)) + " · " + getString(label) + " (" + exit.reason + ")";
+            String line = format.format(new Date(exit.time)) + " · " + getString(label) + " (" + exit.reason + ")"
+                    + "\n" + exitScalarDetails(exit);
             if (!line.toLowerCase(Locale.ROOT).contains(query)) continue;
             items.add(UItem.asShadow(line));
             report.append("\n").append(line);
@@ -244,6 +245,26 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             items.add(UItem.asShadow(none));
             report.append("\n").append(none);
         }
+    }
+
+    private String exitScalarDetails(YumiProcessExitHistory.Exit exit) {
+        String missing = getString(R.string.YumiLogOsMetricUnavailable);
+        String memory = org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiLogOsLastSample",
+                R.string.YumiLogOsLastSample,
+                exit.pssKiB >= 0 ? AndroidUtilities.formatFileSize(exit.pssKiB * 1024L) : missing,
+                exit.rssKiB >= 0 ? AndroidUtilities.formatFileSize(exit.rssKiB * 1024L) : missing);
+        String importance = org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiLogOsImportance",
+                R.string.YumiLogOsImportance, exit.importance >= 0 ? Integer.toString(exit.importance) : missing);
+        String result = memory + "\n" + importance;
+        String status = exit.status >= 0 ? Integer.toString(exit.status) : missing;
+        if (exit.statusKind == YumiProcessExitHistory.StatusKind.EXIT_CODE) {
+            result += " · " + org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiLogOsExitCode",
+                    R.string.YumiLogOsExitCode, status);
+        } else if (exit.statusKind == YumiProcessExitHistory.StatusKind.SIGNAL) {
+            result += " · " + org.telegram.messenger.yumigram.util.YumiLocale.formatString("YumiLogOsSignalNumber",
+                    R.string.YumiLogOsSignalNumber, status);
+        }
+        return result;
     }
 
     private void loadExitHistory() {

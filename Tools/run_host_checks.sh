@@ -71,6 +71,11 @@ python3 Tools/standard-tests/check_yumi_global_background_settings.py
 python3 Tools/standard-tests/check_push_delivery_completion.py
 python3 Tools/standard-tests/check_fcm_deleted_messages_recovery.py
 python3 Tools/standard-tests/check_keep_alive_admission.py
+# T21 native graphics ownership and memory-pressure checks.
+python3 Tools/profile-tests/check_profile_gallery_blur_ownership.py
+python3 Tools/standard-tests/check_profile_gift_shader_lifecycle.py
+python3 Tools/standard-tests/check_preview_close_references.py .
+python3 Tools/standard-tests/check_wallpaper_memory_trim.py
 python3 Tools/standard-tests/check_yumior_registry_routes.py .
 python3 Tools/check_dashboard_quiet_visual.py
 python3 Tools/check_dashboard_hub_clarity.py

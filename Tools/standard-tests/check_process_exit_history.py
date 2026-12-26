@@ -19,15 +19,20 @@ assert "screen.exitRequest != request || !YumiDiagnostics.enabled()" in ui
 assert "exitRequest++;" in ui[ui.index("public void onPause()"):]
 assert "appendExitHistory(items, report, format, cutoff);" in ui
 assert "exit.time < cutoff || errors && !exit.isError()" in ui
-assert "getTraceInputStream(" not in src.read_text()
-assert "getDescription(" not in src.read_text()
+for forbidden in ("getTraceInputStream(", "getDescription(", "getProcessStateSummary(", "getPid(",
+                  "getRealUid(", "getDefiningUid(", "getPackageUid(", "getUserHandle(", "toString(", "writeToParcel("):
+    assert forbidden not in src.read_text(), forbidden
 keys = set(__import__("re").findall(r"R\.string\.(YumiLogOs\w+)", ui))
-assert len(keys) == 12
+assert len(keys) == 17
 for lang in ("", "-uk", "-ru", "-de"):
     labels = ET.parse(root / f"TMessagesProj/src/main/res/values{lang}/strings.xml").getroot()
     for key in keys:
         entries = [e for e in labels if e.attrib.get("name") == key]
         assert len(entries) == 1 and entries[0].text, (lang, key)
+        if key in ("YumiLogOsLastSample", "YumiLogOsImportance", "YumiLogOsExitCode", "YumiLogOsSignalNumber"):
+            assert "%1$s" in entries[0].text, (lang,key)
+        if key == "YumiLogOsLastSample":
+            assert "%2$s" in entries[0].text and "PSS" in entries[0].text and "RSS" in entries[0].text, (lang,key)
 
 sources = {
     "android/os/Build.java": """package android.os;
@@ -42,6 +47,11 @@ public class Context {
     "android/app/ActivityManager.java": """package android.app; import java.util.*;
 public class ActivityManager {
  public int calls; public boolean fail; public List<ApplicationExitInfo> history;
+ public static class RunningAppProcessInfo {
+  public static final int IMPORTANCE_FOREGROUND=100,IMPORTANCE_FOREGROUND_SERVICE=125,
+   IMPORTANCE_VISIBLE=200,IMPORTANCE_PERCEPTIBLE=230,IMPORTANCE_SERVICE=300,IMPORTANCE_TOP_SLEEPING=325,
+   IMPORTANCE_CANT_SAVE_STATE=350,IMPORTANCE_CACHED=400,IMPORTANCE_EMPTY=500,IMPORTANCE_GONE=1000;
+ }
  public List<ApplicationExitInfo> getHistoricalProcessExitReasons(String pkg,int pid,int limit){
   if (!pkg.equals("me.yumi") || pid!=0 || limit!=32) throw new AssertionError();
   calls++; if(fail) throw new SecurityException(); return history;
@@ -54,8 +64,14 @@ public class ApplicationExitInfo {
  REASON_USER_REQUESTED=10,REASON_USER_STOPPED=11,REASON_PACKAGE_UPDATED=16,
  REASON_PACKAGE_STATE_CHANGE=15,REASON_PERMISSION_CHANGE=8;
  private final long t; private final int r; private final String p;
+ public long pss,rss;public int importance,status,scalarReads,statusReads;public boolean badPss,badRss,badImportance,badStatus;
  public ApplicationExitInfo(String p,long t,int r){this.p=p;this.t=t;this.r=r;}
+ public ApplicationExitInfo metrics(long pss,long rss,int importance,int status){this.pss=pss;this.rss=rss;this.importance=importance;this.status=status;return this;}
  public String getProcessName(){return p;} public long getTimestamp(){return t;} public int getReason(){return r;}
+ public long getPss(){scalarReads++;if(badPss)throw new SecurityException();return pss;}
+ public long getRss(){scalarReads++;if(badRss)throw new NoSuchMethodError();return rss;}
+ public int getImportance(){scalarReads++;if(badImportance)throw new IllegalStateException();return importance;}
+ public int getStatus(){statusReads++;if(badStatus)throw new SecurityException();return status;}
 }""",
     "Test.java": """import android.app.*; import android.content.Context; import android.os.Build;
 import java.util.*;
@@ -95,6 +111,38 @@ public class Test {
   for(int i=0;i<80;i++)am.history.add(new ApplicationExitInfo("me.yumi",now-i,4));
   r=read(c,now);check(r.exits.size()==32);check(r.exits.get(0).time==now);
   for(int i=1;i<r.exits.size();i++)check(r.exits.get(i-1).time>=r.exits.get(i).time);
+  // Real application-exit scalar getter handling. No device/history reads here.
+  ApplicationExitInfo crash=new ApplicationExitInfo("me.yumi",now,5).metrics(12345,67890,100,11);
+  ApplicationExitInfo low=new ApplicationExitInfo("me.yumi",now-1,3).metrics(0,-7,400,9);
+  ApplicationExitInfo signal=new ApplicationExitInfo("me.yumi",now-2,2).metrics(88,Long.MAX_VALUE,125,11);
+  ApplicationExitInfo self=new ApplicationExitInfo("me.yumi",now-3,1).metrics(1,2,300,0);
+  ApplicationExitInfo bad=new ApplicationExitInfo("me.yumi",now-4,2).metrics(1,2,300,11);
+  bad.badPss=bad.badImportance=bad.badStatus=true;
+  ApplicationExitInfo badRss=new ApplicationExitInfo("me.yumi",now-5,4).metrics(7,2,777,11);badRss.badRss=true;
+  ApplicationExitInfo tooLargeSignal=new ApplicationExitInfo("me.yumi",now-6,2).metrics(1,2,5,65);
+  ApplicationExitInfo badExit=new ApplicationExitInfo("me.yumi",now-7,1).metrics(1,2,300,256);
+  ApplicationExitInfo unknownSignal=new ApplicationExitInfo("me.yumi",now-8,2).metrics(1,2,300,0);
+  ApplicationExitInfo otherProcess=new ApplicationExitInfo("other.app",now-9,5).metrics(1,2,100,11);
+  ApplicationExitInfo old=new ApplicationExitInfo("me.yumi",now-week-1,5).metrics(1,2,100,11);
+  ApplicationExitInfo future=new ApplicationExitInfo("me.yumi",now+1,5).metrics(1,2,100,11);
+  am.history=Arrays.asList(crash,low,signal,self,bad,badRss,tooLargeSignal,badExit,unknownSignal,otherProcess,old,future);
+  for(int sdk:new int[]{30,36}){
+   Build.VERSION.SDK_INT=sdk;Result metrics=read(c,now);check(metrics.state==State.AVAILABLE);check(metrics.exits.size()==9);
+   Exit e=metrics.exits.get(0);check(e.kind==Kind.NATIVE_CRASH&&e.pssKiB==12345&&e.rssKiB==67890&&e.importance==100);
+   check(e.statusKind==StatusKind.NONE&&e.status==-1&&crash.statusReads==0);
+   e=metrics.exits.get(1);check(e.kind==Kind.LOW_MEMORY&&e.pssKiB==-1&&e.rssKiB==-1&&e.importance==400);
+   check(e.statusKind==StatusKind.NONE&&e.status==-1&&low.statusReads==0);
+   e=metrics.exits.get(2);check(e.kind==Kind.SIGNALED&&e.pssKiB==88&&e.rssKiB==-1&&e.importance==125);
+   check(e.statusKind==StatusKind.SIGNAL&&e.status==11);
+   e=metrics.exits.get(3);check(e.kind==Kind.SYSTEM_EXIT&&e.pssKiB==1&&e.rssKiB==2&&e.importance==300);
+   check(e.statusKind==StatusKind.EXIT_CODE&&e.status==0);
+   e=metrics.exits.get(4);check(e.pssKiB==-1&&e.rssKiB==2&&e.importance==-1&&e.statusKind==StatusKind.SIGNAL&&e.status==-1);
+   e=metrics.exits.get(5);check(e.pssKiB==7&&e.rssKiB==-1&&e.importance==-1&&e.statusKind==StatusKind.NONE&&e.status==-1&&badRss.statusReads==0);
+   e=metrics.exits.get(6);check(e.statusKind==StatusKind.SIGNAL&&e.status==-1&&e.importance==-1);
+   e=metrics.exits.get(7);check(e.statusKind==StatusKind.EXIT_CODE&&e.status==-1);
+   e=metrics.exits.get(8);check(e.statusKind==StatusKind.SIGNAL&&e.status==-1);
+   check(otherProcess.scalarReads==0&&otherProcess.statusReads==0&&old.scalarReads==0&&future.scalarReads==0);
+  }
   System.out.println("process exit history: "+n+" assertions passed");
  }
 }"""
@@ -106,4 +154,11 @@ with tempfile.TemporaryDirectory() as tmp:
     javac=os.environ.get("JAVAC","javac")
     subprocess.run([javac,"-d",str(tmp),str(src),*(str(tmp/p) for p in sources)],check=True)
     subprocess.run(["java","-cp",str(tmp),"Test"],check=True)
-print("UI opt-in, worker, lifecycle, privacy and 48 localized labels checked")
+print("UI opt-in, worker, lifecycle, privacy and 68 localized labels checked")
+# Compile the actual reader against the available real Android API 36 stubs;
+# scalar calls exist at API30 and remain behind the existing SDK gate.
+android_jar=Path(os.environ.get("YUMIOR_ANDROID_JAR",str(root.parent/"T8-QA/android/android.jar")))
+if android_jar.is_file():
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([os.environ.get("JAVAC","javac"),"-classpath",str(android_jar),"-d",tmp,str(src)],check=True)
+    print("PASS actual Android API 36 scalar-only reader compilation")

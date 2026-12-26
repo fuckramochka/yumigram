@@ -694,14 +694,14 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
             }
         });
         setVisibility(INVISIBLE);
-        /*if (bitmapToDraw != null) {
-            if (bitmapToRecycle != null) {
-                bitmapToRecycle.recycle();
-            }
-            bitmapToRecycle = bitmapToDraw;
-        }*/
-        bitmapToDraw = null;
+        // A closed, invisible preview will no longer draw its previous
+        // frame. Release the Paint's shader as well as both Java bitmap
+        // references; the last recorded HWUI frame may still own pixels,
+        // so do not explicitly recycle an already admitted bitmap here.
+        bitmapPaint.setShader(null);
         bitmapShader = null;
+        bitmapToDraw = null;
+        bitmapToRecycle = null;
         invalidate();
 
         currentPixel = -1;
@@ -709,12 +709,17 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
         ready = false;
         open = false;
 
-        if (storyBoardMapDocId != 0) {
-            storyBoardMapDocId = 0;
-            downloadingStoryBoardMapFilename = null;
-            downloadingStoryboardMapDocument = null;
-            storyBoardMap = null;
-            listen(-1);
-        }
+        // Retire both sources before the receiver's normal cancellation/
+        // cache-release call, whose delegate can run synchronously. A late
+        // load must not make the closed preview visible or keep a WebView.
+        webView = null;
+        isYoutube = false;
+        drawStoryBoard = false;
+        storyBoardMapDocId = 0;
+        downloadingStoryBoardMapFilename = null;
+        downloadingStoryboardMapDocument = null;
+        storyBoardMap = null;
+        listen(-1);
+        storyBoardsReceiver.setImageBitmap((Drawable) null);
     }
 }

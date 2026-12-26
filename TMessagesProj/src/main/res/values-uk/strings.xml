@@ -856,6 +856,11 @@
     <string name="YumiLogCrashTrace">Місце збою (текст винятку й особисті дані не зберігаються)</string>
     <string name="YumiLogOsExitTitle">Історія завершення процесу Android</string>
     <string name="YumiLogOsExitPolicy">Окрема історія Android лише для читання; без тексту трасувань та особистих даних.</string>
+    <string name="YumiLogOsMetricUnavailable">Немає даних</string>
+    <string name="YumiLogOsLastSample">Останній замір пам’яті ОС: PSS %1$s · RSS %2$s</string>
+    <string name="YumiLogOsImportance">Важливість процесу в Android: %1$s</string>
+    <string name="YumiLogOsExitCode">Код завершення: %1$s</string>
+    <string name="YumiLogOsSignalNumber">Номер сигналу ОС: %1$s</string>
     <string name="YumiLogOsExitUnsupported">Потрібен Android 11 або новіший.</string>
     <string name="YumiLogOsExitUnavailable">Історія завершень Android недоступна.</string>
     <string name="YumiLogOsJavaCrash">Збій Java</string>

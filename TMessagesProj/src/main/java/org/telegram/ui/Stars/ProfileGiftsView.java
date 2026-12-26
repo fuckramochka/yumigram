@@ -166,6 +166,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     private final Paint profileGiftDropPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Object profileGiftDropShader;
+    private boolean profileGiftDropShaderFailed;
     private final Paint profileGiftSparklePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint profileGiftSparkleHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint profileGiftLightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -330,14 +331,33 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
         this.resourcesProvider = resourcesProvider;
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-        if (Build.VERSION.SDK_INT >= 33) {
+    }
+
+    // Most profile views never draw an orbit. Do not compile a native shader
+    // until a visible gift actually needs it on an attached hardware canvas.
+    private Object getProfileGiftDropShader(Canvas canvas) {
+        if (Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated()
+                || !isAttachedToWindow() || profileGiftDropShaderFailed) {
+            return null;
+        }
+        if (profileGiftDropShader == null) {
             try {
-                profileGiftDropShader = new RuntimeShader(PROFILE_GIFT_DROP_SHADER);
-                profileGiftDropPaint.setShader((RuntimeShader) profileGiftDropShader);
-            } catch (Throwable ignore) {
-                profileGiftDropShader = null;
+                final RuntimeShader shader = new RuntimeShader(PROFILE_GIFT_DROP_SHADER);
+                profileGiftDropPaint.setShader(shader);
+                profileGiftDropShader = shader;
+            } catch (RuntimeException failure) {
+                profileGiftDropShaderFailed = true;
+                releaseProfileGiftDropShader();
             }
         }
+        return profileGiftDropShader;
+    }
+
+    private void releaseProfileGiftDropShader() {
+        // Canvas/RenderNode may still own a recorded shader instance. Drop
+        // only our references, letting Android retire native graphics safely.
+        profileGiftDropPaint.setShader(null);
+        profileGiftDropShader = null;
     }
 
     public float expandProgress, collapseProgress;
@@ -454,6 +474,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         // A retained View belongs to the original logged-in owner, not a
         // replacement user of the same account slot. Never adopt a new owner.
         profileGiftOwnerRetired = true;
+        releaseProfileGiftDropShader();
         active = false;
         musicGrooveListener = null;
         final ValueAnimator animator = musicClubAnimator;
@@ -585,6 +606,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     @Override
     protected void onDetachedFromWindow() {
         cancelProfileGiftGesture();
+        releaseProfileGiftDropShader();
         super.onDetachedFromWindow();
 
         unregisterProfileGiftObservers();
@@ -861,10 +883,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             final float renderClub = staticProfileV2Motion ? 0f : musicClub;
             float scale = ascale * (staticProfileV2Motion ? 1f : bounce.getScale(0.1f));
             scale *= 1f + renderClub * (.12f * renderBeat + .02f * renderBass);
-            final RuntimeShader dropShader = Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated()
-                    && profileGiftDropShader instanceof RuntimeShader
-                    ? (RuntimeShader) profileGiftDropShader : null;
             final float dropRadius = gsz * 0.5f * scale;
+            final Object candidateShader = dropRadius > 0f ? getProfileGiftDropShader(canvas) : null;
+            final RuntimeShader dropShader = Build.VERSION.SDK_INT >= 33 && candidateShader instanceof RuntimeShader
+                    ? (RuntimeShader) candidateShader : null;
             final float sparkleGrow = Utilities.clamp01((dragScale - 1f) * 0.5f);
             final float wobbleScale = 1.05f * (1f - .45f * sparkleGrow) * (1f + .4f * renderClub * renderBass);
             final float dim = Math.min(.08f, Math.max(0f, -frameDepth / dp(100f) * .08f));

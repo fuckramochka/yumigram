@@ -21,15 +21,27 @@ public final class YumiProcessExitHistory {
 
     public enum Kind { JAVA_CRASH, NATIVE_CRASH, ANR, LOW_MEMORY, SIGNALED, INIT_FAILURE, SYSTEM_EXIT, OTHER }
     public enum State { AVAILABLE, UNSUPPORTED, UNAVAILABLE }
+    public enum StatusKind { NONE, EXIT_CODE, SIGNAL }
 
     public static final class Exit {
         public final long time;
         public final Kind kind;
         public final int reason;
-        private Exit(long time, Kind kind, int reason) {
+        // Last reported OS sample, not peak memory or an allocation measurement.
+        // -1 means missing/invalid; Android reports zero for unknown memory.
+        public final long pssKiB, rssKiB;
+        public final int importance, status;
+        public final StatusKind statusKind;
+        private Exit(long time, Kind kind, int reason, long pssKiB, long rssKiB,
+                     int importance, StatusKind statusKind, int status) {
             this.time = time;
             this.kind = kind;
             this.reason = reason;
+            this.pssKiB = pssKiB;
+            this.rssKiB = rssKiB;
+            this.importance = importance;
+            this.statusKind = statusKind;
+            this.status = status;
         }
 
         public boolean isError() {
@@ -77,11 +89,60 @@ public final class YumiProcessExitHistory {
                 long time = info.getTimestamp();
                 if (time <= 0 || time > now || now - time > WEEK) continue;
                 int reason = info.getReason();
-                exits.add(new Exit(time, classify(reason), reason));
+                StatusKind statusKind = reason == ApplicationExitInfo.REASON_EXIT_SELF ? StatusKind.EXIT_CODE
+                        : reason == ApplicationExitInfo.REASON_SIGNALED ? StatusKind.SIGNAL : StatusKind.NONE;
+                exits.add(new Exit(time, classify(reason), reason,
+                        memorySample(info, true), memorySample(info, false), importance(info),
+                        statusKind, status(info, statusKind)));
             }
             Collections.sort(exits, Comparator.comparingLong((Exit exit) -> exit.time).reversed());
             if (exits.size() > LIMIT) exits.subList(LIMIT, exits.size()).clear();
             return new Result(State.AVAILABLE, exits);
+        }
+
+        private static long memorySample(ApplicationExitInfo info, boolean proportional) {
+            try {
+                long kib = proportional ? info.getPss() : info.getRss();
+                // Reject unknown samples and values that would overflow a byte conversion.
+                return kib > 0 && kib <= Long.MAX_VALUE / 1024L ? kib : -1;
+            } catch (RuntimeException | LinkageError unavailable) {
+                return -1;
+            }
+        }
+
+        private static int importance(ApplicationExitInfo info) {
+            try {
+                int value = info.getImportance();
+                return switch (value) {
+                    case ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND,
+                            ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE,
+                            ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE,
+                            ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE,
+                            ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE,
+                            ActivityManager.RunningAppProcessInfo.IMPORTANCE_TOP_SLEEPING,
+                            ActivityManager.RunningAppProcessInfo.IMPORTANCE_CANT_SAVE_STATE,
+                            ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED,
+                            ActivityManager.RunningAppProcessInfo.IMPORTANCE_EMPTY,
+                            ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE -> value;
+                    default -> -1;
+                };
+            } catch (RuntimeException | LinkageError unavailable) {
+                return -1;
+            }
+        }
+
+        private static int status(ApplicationExitInfo info, StatusKind kind) {
+            // getStatus has documented meaning for a self exit or a signaled
+            // process only. It does not identify a REASON_CRASH_NATIVE signal.
+            if (kind == StatusKind.NONE) return -1;
+            try {
+                int value = info.getStatus();
+                return kind == StatusKind.EXIT_CODE
+                        ? (value >= 0 && value <= 255 ? value : -1)
+                        : (value > 0 && value <= 64 ? value : -1);
+            } catch (RuntimeException | LinkageError unavailable) {
+                return -1;
+            }
         }
 
         static Kind classify(int reason) {

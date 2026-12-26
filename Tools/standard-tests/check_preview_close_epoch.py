@@ -145,6 +145,23 @@ java+=r'''
   n.close();n.close();n.open(m,uri);worker();worker();worker();event();n.setProgress(m,.2f,500);Runnable live=n.progressRunnable;
   nullLate.run();must(variant?n.progressRunnable==live:n.progressRunnable==null,"null-result late callback and repeated close");worker();event();
   must(n.bitmapToDraw!=null&&n.visibility==VISIBLE,"new valid result after null stale result");
+  // Closed storyboard receiver cannot retain its old WebView/cache or
+  // resurrect the invisible preview. Reopen the same URL to test ABA keys.
+  reset();var sb=new PreviewRepro(true);var web=new PhotoViewerWebView("same-storyboard");
+  sb.setProgressForYouTube(web,.3f,500);int oldGuid=sb.storyBoardsReceiver.guid;
+  sb.storyBoardsReceiver.complete("same-storyboard",oldGuid);
+  must(sb.visibility==VISIBLE&&sb.drawStoryBoard,"actual storyboard delegate admitted initial image");
+  sb.close();must(sb.webView==null&&!sb.drawStoryBoard&&!sb.isYoutube&&sb.storyBoardsReceiver.key==null
+      &&!sb.storyBoardsReceiver.loaded,"retire YouTube view and receiver cache");
+  sb.storyBoardsReceiver.complete("same-storyboard",oldGuid);
+  must(sb.visibility==INVISIBLE&&!sb.drawStoryBoard,"retired image callback cannot reopen preview");
+  sb.setProgressForYouTube(web,.3f,500);int newGuid=sb.storyBoardsReceiver.guid;
+  must(newGuid!=oldGuid,"new same URL request owns a fresh image identity");
+  sb.storyBoardsReceiver.complete("same-storyboard",oldGuid);
+  must(sb.visibility==INVISIBLE&&!sb.drawStoryBoard,"old same-key completion rejected after reopen");
+  sb.storyBoardsReceiver.complete("same-storyboard",newGuid);
+  must(sb.visibility==VISIBLE&&sb.drawStoryBoard,"new storyboard completion accepted");
+  sb.close();
   // Existing same-session stale result remains unchanged; this narrow guard is not a request token.
   reset();var v=open(m,uri,false);v.setProgress(m,.2f,500);worker();
   v.setProgress(m,.4f,500);Runnable newer=v.progressRunnable;event();

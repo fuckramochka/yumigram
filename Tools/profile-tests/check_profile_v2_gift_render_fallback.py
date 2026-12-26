@@ -16,8 +16,9 @@ def block(source, at):
     return source[start:stop]
 draw = block(source, source.index('public void draw('))
 # Only the exact expression and fallback drawing branch are tested.
-select_at = draw.index('final RuntimeShader dropShader =')
-select = draw[select_at:draw.index(';', select_at)+1]
+select_at = draw.index('final Object candidateShader =')
+select_end = draw.index('final RuntimeShader dropShader =', select_at)
+select = draw[select_at:draw.index(';', select_end)+1]
 fallback_at = draw.index('if (dropShader == null) {')
 fallback = block(draw, fallback_at)
 assert 'if (alpha <= 0.0f)' in draw and 'bounds.setEmpty();' in draw
@@ -69,7 +70,12 @@ class GiftRenderCheck {
   int color=0xff7a52c4;
   static int checks;
   static int dp(float n){return (int)Math.ceil(n);}
+  Object getProfileGiftDropShader(Canvas canvas) {
+    // The actual lazy resource policy is tested by check_profile_gift_shader_lifecycle.py.
+    return Build.VERSION.SDK_INT>=33 && canvas.isHardwareAccelerated()?profileGiftDropShader:null;
+  }
   RuntimeShader select(Canvas canvas) {
+    final float dropRadius = 15f;
     SELECT
     return dropShader;
   }

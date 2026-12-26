@@ -81,7 +81,7 @@ public class CacheTest {
  }
 }
 '''
-exit_methods='\n'.join(method(diag,n) for n in ('private void appendExitHistory(', 'private void loadExitHistory(', 'private void refresh()', '@Override public void onResume()', '@Override public void onPause()'))
+exit_methods='\n'.join(method(diag,n) for n in ('private void appendExitHistory(', 'private String exitScalarDetails(', 'private void loadExitHistory(', 'private void refresh()', '@Override public void onResume()', '@Override public void onPause()'))
 exit_fixture=r'''
 import java.util.*;
 import java.text.DateFormat;
@@ -89,18 +89,20 @@ import java.lang.ref.WeakReference;
 class UItem {final String text;UItem(String s){text=s;}static UItem asShadow(String text){return new UItem(text);}static UItem asHeader(String text){return new UItem(text);}}
 class R {static class string {
  static final int YumiLogOsExitTitle=1,YumiLogOsExitPolicy=2,YumiLogOsExitUnavailable=3,Loading=4,YumiLogOsExitUnsupported=5,NoResult=6,
- YumiLogOsJavaCrash=7,YumiLogOsNativeCrash=8,YumiLogOsAnr=9,YumiLogOsLowMemory=10,YumiLogOsSignaled=11,YumiLogOsInitFailure=12,YumiLogOsSystemExit=13,YumiLogOsOtherExit=14;
+ YumiLogOsJavaCrash=7,YumiLogOsNativeCrash=8,YumiLogOsAnr=9,YumiLogOsLowMemory=10,YumiLogOsSignaled=11,YumiLogOsInitFailure=12,YumiLogOsSystemExit=13,YumiLogOsOtherExit=14,YumiLogOsMetricUnavailable=15,
+ YumiLogOsLastSample=16,YumiLogOsImportance=17,YumiLogOsExitCode=18,YumiLogOsSignalNumber=19;
 }}
 class Context {Context getApplicationContext(){return this;}}
 class Base {boolean isFinished,paused;Context ctx=new Context();Context getContext(){return ctx;}boolean isPaused(){return paused;}public void onResume(){paused=false;}public void onPause(){paused=true;}}
 class YumiDiagnostics {static boolean enabled=true;static boolean enabled(){return enabled;}}
 enum Component {APP}
 class Utilities {static final Queue globalQueue=new Queue();static class Queue {boolean accepts=true;int attempts;ArrayDeque<Runnable> tasks=new ArrayDeque<>();boolean postRunnable(Runnable r){attempts++;if(!accepts)return false;tasks.add(r);return true;}}}
-class AndroidUtilities {static ArrayDeque<Runnable> tasks=new ArrayDeque<>();static void runOnUIThread(Runnable r){tasks.add(r);}}
+class AndroidUtilities {static ArrayDeque<Runnable> tasks=new ArrayDeque<>();static void runOnUIThread(Runnable r){tasks.add(r);}static String formatFileSize(long bytes){return "bytes:"+bytes;}}
 class YumiProcessExitHistory {
  enum State {AVAILABLE,UNSUPPORTED,UNAVAILABLE}
  enum Kind {JAVA_CRASH,NATIVE_CRASH,ANR,LOW_MEMORY,SIGNALED,INIT_FAILURE,SYSTEM_EXIT,OTHER}
- static class Exit {long time=1;Kind kind=Kind.JAVA_CRASH;int reason=4;boolean isError(){return true;}}
+ enum StatusKind {NONE,EXIT_CODE,SIGNAL}
+ static class Exit {long time=1;Kind kind=Kind.JAVA_CRASH;int reason=4;long pssKiB=8,rssKiB=12;int importance=400,status=-1;StatusKind statusKind=StatusKind.NONE;boolean isError(){return true;}}
  static class Result {State state=State.AVAILABLE;List<Exit> exits=List.of(new Exit());}
  static int reads;static Result read(Context c,long time){reads++;return new Result();}
 }
@@ -123,6 +125,17 @@ public class YumiDiagnosticsActivity extends Base {
   q.accepts=true;t.refresh();t.refresh();check(q.attempts==2&&q.tasks.size()==1&&t.exitRequested&&!t.exitReadUnavailable);
   check(t.display().contains("label-4"));q.tasks.remove().run();AndroidUtilities.tasks.remove().run();check(t.exitHistory!=null);check(YumiProcessExitHistory.reads==1);
   check(!t.display().contains("label-4"));check(t.display().contains("label-7 (4)"));
+  check(t.display().contains("YumiLogOsLastSample:bytes:8192|bytes:12288"));
+  check(t.display().contains("YumiLogOsImportance:400"));
+  // Only documented reasons carry a status. Native crash reason 5 never guesses a signal.
+  YumiProcessExitHistory.Exit scalar=t.exitHistory.exits.get(0);scalar.kind=YumiProcessExitHistory.Kind.NATIVE_CRASH;scalar.reason=5;
+  scalar.pssKiB=-1;scalar.rssKiB=-1;scalar.importance=-1;
+  String details=t.display();check(details.contains("label-8 (5)"));check(details.contains("YumiLogOsLastSample:label-15|label-15"));
+  check(details.contains("YumiLogOsImportance:label-15"));check(!details.contains("YumiLogOsSignalNumber")&&!details.contains("YumiLogOsExitCode"));
+  scalar.kind=YumiProcessExitHistory.Kind.SIGNALED;scalar.reason=2;scalar.statusKind=YumiProcessExitHistory.StatusKind.SIGNAL;scalar.status=11;
+  check(t.display().contains("YumiLogOsSignalNumber:11"));scalar.status=-1;check(t.display().contains("YumiLogOsSignalNumber:label-15"));
+  scalar.kind=YumiProcessExitHistory.Kind.SYSTEM_EXIT;scalar.reason=1;scalar.statusKind=YumiProcessExitHistory.StatusKind.EXIT_CODE;scalar.status=0;
+  check(t.display().contains("YumiLogOsExitCode:0"));check(!t.display().contains("YumiLogOsSignalNumber"));
   // Reject a fresh read after a previously available snapshot: don't present stale history as a newly collected report.
   t.onPause();q.accepts=false;t.onResume();check(t.exitHistory==null&&t.exitReadUnavailable&&!t.exitRequested);check(t.display().contains("label-3"));
   q.accepts=true;t.refresh();check(q.tasks.size()==1);q.tasks.remove().run();t.onPause();AndroidUtilities.tasks.remove().run();check(t.exitHistory==null);
@@ -134,7 +147,9 @@ public class YumiDiagnosticsActivity extends Base {
 '''
 with tempfile.TemporaryDirectory() as tmp:
     directory=Path(tmp)
+    locale=directory/'org/telegram/messenger/yumigram/util/YumiLocale.java';locale.parent.mkdir(parents=True)
+    locale.write_text('package org.telegram.messenger.yumigram.util; public class YumiLocale {public static String formatString(String key,int id,Object... values){StringBuilder s=new StringBuilder(key+":"); for(int i=0;i<values.length;i++){if(i>0)s.append("|");s.append(values[i]);}return s.toString();}}')
     for name, fixture, methods in [('CacheTest', cache_fixture, cache),('YumiDiagnosticsActivity',exit_fixture,exit_methods)]:
         source=directory/f'{name}.java';source.write_text(fixture.replace('METHODS',methods))
-        subprocess.run([os.environ.get('JAVAC','javac'),'-d',tmp,str(source)],check=True)
+        subprocess.run([os.environ.get('JAVAC','javac'),'-d',tmp,str(source),str(locale)],check=True)
         subprocess.run(['java','-cp',tmp,name],check=True)

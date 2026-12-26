@@ -24,6 +24,7 @@ import androidx.annotation.RequiresApi;
 import androidx.viewpager.widget.ViewPager;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
@@ -31,13 +32,59 @@ import org.telegram.ui.ProfileActivity;
 
 public class ProfileGalleryBlurView extends View {
 
-    private boolean usingRenderNode = Build.VERSION.SDK_INT >= 31;
+    private volatile boolean usingRenderNode = Build.VERSION.SDK_INT >= 31;
     private final Object lock = new Object();
 
-    private final ProfileMetaballView.BlurBitmapHolder[] nextFrame = new ProfileMetaballView.BlurBitmapHolder[3];
-    private final ProfileMetaballView.BlurBitmapHolder[] currentFrame = new ProfileMetaballView.BlurBitmapHolder[3];
+    // The software capture and native blur share precisely one ownership
+    // lock. Published bitmaps are immutable: a hardware display list can
+    // retain a shader after Java Canvas.drawRect returns, so drop its Java
+    // references rather than manually recycling/mutating a displayed bitmap.
+    private final SoftwareFrame[] nextFrame = new SoftwareFrame[3];
+    private final SoftwareFrame[] currentFrame = new SoftwareFrame[3];
+    private long frameGeneration;
+    private BlurBatch activeBlur;
 
-    private volatile boolean isBluring = false;
+    private static final class SoftwareFrame {
+        final Bitmap bitmap;
+        final Canvas canvas;
+        boolean busy, ready, retired, published;
+
+        SoftwareFrame(int width, int height) {
+            bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            canvas = new Canvas(bitmap);
+        }
+
+        boolean matches(int width, int height) {
+            return !retired && !published && bitmap.getWidth() == width && bitmap.getHeight() == height;
+        }
+
+        boolean acquire(boolean requireReady) {
+            if (retired || published || busy || (requireReady && !ready)) return false;
+            busy = true;
+            return true;
+        }
+
+        void retire() {
+            retired = true;
+            ready = false;
+            recycleIfUnused();
+        }
+
+        void release() {
+            busy = false;
+            recycleIfUnused();
+        }
+
+        private void recycleIfUnused() {
+            if (retired && !busy && !published && !bitmap.isRecycled()) bitmap.recycle();
+        }
+    }
+
+    private final class BlurBatch implements Runnable {
+        final long generation;
+        BlurBatch(long generation) { this.generation = generation; }
+        @Override public void run() { doBlur(this); }
+    }
 
     private final Paint[] paints = new Paint[]{
             new Paint(),
@@ -48,7 +95,6 @@ public class ProfileGalleryBlurView extends View {
     public int actionSize;
     public int size;
 
-    private final Runnable blurTask = this::doBlur;
     private final Runnable invalidateTask = this::updateContent;
 
     private int currentPosition = -1;
@@ -71,6 +117,12 @@ public class ProfileGalleryBlurView extends View {
         @Override
         public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
             if (!usingRenderNode) {
+                if (position != currentPosition) {
+                    synchronized (lock) {
+                        ++frameGeneration;
+                        if (Math.abs(position - currentPosition) != 1) clearSoftwareFrames();
+                    }
+                }
                 if (Math.abs(position - currentPosition) == 1) {
                     if (position > currentPosition) {
                         swap(0, 1, 1);
@@ -133,30 +185,44 @@ public class ProfileGalleryBlurView extends View {
 
     private void swap(int from, int to, int clear) {
         synchronized (lock) {
-            ProfileMetaballView.BlurBitmapHolder tmp2 = nextFrame[from];
+            SoftwareFrame temp = nextFrame[from];
             nextFrame[from] = nextFrame[to];
-            nextFrame[to] = tmp2;
+            nextFrame[to] = temp;
 
-            tmp2 = currentFrame[from];
+            temp = currentFrame[from];
             currentFrame[from] = currentFrame[to];
-            currentFrame[to] = tmp2;
+            currentFrame[to] = temp;
 
             if (from == 2) {
-                if (currentFrame[to].hasContent) {
-                    applyShader(currentFrame[to].bitmap, to);
-                }
+                if (currentFrame[to] != null) applyShader(currentFrame[to].bitmap, to);
+                else paints[to].setShader(null);
             } else {
-                Paint tmp = paints[from];
+                Paint tempPaint = paints[from];
                 paints[from] = paints[to];
-                paints[to] = tmp;
+                paints[to] = tempPaint;
             }
 
             if (clear != -1) {
                 paints[clear].setShader(null);
-                if (nextFrame[clear] != null && !nextFrame[clear].isBusy) {
-                    nextFrame[clear].clear();
-                }
+                currentFrame[clear] = null;
+                retireInput(clear);
             }
+        }
+    }
+
+    // All helpers modifying frame slots/ownership are called under lock.
+    private void retireInput(int index) {
+        SoftwareFrame frame = nextFrame[index];
+        nextFrame[index] = null;
+        if (frame != null) frame.retire();
+    }
+
+    private void clearSoftwareFrames() {
+        paints[0].setShader(null);
+        paints[1].setShader(null);
+        for (int i = 0; i < nextFrame.length; i++) {
+            retireInput(i);
+            currentFrame[i] = null;
         }
     }
 
@@ -191,190 +257,265 @@ public class ProfileGalleryBlurView extends View {
             view.removeOnPageChangeListener(listener);
             view = null;
         }
-        isBluring = false;
-        profileBlurQueue.cancelRunnable(blurTask);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (blurNode != null) {
-                blurNode.discardDisplayList();
-                blurNode = null;
-            }
-        }
+        final BlurBatch oldBatch;
         synchronized (lock) {
-            for (int i = 0; i < 3; i++) {
-                if (nextFrame[i] != null) {
-                    nextFrame[i].recycle();
-                    nextFrame[i] = null;
-                }
-                if (currentFrame[i] != null) {
-                    currentFrame[i].recycle();
-                    currentFrame[i] = null;
-                }
-                if (listeners[i] != null) {
-                    listeners[i].listenInvalidate(null);
-                    listeners[i] = null;
-                }
-            }
-            paints[0].setShader(null);
-            paints[1].setShader(null);
+            ++frameGeneration;
+            oldBatch = activeBlur;
+            activeBlur = null;
+            clearSoftwareFrames();
         }
+        if (oldBatch != null) profileBlurQueue.cancelRunnable(oldBatch);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && blurNode != null) {
+            blurNode.discardDisplayList();
+            blurNode = null;
+        }
+        for (int i = 0; i < listeners.length; i++) {
+            if (listeners[i] != null) {
+                listeners[i].listenInvalidate(null);
+                listeners[i] = null;
+            }
+        }
+        frameWidth = frameHeight = 0;
+        loopInvalidate = sizeChanged = needNewFrame = false;
     }
 
-    private void doBlur() {
-        boolean invalidateNeeded = false;
-        ProfileMetaballView.BlurBitmapHolder[] syncHolders;
+    private boolean batchCurrent(BlurBatch batch) {
+        return activeBlur == batch && frameGeneration == batch.generation && !usingRenderNode;
+    }
+
+    private void scheduleBlur() {
+        final BlurBatch batch;
         synchronized (lock) {
-            syncHolders = new ProfileMetaballView.BlurBitmapHolder[]{
-                    nextFrame[0], currentFrame[0],
-                    nextFrame[1], currentFrame[1],
-                    nextFrame[2], currentFrame[2],
-            };
-        }
-
-        for (int i = 0; i < syncHolders.length; i += 2) {
-            ProfileMetaballView.BlurBitmapHolder nextFrameHolder = syncHolders[i];
-            ProfileMetaballView.BlurBitmapHolder currentFrameHolder = syncHolders[i + 1];
-
-            if (nextFrameHolder != null && !nextFrameHolder.destroying && nextFrameHolder.hasContent) {
-                nextFrameHolder.lock();
-                if (currentFrameHolder == null || !currentFrameHolder.canUse(nextFrameHolder)) {
-                    if (currentFrameHolder != null) currentFrameHolder.recycle();
-                    currentFrameHolder = new ProfileMetaballView.BlurBitmapHolder(nextFrameHolder);
-                    synchronized (lock) {
-                        currentFrame[indexOf(nextFrameHolder)] = currentFrameHolder;
-                    }
+            if (activeBlur != null || !canCaptureSoftware(view) || usingRenderNode) return;
+            boolean ready = false;
+            for (SoftwareFrame frame : nextFrame) {
+                if (frame != null && frame.ready && !frame.busy && !frame.retired) {
+                    ready = true;
+                    break;
                 }
-                Bitmap blurFrame = nextFrameHolder.bitmap;
-                Utilities.stackBlurBitmap(blurFrame, Math.max(10, blurFrame.getWidth() / 180));
+            }
+            if (!ready) return;
+            batch = new BlurBatch(frameGeneration);
+            activeBlur = batch;
+        }
+        boolean posted = false;
+        try {
+            posted = profileBlurQueue.postRunnable(batch);
+        } catch (RuntimeException error) {
+            FileLog.e(error);
+        } finally {
+            if (!posted) {
                 synchronized (lock) {
-                    currentFrameHolder.clear();
-                    currentFrameHolder.canvas.drawBitmap(blurFrame, 0, 0, null);
-                    currentFrameHolder.ready();
-                    applyShader(currentFrameHolder.bitmap, indexOf(nextFrameHolder));
+                    if (activeBlur == batch) activeBlur = null;
                 }
-                nextFrameHolder.clear();
-                nextFrameHolder.unlock();
-                invalidateNeeded = true;
             }
-        }
-
-        if (invalidateNeeded && isBluring && view != null) {
-            postInvalidateOnAnimation();
-        }
-
-        if (isBluring && (loopInvalidate || needNewFrame)) {
-            AndroidUtilities.runOnUIThread(() -> {
-                captureNextFrame();
-                profileBlurQueue.postRunnable(blurTask);
-            });
-        } else {
-            isBluring = false;
         }
     }
 
-    private int indexOf(ProfileMetaballView.BlurBitmapHolder next) {
+    private SoftwareFrame acquireBlurFrame(BlurBatch batch, int index) {
+        synchronized (lock) {
+            if (!batchCurrent(batch)) return null;
+            SoftwareFrame frame = nextFrame[index];
+            return frame != null && frame.acquire(true) ? frame : null;
+        }
+    }
+
+    private void discardAcquiredFrame(SoftwareFrame frame) {
+        // A page swap may have moved the exact old input; don't use a
+        // default index or let already-blurred/stale input survive.
         for (int i = 0; i < nextFrame.length; i++) {
-            if (nextFrame[i] == next) {
-                return i;
+            if (nextFrame[i] == frame) nextFrame[i] = null;
+        }
+        frame.retire();
+    }
+
+    private boolean finishBlurFrame(BlurBatch batch, int index, SoftwareFrame frame, boolean success) {
+        synchronized (lock) {
+            boolean published = success && batchCurrent(batch) && nextFrame[index] == frame && !frame.retired;
+            try {
+                if (!published) {
+                    discardAcquiredFrame(frame);
+                    return false;
+                }
+                // Prepare before changing any published slot. A failed shader
+                // construction must leave the preceding visible frame intact.
+                Shader prepared = index < paints.length ? createFrameShader(frame.bitmap) : null;
+                // Transfer the private native blur result to immutable display
+                // ownership. Never draw into or recycle this bitmap again.
+                nextFrame[index] = null;
+                frame.published = true;
+                currentFrame[index] = frame;
+                if (index < paints.length) paints[index].setShader(prepared);
+                return true;
+            } catch (RuntimeException | Error failure) {
+                if (!frame.published) {
+                    discardAcquiredFrame(frame);
+                } else {
+                    // If installing a prepared shader itself fails, the
+                    // renderer may already own it. Drop, never recycle it.
+                    currentFrame[index] = null;
+                    if (index < paints.length) paints[index].setShader(null);
+                }
+                throw failure;
+            } finally {
+                frame.release();
             }
         }
-        return 0;
+    }
+
+    private void doBlur(BlurBatch batch) {
+        boolean invalidateNeeded = false;
+        boolean failed = false;
+        try {
+            for (int i = 0; i < nextFrame.length; i++) {
+                SoftwareFrame frame = acquireBlurFrame(batch, i);
+                if (frame == null) continue;
+                boolean success = false;
+                try {
+                    Bitmap bitmap = frame.bitmap;
+                    // The frame is exclusively acquired; cancellation only
+                    // retires it, and cannot recycle during this native read.
+                    Utilities.stackBlurBitmap(bitmap, Math.max(10, bitmap.getWidth() / 180));
+                    success = true;
+                } finally {
+                    invalidateNeeded |= finishBlurFrame(batch, i, frame, success);
+                }
+            }
+        } catch (RuntimeException error) {
+            failed = true;
+            FileLog.e(error);
+        } finally {
+            final boolean published = invalidateNeeded;
+            final boolean stoppedOnError = failed;
+            AndroidUtilities.runOnUIThread(() -> finishBlurBatch(batch, published, stoppedOnError));
+        }
+    }
+
+    private void finishBlurBatch(BlurBatch batch, boolean published, boolean failed) {
+        synchronized (lock) {
+            if (activeBlur != batch) return;
+            activeBlur = null;
+        }
+        if (!canCaptureSoftware(view) || usingRenderNode) return;
+        if (published) postInvalidateOnAnimation();
+        if (failed) return; // retry only on a later actual draw/invalidation
+        if (loopInvalidate || needNewFrame || sizeChanged) captureNextFrame();
+        scheduleBlur(); // A capture may have become ready during the worker pass.
+    }
+
+    private static boolean canCaptureSoftware(ProfileGalleryView gallery) {
+        return gallery != null && gallery.isAttachedToWindow() && gallery.getWindowVisibility() == View.VISIBLE
+                && gallery.getVisibility() != View.GONE && !gallery.isZooming();
     }
 
     private boolean captureNextFrame() {
-        if (view == null || view.isZooming()) return false;
+        final ProfileGalleryView gallery = view;
+        if (!canCaptureSoftware(gallery)) return false;
 
-        int viewportWidth = view.getMeasuredWidth();
-        // int viewportHeight = Math.max(view.getMeasuredWidth(), view.getMeasuredHeight());
-
-        int w = (int) (viewportWidth / 6.0f);
+        int w = (int) (gallery.getMeasuredWidth() / 6.0f);
         int h = (int) (size / 6.0f);
-        if (w <= 0 || h <= 0) {
-            return false;
-        }
-        frameWidth = w;
-        frameHeight = h;
+        if (w <= 0 || h <= 0) return false;
 
         int checkCount = sizeChanged && !needNewFrame ? 1 : nextFrame.length;
-
         needNewFrame = sizeChanged = false;
+        synchronized (lock) {
+            if (frameWidth != w || frameHeight != h) {
+                ++frameGeneration;
+                clearSoftwareFrames();
+                frameWidth = w;
+                frameHeight = h;
+                checkCount = nextFrame.length;
+            }
+        }
         for (int i = 0; i < checkCount; i++) {
-            if (listeners[i] != null) {
-                listeners[i].listenInvalidate(null);
-            }
-
-            ProfileMetaballView.BlurBitmapHolder nextFrameHolder = nextFrame[i];
-            if (nextFrameHolder == null || !nextFrameHolder.canUse(w, h)) {
-                if (nextFrameHolder != null) nextFrameHolder.recycle();
-
-                nextFrame[i] = new ProfileMetaballView.BlurBitmapHolder(w, h);
-            }
-
-            if (nextFrame[i].isBusy) {
-                if (checkCount == 1) {
-                    sizeChanged = true;
-                } else {
-                    needNewFrame = true;
+            if (listeners[i] != null) listeners[i].listenInvalidate(null);
+            synchronized (lock) {
+                SoftwareFrame frame = nextFrame[i];
+                if (frame == null || !frame.matches(w, h)) {
+                    retireInput(i);
+                    frame = nextFrame[i] = new SoftwareFrame(w, h);
+                }
+                if (frame.busy) {
+                    if (checkCount == 1) sizeChanged = true;
+                    else needNewFrame = true;
                 }
             }
         }
 
-        final View v1 = view.getItemViewAt(currentPosition);
-        drawView(v1, 0);
-
+        final View v1 = gallery.getItemViewAt(currentPosition);
+        drawView(gallery, v1, 0);
+        if (view != gallery) return false;
         if (checkCount == 1) {
-            if (listeners[0] != null) {
-                listeners[0].listenInvalidate(invalidateTask);
-            }
+            if (listeners[0] != null) listeners[0].listenInvalidate(invalidateTask);
             return !sizeChanged;
         }
 
-        final View v2 = view.getItemViewAt(currentPosition + 1);
-        drawView(v2, 1);
-
-        if (offset == 0) {
-            final View v3 = view.getItemViewAt(currentPosition - 1);
-            drawView(v3, 2);
-        }
+        final View v2 = gallery.getItemViewAt(currentPosition + 1);
+        drawView(gallery, v2, 1);
+        if (view != gallery) return false;
+        if (offset == 0) drawView(gallery, gallery.getItemViewAt(currentPosition - 1), 2);
+        if (view != gallery) return false;
 
         for (int i = 0; i < listeners.length; i++) {
-            if (listeners[i] != null) {
-                listeners[i].listenInvalidate(invalidateTask);
-            }
+            if (listeners[i] != null) listeners[i].listenInvalidate(invalidateTask);
         }
 
         loopInvalidate = (v1 != null && listeners[0] == null) ||
                 (offset != 0 && v2 != null && listeners[1] == null);
-
         return true;
     }
 
-    private void drawView(View view, int index) {
-        ProfileMetaballView.BlurBitmapHolder frame = nextFrame[index];
-        if (view != null && !frame.isBusy) {
-            Canvas canvas = frame.canvas;
-            canvas.save();
-            canvas.scale(1.0f / 6.0f, 1.0f / 6.0f);
-            canvas.translate(0, size - view.getMeasuredHeight());
-            view.draw(canvas);
-            canvas.restore();
-            frame.ready();
+    private void drawView(ProfileGalleryView gallery, View drawingView, int index) {
+        final SoftwareFrame frame;
+        final long generation;
+        synchronized (lock) {
+            if (view != gallery) return;
+            SoftwareFrame candidate = nextFrame[index];
+            frame = drawingView != null && candidate != null && candidate.acquire(false) ? candidate : null;
+            if (drawingView != null && frame == null) needNewFrame = true;
+            generation = frameGeneration;
         }
-        if (index == 0 || (offset != 0 && index == 1)) {
-            if (view instanceof SizeNotifierFrameLayout.IViewWithInvalidateCallback) {
-                listeners[index] = (SizeNotifierFrameLayout.IViewWithInvalidateCallback) view;
-            } else {
-                listeners[index] = null;
+        if (frame != null) {
+            boolean success = false;
+            Canvas canvas = frame.canvas;
+            int save = -1;
+            try {
+                save = canvas.save();
+                frame.bitmap.eraseColor(Color.TRANSPARENT);
+                canvas.scale(1.0f / 6.0f, 1.0f / 6.0f);
+                canvas.translate(0, size - drawingView.getMeasuredHeight());
+                drawingView.draw(canvas);
+                success = true;
+            } finally {
+                boolean restored = false;
+                try {
+                    if (save >= 0) {
+                        canvas.restoreToCount(save);
+                        restored = true;
+                    }
+                } finally {
+                    synchronized (lock) {
+                        frame.ready = success && restored && generation == frameGeneration
+                                && nextFrame[index] == frame && !frame.retired;
+                        frame.release();
+                    }
+                }
             }
+        }
+        if (view != gallery) return;
+        if (index == 0 || (offset != 0 && index == 1)) {
+            listeners[index] = drawingView instanceof SizeNotifierFrameLayout.IViewWithInvalidateCallback
+                    ? (SizeNotifierFrameLayout.IViewWithInvalidateCallback) drawingView : null;
         }
     }
 
     private void applyShader(Bitmap bitmap, int i) {
-        if (i >= 2 || bitmap == null || bitmap.isRecycled()) {
-            return;
-        }
+        if (i >= paints.length) return;
+        paints[i].setShader(createFrameShader(bitmap));
+    }
 
-        // float hScale = dy / size;
-
+    private Shader createFrameShader(Bitmap bitmap) {
+        if (bitmap == null || bitmap.isRecycled()) return null;
         LinearGradient alphaGradient = new LinearGradient(
                 0, 0, 0, size / 6f,
                 new int[]{Color.TRANSPARENT, Color.WHITE},
@@ -386,17 +527,13 @@ public class ProfileGalleryBlurView extends View {
                 Shader.TileMode.MIRROR,
                 Shader.TileMode.MIRROR
         );
-        ComposeShader composed = new ComposeShader(
-                bitmapShader,
-                alphaGradient,
-                PorterDuff.Mode.DST_IN
-        );
-        paints[i].setShader(composed);
+        return new ComposeShader(bitmapShader, alphaGradient, PorterDuff.Mode.DST_IN);
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
-        draw(canvas, null, view.getMeasuredWidth(), view.getMeasuredHeight(), false, 0f, 1f);
+        final ProfileGalleryView gallery = view;
+        if (gallery != null) draw(canvas, null, gallery.getMeasuredWidth(), gallery.getMeasuredHeight(), false, 0f, 1f);
     }
 
     public void draw(Canvas canvas, ProfileActivity.AvatarImageView avatarImageView, float width, float height, boolean translate, float fraction, float alpha) {
@@ -420,23 +557,15 @@ public class ProfileGalleryBlurView extends View {
                 return;
             }
         }
-        boolean shouldCapture = needNewFrame || sizeChanged || loopInvalidate ||
-                (paints[0].getShader() == null && paints[1].getShader() == null && !isBluring);
-        if (shouldCapture) {
-            boolean newFrame = captureNextFrame();
-
-            if (!isBluring && newFrame) {
-                isBluring = true;
-                profileBlurQueue.cancelRunnable(blurTask);
-                profileBlurQueue.postRunnable(blurTask);
-            }
+        final boolean shouldCapture;
+        synchronized (lock) {
+            shouldCapture = needNewFrame || sizeChanged || loopInvalidate
+                    || (paints[0].getShader() == null && paints[1].getShader() == null && activeBlur == null);
         }
-
-        if (paints[0].getShader() == null && paints[1].getShader() == null) {
-            return;
-        }
+        if (shouldCapture && captureNextFrame()) scheduleBlur();
 
         synchronized (lock) {
+            if (frameWidth <= 0 || (paints[0].getShader() == null && paints[1].getShader() == null)) return;
             float scale = width / frameWidth;
             if (translate) {
                 canvas.translate(0f, -scale * frameHeight);

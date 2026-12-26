@@ -2799,6 +2799,15 @@ public class ImageLoader {
         }
     }
 
+    static void trimWallpaperCacheIfInitialized() {
+        ImageLoader loader = Instance;
+        if (loader != null) {
+            // Wallpaper entries only hold references; eviction does not recycle the bitmap.
+            // Other caches can recycle borrowed bitmaps, so do not trim them here.
+            loader.wallpaperMemCache.evictAll();
+        }
+    }
+
     public void clearMemory() {
         smallImagesMemCache.evictAll();
         memCache.evictAll();

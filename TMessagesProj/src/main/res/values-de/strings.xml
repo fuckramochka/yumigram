@@ -1922,6 +1922,11 @@
     <string name="YumiLogCrashTrace">Absturzstelle (Ausnahmemeldungen und persönliche Inhalte werden weggelassen)</string>
     <string name="YumiLogOsExitTitle">Android-Prozessendeverlauf</string>
     <string name="YumiLogOsExitPolicy">Separater schreibgeschützter Android-Verlauf; keine Trace-Texte oder persönlichen Daten werden gelesen.</string>
+    <string name="YumiLogOsMetricUnavailable">Nicht verfügbar</string>
+    <string name="YumiLogOsLastSample">Letzte Speichermessung des Systems: PSS %1$s · RSS %2$s</string>
+    <string name="YumiLogOsImportance">Android-Prozesswichtigkeit: %1$s</string>
+    <string name="YumiLogOsExitCode">Exitcode: %1$s</string>
+    <string name="YumiLogOsSignalNumber">Signalnummer des Systems: %1$s</string>
     <string name="YumiLogOsExitUnsupported">Erfordert Android 11 oder neuer.</string>
     <string name="YumiLogOsExitUnavailable">Android-Prozessendeverlauf nicht verfügbar.</string>
     <string name="YumiLogOsJavaCrash">Java-Absturz</string>

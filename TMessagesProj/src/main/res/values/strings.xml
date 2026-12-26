@@ -12597,6 +12597,11 @@
     <string name="YumiLogCrashTrace">Crash location (exception messages and personal content are omitted)</string>
     <string name="YumiLogOsExitTitle">Android process exit history</string>
     <string name="YumiLogOsExitPolicy">Read-only Android history, separate from the local event log; no trace text or personal data is read.</string>
+    <string name="YumiLogOsMetricUnavailable">Unavailable</string>
+    <string name="YumiLogOsLastSample">Last OS memory sample: PSS %1$s · RSS %2$s</string>
+    <string name="YumiLogOsImportance">Android process importance: %1$s</string>
+    <string name="YumiLogOsExitCode">Exit code: %1$s</string>
+    <string name="YumiLogOsSignalNumber">OS signal number: %1$s</string>
     <string name="YumiLogOsExitUnsupported">Requires Android 11 or later.</string>
     <string name="YumiLogOsExitUnavailable">Android exit history is unavailable.</string>
     <string name="YumiLogOsJavaCrash">Java crash</string>
