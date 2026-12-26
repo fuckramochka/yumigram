@@ -95,6 +95,8 @@ class Check{
   void refreshHubChrome(){chromeRefreshes++;}
   void showSettingsAccountChanged(){errors++;}
   void updateSettingsList(){updates++;}
+ void retireBackupRequest(){}
+ void deliverBackupResult(){}
   void createDashboard(){Context context=new Context();CONSTRUCT}
   OWNER
  }
