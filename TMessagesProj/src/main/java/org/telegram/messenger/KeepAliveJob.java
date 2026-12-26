@@ -12,29 +12,53 @@ import android.content.Intent;
 
 import org.telegram.messenger.support.JobIntentService;
 
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 
 public class KeepAliveJob extends JobIntentService {
 
-    private static volatile CountDownLatch countDownLatch;
-    private static volatile boolean startingJob;
+    private static final String EXTRA_ADMISSION = "org.telegram.messenger.keep_alive_admission";
+    private static CountDownLatch countDownLatch;
+    // Unique reservation, not a boolean shared by every queued Intent. A
+    // delayed/re-delivered work item must never claim a later push's job.
+    private static String pendingAdmission;
     private static final Object sync = new Object();
 
     public static void startJob() {
         Utilities.globalQueue.postRunnable(() -> {
-            if (startingJob || countDownLatch != null) {
-                return;
+            final String admission;
+            synchronized (sync) {
+                if (pendingAdmission != null || countDownLatch != null) {
+                    return;
+                }
+                admission = UUID.randomUUID().toString();
+                pendingAdmission = admission;
             }
+            boolean admitted = false;
             try {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("starting keep-alive job");
                 }
-                synchronized (sync) {
-                    startingJob = true;
-                }
-                enqueueWork(ApplicationLoader.applicationContext, KeepAliveJob.class, 1000, new Intent());
+                admitted = enqueueWorkChecked(ApplicationLoader.applicationContext,
+                        KeepAliveJob.class, 1000, new Intent().putExtra(EXTRA_ADMISSION, admission));
             } catch (Exception ignore) {
-
+                // The platform can reject service/job admission. Never leave
+                // a rejected reservation blocking the next genuine push.
+            } finally {
+                if (!admitted) {
+                    synchronized (sync) {
+                        // If work actually entered concurrently (for example
+                        // a scheduler result was lost), it owns its existing
+                        // latch and existing timeout. Otherwise retire only
+                        // this exact failed pending reservation.
+                        if (admission.equals(pendingAdmission) && countDownLatch == null) {
+                            pendingAdmission = null;
+                        }
+                    }
+                    if (BuildVars.LOGS_ENABLED) {
+                        FileLog.d("keep-alive job admission failed");
+                    }
+                }
             }
         });
     }
@@ -47,11 +71,11 @@ public class KeepAliveJob extends JobIntentService {
                 }
                 countDownLatch.countDown();
             }
-            if (startingJob) {
+            if (pendingAdmission != null) {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("finish queued keep-alive job");
                 }
-                startingJob = false;
+                pendingAdmission = null;
             }
         }
     }
@@ -60,31 +84,65 @@ public class KeepAliveJob extends JobIntentService {
         Utilities.globalQueue.postRunnable(KeepAliveJob::finishJobInternal);
     }
 
-    private static Runnable finishJobByTimeoutRunnable = KeepAliveJob::finishJobInternal;
-
     @Override
     protected void onHandleWork(Intent intent) {
+        final String admission = intent.getStringExtra(EXTRA_ADMISSION);
+        final CountDownLatch latch;
         synchronized (sync) {
-            if (!startingJob) {
+            if (admission == null || !admission.equals(pendingAdmission) || countDownLatch != null) {
                 return;
             }
-            countDownLatch = new CountDownLatch(1);
+            latch = new CountDownLatch(1);
+            countDownLatch = latch;
         }
-        if (BuildVars.LOGS_ENABLED) {
-            FileLog.d("started keep-alive job");
-        }
-        Utilities.globalQueue.postRunnable(finishJobByTimeoutRunnable, 60 * 1000);
+        // Bind the existing 60s timeout to this specific work. A delayed
+        // callback from a retired job may not finish a newer admission.
+        final Runnable finishByTimeout = () -> {
+            synchronized (sync) {
+                if (countDownLatch == latch) {
+                    finishJobInternal();
+                }
+            }
+        };
+        boolean interrupted = false;
         try {
-            countDownLatch.await();
-        } catch (Throwable ignore) {
-
-        }
-        Utilities.globalQueue.cancelRunnable(finishJobByTimeoutRunnable);
-        synchronized (sync) {
-            countDownLatch = null;
-        }
-        if (BuildVars.LOGS_ENABLED) {
-            FileLog.d("ended keep-alive job");
+            if (BuildVars.LOGS_ENABLED) {
+                FileLog.d("started keep-alive job");
+            }
+            // If the existing timeout cannot be posted, don't enter an
+            // unbounded await. The next real push is free to try again.
+            if (Utilities.globalQueue.postRunnable(finishByTimeout, 60 * 1000)) {
+                latch.await();
+            }
+        } catch (InterruptedException e) {
+            // Defer restoring the flag until the queued timeout is removed;
+            // DispatchQueue itself waits on a latch during cancellation.
+            interrupted = true;
+        } catch (RuntimeException e) {
+            if (BuildVars.LOGS_ENABLED) {
+                FileLog.d("keep-alive timeout queue failed");
+            }
+        } finally {
+            try {
+                Utilities.globalQueue.cancelRunnable(finishByTimeout);
+            } finally {
+                synchronized (sync) {
+                    if (countDownLatch == latch) {
+                        countDownLatch = null;
+                        if (admission.equals(pendingAdmission)) {
+                            pendingAdmission = null;
+                        }
+                    }
+                }
+                try {
+                    if (BuildVars.LOGS_ENABLED) {
+                        FileLog.d("ended keep-alive job");
+                    }
+                } finally {
+                    if (interrupted) Thread.currentThread().interrupt();
+                }
+            }
         }
     }
+
 }

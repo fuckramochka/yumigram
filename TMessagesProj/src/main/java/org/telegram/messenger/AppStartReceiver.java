@@ -14,14 +14,24 @@ import android.content.Intent;
 
 public class AppStartReceiver extends BroadcastReceiver {
 
+    static final String ACTION_RESTART_PUSH_SERVICE = "org.telegram.start";
+
     public void onReceive(Context context, Intent intent) {
-        if (intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
-        org.telegram.messenger.yumigram.player.YumiPlayerController.restoreSleepTimer(context);
+        if (intent == null) return;
+        final boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction());
+        if (!boot && !ACTION_RESTART_PUSH_SERVICE.equals(intent.getAction())) return;
+        if (boot) {
+            org.telegram.messenger.yumigram.player.YumiPlayerController.restoreSleepTimer(context);
+        }
         AndroidUtilities.runOnUIThread(() -> {
-            SharedConfig.loadConfig();
-            if (SharedConfig.passcodeHash.length() > 0) {
-                SharedConfig.appLocked = true;
-                SharedConfig.saveConfig();
+            // Only an actual device reboot restores the sleep timer or locks
+            // the app. The private service restart must not relock a session.
+            if (boot) {
+                SharedConfig.loadConfig();
+                if (SharedConfig.passcodeHash.length() > 0) {
+                    SharedConfig.appLocked = true;
+                    SharedConfig.saveConfig();
+                }
             }
             ApplicationLoader.startPushService();
         });

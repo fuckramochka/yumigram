@@ -2,6 +2,7 @@ package org.telegram.messenger;
 
 import static org.telegram.messenger.LocaleController.getString;
 
+import android.os.Looper;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Base64;
@@ -30,6 +31,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 @Keep
 public class PushListenerController {
@@ -44,7 +47,7 @@ public class PushListenerController {
     public @interface PushType {}
 
     public static final int NOTIFICATION_ID = 1;
-    private static CountDownLatch countDownLatch = new CountDownLatch(1);
+    private static final long PUSH_COMPLETION_TIMEOUT_MS = 10_000L;
 
     public static void sendRegistrationToServer(@PushType int pushType, String token) {
         Utilities.stageQueue.postRunnable(() -> {
@@ -99,21 +102,14 @@ public class PushListenerController {
             FileLog.d(tag + " PRE START PROCESSING");
         }
         long receiveTime = SystemClock.elapsedRealtime();
-        AndroidUtilities.runOnUIThread(() -> {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.d(tag + " PRE INIT APP");
-            }
-            ApplicationLoader.postInitApplication();
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.d(tag + " POST INIT APP");
-            }
-            Utilities.stageQueue.postRunnable(() -> {
+        dispatchRemoteMessage(tag, countDownLatch -> {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d(tag + " START PROCESSING");
                 }
                 int currentAccount = -1;
                 String loc_key = null;
                 String jsonString = null;
+                boolean notificationHandedOff = false;
                 try {
                     byte[] bytes = Base64.decode(data, Base64.URL_SAFE);
                     NativeByteBuffer buffer = new NativeByteBuffer(bytes.length);
@@ -157,7 +153,6 @@ public class PushListenerController {
                     JSONObject json = new JSONObject(jsonString);
 
                     if (ApplicationLoader.applicationLoaderInstance != null && ApplicationLoader.applicationLoaderInstance.consumePush(currentAccount, json)) {
-                        countDownLatch.countDown();
                         return;
                     }
 
@@ -210,7 +205,6 @@ public class PushListenerController {
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d(tag + " ACCOUNT NOT FOUND");
                         }
-                        countDownLatch.countDown();
                         return;
                     }
                     final int accountFinal = currentAccount = account;
@@ -218,7 +212,6 @@ public class PushListenerController {
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d(tag + " ACCOUNT NOT ACTIVATED");
                         }
-                        countDownLatch.countDown();
                         return;
                     }
                     if (BuildVars.LOGS_ENABLED) {
@@ -233,7 +226,6 @@ public class PushListenerController {
                             NotificationsController.getInstance(currentAccount).showTonConnectNotification(dapp, time);
                             ConnectionsManager.onInternalPushReceived(currentAccount);
                             ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
-                            countDownLatch.countDown();
                             return;
                         }
                         case "DC_UPDATE": {
@@ -241,14 +233,12 @@ public class PushListenerController {
                             String addr = custom.getString("addr");
                             String[] parts = addr.split(":");
                             if (parts.length != 2) {
-                                countDownLatch.countDown();
                                 return;
                             }
                             String ip = parts[0];
                             int port = Integer.parseInt(parts[1]);
                             ConnectionsManager.getInstance(currentAccount).applyDatacenterAddress(dc, ip, port);
                             ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
-                            countDownLatch.countDown();
                             return;
                         }
                         case "MESSAGE_ANNOUNCEMENT": {
@@ -263,7 +253,6 @@ public class PushListenerController {
                             updates.updates.add(update);
                             Utilities.stageQueue.postRunnable(() -> MessagesController.getInstance(accountFinal).processUpdates(updates, false));
                             ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
-                            countDownLatch.countDown();
                             return;
                         }
                         case "SESSION_REVOKE": {
@@ -273,12 +262,10 @@ public class PushListenerController {
                                     MessagesController.getInstance(accountFinal).performLogout(0);
                                 }
                             });
-                            countDownLatch.countDown();
                             return;
                         }
                         case "GEO_LIVE_PENDING": {
                             Utilities.stageQueue.postRunnable(() -> LocationController.getInstance(accountFinal).setNewLocationEndWatchTime());
-                            countDownLatch.countDown();
                             return;
                         }
                         case "OAUTH_REQUEST": {
@@ -318,6 +305,7 @@ public class PushListenerController {
                             arrayList.add(messageObject);
                             FileLog.d("PushListenerController push OAUTH notification to NotificationsController of " + messageOwner.dialog_id);
                             NotificationsController.getInstance(currentAccount).processNewMessages(arrayList, true, true, countDownLatch);
+                            notificationHandedOff = true;
                             return;
                         }
                     }
@@ -362,7 +350,6 @@ public class PushListenerController {
                     if (dialogId == 0 && "ENCRYPTED_MESSAGE".equals(loc_key)) {
                         dialogId = NotificationsController.globalSecretChatId;
                     }
-                    boolean canRelease = true;
                     if (dialogId != 0) {
                         if ("CONF_CALL_REQUEST".equals(loc_key) || "CONF_VIDEOCALL_REQUEST".equals(loc_key)) {
                             final long call_id = custom.getLong("call_id");
@@ -1501,7 +1488,6 @@ public class PushListenerController {
                                     messageObject.isStoryPushHidden = loc_key.equals("STORY_HIDDEN_AUTHOR");
                                     ArrayList<MessageObject> arrayList = new ArrayList<>();
                                     arrayList.add(messageObject);
-                                    canRelease = false;
                                     FileLog.d("PushListenerController push notification to NotificationsController of " + messageOwner.dialog_id);
                                     if (!messageObject.isStoryReactionPush && !messageObject.isReactionPush && !messageObject.isStoryMentionPush && !messageObject.isStoryPush && !messageObject.isStoryPushHidden && !mention && !pinned && msg_id > 0) {
                                         final long did = dialogId;
@@ -1509,6 +1495,7 @@ public class PushListenerController {
                                         AndroidUtilities.runOnUIThread(() -> MessagesController.getInstance(accountFinal).reportMessageDelivery(did, mid, true));
                                     }
                                     NotificationsController.getInstance(currentAccount).processNewMessages(arrayList, true, true, countDownLatch);
+                                    notificationHandedOff = true;
                                 }
                             } else if ("CONF_CALL_MISSED".equalsIgnoreCase(loc_key)) {
                                 final long call_id = custom.getLong("call_id");
@@ -1516,17 +1503,12 @@ public class PushListenerController {
                             }
                         }
                     }
-                    if (canRelease) {
-                        countDownLatch.countDown();
-                    }
-
                     ConnectionsManager.onInternalPushReceived(currentAccount);
                     ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
                 } catch (Throwable e) {
                     if (currentAccount != -1) {
                         ConnectionsManager.onInternalPushReceived(currentAccount);
                         ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
-                        countDownLatch.countDown();
                     } else {
                         onDecryptError();
                     }
@@ -1534,16 +1516,56 @@ public class PushListenerController {
                         FileLog.e("error in loc_key = " + loc_key + " json " + jsonString);
                     }
                     FileLog.e(e);
+                } finally {
+                    // Every delivery owns a stage completion and, if used,
+                    // the separate notification queue completion. Do not
+                    // release the worker before the wake/resume stage ends.
+                    if (!notificationHandedOff) countDownLatch.countDown();
+                    countDownLatch.countDown();
                 }
-            });
         });
-        try {
-            countDownLatch.await();
-        } catch (Throwable ignore) {
-
-        }
         if (BuildVars.DEBUG_VERSION) {
             FileLog.d("finished " + tag + " service, time = " + (SystemClock.elapsedRealtime() - receiveTime));
+        }
+    }
+
+    /**
+     * Keep the service callback alive for this delivery while its actual
+     * processing runs on the UI/stage/notification queues. A latch shared by
+     * deliveries would stay open after the first countDown and every later
+     * push would return before its work, especially problematic in background.
+     */
+    private static void dispatchRemoteMessage(String tag, Consumer<CountDownLatch> delivery) {
+        final CountDownLatch completion = new CountDownLatch(2);
+        AndroidUtilities.runOnUIThread(() -> {
+            boolean stagePosted = false;
+            try {
+                if (BuildVars.LOGS_ENABLED) {
+                    FileLog.d(tag + " PRE INIT APP");
+                }
+                ApplicationLoader.postInitApplication();
+                if (BuildVars.LOGS_ENABLED) {
+                    FileLog.d(tag + " POST INIT APP");
+                }
+                stagePosted = Utilities.stageQueue.postRunnable(() -> delivery.accept(completion));
+            } finally {
+                if (!stagePosted) {
+                    // No stage work or notification handoff was scheduled.
+                    completion.countDown();
+                    completion.countDown();
+                }
+            }
+        });
+        // Never wait on a queue needed to deliver this callback. Also bound
+        // worker waits if a queue is stopped, stalled or fails asynchronously.
+        if (Looper.myLooper() != Looper.getMainLooper() && Thread.currentThread() != Utilities.stageQueue) {
+            try {
+                if (!completion.await(PUSH_COMPLETION_TIMEOUT_MS, TimeUnit.MILLISECONDS) && BuildVars.LOGS_ENABLED) {
+                    FileLog.d(tag + " push completion timed out");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -1770,7 +1792,6 @@ public class PushListenerController {
                 ConnectionsManager.getInstance(a).resumeNetworkMaybe();
             }
         }
-        countDownLatch.countDown();
     }
 
     @Keep

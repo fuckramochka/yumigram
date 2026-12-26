@@ -80,7 +80,7 @@ public abstract class JobIntentService extends Service {
             }
         }
 
-        abstract void enqueueWork(Intent work);
+        abstract boolean enqueueWork(Intent work);
 
         public void serviceStartReceived() {
         }
@@ -126,25 +126,29 @@ public abstract class JobIntentService extends Service {
         }
 
         @Override
-        void enqueueWork(Intent work) {
+        boolean enqueueWork(Intent work) {
             Intent intent = new Intent(work);
             intent.setComponent(mComponentName);
             if (DEBUG) Log.d(TAG, "Starting service for work: " + work);
-            if (mContext.startService(intent) != null) {
-                synchronized (this) {
-                    if (!mLaunchingService) {
-                        mLaunchingService = true;
-                        if (!mServiceProcessing) {
-                            // If the service is not already holding the wake lock for
-                            // itself, acquire it now to keep the system running until
-                            // we get this work dispatched.  We use a timeout here to
-                            // protect against whatever problem may cause it to not get
-                            // the work.
+            if (mContext.startService(intent) == null) {
+                return false;
+            }
+            // The service has already been admitted. A subsequent wake-lock
+            // exception is not a rejected start and must not retire its work.
+            synchronized (this) {
+                if (!mLaunchingService) {
+                    mLaunchingService = true;
+                    if (!mServiceProcessing) {
+                        // Preserve the existing launch wake-lock and duration.
+                        try {
                             mLaunchWakeLock.acquire(60 * 1000);
+                        } catch (RuntimeException e) {
+                            FileLog.e(e, false);
                         }
                     }
                 }
             }
+            return true;
         }
 
         @Override
@@ -298,9 +302,9 @@ public abstract class JobIntentService extends Service {
         }
 
         @Override
-        void enqueueWork(Intent work) {
+        boolean enqueueWork(Intent work) {
             if (DEBUG) Log.d(TAG, "Enqueueing work: " + work);
-            mJobScheduler.enqueue(mJobInfo, new JobWorkItem(work));
+            return mJobScheduler.enqueue(mJobInfo, new JobWorkItem(work)) == JobScheduler.RESULT_SUCCESS;
         }
     }
 
@@ -478,13 +482,25 @@ public abstract class JobIntentService extends Service {
      */
     public static void enqueueWork(@NonNull Context context, @NonNull ComponentName component,
                                    int jobId, @NonNull Intent work) {
+        enqueueWorkChecked(context, component, jobId, work);
+    }
+
+    /** For subclasses that reserve state before asking Android to enqueue.
+     * Keep the original public void APIs for source/binary compatibility. */
+    protected static boolean enqueueWorkChecked(@NonNull Context context, @NonNull Class<?> cls,
+                                                int jobId, @NonNull Intent work) {
+        return enqueueWorkChecked(context, new ComponentName(context, cls), jobId, work);
+    }
+
+    private static boolean enqueueWorkChecked(@NonNull Context context, @NonNull ComponentName component,
+                                               int jobId, @NonNull Intent work) {
         if (work == null) {
             throw new IllegalArgumentException("work must not be null");
         }
         synchronized (sLock) {
             WorkEnqueuer we = getWorkEnqueuer(context, component, true, jobId);
             we.ensureJobId(jobId);
-            we.enqueueWork(work);
+            return we.enqueueWork(work);
         }
     }
 
