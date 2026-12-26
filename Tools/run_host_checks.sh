@@ -67,6 +67,10 @@ python3 Tools/standard-tests/check_process_exit_history.py
 python3 Tools/standard-tests/check_yumior_registry_routes.py .
 python3 Tools/check_dashboard_quiet_visual.py
 python3 Tools/check_dashboard_hub_clarity.py
+python3 Tools/check_yumior_release_snapshot.py
+python3 Tools/check_yumi_search_dispatch.py
+python3 Tools/standard-tests/check_yumior_hub_forms.py
+python3 Tools/standard-tests/check_yumior_update_async.py
 python3 Tools/check_dashboard_feedback.py .
 python3 Tools/check_dashboard_motion.py
 # Retired custom privacy features: synthetic native semantics and old-settings

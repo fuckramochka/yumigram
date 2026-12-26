@@ -441,6 +441,17 @@ T10_REVIEWED_METHOD_HASHES = {
     ('YumiMusicFavoritesActivity.java', 'reload'): ['e6a1b9aafacd06139d48c071b7e1c81926e2d6518b99327b75004ca1cb1d6ea8'],  # Owner-scoped favorite display
     ('YumiMusicFavoritesActivity.java', 'whenReordered'): ['92ad4839817f025a2ba005f4496aab967b339cac40959177c14f0f340783dd6c'],  # Exact current document permutation
 }
+# T11: reviewed modal ownership, stable search and asynchronous update routes.
+T11_REVIEWED_METHOD_HASHES = {
+    ('YumiSettingsActivity.java', 'showBackupPreview'): ['a19c35adab0144125a7198166a8ead2dd80fe66c0199b33b78879a4ced139114'],  # Retire old modal before review/mutation
+    ('YumiSettingsActivity.java', 'confirmResetSection'): ['129c642c36e310f9c722393cd29db1515dbfc077863e3c958c870403a9988af0'],  # Retire old confirmation before applying
+    ('YumiSettingsActivity.java', 'onLongClick'): ['10f99b96f6c59191b2ee5f9ee3ce0636cc4d74fecd93472b4d46864966dd0de6'],  # Dismiss source and verify current owner before action
+    ('YumiDashboard.java', 'stopReleaseStatusPolling'): ['047ac47905fb91f7e6daafa99bfe93522285732a4377c4ecac3d57ecde554b4e'],  # Invalidate async release snapshot
+    ('YumiSettingsPage.java', 'revealSearchTarget'): ['d744b25cc94564313dde6e683e3ecab5aa13d8e24dcea4a9bf9a5f69d2574e8f'],  # Resolve stable row and current page/account
+    ('YumiUpdateActivity.java', 'syncDownloadState'): ['91a80b386e65d85c9b5d3cbbaf028519eb48b6c365eaa369856ca3ecef53e24d'],  # Owner-bound background metadata, current memory progress
+    ('YumiUpdateActivity.java', 'checkForStableUpdate'): ['989fc38d3c7188d21fe0c38b6df8f64863ad66ed9bc21b417e55e186f1a9e431'],  # Invalidate prior asset generation
+    ('YumiUpdateActivity.java', 'onFragmentDestroy'): ['f3459a549435e8b7a1abc80205da9c51e0ab22b15337d5d818fd3ce123918d79'],  # Retire metadata request after destruction
+}
 for rel,expected in CONTRACT["methods"].items():
     src=(ROOT/rel).read_text()
     for name,hashes in expected.items():
@@ -450,6 +461,7 @@ for rel,expected in CONTRACT["methods"].items():
         if has_t3_hub_chrome: expected_hashes=T3_HUB_CHROME_METHOD_HASHES.get(key,expected_hashes)
         if has_t4_groups and key==("YumiSettingsActivity.java","pageForSearch"): expected_hashes=T4_AI_ROUTE_HASHES
         expected_hashes = T10_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
+        expected_hashes = T11_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         check(actual==expected_hashes,"Protected action/lifecycle method: "+key[0]+"."+name)
 for rel,expected in CONTRACT["ids"].items():
     src=(ROOT/rel).read_text()

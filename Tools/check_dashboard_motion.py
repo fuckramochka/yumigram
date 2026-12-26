@@ -43,6 +43,8 @@ class Motion {
  static DownloadSnapshot d=new DownloadSnapshot();static UpdateInfo getCachedUpdate(){return null;}
  static DownloadSnapshot getDownloadSnapshot(){return d;}static DownloadSnapshot getDownloadSnapshot(UpdateInfo i){return d;}
  }
+ static class SnapshotResolver {YumiUpdateManager.DownloadSnapshot resolve(YumiUpdateManager.UpdateInfo i,YumiUpdateManager.DownloadSnapshot d){return d;}}
+ SnapshotResolver releaseSnapshots=new SnapshotResolver();
  static class YumiLocale {static String formatString(String key,int res,Object...args) {
   if(key.endsWith("Percent"))return (key.contains("Paused")?"Paused":"Downloading")+" · "+args[0]+"%";
   if(key.endsWith("Bytes"))return key+" · "+args[0];

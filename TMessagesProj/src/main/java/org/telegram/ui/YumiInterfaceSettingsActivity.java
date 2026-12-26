@@ -116,6 +116,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private InterfaceStyle keyboardFocusAfterStage;
     private final String searchQuery;
     private int searchTargetPosition = -1;
+    private int queryTargetId;
     private long spaceOwner;
     private boolean spaceReorderMode;
     private boolean tideExplicitStylePreview;
@@ -228,15 +229,6 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 if (target >= 0) listView.layoutManager.scrollToPositionWithOffset(target, offset);
             });
         });
-        if (!searchQuery.isEmpty()) {
-            listView.post(() -> {
-                if (searchTargetPosition >= 0 && listView.layoutManager != null) {
-                    listView.layoutManager.scrollToPositionWithOffset(searchTargetPosition, org.telegram.messenger.AndroidUtilities.dp(72));
-                    final int row = searchTargetPosition;
-                    listView.highlightRow(() -> row, 1400);
-                }
-            });
-        }
         revealSearchTarget();
         return fragmentView;
     }
@@ -253,6 +245,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        searchTargetPosition = -1;
+        queryTargetId = 0;
         tideChoiceGeneration++;
         tideStyleSummaryView = null;
         spaceReorderSectionId = -1;
@@ -392,6 +386,13 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             items.add(UItem.asCheck(ID_TIKTOK_CAROUSEL_AUDIO, YumiLocale.getString(R.string.YumiTikTokCarouselAudio)).setChecked(YumiConfig.isTikTokCarouselAudioEnabled()));
         }
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiTikTokMediaInfo)));
+        // The marked index exists only during this fill. Resolve it to an
+        // item ID before any asynchronous scroll/highlight is requested.
+        if (searchTargetPosition >= 0 && searchTargetPosition < items.size()) {
+            queryTargetId = items.get(searchTargetPosition).id;
+            if (queryTargetId == 0 && currentStyle == InterfaceStyle.YUMI)
+                queryTargetId = ID_STYLE_YUMI; // no editable custom folders
+        }
     }
 
     private boolean isOrdinaryTideAppearanceRoute() {
@@ -591,6 +592,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         }
         for (UItem choice : choices) items.add(choice);
     }
+
+    @Override int rawSearchTargetId() { return queryTargetId; }
 
     private void markSearchTarget(ArrayList<UItem> items, String terms) {
         if (searchItemId == 0 && searchTargetPosition < 0 && !searchQuery.isEmpty()

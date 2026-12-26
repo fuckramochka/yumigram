@@ -16,7 +16,7 @@ text=helper.read_text()
 style_text=helper.with_name("YumiorStyle.java").read_text()
 assert "CHOICE_RADIUS_DP = 14" in style_text
 assert "android.R.attr.state_focused" in style_text
-assert "android.R.attr.state_pressed" in style_text and "if (!motion) return base;" in style_text
+assert "android.R.attr.state_pressed" in style_text and "return base;" in style_text
 assert "choiceSurface(fill, focusedOutline, 2f)" in style_text
 assert "choiceSurface(fill, focusedOutline, 3f)" in style_text
 assert style_text.index("android.R.attr.state_pressed") < style_text.index("android.R.attr.state_focused")

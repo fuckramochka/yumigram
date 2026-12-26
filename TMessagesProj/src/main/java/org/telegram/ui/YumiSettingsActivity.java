@@ -145,25 +145,24 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP));
         }
         SimpleActionBarMenu menu = simpleActionBar.createMenu();
+        final View searchHost = fragmentView;
         ActionBarMenuItem search = menu.addItem(0, R.drawable.outline_header_search, resourceProvider)
                 .setIsSearchField(true)
                 .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                     @Override
                     public void onSearchCollapse() {
-                        settingsQuery = "";
-                        updateSettingsList();
+                        if (searchHost == fragmentView) applySettingsQuery("");
                     }
 
                     @Override
                     public void onSearchExpand() {
-                        settingsQuery = "";
-                        updateSettingsList();
+                        if (searchHost == fragmentView) applySettingsQuery("");
                     }
 
                     @Override
                     public void onTextChanged(android.widget.EditText editText) {
-                        settingsQuery = editText.getText().toString();
-                        updateSettingsList();
+                        if (searchHost == fragmentView && settingsSearchItem != null && settingsSearchItem.getSearchField() == editText)
+                            applySettingsQuery(editText.getText().toString());
                     }
                 });
         settingsSearchItem = search;
@@ -359,8 +358,10 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 if (record.getText() != null && !record.getText().isEmpty()
                         && !settingsQuery.trim().isEmpty()
                         && YumiSettingsRegistry.matches(settingsQuery, record.getText().toString())) {
-                    items.add(UItem.asButton(ID_PLUGIN_MENU_START + i,
-                            record.getIconResId() != 0 ? record.getIconResId() : R.drawable.msg_plugins, record.getText()));
+                    UItem row = UItem.asButton(ID_PLUGIN_MENU_START + i,
+                            record.getIconResId() != 0 ? record.getIconResId() : R.drawable.msg_plugins, record.getText());
+                    row.object = record;
+                    items.add(row);
                 }
             } catch (RuntimeException | LinkageError error) {
                 recordPluginIndexFailure("Yumigram settings skipped invalid plugin menu metadata");
@@ -381,13 +382,16 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                             String terms = plugin.getName() + " " + settingTitle + " " + getPluginSettingDetails(setting);
                             if (!YumiSettingsRegistry.matches(settingsQuery, terms)) continue;
                             String target = getPluginSettingTarget(setting);
-                            pluginSettingResults.add(new PluginSettingSearchResult(plugin, settingTitle, target));
+                            PluginSettingSearchResult result = new PluginSettingSearchResult(plugin, settingTitle, target);
+                            pluginSettingResults.add(result);
                             int resultIndex = pluginSettingResults.size() - 1;
                             String currentValue = getPluginSettingCurrentValue(plugin, setting);
                             String subtitle = plugin.getName();
                             if (currentValue != null && !currentValue.isEmpty()) subtitle += " · " + currentValue;
-                            items.add(UItem.asButton(ID_PLUGIN_SETTING_START + resultIndex,
-                                    R.drawable.msg_plugins, settingTitle, subtitle));
+                            UItem row = UItem.asButton(ID_PLUGIN_SETTING_START + resultIndex,
+                                    R.drawable.msg_plugins, settingTitle, subtitle);
+                            row.object = result;
+                            items.add(row);
                         } catch (RuntimeException | LinkageError error) {
                             recordPluginIndexFailure("Yumigram settings skipped invalid plugin setting metadata");
                         }
@@ -415,11 +419,44 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 items.add(UItem.asButton(ID_BACKUPS, R.drawable.yumior_tide_backup, getString(R.string.YumiStorageBackup)));
             if (matches("history recent changes settings history история изменений последние изменения історія змін останні зміни", R.string.YumiSettingsHistory))
                 items.add(UItem.asButton(ID_HISTORY, R.drawable.yumior_tide_history, getString(R.string.YumiSettingsHistory)));
-            if (matches("reset settings restore defaults clear configuration сброс сбросить настройки восстановить значения по умолчанию скинути налаштування відновити типові", R.string.YumiResetAll))
+            if (isResetSearchIntent(settingsQuery) && matches("reset settings restore defaults clear configuration сброс сбросить настройки восстановить значения по умолчанию скинути налаштування відновити типові zurücksetzen wiederherstellen", R.string.YumiResetAll))
                 items.add(UItem.asButton(ID_RESET, R.drawable.yumior_tide_reset, getString(R.string.YumiResetAll)).red());
         }
         if (!settingsQuery.trim().isEmpty() && items.size() == firstResult) {
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiSettingsNoResults)));
+        }
+    }
+
+    private static boolean isResetSearchIntent(String query) {
+        if (query == null) return false;
+        for (String word : query.toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}]+")) {
+            if (word.startsWith("reset") || word.startsWith("restore") || word.startsWith("clear")
+                    || word.startsWith("сброс") || word.startsWith("восстанов")
+                    || word.startsWith("скин") || word.startsWith("віднов")
+                    || word.startsWith("zurücksetz") || word.startsWith("zurucksetz")
+                    || word.startsWith("wiederherstell")) return true;
+        }
+        return false;
+    }
+
+    private void applySettingsQuery(String query) {
+        if (isFinished || !isSettingsAccountCurrent() || android.text.TextUtils.equals(settingsQuery, query)) return;
+        settingsQuery = query;
+        updateSettingsList();
+        // Query edits begin a new result set, not the previous long list's
+        // scroll position. Resume/poll callbacks do not reset that position.
+        if (listView != null && listView.layoutManager != null) {
+            if (listView.isComputingLayout()) {
+                final var view = listView;
+                view.post(() -> {
+                    if (view == listView && view.isAttachedToWindow() && !isFinished
+                            && isSettingsAccountCurrent() && android.text.TextUtils.equals(settingsQuery, query)
+                            && view.layoutManager != null)
+                        view.layoutManager.scrollToPositionWithOffset(0, 0);
+                });
+            } else {
+                listView.layoutManager.scrollToPositionWithOffset(0, 0);
+            }
         }
     }
 
@@ -487,6 +524,20 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 && org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId() == settingsOwner;
     }
 
+    /**
+     * Retire the specific settings dialog before its callback changes the page,
+     * opens another dialog or starts a document picker. The native listener runs
+     * before its automatic dismiss, so a stale callback must be rejected first.
+     */
+    private boolean finishSettingsDialog(android.content.DialogInterface source) {
+        if (!(source instanceof org.telegram.ui.ActionBar.AlertDialog dialog)
+                || dialog.isDismissed() || !dialog.isShowing()
+                || isFinished || isPaused() || getParentActivity() == null) return false;
+        if (getVisibleDialog() != null && getVisibleDialog() != dialog) return false;
+        dialog.dismiss();
+        return true;
+    }
+
     private void confirmResetSection(String scope) {
         java.util.List<YumiSettingsRegistry.Entry> entries = entriesForScope(scope);
         java.util.List<org.telegram.messenger.yumigram.style.InterfaceStyle> profiles = "personalization".equals(scope)
@@ -526,6 +577,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview.toString())
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .setPositiveButton(getString(R.string.Reset), (dialog, which) -> {
+                    if (!finishSettingsDialog(dialog)) return;
                     if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
                     for (YumiSettingsRegistry.Entry entry : changes)
                         YumiSettingsRegistry.setBoolean(entry.key, YumiSettingsRegistry.defaultValue(entry.key));
@@ -654,16 +706,25 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
-        if (item.id >= ID_PLUGIN_SETTING_START && item.id < ID_PLUGIN_SETTING_START + pluginSettingResults.size()) {
-            PluginSettingSearchResult result = pluginSettingResults.get(item.id - ID_PLUGIN_SETTING_START);
+        if (item.object instanceof PluginSettingSearchResult result) {
+            if (settingsQuery.trim().isEmpty() || !pluginSettingResults.contains(result)
+                    || PluginsController.getInstance().getPlugins().get(result.plugin.getId()) != result.plugin
+                    || !result.plugin.isEnabled()) return;
             presentFragment(new PluginSettingsActivity(result.plugin, result.target));
             return;
         }
-        if (item.id >= ID_PLUGIN_MENU_START && item.id < ID_PLUGIN_MENU_START + pluginMenuItems.size()) {
-            MenuItemRecord record = pluginMenuItems.get(item.id - ID_PLUGIN_MENU_START);
-            record.executeClick(MenuContextBuilder.from(this).build());
+        if (item.object instanceof MenuItemRecord record) {
+            if (settingsQuery.trim().isEmpty() || !YumiSettingsRegistry.matches(settingsQuery, record.getText())) return;
+            // MenuItemRecord.executeClick also rejects removed/inactive plug-ins.
+            // Check identity, not equals(), which intentionally matches plugin/id.
+            for (MenuItemRecord current : pluginMenuItems) {
+                if (current != record) continue;
+                record.executeClick(MenuContextBuilder.from(this).build());
+                break;
+            }
             return;
         }
+        if (item.id >= ID_PLUGIN_MENU_START) return;
         if (item.object instanceof YumiSettingsRegistry.Entry entry) {
             openTarget(entry.section, entry.title, entry.key);
             return;
@@ -677,7 +738,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                         .setTitle(getString(R.string.YumiResetAll))
                         .setMessage(getString(R.string.YumiResetConfirm))
                         .setNegativeButton(getString(R.string.Cancel), null)
-                        .setPositiveButton(getString(R.string.Reset), (d, which) -> {
+                        .setPositiveButton(getString(R.string.YumiImportProfilePreviewAction), (d, which) -> {
+                            if (!finishSettingsDialog(d)) return;
                             if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
                             var before = YumiSettingsRegistry.snapshotBooleans();
                             StringBuilder preview = new StringBuilder();
@@ -705,11 +767,12 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                                     .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview.toString())
                                     .setNegativeButton(getString(R.string.Cancel), null)
                                     .setPositiveButton(getString(R.string.Reset), (confirm, button) -> {
+                                        if (!finishSettingsDialog(confirm)) return;
                                         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
                                         YumiSettingsRegistry.resetAll();
                                         if (dashboardChanged && dashboard != null) dashboard.resetPreferences();
                                         if (dockChanged) YumiActionDock.resetPreferences(getParentActivity(), currentAccount);
-                                        dashboard.refresh();
+                                        if (dashboard != null) dashboard.refresh();
                                         updateSettingsList();
                                     }).create());
                         }).create());
@@ -722,6 +785,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                         .setTitle(getString(R.string.YumiStorageBackup))
                         .setMessage(getString(R.string.YumiBackupDescription))
                         .setItems(new String[]{getString(R.string.YumiBackupExport), getString(R.string.YumiBackupImport)}, (d, index) -> {
+                            if (index < 0 || index > 1 || !finishSettingsDialog(d)) return;
+                            if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
                             if (index == 0) beginBackupExport(); else beginBackupImport();
                         }).create());
                 break;
@@ -855,7 +920,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         for (int i = 0; i < displayRows.size(); i++) labels[i] = displayRows.get(i)[1];
         showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                 .setTitle(getString(R.string.YumiSettingsHistory)).setItems(labels, (d, index) -> {
-                    if (index < 0 || index >= displayRows.size()) return;
+                    if (index < 0 || index >= displayRows.size() || !finishSettingsDialog(d)) return;
+                    if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
                     String key = displayRows.get(index)[2];
                     if (!key.isEmpty()) {
                         for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
@@ -870,6 +936,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 })
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .setPositiveButton(getString(R.string.YumiHistoryClear), (d, which) -> {
+                    if (!finishSettingsDialog(d)) return;
+                    if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
                     YumiSettingsRegistry.clearHistory();
                     updateSettingsList();
                 }).create());
@@ -1062,7 +1130,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .setPositiveButton(getString(R.string.YumiBackupApply), (d, which) -> {
-                    if (!backupAccountIsCurrent()) { showBackupError(); return; }
+                    if (!finishSettingsDialog(d)) return;
+                    if (!backupAccountIsCurrent() || !isSettingsAccountCurrent()) { showBackupError(); return; }
                     YumiSettingsRegistry.applyBackup(backup);
                     if (dashboard != null) dashboard.refresh();
                     updateSettingsList();
@@ -1102,10 +1171,10 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                     .setTitle(getString(entry.title))
                     .setItems(actions, (dialog, action) -> {
+                        if (action < 0 || action > 1 || !finishSettingsDialog(dialog)) return;
                         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
                         if (action == 0) {
                             boolean added = dashboard.toggleFavorite(entry.key);
-                            dialog.dismiss();
                             updateSettingsList();
                             // The action has completed; do not make the user
                             // dismiss a second confirmation to continue searching.
@@ -1133,6 +1202,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                                 .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview)
                                 .setNegativeButton(getString(R.string.Cancel), null)
                                 .setPositiveButton(getString(R.string.Reset), (confirm, which) -> {
+                                    if (!finishSettingsDialog(confirm)) return;
                                     if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
                                     YumiSettingsRegistry.setBoolean(entry.key, after);
                                     if (dashboard != null) dashboard.refresh();

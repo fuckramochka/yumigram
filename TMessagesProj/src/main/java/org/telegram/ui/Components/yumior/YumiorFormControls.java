@@ -1,6 +1,6 @@
 package org.telegram.ui.Components.yumior;
 
-import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -20,7 +20,7 @@ public final class YumiorFormControls {
         field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, YumiorTokens.ROW_LABEL_SP);
         field.setTextColor(YumiorTokens.ensure(tokens.ink, tokens.rowSurface, 4.5));
         field.setHintTextColor(YumiorTokens.ensure(tokens.secondaryInk, tokens.rowSurface, 4.5));
-        field.setBackground(YumiorStyle.choiceBackground(tokens.rowSurface, tokens.ink, tokens.controlOutline, false));
+        field.setBackground(YumiorStyle.outlinedControlBackground(tokens.rowSurface, tokens.ink, tokens.controlOutline));
         field.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
         field.setPadding(dp(12), dp(10), dp(12), dp(10));
         boolean rtl = YumiorStyle.isRtl(field);
@@ -43,9 +43,14 @@ public final class YumiorFormControls {
 
     /** Secondary text actions are flat, full-width rows, not decorative capsules. */
     public static void plainAction(TextView action, YumiorTokens tokens) {
-        YumiorStyle.text(action, YumiorTokens.ROW_LABEL_SP,
-                YumiorTokens.ensure(tokens.accent, tokens.surface, 4.5), true);
-        action.setBackground(YumiorStyle.ripple(Color.TRANSPARENT, tokens.accent, YumiorStyle.CHOICE_RADIUS_DP));
+        int ink = YumiorTokens.ensure(tokens.accent, tokens.surface, 4.5);
+        YumiorStyle.text(action, YumiorTokens.ROW_LABEL_SP, ink, true);
+        action.setTextColor(new ColorStateList(
+                new int[][] {new int[]{-android.R.attr.state_enabled}, new int[0]},
+                new int[] {tokens.disabledInk, ink}));
+        // The sheet root is the resolved solid surface. Use the shared
+        // non-tinting press/focus state so exact-threshold text stays legible.
+        action.setBackground(YumiorStyle.choiceBackground(tokens.surface, ink, tokens.controlOutline, false));
         action.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
         action.setPadding(dp(12), dp(8), dp(12), dp(8));
         action.setGravity((YumiorStyle.isRtl(action) ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);

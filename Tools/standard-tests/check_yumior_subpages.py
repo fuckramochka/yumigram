@@ -49,6 +49,7 @@ t4_config_tokens = {
 }
 # T10: reviewed sequential native import/preset confirmation, no changed actions.
 t10_dispatch = {
+ ('YumiUpdateActivity','protected void onClick('): '697315106090013d751b3761712dec2814f530d9a57a9b902698fe2eff953b75', # T11 owner-bound async routes
  ('YumiPlayerSettingsActivity','protected void onClick('): 'db195be29e941b0c7e80cffd2fa498233dfa3b6514d305ec4b02b723d98c596f',
  ('YumiMusicFavoritesActivity','protected void onClick('): '7142e7088d8b79450293e846138e74f3f08b4135546f19be3c692edcb166e26d',
  ('YumiMusicFavoritesActivity','protected boolean onLongClick('): 'd1fec1bb590c445f9a0474cb984c34e1e90da94177805c7de7f55edd68b3de8d',

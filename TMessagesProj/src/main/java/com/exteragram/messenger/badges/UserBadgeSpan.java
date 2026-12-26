@@ -28,6 +28,10 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.LocaleController;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.Components.yumior.YumiorControls;
+import org.telegram.ui.Components.yumior.YumiorFormControls;
+import org.telegram.ui.Components.yumior.YumiorStyle;
+import org.telegram.ui.Components.yumior.YumiorTokens;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 
@@ -97,7 +101,14 @@ public final class UserBadgeSpan extends ReplacementSpan {
     }
 
     private static void showInfo(View host, int badge, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
+        showInfo(host, badge, provider, null);
+    }
+
+    private static void showInfo(View host, int badge, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider, Runnable onClosed) {
         if (host == null || host.getContext() == null) return;
+        final boolean tide = provider instanceof YumiorControls;
+        final YumiorTokens tokens = tide ? ((YumiorControls) provider).getTokens() : null;
+        final boolean rtl = LocaleController.isRTL;
         badge = Math.max(1, Math.min(3, badge));
         String name = LocaleController.getString(TITLES[badge]);
         LinearLayout content = new LinearLayout(host.getContext());
@@ -107,7 +118,26 @@ public final class UserBadgeSpan extends ReplacementSpan {
         YumiBadgeAnimator preview = new YumiBadgeAnimator(host.getContext(), badge);
         preview.setContentDescription(LocaleController.getString(R.string.YumigramBadgeReplayAction));
         preview.setOnClickListener(v -> preview.replay());
-        content.addView(preview, new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(140)));
+        content.addView(preview, new LinearLayout.LayoutParams(-1, AndroidUtilities.dp(tide ? 112 : 140)));
+        if (tide) {
+            // The image is a preview, not an unlabeled extra button. Offer the
+            // real replay action only when the selected motion mode permits it.
+            preview.setOnClickListener(null);
+            preview.setClickable(false);
+            preview.setFocusable(false);
+            preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (host.getContext().getSharedPreferences("yumigram_config", 0).getInt("badgeMotion", 2) > 0
+                    && !UiStyleManager.isReducedMotionEnabled()) {
+                TextView replay = new TextView(host.getContext());
+                replay.setText(LocaleController.getString(R.string.YumigramBadgeReplayAction));
+                YumiorFormControls.plainAction(replay, tokens);
+                replay.setGravity(Gravity.CENTER);
+                replay.setOnClickListener(v -> preview.replay());
+                LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(-1, -2);
+                action.leftMargin = action.rightMargin = AndroidUtilities.dp(YumiorTokens.EDGE_DP);
+                content.addView(replay, action);
+            }
+        }
 
         LinearLayout inline = new LinearLayout(host.getContext());
         inline.setOrientation(LinearLayout.VERTICAL);
@@ -117,6 +147,13 @@ public final class UserBadgeSpan extends ReplacementSpan {
         label.setTextSize(13);
         label.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack, provider));
         label.setGravity(Gravity.START);
+        if (tide) {
+            inline.setBackground(YumiorStyle.rounded(tokens.rowSurface, YumiorStyle.CHOICE_RADIUS_DP));
+            inline.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(12), AndroidUtilities.dp(12), AndroidUtilities.dp(12));
+            YumiorStyle.text(label, YumiorTokens.CAPTION_SP, tokens.secondaryInk, false);
+            label.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            label.setTextDirection(rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+        }
         inline.addView(label, new LinearLayout.LayoutParams(-1, -2));
 
         String exampleName = LocaleController.getString(R.string.YumigramBadgeExampleName);
@@ -129,16 +166,28 @@ public final class UserBadgeSpan extends ReplacementSpan {
         // inline span metrics without making this sample a profile.
         example.setText(withInlineMark(exampleName + "\u2060", new UserBadgeSpan(null, 0, badge)));
         example.setContentDescription(exampleName);
+        if (tide) {
+            YumiorStyle.text(example, YumiorTokens.LABEL_SP, tokens.ink, true);
+            example.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        }
         LinearLayout.LayoutParams exampleParams = new LinearLayout.LayoutParams(-1, -2);
         exampleParams.topMargin = AndroidUtilities.dp(4);
         inline.addView(example, exampleParams);
-        content.addView(inline, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams inlineParams = new LinearLayout.LayoutParams(-1, -2);
+        if (tide) {
+            inlineParams.leftMargin = inlineParams.rightMargin = AndroidUtilities.dp(YumiorTokens.EDGE_DP);
+            inlineParams.topMargin = inlineParams.bottomMargin = AndroidUtilities.dp(8);
+        }
+        content.addView(inline, inlineParams);
 
-        new AlertDialog.Builder(host.getContext(), provider).setTitle(name)
+        AlertDialog.Builder detail = new AlertDialog.Builder(host.getContext(), provider).setTitle(name)
                 .setView(content)
                 .setMessage(LocaleController.getString(DESCRIPTIONS[badge]))
-                .setPositiveButton(LocaleController.getString(R.string.OK), null)
-                .show();
+                .setPositiveButton(LocaleController.getString(R.string.OK), null);
+        if (tide && onClosed != null) {
+            detail.setOnDismissListener(dialog -> afterBadgeDialogDismissed(host, (AlertDialog) dialog, onClosed));
+        }
+        detail.show();
     }
 
     public static void showGallery(View host) {
@@ -147,23 +196,57 @@ public final class UserBadgeSpan extends ReplacementSpan {
 
     public static void showGallery(View host, org.telegram.ui.ActionBar.Theme.ResourcesProvider provider) {
         if (host == null || host.getContext() == null) return;
+        final boolean tide = provider instanceof YumiorControls;
+        final YumiorTokens tokens = tide ? ((YumiorControls) provider).getTokens() : null;
+        final boolean rtl = LocaleController.isRTL;
+        final AlertDialog[] gallery = {null};
+        final int[] pendingBadge = {0};
         android.content.SharedPreferences prefs = host.getContext().getSharedPreferences("yumigram_config", 0);
         int selected = Math.max(0, Math.min(2, prefs.getInt("badgeMotion", 2)));
         LinearLayout content = new LinearLayout(host.getContext());
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(4), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
+        final LinearLayout galleryRows;
+        if (tide) {
+            galleryRows = new LinearLayout(host.getContext());
+            galleryRows.setOrientation(LinearLayout.VERTICAL);
+            galleryRows.setBackground(YumiorStyle.rounded(tokens.rowSurface, YumiorStyle.CHOICE_RADIUS_DP));
+            content.addView(galleryRows, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            galleryRows = content;
+        }
         YumiBadgeAnimator[] previews = new YumiBadgeAnimator[3];
         for (int badge = 1; badge <= 3; badge++) {
             final int badgeId = badge;
-            LinearLayout row = new LinearLayout(host.getContext());
+            LinearLayout row = tide ? new LinearLayout(host.getContext()) {
+                @Override public CharSequence getAccessibilityClassName() {
+                    return android.widget.Button.class.getName();
+                }
+            } : new LinearLayout(host.getContext());
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(AndroidUtilities.dp(82));
+            row.setMinimumHeight(AndroidUtilities.dp(tide ? 64 : 82));
+            if (tide) {
+                // Framework RTL is disabled in the app manifest; order the
+                // children physically and use the locale direction for text.
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                row.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(6),
+                        AndroidUtilities.dp(8), AndroidUtilities.dp(6));
+                row.setBackground(YumiorStyle.choiceBackground(tokens.rowSurface, tokens.ink, tokens.controlOutline, false));
+                row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            }
             row.setFocusable(true);
             row.setClickable(true);
             YumiBadgeAnimator preview = new YumiBadgeAnimator(host.getContext(), badgeId);
             previews[badge - 1] = preview;
             preview.setContentDescription(LocaleController.getString(TITLES[badgeId]));
-            row.addView(preview, new LinearLayout.LayoutParams(AndroidUtilities.dp(64), AndroidUtilities.dp(64)));
+            LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(AndroidUtilities.dp(tide ? 52 : 64), AndroidUtilities.dp(tide ? 52 : 64));
+            if (tide) {
+                final int inset = AndroidUtilities.dp(10);
+                preview.setPadding(inset, inset, inset, inset);
+                preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            }
+            if (!tide || !rtl) row.addView(preview, previewParams);
             LinearLayout labels = new LinearLayout(host.getContext());
             labels.setOrientation(LinearLayout.VERTICAL);
             labels.setPadding(AndroidUtilities.dp(8), 0, 0, 0);
@@ -172,7 +255,28 @@ public final class UserBadgeSpan extends ReplacementSpan {
             title.setTextSize(16);
             title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             title.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack, provider));
+            if (tide) {
+                labels.setPadding(rtl ? 0 : AndroidUtilities.dp(8), 0, rtl ? AndroidUtilities.dp(8) : 0, 0);
+                labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                YumiorStyle.text(title, YumiorTokens.LABEL_SP, tokens.ink, true);
+                title.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                title.setTextDirection(rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+                title.setSingleLine(false);
+                title.setMaxLines(Integer.MAX_VALUE);
+                title.setEllipsize(null);
+            }
             labels.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            // The detail already gives the full explanation. The scoped gallery
+            // needs only a real preview and its title, not another copy of it.
+            if (tide) {
+                row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+                if (rtl) row.addView(preview, previewParams);
+                row.setContentDescription(TextUtils.concat(title.getText(), ". ",
+                        LocaleController.getString(R.string.YumigramBadgeAboutAction)));
+                row.setOnClickListener(v -> requestBadgeDetail(gallery[0], pendingBadge, badgeId));
+                galleryRows.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                continue;
+            }
             TextView description = new TextView(host.getContext());
             description.setText(LocaleController.getString(DESCRIPTIONS[badgeId]));
             description.setTextSize(13);
@@ -197,9 +301,17 @@ public final class UserBadgeSpan extends ReplacementSpan {
         motionTitle.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack, provider));
         motionTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         motionTitle.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(2));
+        if (tide) {
+            YumiorStyle.text(motionTitle, YumiorTokens.SECTION_SP, tokens.sectionInk, true);
+            motionTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            motionTitle.setTextDirection(rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+            motionTitle.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(20), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
+            androidx.core.view.ViewCompat.setAccessibilityHeading(motionTitle, true);
+        }
         content.addView(motionTitle, new LinearLayout.LayoutParams(-1, -2));
         RadioGroup motionChoices = new RadioGroup(host.getContext());
         motionChoices.setOrientation(RadioGroup.VERTICAL);
+        if (tide) motionChoices.setBackground(YumiorStyle.rounded(tokens.rowSurface, YumiorStyle.CHOICE_RADIUS_DP));
         for (int i = 0; i < MOTION.length; i++) {
             RadioButton choice = new RadioButton(host.getContext());
             choice.setId(100 + i);
@@ -207,12 +319,33 @@ public final class UserBadgeSpan extends ReplacementSpan {
             choice.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack, provider));
             choice.setMinimumHeight(AndroidUtilities.dp(provider instanceof org.telegram.ui.Components.yumior.YumiorControls ? 48 : 44));
             if (provider instanceof org.telegram.ui.Components.yumior.YumiorControls) {
-                choice.setButtonTintList(new android.content.res.ColorStateList(
+                YumiorStyle.text(choice, YumiorTokens.LABEL_SP, tokens.ink, true);
+                choice.setSingleLine(false);
+                choice.setMaxLines(Integer.MAX_VALUE);
+                choice.setEllipsize(null);
+                choice.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                choice.setGravity(Gravity.CENTER_VERTICAL | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+                choice.setTextDirection(rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+                choice.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(10));
+                choice.setFocusable(true);
+                choice.setBackground(YumiorStyle.choiceBackground(tokens.rowSurface, tokens.ink, tokens.controlOutline, false));
+                android.content.res.ColorStateList radioTint = new android.content.res.ColorStateList(
                         new int[][] { new int[] {android.R.attr.state_checked}, new int[] {} },
                         new int[] {
                                 org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogRadioBackgroundChecked, provider),
                                 org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogRadioBackground, provider)
-                        }));
+                        });
+                choice.setButtonTintList(radioTint);
+                if (rtl && choice.getButtonDrawable() != null) {
+                    // Move the actual stateful radio mark to the physical right.
+                    // Android manifest disables framework RTL; the native checked
+                    // state/accessibility remains with the RadioButton itself.
+                    android.graphics.drawable.Drawable indicator = choice.getButtonDrawable().mutate();
+                    choice.setButtonDrawable((android.graphics.drawable.Drawable) null);
+                    indicator.setTintList(radioTint);
+                    choice.setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null);
+                    choice.setCompoundDrawablePadding(AndroidUtilities.dp(8));
+                }
             }
             motionChoices.addView(choice, new RadioGroup.LayoutParams(-1, -2));
         }
@@ -234,10 +367,44 @@ public final class UserBadgeSpan extends ReplacementSpan {
         content.addView(motionChoices, new LinearLayout.LayoutParams(-1, -2));
         // Message dialogs already measure and scroll this content under the
         // title and buttons; a nested fixed-height scroll view wastes space.
-        new AlertDialog.Builder(host.getContext(), provider).setTitle(LocaleController.getString(TITLES[0]))
+        AlertDialog.Builder builder = new AlertDialog.Builder(host.getContext(), provider).setTitle(LocaleController.getString(TITLES[0]))
                 .setView(content)
-                .setPositiveButton(LocaleController.getString(R.string.OK), null)
-                .show();
+                .setPositiveButton(LocaleController.getString(R.string.OK), null);
+        if (tide) {
+            builder.setOnDismissListener(dialog -> {
+                final int badge = pendingBadge[0];
+                pendingBadge[0] = 0;
+                gallery[0] = null;
+                if (badge != 0) {
+                    afterBadgeDialogDismissed(host, (AlertDialog) dialog,
+                            () -> showInfo(host, badge, provider, () -> showGallery(host, provider)));
+                }
+            });
+        }
+        gallery[0] = builder.show();
+    }
+
+    // Selection is one-shot even if a row receives another tap while Android
+    // is removing the dialog's window. Back/OK without a selection stays closed.
+    private static void requestBadgeDetail(AlertDialog current, int[] pending, int badge) {
+        if (current == null || !current.isShowing() || current.isDismissed()
+                || pending[0] != 0 || badge < 1 || badge > 3) return;
+        pending[0] = badge;
+        current.dismiss();
+    }
+
+    private static boolean canPresentBadgeDialog(View host) {
+        if (host == null || !host.isAttachedToWindow()) return false;
+        android.app.Activity activity = AndroidUtilities.findActivity(host.getContext());
+        return activity != null && !activity.isFinishing() && !activity.isDestroyed();
+    }
+
+    private static void afterBadgeDialogDismissed(View host, AlertDialog current, Runnable next) {
+        // Framework OnDismissListener is delivered after the window dismiss;
+        // posting also handles synchronous callbacks without stacking windows.
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!current.isShowing() && canPresentBadgeDialog(host)) next.run();
+        });
     }
 
     public int width(Paint paint) {

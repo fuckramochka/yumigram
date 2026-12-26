@@ -100,6 +100,8 @@ class Check{
  }
  static class YumiDashboard extends View{
   YumiSettingsActivity owner;final Handler releaseStatusHandler=new Handler();
+  static class SnapshotResolver {void stop(){}}
+  SnapshotResolver releaseSnapshots=new SnapshotResolver();
   int release,playing;Runnable reenter;
   void bindReleaseStatus(){release++;if(reenter!=null){Runnable r=reenter;reenter=null;r.run();}}
   void bindNowPlaying(){playing++;}

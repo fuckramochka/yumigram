@@ -110,11 +110,13 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        invalidateDownloadRead();
         // Populate with cached update if exists
         updateInfo = YumiUpdateManager.getCachedUpdate();
         if (updateInfo != null) {
             hasUpdateAvailable = updateInfo.isNewerThan(YumiUpdateManager.CURRENT_VERSION);
-            readyApkFile = YumiUpdateManager.getDownloadedApk(updateInfo);
+            // Durable updater metadata is loaded off the UI thread on resume.
+            readyApkFile = null;
         }
 
         devProgressView = new LinearLayout(context);
@@ -153,22 +155,27 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     }
 
     private boolean downloadUiAttached = true;
-    private final Runnable downloadStatePoll = new Runnable() {
-        @Override public void run() {
-            if (!canUpdateDownloadUi()) return;
-            syncDownloadState();
-            if (listView != null && (YumiUpdateManager.getDownloadSnapshot().active
-                    || YumiUpdateManager.isDownloading()
-                    || android.os.SystemClock.uptimeMillis() < resumePollUntil))
-                listView.postDelayed(this, 500);
-        }
-    };
+    private boolean downloadReadInFlight, downloadStateKnown, notifyBlockedDownload, preparingDownload;
+    private long downloadReadGeneration, downloadReadRetryUntil;
+
+    /** Only the UI thread owns generation/in-flight state. One callback at a
+     * time may publish results, and every action/resume retires old metadata. */
+    private final Runnable downloadStatePoll = this::syncDownloadState;
+
+    private void invalidateDownloadRead() {
+        downloadReadGeneration++;
+        downloadStateKnown = false;
+        downloadReadRetryUntil = android.os.SystemClock.uptimeMillis() + 5000;
+        notifyBlockedDownload = false;
+        preparingDownload = false;
+        if (listView != null) listView.removeCallbacks(downloadStatePoll);
+    }
 
     @Override
     public void onFragmentDestroy() {
         downloadUiAttached = false;
+        invalidateDownloadRead();
         cancelDeveloperInstall();
-        if (listView != null) listView.removeCallbacks(downloadStatePoll);
         super.onFragmentDestroy();
     }
 
@@ -184,21 +191,16 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 && getParentActivity() != null && getParentActivity().getPackageManager().canRequestPackageInstalls()) {
             devInstallNotice = 0;
         }
+        invalidateDownloadRead();
+        resumePollUntil = 0;
         syncDownloadState();
         if (listView != null) updateList();
-        if (listView != null && (YumiUpdateManager.getDownloadSnapshot().active
-                || org.telegram.messenger.yumigram.update.YumiUpdateDownloadService
-                .hasRestorableDownload(getParentActivity(), updateInfo)
-                || !TextUtils.isEmpty(otherDownloadInfo))) {
-            resumePollUntil = android.os.SystemClock.uptimeMillis() + 5000;
-            listView.post(downloadStatePoll);
-        }
     }
 
     @Override public void onPause() {
         downloadUiAttached = false;
+        invalidateDownloadRead();
         cancelDeveloperInstall();
-        if (listView != null) listView.removeCallbacks(downloadStatePoll);
         speedSampleTime = 0;
         speedSampleBytes = 0;
         lastSpeedBytesPerSecond = 0;
@@ -206,16 +208,145 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         super.onPause();
     }
 
+    private static final class DownloadRead {
+        final YumiUpdateManager.DownloadSnapshot live, state, pausedState;
+        final YumiUpdateManager.UpdateInfo pausedAsset;
+        final File ready;
+        final boolean failed, restorable;
+        DownloadRead(YumiUpdateManager.DownloadSnapshot live, YumiUpdateManager.DownloadSnapshot state,
+                     YumiUpdateManager.UpdateInfo pausedAsset, YumiUpdateManager.DownloadSnapshot pausedState,
+                     File ready, boolean failed, boolean restorable) {
+            this.live = live; this.state = state; this.pausedAsset = pausedAsset; this.pausedState = pausedState;
+            this.ready = ready; this.failed = failed; this.restorable = restorable;
+        }
+
+        static DownloadRead capture(Context context, YumiUpdateManager.UpdateInfo expected) {
+            YumiUpdateManager.DownloadSnapshot live = YumiUpdateManager.getDownloadSnapshot();
+            // Running jobs publish memory-only progress. No directory scan,
+            // preference restoration or filesystem stat on the hot path.
+            if (live.active) return new DownloadRead(live, live, null, null, null, false, false);
+            YumiUpdateManager.UpdateInfo paused = YumiUpdateDownloadService.getPausedDownload(context);
+            boolean other = paused != null && !sameAsset(expected, paused.tagName, paused.sha256);
+            YumiUpdateManager.DownloadSnapshot pausedState = other
+                    ? YumiUpdateManager.getDownloadSnapshot(paused) : null;
+            YumiUpdateManager.DownloadSnapshot state = live.paused && sameAsset(expected, live.tag, live.sha256)
+                    ? live : other ? live : YumiUpdateManager.getDownloadSnapshot(expected);
+            File ready = YumiUpdateManager.getDownloadedApk(expected);
+            return new DownloadRead(live, state, other ? paused : null, pausedState, ready,
+                    state.paused && YumiUpdateDownloadService.hasFailedDownload(context, expected),
+                    YumiUpdateDownloadService.hasRestorableDownload(context, expected));
+        }
+    }
+
+    private static boolean sameAsset(YumiUpdateManager.UpdateInfo expected, String tag, String digest) {
+        return expected != null && expected.tagName != null && expected.sha256 != null
+                && expected.tagName.equals(tag) && expected.sha256.equalsIgnoreCase(digest);
+    }
+
+    private static boolean sameIdleObservation(YumiUpdateManager.DownloadSnapshot before,
+                                               YumiUpdateManager.DownloadSnapshot after) {
+        // A service start/stop/pause between disk scan and UI callback makes
+        // the scan obsolete even when the expected release itself is unchanged.
+        return !before.active && !after.active && before.paused == after.paused
+                && before.verifying == after.verifying && before.bytes == after.bytes
+                && before.total == after.total && TextUtils.equals(before.tag, after.tag)
+                && TextUtils.equals(before.sha256, after.sha256);
+    }
+
     private void syncDownloadState() {
-        if (updateInfo == null) return;
-        YumiUpdateManager.DownloadSnapshot state = YumiUpdateManager.getDownloadSnapshot();
-        boolean matchesAsset = updateInfo.tagName.equals(state.tag) && updateInfo.sha256.equalsIgnoreCase(state.sha256);
-        var pausedAsset = org.telegram.messenger.yumigram.update.YumiUpdateDownloadService.getPausedDownload(getParentActivity());
-        if (!state.active && pausedAsset != null
-                && (!updateInfo.tagName.equals(pausedAsset.tagName)
-                || !updateInfo.sha256.equalsIgnoreCase(pausedAsset.sha256))) {
+        if (actions || !canUpdateDownloadUi() || updateInfo == null || downloadReadInFlight) return;
+        final Context context = getParentActivity().getApplicationContext();
+        final YumiUpdateManager.UpdateInfo expected = updateInfo;
+        final long generation = downloadReadGeneration;
+        final WeakReference<YumiUpdateActivity> ref = new WeakReference<>(this);
+        downloadReadInFlight = true;
+        boolean posted = org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+            DownloadRead result;
+            try {
+                result = DownloadRead.capture(context, expected);
+            } catch (RuntimeException error) {
+                // Do not expose paths/metadata or publish an invented idle
+                // state when a file disappears during the read.
+                result = null;
+            }
+            final DownloadRead read = result;
+            AndroidUtilities.runOnUIThread(() -> {
+                YumiUpdateActivity page = ref.get();
+                if (page != null) page.finishDownloadRead(expected, generation, read);
+            });
+        });
+        if (!posted) {
+            downloadReadInFlight = false;
+            scheduleDownloadPoll();
+        }
+    }
+
+    private void finishDownloadRead(YumiUpdateManager.UpdateInfo expected, long generation, DownloadRead read) {
+        downloadReadInFlight = false;
+        if (!canUpdateDownloadUi() || actions) return;
+        if (generation != downloadReadGeneration || expected != updateInfo) {
+            syncDownloadState();
+            return;
+        }
+        if (read == null) {
+            scheduleDownloadPoll();
+            return;
+        }
+        YumiUpdateManager.DownloadSnapshot now = YumiUpdateManager.getDownloadSnapshot();
+        if (now.active) {
+            // The latest active observation supersedes any durable result.
+            read = new DownloadRead(now, now, null, null, null, false, false);
+        } else if (!sameIdleObservation(read.live, now)) {
+            syncDownloadState();
+            return;
+        }
+        if (read.restorable && resumePollUntil == 0)
+            resumePollUntil = android.os.SystemClock.uptimeMillis() + 5000;
+        final boolean wasKnown = downloadStateKnown;
+        final File oldReady = readyApkFile;
+        downloadStateKnown = true;
+        if (!read.state.active) readyApkFile = read.ready;
+        else if (sameAsset(expected, read.state.tag, read.state.sha256)) readyApkFile = null;
+        final boolean forceRender = !wasKnown || !java.util.Objects.equals(oldReady, readyApkFile);
+        if (read.state.active || read.state.paused || read.ready != null || read.pausedAsset != null)
+            preparingDownload = false;
+        if (!preparingDownload || android.os.SystemClock.uptimeMillis() >= resumePollUntil) {
+            preparingDownload = false;
+            applyDownloadState(read, forceRender);
+        } else {
+            // start() accepted but service has not published progress yet.
+            // Retain the actual preparing label until a real observation.
+            if (forceRender) updateList();
+        }
+        if (notifyBlockedDownload) {
+            notifyBlockedDownload = false;
+            if (!TextUtils.isEmpty(otherDownloadInfo))
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, otherDownloadInfo).show();
+        }
+        scheduleDownloadPoll();
+    }
+
+    private void scheduleDownloadPoll() {
+        if (!canUpdateDownloadUi() || listView == null) return;
+        listView.removeCallbacks(downloadStatePoll);
+        long now = android.os.SystemClock.uptimeMillis();
+        if ((!downloadStateKnown && now < downloadReadRetryUntil) || YumiUpdateManager.getDownloadSnapshot().active
+                || YumiUpdateManager.isDownloading() || now < resumePollUntil)
+            listView.postDelayed(downloadStatePoll, 500);
+    }
+
+    private void applyDownloadState(DownloadRead read, boolean forceRender) {
+        final boolean oldPaused = downloadPaused, oldFailed = downloadFailed, oldVerifying = verifying;
+        final String oldProgress = downloadProgress, oldOther = otherDownloadInfo;
+        final YumiUpdateManager.UpdateInfo oldOtherPaused = otherPausedAsset;
+        final long oldBytes = pausedDownloadBytes, oldTotal = pausedDownloadTotal;
+        final int oldPercent = lastRenderedProgress;
+        YumiUpdateManager.DownloadSnapshot state = read.state;
+        boolean matchesAsset = sameAsset(updateInfo, state.tag, state.sha256);
+        var pausedAsset = read.pausedAsset;
+        if (!state.active && pausedAsset != null) {
             otherPausedAsset = pausedAsset;
-            YumiUpdateManager.DownloadSnapshot pausedState = YumiUpdateManager.getDownloadSnapshot(pausedAsset);
+            YumiUpdateManager.DownloadSnapshot pausedState = read.pausedState;
             int percent = YumiTransferPresentation.percent(pausedState.bytes, pausedState.total);
             otherDownloadInfo = YumiLocale.formatString("YumiUpdateDifferentPaused",
                     R.string.YumiUpdateDifferentPaused, pausedAsset.tagName,
@@ -224,20 +355,13 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             downloadPaused = false;
             downloadFailed = false;
             verifying = false;
-            updateList();
-            return;
-        }
-        otherPausedAsset = null;
-        // After a process restart the service restores active jobs automatically, but a
-        // manually paused job has no live process state. Reconstruct its progress from the
-        // checksum-scoped range files so the screen can show the real paused position.
-        if (!state.active && (!state.paused || !matchesAsset)) {
-            state = YumiUpdateManager.getDownloadSnapshot(updateInfo);
-            matchesAsset = updateInfo.tagName.equals(state.tag) && updateInfo.sha256.equalsIgnoreCase(state.sha256);
-        }
-        if (!matchesAsset) {
+            // Keep unrelated release state out of the current controls.
+            pausedDownloadBytes = pausedDownloadTotal = 0;
+            speedSampleTime = speedSampleBytes = lastSpeedBytesPerSecond = 0;
+            lastRenderedProgress = -1;
+        } else if (!matchesAsset) {
+            otherPausedAsset = null;
             if (state.active) {
-                otherPausedAsset = null;
                 int percent = YumiTransferPresentation.percent(state.bytes, state.total);
                 otherDownloadInfo = YumiLocale.formatString("YumiUpdateDifferentDownload",
                         R.string.YumiUpdateDifferentDownload, state.tag,
@@ -251,82 +375,81 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 pausedDownloadBytes = pausedDownloadTotal = 0;
                 speedSampleTime = speedSampleBytes = lastSpeedBytesPerSecond = 0;
                 lastRenderedProgress = -1;
-                updateList();
             } else {
                 otherDownloadInfo = null;
-            }
-            if (!state.active && !state.paused) {
                 downloadProgress = null;
                 verifying = false;
                 downloadPaused = false;
                 downloadFailed = false;
-                if (readyApkFile == null) readyApkFile = YumiUpdateManager.getDownloadedApk(updateInfo);
-                updateList();
+                pausedDownloadBytes = pausedDownloadTotal = 0;
             }
-            return;
-        }
-        otherDownloadInfo = null;
-        if (state.active) {
-            int percent = YumiTransferPresentation.percent(state.bytes, state.total);
-            long now = android.os.SystemClock.uptimeMillis();
-            boolean wasVerifying = verifying;
-            boolean wasPaused = downloadPaused;
-            if (speedSampleTime == 0 || now - speedSampleTime >= 1000) {
-                long elapsed = speedSampleTime == 0 ? 0 : now - speedSampleTime;
-                if (elapsed > 0) {
-                    if (state.bytes >= speedSampleBytes) {
-                        long sample = (state.bytes - speedSampleBytes) * 1000L / elapsed;
-                        // Smooth small range-completion bursts so the rate and ETA
-                        // remain readable, but clear immediately when progress stalls.
-                        lastSpeedBytesPerSecond = sample == 0 ? 0
-                                : lastSpeedBytesPerSecond == 0 ? sample
-                                : (lastSpeedBytesPerSecond * 2 + sample) / 3;
-                    } else {
-                        lastSpeedBytesPerSecond = 0;
-                    }
-                }
-                speedSampleTime = now;
-                speedSampleBytes = state.bytes;
-            }
-            String speed = lastSpeedBytesPerSecond > 0
-                    ? " · " + AndroidUtilities.formatFileSize(lastSpeedBytesPerSecond) + "/" + YumiLocale.getString(R.string.YumiUpdateSeconds) : "";
-            long remaining = lastSpeedBytesPerSecond > 0 && state.total > state.bytes
-                    ? (state.total - state.bytes) / lastSpeedBytesPerSecond : -1;
-            String eta = remaining >= 0 ? " · ≈ " + org.telegram.messenger.LocaleController.formatDuration(
-                    (int) Math.min(Integer.MAX_VALUE, remaining)) : "";
-            downloadPaused = false;
-            downloadFailed = false;
-            pausedDownloadBytes = pausedDownloadTotal = 0;
-            verifying = state.verifying;
-            downloadProgress = formatTransferBytes(state.bytes, state.total, percent) + speed + eta;
-            boolean renderProgress = percent != lastRenderedProgress || lastProgressRenderTime == 0
-                    || now - lastProgressRenderTime >= 500
-                    || wasVerifying != verifying || wasPaused;
-            if (renderProgress) {
-                if (hero != null) hero.progress(downloadProgress, percent);
-                lastRenderedProgress = percent;
-                lastProgressRenderTime = now;
-                updateList();
-            }
-        } else if (state.paused) {
-            downloadProgress = null;
-            verifying = false;
-            downloadPaused = true;
-            downloadFailed = org.telegram.messenger.yumigram.update.YumiUpdateDownloadService
-                    .hasFailedDownload(getParentActivity(), updateInfo);
-            pausedDownloadBytes = state.bytes;
-            pausedDownloadTotal = state.total;
-            updateList();
         } else {
-            downloadProgress = null;
-            verifying = false;
-            downloadPaused = false;
-            downloadFailed = false;
-            pausedDownloadBytes = pausedDownloadTotal = 0;
-            if (readyApkFile == null || !readyApkFile.exists())
-                readyApkFile = YumiUpdateManager.getDownloadedApk(updateInfo);
-            updateList();
+            otherPausedAsset = null;
+            otherDownloadInfo = null;
+            if (state.active) {
+                int percent = YumiTransferPresentation.percent(state.bytes, state.total);
+                long now = android.os.SystemClock.uptimeMillis();
+                if (speedSampleTime == 0 || now - speedSampleTime >= 1000) {
+                    long elapsed = speedSampleTime == 0 ? 0 : now - speedSampleTime;
+                    if (elapsed > 0) {
+                        if (state.bytes >= speedSampleBytes) {
+                            long sample = (state.bytes - speedSampleBytes) * 1000L / elapsed;
+                            // Smooth small range-completion bursts so the rate and ETA
+                            // remain readable, but clear immediately when progress stalls.
+                            lastSpeedBytesPerSecond = sample == 0 ? 0
+                                    : lastSpeedBytesPerSecond == 0 ? sample
+                                    : (lastSpeedBytesPerSecond * 2 + sample) / 3;
+                        } else {
+                            lastSpeedBytesPerSecond = 0;
+                        }
+                    }
+                    speedSampleTime = now;
+                    speedSampleBytes = state.bytes;
+                }
+                String speed = lastSpeedBytesPerSecond > 0
+                        ? " · " + AndroidUtilities.formatFileSize(lastSpeedBytesPerSecond) + "/" + YumiLocale.getString(R.string.YumiUpdateSeconds) : "";
+                long remaining = lastSpeedBytesPerSecond > 0 && state.total > state.bytes
+                        ? (state.total - state.bytes) / lastSpeedBytesPerSecond : -1;
+                String eta = remaining >= 0 ? " · ≈ " + org.telegram.messenger.LocaleController.formatDuration(
+                        (int) Math.min(Integer.MAX_VALUE, remaining)) : "";
+                downloadPaused = false;
+                downloadFailed = false;
+                pausedDownloadBytes = pausedDownloadTotal = 0;
+                verifying = state.verifying;
+                downloadProgress = formatTransferBytes(state.bytes, state.total, percent) + speed + eta;
+                boolean renderProgress = forceRender || percent != lastRenderedProgress || lastProgressRenderTime == 0
+                        || !TextUtils.equals(oldProgress, downloadProgress)
+                        || oldVerifying != verifying || oldPaused;
+                if (renderProgress) {
+                    lastRenderedProgress = percent;
+                    lastProgressRenderTime = now;
+                }
+            } else if (state.paused) {
+                downloadProgress = null;
+                verifying = false;
+                downloadPaused = true;
+                downloadFailed = read.failed;
+                pausedDownloadBytes = state.bytes;
+                pausedDownloadTotal = state.total;
+            } else {
+                downloadProgress = null;
+                verifying = false;
+                downloadPaused = false;
+                downloadFailed = false;
+                pausedDownloadBytes = pausedDownloadTotal = 0;
+            }
         }
+        if (!state.active) {
+            speedSampleTime = speedSampleBytes = lastSpeedBytesPerSecond = 0;
+            lastRenderedProgress = -1;
+            lastProgressRenderTime = 0;
+        }
+        boolean otherAssetChanged = oldOtherPaused == null ? otherPausedAsset != null
+                : otherPausedAsset == null || !sameAsset(oldOtherPaused, otherPausedAsset.tagName, otherPausedAsset.sha256);
+        if (forceRender || oldPaused != downloadPaused || oldFailed != downloadFailed || oldVerifying != verifying
+                || oldBytes != pausedDownloadBytes || oldTotal != pausedDownloadTotal || oldPercent != lastRenderedProgress
+                || !TextUtils.equals(oldProgress, downloadProgress) || !TextUtils.equals(oldOther, otherDownloadInfo)
+                || otherAssetChanged) updateList();
     }
 
     @Override
@@ -336,7 +459,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             return;
         }
         boolean available = Boolean.TRUE.equals(hasUpdateAvailable);
-        boolean ready = available && readyApkFile != null && readyApkFile.isFile();
+        boolean ready = available && downloadStateKnown && readyApkFile != null;
         UpdateHero.State state = failed || downloadFailed ? UpdateHero.State.ERROR : isChecking ? UpdateHero.State.CHECKING :
                 ready ? UpdateHero.State.READY : verifying ? UpdateHero.State.VERIFYING :
                 downloadPaused ? UpdateHero.State.PAUSED : downloadProgress != null ? UpdateHero.State.DOWNLOADING :
@@ -403,7 +526,8 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 }
 
                 if (downloadProgress == null && TextUtils.isEmpty(otherDownloadInfo))
-                    items.add(UItem.asButton(ID_DOWNLOAD_INSTALL, R.drawable.msg_download, buttonText, updateInfo.tagName).accent());
+                    items.add(UItem.asButton(ID_DOWNLOAD_INSTALL, R.drawable.msg_download, buttonText, updateInfo.tagName)
+                            .accent().setEnabled(downloadStateKnown));
                 if (downloadProgress != null) {
                     if (!verifying) {
                         items.add(UItem.asButton(ID_PAUSE_DOWNLOAD, R.drawable.ic_pause,
@@ -523,6 +647,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 break;
 
             case ID_DOWNLOAD_INSTALL:
+                if (!downloadStateKnown) { syncDownloadState(); return; }
                 if (readyApkFile != null && readyApkFile.exists()) {
                     YumiUpdateManager.installApk(getParentActivity(), readyApkFile);
                     return;
@@ -532,6 +657,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                     return;
                 }
 
+                invalidateDownloadRead();
                 failed = verifying = false;
                 downloadFailed = false;
                 downloadProgress = YumiLocale.getString(R.string.YumiUpdatePreparingDownload);
@@ -549,20 +675,16 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                     boolean started = YumiUpdateDownloadService.start(getParentActivity(), updateInfo);
                     if (!started) {
                         downloadProgress = null;
+                        notifyBlockedDownload = true;
                         syncDownloadState();
-                        if (!TextUtils.isEmpty(otherDownloadInfo)) {
-                            BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, otherDownloadInfo).show();
-                            if (listView != null) {
-                                listView.removeCallbacks(downloadStatePoll);
-                                listView.post(downloadStatePoll);
-                            }
-                        }
                         return;
                     }
-                    if (listView != null) listView.post(downloadStatePoll);
+                    preparingDownload = true;
+                    syncDownloadState();
                 } catch (RuntimeException error) {
                     downloadProgress = null;
                     failed = true;
+                    syncDownloadState();
                     updateList();
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
                             YumiLocale.getString(R.string.YumiUpdateFailed)).show();
@@ -570,10 +692,13 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 break;
 
             case ID_PAUSE_DOWNLOAD:
+                invalidateDownloadRead();
                 YumiUpdateManager.pauseDownload(updateInfo);
+                syncDownloadState();
                 break;
 
             case ID_CANCEL_DOWNLOAD:
+                invalidateDownloadRead();
                 YumiUpdateDownloadService.cancel(getParentActivity(), updateInfo);
                 downloadProgress = null;
                 downloadPaused = false;
@@ -588,6 +713,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             case ID_CANCEL_OTHER_DOWNLOAD:
                 YumiUpdateManager.UpdateInfo paused = otherPausedAsset;
                 if (paused == null) return;
+                invalidateDownloadRead();
                 YumiUpdateDownloadService.cancel(getParentActivity(), paused);
                 otherPausedAsset = null;
                 otherDownloadInfo = null;
@@ -596,27 +722,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 break;
 
             case ID_DEV_TOKEN:
-                Context ctx = getParentActivity();
-                EditTextBoldCursor input = new EditTextBoldCursor(ctx);
-                input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-                input.setHint("ghp_...");
-                input.setSingleLine(true);
-                input.setSaveEnabled(false);
-                new AlertDialog.Builder(ctx)
-                        .setTitle(YumiLocale.getString(R.string.YumiActionsTokenTitle))
-                        .setMessage(YumiLocale.getString(R.string.YumiActionsSecure))
-                        .setView(input)
-                        .setPositiveButton(YumiLocale.getString(R.string.Save), (dialog, which) -> {
-                            if (!YumiDevUpdateManager.setToken(input.getText().toString())) {
-                                showDialog(new AlertDialog.Builder(getParentActivity())
-                                        .setMessage(YumiLocale.getString(R.string.YumiActionsTokenInvalid))
-                                        .setPositiveButton(YumiLocale.getString(R.string.OK), null).create());
-                                return;
-                            }
-                            updateList();
-                        })
-                        .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
-                        .show();
+                showDeveloperTokenDialog();
                 break;
 
             case ID_DEV_INSTALL:
@@ -645,6 +751,40 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         }
     }
 
+    private void showDeveloperTokenDialog() {
+        Context ctx = getParentActivity();
+        if (ctx == null) return;
+        EditTextBoldCursor input = new EditTextBoldCursor(ctx);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setHint("ghp_...");
+        input.setSingleLine(true);
+        input.setSaveEnabled(false);
+        input.setFreezesText(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        View content = org.telegram.ui.Components.yumior.YumiorFormControls.dialogInput(
+                input, tideDialogProvider(), false, true);
+        AlertDialog dialog = new AlertDialog.Builder(ctx)
+                .setTitle(YumiLocale.getString(R.string.YumiActionsTokenTitle))
+                .setMessage(YumiLocale.getString(R.string.YumiActionsSecure))
+                .setView(content)
+                .setPositiveButton(YumiLocale.getString(R.string.Save), null)
+                .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!canUpdateDownloadUi()) { dialog.dismiss(); return; }
+            if (!YumiDevUpdateManager.setToken(input.getText().toString())) {
+                // Keep the single native dialog and retry inline. Never
+                // echo the entered token in an error or another modal.
+                input.setError(YumiLocale.getString(R.string.YumiActionsTokenInvalid));
+                return;
+            }
+            dialog.dismiss();
+            updateList();
+        }));
+        showDialog(dialog, dismissed -> input.getText().clear());
+    }
+
     private static void checkForStableUpdate(WeakReference<YumiUpdateActivity> activityRef) {
         YumiUpdateManager.checkUpdate(true, new YumiUpdateManager.CheckCallback() {
                     @Override
@@ -652,13 +792,18 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                         YumiUpdateActivity activity = activityRef.get();
                         if (activity == null) return;
                         activity.isChecking = false;
+                        activity.invalidateDownloadRead();
                         activity.readyApkFile = null;
                         activity.updateInfo = update;
                         activity.hasUpdateAvailable = hasUpdate;
+                        activity.downloadProgress = activity.otherDownloadInfo = null;
+                        activity.otherPausedAsset = null;
+                        activity.downloadPaused = activity.verifying = activity.downloadFailed = false;
+                        activity.pausedDownloadBytes = activity.pausedDownloadTotal = 0;
+                        activity.lastRenderedProgress = -1;
+                        activity.resumePollUntil = 0;
                         activity.syncDownloadState();
                         if (activity.canUpdateDownloadUi()) {
-                            if (!TextUtils.isEmpty(activity.otherDownloadInfo) && activity.listView != null)
-                                activity.listView.post(activity.downloadStatePoll);
                             activity.updateList();
                             if (hasUpdate) {
                                 BulletinFactory.of(activity).createSimpleBulletin(

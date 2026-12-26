@@ -76,7 +76,8 @@ ck("R.drawable.yumior_tide_ai" in ai and "R.drawable.msg_arrowright" in ai and
    "child.layout(width - child.getRight(), child.getTop(), width - child.getLeft(), child.getBottom());" in ai,
    "native brand, locale refresh, mirrored chevron and explicit RTL fallback")
 ck('setOnClickListener(v -> presentFragment(new YumiAiCopilotActivity()))' in ai,"existing workspace route")
-ck("boolean ready = available && readyApkFile != null && readyApkFile.isFile();" in update and
+ck("boolean ready = available && downloadStateKnown && readyApkFile != null;" in update and
+    "if (readyApkFile != null && readyApkFile.exists())" in update and
     "ready ? UpdateHero.State.READY" in update and
     "if (ready) {\n                    buttonText = YumiLocale.getString(R.string.YumiUpdateInstallNow)" in update and
     "case READY -> R.string.YumiUpdateApkReadyTitle;" in update,"truthful ready status")

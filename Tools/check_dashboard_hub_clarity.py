@@ -41,7 +41,9 @@ assert pin.count('toggleFavorite(entry.key)')==1 and 'refresh();' not in pin
 long=block(owner,'protected boolean onLongClick(')
 added=block(long,'if (action == 0)')
 assert added.count('dashboard.toggleFavorite(entry.key)')==1 and 'showDialog' not in added
-assert added.index('dialog.dismiss();') < added.index('Toast.makeText')
+assert long.index('!finishSettingsDialog(dialog)') < long.index('if (action == 0)')
+retire = block(owner, 'private boolean finishSettingsDialog(')
+assert retire.index('dialog.dismiss();') < retire.index('return true;')
 assert added.count('updateSettingsList();')==1
 assert 'isSettingsAccountCurrent()' in long and 'YumiSettingsRegistry.setBoolean(entry.key, after)' in long
 assert 'refreshHubChrome();' in block(owner,'@Override public void onResume()')

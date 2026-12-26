@@ -71,21 +71,27 @@ public final class YumiorStyle {
      * independently visible outline even when motion is reduced.
      */
     public static Drawable choiceBackground(int fill, int ink, int outline, boolean checked) {
-        GradientDrawable content = choiceSurface(fill, outline, checked ? 1.5f : 0f);
-        StateListDrawable base = new StateListDrawable();
+        return controlBackground(fill, ink, outline, checked ? 1.5f : 0f);
+    }
+
+    /** Persistent input boundary, not a pretend checked/selected state. */
+    public static Drawable outlinedControlBackground(int fill, int ink, int outline) {
+        return controlBackground(fill, ink, outline, 1f);
+    }
+
+    private static Drawable controlBackground(int fill, int ink, int outline, float restingStroke) {
+        // The fill and text remain identical across states. An ink-tinted
+        // ripple can lower exactly 4.5:1 text or 3:1 markers below target on
+        // custom themes; an outline changes neither, and works with reduced motion.
         int focusedOutline = YumiorTokens.ensure(ink, fill, 3);
-        boolean motion = motionAllowed();
-        if (!motion) {
-            // A static outline gives feedback without temporarily reducing the
-            // contrast of the label or its selected mark on custom themes.
-            base.addState(new int[]{android.R.attr.state_pressed},
-                    choiceSurface(fill, focusedOutline, 3f));
-        }
-        base.addState(new int[]{android.R.attr.state_focused}, choiceSurface(fill, focusedOutline, 2f));
-        base.addState(new int[0], content);
-        if (!motion) return base;
-        return new RippleDrawable(ColorStateList.valueOf((ink & 0x00ffffff) | 0x1c000000),
-                base, rounded(0xffffffff, CHOICE_RADIUS_DP));
+        int restingOutline = YumiorTokens.ensure(outline, fill, 3);
+        StateListDrawable base = new StateListDrawable();
+        base.addState(new int[]{android.R.attr.state_pressed},
+                choiceSurface(fill, focusedOutline, 3f));
+        base.addState(new int[]{android.R.attr.state_focused},
+                choiceSurface(fill, focusedOutline, 2f));
+        base.addState(new int[0], choiceSurface(fill, restingOutline, restingStroke));
+        return base;
     }
 
     private static GradientDrawable choiceSurface(int fill, int outline, float strokeDp) {

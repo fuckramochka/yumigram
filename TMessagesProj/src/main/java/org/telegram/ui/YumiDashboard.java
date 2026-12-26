@@ -77,6 +77,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
     private int nowPlayingIconInset;
     private final Handler releaseStatusHandler = new Handler(Looper.getMainLooper());
     private Runnable releaseStatusPoll;
+    private final YumiorReleaseSnapshot releaseSnapshots;
 
     private boolean canPollReleaseStatus() {
         return owner != null && owner.isDashboardPollingCurrent(this)
@@ -84,6 +85,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
     }
 
     void stopReleaseStatusPolling() {
+        if (releaseSnapshots != null) releaseSnapshots.stop();
         if (releaseStatusPoll != null) {
             releaseStatusHandler.removeCallbacks(releaseStatusPoll);
             releaseStatusPoll = null;
@@ -135,6 +137,20 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
     YumiDashboard(Context context, YumiSettingsActivity owner) {
         super(context);
         this.owner = owner;
+        // The queue may outlive this fragment; callbacks do not retain its View.
+        java.lang.ref.WeakReference<YumiDashboard> dashboard = new java.lang.ref.WeakReference<>(this);
+        Handler handler = releaseStatusHandler;
+        releaseSnapshots = new YumiorReleaseSnapshot(
+                task -> org.telegram.messenger.Utilities.globalQueue.postRunnable(task),
+                handler::post, android.os.SystemClock::elapsedRealtime,
+                () -> {
+                    YumiDashboard view = dashboard.get();
+                    return view != null && view.canPollReleaseStatus();
+                },
+                () -> {
+                    YumiDashboard view = dashboard.get();
+                    if (view != null && view.canPollReleaseStatus()) view.bindReleaseStatus();
+                });
         setOrientation(VERTICAL);
         setPadding(0, 0, 0, dp(6));
         resolveTokens();
@@ -959,18 +975,14 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
     private void bindReleaseStatus() {
         if (releaseStatusView == null || releaseProgressView == null) return;
         YumiUpdateManager.UpdateInfo latest = YumiUpdateManager.getCachedUpdate();
-        YumiUpdateManager.DownloadSnapshot download = YumiUpdateManager.getDownloadSnapshot();
-        if (latest != null && (!download.active || !latest.tagName.equals(download.tag)
-                || !latest.sha256.equalsIgnoreCase(download.sha256))) {
-            download = YumiUpdateManager.getDownloadSnapshot(latest);
-        }
+        YumiUpdateManager.DownloadSnapshot download = releaseSnapshots.resolve(latest, YumiUpdateManager.getDownloadSnapshot());
         String fullStatus;
         String displayStatus;
         int screenWidth = dashboardWidthDp();
         float textScale = effectiveTextScale();
-        boolean compactTransfer = (download.active || download.paused) && download.total > 0
+        boolean compactTransfer = download != null && (download.active || download.paused) && download.total > 0
                 && screenWidth >= 350 && textScale < 1.3f;
-        if (download.active || download.paused) {
+        if (download != null && (download.active || download.paused)) {
             boolean knownTotal = download.total > 0;
             int progress = knownTotal
                     ? (int) Math.min(100, download.bytes * 100 / download.total) : 0;
