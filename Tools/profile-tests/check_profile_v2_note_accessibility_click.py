@@ -23,6 +23,8 @@ click=method(r,"public void clickItem(View item, int position)")
 # Exercise the exact default guard and predicate rather than mocking a result.
 default_guard=method(r,"protected java.util.function.BooleanSupplier captureItemActionGuard(")
 is_current=method(r,"private static boolean isItemActionCurrent(")
+long_click_label=method(r,"private CharSequence itemAccessibilityLongClickLabel(")
+long_click_listener=method(r,"public interface OnItemAccessibilityLongClickListener")
 assert "if (profileClickV2) {\n            profileClickList.setOnItemAccessibilityClickListener" in p
 assert "profileClickDialog, view));" in p
 assert "if (getParentActivity() == null || !isProfileRowClickValid(profileClickV2," in p
@@ -32,7 +34,7 @@ assert "editNotes(" not in route and "getConnectionsManager" not in route
 assert "child.setAccessibilityDelegate(accessibilityDelegate);" in r
 harness=r"""
 class Bundle {}
-class AccessibilityNodeInfo {static final int ACTION_CLICK=16;}
+class AccessibilityNodeInfo {static final int ACTION_CLICK=16,ACTION_LONG_CLICK=32;}
 class AccessibilityEvent {static final int TYPE_VIEW_CLICKED=1;}
 class Rect{int bottom;boolean empty;boolean isEmpty(){return empty;}}
 class View {
@@ -77,7 +79,7 @@ class RecyclerListView extends View{
  interface OnItemAccessibilityClickListener {boolean onItemAccessibilityClick(View view);}
  OnItemClickListener onItemClickListener;OnItemClickListenerExtended onItemClickListenerExtended;
  OnItemAccessibilityClickListener onItemAccessibilityClickListener;
-""" + default_guard + "\n" + is_current + r"""
+""" + long_click_listener + "\nOnItemAccessibilityLongClickListener onItemAccessibilityLongClickListener;\n" + default_guard + "\n" + is_current + "\n" + long_click_label + r"""
  boolean stockGuardIsNull(View row){return captureItemActionGuard(row, getChildAdapterPosition(row))==null
       && isItemActionCurrent(captureItemActionGuard(row,getChildAdapterPosition(row)));}
  View.AccessibilityDelegate accessibilityDelegate = new View.AccessibilityDelegate(){
@@ -154,6 +156,9 @@ class NoteClickCheck extends View {
    check(!c.listView.accessibilityDelegate.performAccessibilityAction(c.row,16,null)
       && c.listView.accessibilityDelegate.defaults==defaults+1,"ordinary list default fallback unchanged");
    check(!old.accessibilityDelegate.performAccessibilityAction(c.row,64,null),"non-click native fallback");
+   defaults=old.accessibilityDelegate.defaults;
+   check(!old.accessibilityDelegate.performAccessibilityAction(c.row,32,null)
+      && old.accessibilityDelegate.defaults==defaults+1,"stock long-click fallback unchanged when no opt-in");
    check(c.row.events==1,"no hidden/stale event or menu action");
    // Editor can mutate the exact cached full-user instance before its old
    // holder is rebound. Identity still matches, but pending layout must fail.

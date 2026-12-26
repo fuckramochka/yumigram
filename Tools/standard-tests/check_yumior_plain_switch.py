@@ -91,9 +91,16 @@ public static void main(String[] args){Random rng=new Random(971); int checks=0;
     out=d/'out';out.mkdir()
     subprocess.run(javac+['-d',str(out),theme,roles,str(tokens),tests],check=True)
     subprocess.run(['java','-cp',str(out),'Test'],check=True)
-    motion=put('MotionTest.java', """public class MotionTest {
+    motion=put('MotionTest.java', """class MotionParent { protected void onDetachedFromWindow(){} }
+    public class MotionTest extends MotionParent {
     static class YumiorStyle { static boolean allowed=true; static boolean motionAllowed(){return allowed;} }
     static class Animator { boolean canceled; void cancel(){canceled=true;} }
+    static class Ripple { int jumps; void jumpToCurrentState(){jumps++;} }
+    Ripple rippleDrawable;
+    boolean drawRipple;
+    int unscheduled;
+    void setDrawRipple(boolean pressed){drawRipple=pressed;}
+    void unscheduleDrawable(Ripple r){if(r==rippleDrawable)unscheduled++;}
     interface OnCheckedChangeListener {void onCheckedChanged(MotionTest view,boolean checked);}
     Animator checkAnimator;
     boolean scoped=true, attachedToWindow=true, isChecked;
@@ -104,7 +111,8 @@ public static void main(String[] args){Random rng=new Random(971); int checks=0;
     void invalidate(){}
     void animateToCheckedState(boolean checked){starts++;checkAnimator=new Animator();}
     void setDrawIconType(int type,boolean animate){}
-    """+block(source,'private void cancelCheckAnimator()')+progress_method+checked_method+"""
+    """+block(source,'private void cancelCheckAnimator()')+progress_method+checked_method
+    +block(source,'protected void onDetachedFromWindow()')+"""
     static void assertTrue(boolean b,String m){if(!b)throw new AssertionError(m);}
     public static void main(String[] a){
       MotionTest v=new MotionTest();
@@ -136,7 +144,32 @@ public static void main(String[] args){Random rng=new Random(971); int checks=0;
       assertTrue(stock.checkAnimator==old&&!old.canceled&&stock.progress==.3f,"unscoped same state unchanged");
       MotionTest icon=new MotionTest();icon.setChecked(true,2,true);
       assertTrue(icon.starts==1&&icon.checkAnimator!=null,"nonplain requested icon unaffected");
-      System.out.println("PASS 9 extracted scoped switch motion/recycle/retarget and stock-path checks");
+      YumiorStyle.allowed=true;
+      MotionTest detached=new MotionTest();
+      detached.setChecked(true,0,true);detached.setProgress(.35f);
+      Animator canceledOnReverse=detached.checkAnimator;
+      detached.setChecked(false,0,true);
+      assertTrue(canceledOnReverse.canceled&&detached.starts==2&&detached.callbacks==2,"true/false reversal retires prior animation");
+      old=detached.checkAnimator;detached.setProgress(.23f);
+      detached.rippleDrawable=new Ripple();detached.drawRipple=true;
+      detached.onDetachedFromWindow();
+      assertTrue(!detached.attachedToWindow&&old.canceled&&detached.checkAnimator==null
+          &&detached.progress==0f&&!detached.isChecked&&detached.callbacks==2,"detach settles real off state without callback");
+      assertTrue(!detached.drawRipple&&detached.rippleDrawable.jumps==1&&detached.unscheduled==1,"retire former window ripple");
+      detached.setChecked(true,0,true);
+      assertTrue(detached.progress==1f&&detached.checkAnimator==null&&detached.starts==2&&detached.callbacks==3,"detached rebind settles new truth immediately");
+      detached.attachedToWindow=true;
+      detached.setChecked(true,0,true);
+      assertTrue(detached.progress==1f&&detached.callbacks==3&&detached.starts==2,"same-ID reattach without stale animation/callback");
+      detached.setChecked(false,0,true);detached.setProgress(.8f);
+      detached.setChecked(true,0,true);old=detached.checkAnimator;detached.setProgress(.7f);
+      detached.onDetachedFromWindow();
+      assertTrue(old.canceled&&detached.progress==1f&&detached.isChecked&&detached.callbacks==5,"detach during reversed on-state settles checked truth");
+      stock.rippleDrawable=new Ripple();stock.drawRipple=true;old=stock.checkAnimator;
+      stock.onDetachedFromWindow();
+      assertTrue(old==stock.checkAnimator&&!old.canceled&&stock.progress==.3f
+          &&stock.rippleDrawable.jumps==0&&stock.drawRipple&&stock.unscheduled==0,"legacy detach unchanged");
+      System.out.println("PASS 16 extracted scoped switch motion/recycle/retarget/detach and stock-path checks");
     }
 }""")
     subprocess.run(javac+['-d',str(out),motion],check=True)

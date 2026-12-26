@@ -282,6 +282,18 @@ public class Switch extends View implements Theme.Colorable {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attachedToWindow = false;
+        if (usesTidePlainRenderer()) {
+            // A recycled/hidden native settings control must not retain a
+            // moving handle or pressed layer from its former window. Settle
+            // the actual checked state without issuing a setting callback.
+            cancelCheckAnimator();
+            setProgress(isChecked ? 1.0f : 0.0f);
+            if (rippleDrawable != null) {
+                setDrawRipple(false);
+                rippleDrawable.jumpToCurrentState();
+                unscheduleDrawable(rippleDrawable);
+            }
+        }
     }
 
     public void setOnCheckedChangeListener(OnCheckedChangeListener listener) {

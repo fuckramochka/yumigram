@@ -10,7 +10,7 @@ src=src[start:]
 anchor=("        final boolean spacesAccountMismatch =" if "        final boolean spacesAccountMismatch =" in src else "        if (backup.hasSpaces && !YumiSettingsRegistry.spaceOwnerMatchesCurrent(backup))")
 i=src.index(anchor)
 j=src.index('        if (changes.length() == 0)',i)
-k=src.index('        return showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())\n                .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())',j)
+k=src.index('        return showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())\n                .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())',j)
 left=src[i:j]
 # Unrelated preview providers are modeled as the incoming change count.
 left=left.split('        if (backup.hasBadgeMotion')[0]

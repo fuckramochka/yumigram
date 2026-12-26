@@ -12,7 +12,7 @@ assert 'new YumiorProgressTrack(context)' in h and 'new YumiorProgressTrack(cont
 assert 'track.setTokens(tokens)' in h and 'devProgressBar.setTokens(tokens)' in u
 assert 'track.setVisibility(!transfer ? GONE : shownPercent >= 0 ? VISIBLE : INVISIBLE)' in h
 assert 'devProgressBar.setVisibility(measuredPercent >= 0 ? View.VISIBLE : View.INVISIBLE)' in u
-assert 'activity.devProgressBar.setPercent(measuredPercent)' in u
+assert 'devProgressBar.setPercent(measuredPercent)' in u
 assert 'devProgressBar.setPercent(-1)' in u and 'devProgressBar.setProgress(0)' not in u
 assert 'YumiorTokens.ensure(tokens.secondaryInk, tokens.rowSurface, 4.5)' in u
 assert 'DeveloperProgressCard extends LinearLayout implements Theme.Colorable' in u

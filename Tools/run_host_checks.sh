@@ -94,6 +94,11 @@ python3 Tools/standard-tests/check_yumior_wheel_controls.py
 python3 Tools/check_yumior_shortcut_owner.py
 python3 Tools/player-tests/check_yumior_favorites_playback_owner.py
 python3 Tools/standard-tests/check_yumior_cache_and_exit_admission.py
+# T17 native dashboard and dialog action ownership, developer UI and removal access.
+python3 Tools/check_dashboard_now_playing_action.py
+python3 Tools/check_yumior_hub_modal_owner.py
+python3 Tools/player-tests/check_yumior_favorites_removal_accessibility.py
+python3 Tools/standard-tests/check_yumior_developer_operation.py
 python3 Tools/android-smoke/check_yumior_device_suite.py
 python3 Tools/check_dashboard_feedback.py .
 python3 Tools/check_dashboard_motion.py

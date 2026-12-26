@@ -85,7 +85,25 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         }
     }
     private long settingsOwner;
+    private SettingsDialogOwner settingsDialogOwner;
     private boolean hasMainTabs;
+
+    private static final class SettingsDialogOwner {
+        final android.app.Dialog dialog;
+        final View host;
+        final android.app.Activity activity;
+        final int account;
+        final long owner;
+
+        SettingsDialogOwner(android.app.Dialog dialog, View host, android.app.Activity activity,
+                            int account, long owner) {
+            this.dialog = dialog;
+            this.host = host;
+            this.activity = activity;
+            this.account = account;
+            this.owner = owner;
+        }
+    }
 
     public YumiSettingsActivity() {
         this(null);
@@ -123,6 +141,9 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
     @Override
     public View createView(Context context) {
+        // A recreated page must not inherit a confirmation issued to its old
+        // view or account. The external document picker owns a separate ticket.
+        retireSettingsDialog();
         setHasOwnBackground(true);
         // Native view rebuilds retain this fragment but replace its toolbar.
         // A new closed search field must never start with invisible filtering.
@@ -261,6 +282,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
     @Override
     public void onFragmentDestroy() {
+        retireSettingsDialog();
         retireBackupRequest();
         if (dashboard != null) dashboard.stopReleaseStatusPolling();
         org.telegram.messenger.NotificationCenter.getGlobalInstance().removeObserver(this,
@@ -557,18 +579,57 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 && org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId() == settingsOwner;
     }
 
+    private boolean settingsDialogHostCurrent(SettingsDialogOwner ticket) {
+        return ticket != null && ticket.host != null && ticket.host == fragmentView
+                && ticket.host.isAttachedToWindow() && ticket.activity != null
+                && ticket.activity == getParentActivity() && !isFinished && !isFinishing() && !isPaused()
+                && ticket.account == currentAccount && ticket.owner == settingsOwner
+                && isSettingsAccountCurrent();
+    }
+
+    private android.app.Dialog showSettingsDialog(android.app.Dialog dialog) {
+        final SettingsDialogOwner candidate = new SettingsDialogOwner(
+                dialog, fragmentView, getParentActivity(), currentAccount, settingsOwner);
+        if (dialog == null || !settingsDialogHostCurrent(candidate)) return null;
+        if ((settingsDialogOwner != null && settingsDialogOwner.dialog.isShowing())
+                || (getVisibleDialog() != null && getVisibleDialog().isShowing())) return null;
+        settingsDialogOwner = null;
+        android.app.Dialog shown = showDialog(dialog);
+        if (shown != dialog) return null;
+        if (settingsDialogOwner != null || !settingsDialogHostCurrent(candidate)) {
+            if (shown.isShowing()) shown.dismiss();
+            return null;
+        }
+        // Also works for BaseFragment's attached-sheet route, which returns
+        // the real dialog without necessarily assigning visibleDialog.
+        settingsDialogOwner = candidate;
+        return shown;
+    }
+
+    private void retireSettingsDialog() {
+        SettingsDialogOwner ticket = settingsDialogOwner;
+        settingsDialogOwner = null;
+        if (ticket != null && ticket.dialog.isShowing()) ticket.dialog.dismiss();
+    }
+
     /**
-     * Retire the specific settings dialog before its callback changes the page,
-     * opens another dialog or starts a document picker. The native listener runs
-     * before its automatic dismiss, so a stale callback must be rejected first.
+     * Retire the exact view/account-owned settings dialog before its callback
+     * can change the page, open another dialog or start a document picker.
+     * Native listeners run before their automatic dismiss.
      */
     private boolean finishSettingsDialog(android.content.DialogInterface source) {
+        final SettingsDialogOwner ticket = settingsDialogOwner;
         if (!(source instanceof org.telegram.ui.ActionBar.AlertDialog dialog)
+                || ticket == null || ticket.dialog != dialog
                 || dialog.isDismissed() || !dialog.isShowing()
-                || isFinished || isPaused() || getParentActivity() == null) return false;
+                || !settingsDialogHostCurrent(ticket)) return false;
         if (getVisibleDialog() != null && getVisibleDialog() != dialog) return false;
-        dialog.dismiss();
-        return true;
+        retireSettingsDialog();
+        // Some native sheet dismiss handlers can be asynchronous; don't open
+        // another modal or mutate from a page changed during the dismiss.
+        return dialog.isDismissed() && !dialog.isShowing() && settingsDialogOwner == null
+                && settingsDialogHostCurrent(ticket)
+                && (getVisibleDialog() == null || getVisibleDialog() == dialog);
     }
 
     private void confirmResetSection(String scope) {
@@ -606,7 +667,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     .setPositiveButton(getString(R.string.OK), null).create());
             return;
         }
-        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+        showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                 .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview.toString())
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .setPositiveButton(getString(R.string.Reset), (dialog, which) -> {
@@ -631,6 +692,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     }
 
     @Override public void onPause() {
+        retireSettingsDialog();
         super.onPause();
         if (dashboard != null) dashboard.stopReleaseStatusPolling();
     }
@@ -660,6 +722,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
     @Override protected void onDialogDismiss(android.app.Dialog dialog) {
         super.onDialogDismiss(dialog);
+        if (settingsDialogOwner != null && settingsDialogOwner.dialog == dialog) settingsDialogOwner = null;
         if (backupRequest != null && backupRequest.previewDialog == dialog) backupRequest.previewDialog = null;
         final View host = fragmentView;
         if (host != null && backupRequest != null && backupRequest.phase == BackupRequest.READY) {
@@ -786,7 +849,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 showHistory();
                 break;
             case ID_RESET:
-                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                         .setTitle(getString(R.string.YumiResetAll))
                         .setMessage(getString(R.string.YumiResetConfirm))
                         .setNegativeButton(getString(R.string.Cancel), null)
@@ -815,7 +878,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                                         .setPositiveButton(getString(R.string.OK), null).create());
                                 return;
                             }
-                            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                            showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                                     .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview.toString())
                                     .setNegativeButton(getString(R.string.Cancel), null)
                                     .setPositiveButton(getString(R.string.Reset), (confirm, button) -> {
@@ -833,7 +896,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 presentFragment(new YumiDiagnosticsActivity());
                 break;
             case ID_BACKUPS:
-                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                         .setTitle(getString(R.string.YumiStorageBackup))
                         .setMessage(getString(R.string.YumiBackupDescription))
                         .setItems(new String[]{getString(R.string.YumiBackupExport), getString(R.string.YumiBackupImport)}, (d, index) -> {
@@ -876,13 +939,16 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 presentFragment(new PluginsActivity());
                 break;
             case ID_EXTERAGRAM_ATTRIBUTION:
-                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                         .setTitle("Yumigram " + YumiUpdateManager.CURRENT_VERSION)
                         .setItems(new String[]{getString(R.string.YumiExteraGramAttribution), "GitHub", "GPL-2.0"},
-                                (d, index) -> Browser.openUrl(getParentActivity(), index == 0
-                                ? "https://github.com/exteraSquad/exteraGram" : index == 1
-                                ? "https://github.com/" + YumiUpdateManager.GITHUB_REPO
-                                : "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html")).create());
+                                (d, index) -> {
+                                    if (index < 0 || index > 2 || !finishSettingsDialog(d)) return;
+                                    Browser.openUrl(getParentActivity(), index == 0
+                                            ? "https://github.com/exteraSquad/exteraGram" : index == 1
+                                            ? "https://github.com/" + YumiUpdateManager.GITHUB_REPO
+                                            : "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html");
+                                }).create());
                 break;
         }
     }
@@ -970,7 +1036,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         displayRows.sort((first, second) -> Long.compare(Long.parseLong(second[0]), Long.parseLong(first[0])));
         String[] labels = new String[displayRows.size()];
         for (int i = 0; i < displayRows.size(); i++) labels[i] = displayRows.get(i)[1];
-        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+        showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                 .setTitle(getString(R.string.YumiSettingsHistory)).setItems(labels, (d, index) -> {
                     if (index < 0 || index >= displayRows.size() || !finishSettingsDialog(d)) return;
                     if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
@@ -1245,7 +1311,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         }
         if (spacesAccountMismatch)
             changes.append(getString(R.string.YumiBackupSpacesAccountMismatch)).append('\n');
-        return showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+        return showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                 .setTitle(getString(R.string.YumiBackupPreview)).setMessage(changes.toString())
                 .setNegativeButton(getString(R.string.Cancel), null)
                 .setPositiveButton(getString(R.string.YumiBackupApply), (d, which) -> {
@@ -1290,7 +1356,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     getString(favorite ? R.string.YumiFavoriteRemoveAction : R.string.YumiFavoriteAddAction),
                     getString(R.string.YumiResetThisSetting)
             };
-            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+            showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                     .setTitle(getString(entry.title))
                     .setItems(actions, (dialog, action) -> {
                         if (action < 0 || action > 1 || !finishSettingsDialog(dialog)) return;
@@ -1320,7 +1386,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                         }
                         String preview = getString(entry.title) + "\n" + getString(before ? R.string.YumiOn : R.string.YumiOff)
                                 + " → " + getString(after ? R.string.YumiOn : R.string.YumiOff);
-                        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                        showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
                                 .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview)
                                 .setNegativeButton(getString(R.string.Cancel), null)
                                 .setPositiveButton(getString(R.string.Reset), (confirm, which) -> {

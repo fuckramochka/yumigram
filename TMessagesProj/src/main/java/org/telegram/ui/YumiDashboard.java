@@ -8,6 +8,9 @@ import android.text.TextUtils;
 import android.view.DragEvent;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.View;
 import android.os.Handler;
 import android.os.Looper;
@@ -84,6 +87,8 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
     private SeekBar nowPlayingProgress;
     private boolean nowPlayingSeeking;
     private MessageObject nowPlayingBoundTrack;
+    private boolean nowPlayingBoundPaused;
+    private long nowPlayingActionGeneration;
     private MessageObject nowPlayingSeekTrack;
     private ImageView nowPlayingIcon;
     private ImageView nowPlayingToggle;
@@ -445,6 +450,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
     }
 
     private void addAppearance() {
+        final long actionGeneration = renderedActions;
         TextView title = text(getString(R.string.YumiStyleTitle), 15, true);
         title.setIncludeFontPadding(effectiveTextScale() >= 1.3f);
         title.setPadding(0, dp(8), 0, dp(3));
@@ -517,7 +523,9 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             });
             button.setContentDescription(getString(styleLabels[i]) + ", " + getString(selected
                     ? R.string.YumiStyleActive : R.string.YumiStylePreview));
-            button.setOnClickListener(v -> owner.openStylePreview(style));
+            button.setOnClickListener(v -> {
+                if (isRenderedActionCurrent(v, actionGeneration)) owner.openStylePreview(style);
+            });
             LayoutParams bounds = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
             bounds.setMargins(dp(2), dp(2), dp(2), dp(2));
             if (LocaleController.isRTL) row.addView(button, 0, bounds);
@@ -548,7 +556,9 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         paintTarget(theme, () -> tokens.surface, () -> tokens.accent, 18);
         theme.setContentDescription(getString(R.string.YumiTideAccentTheme));
         themeLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        theme.setOnClickListener(v -> owner.openThemeSettings());
+        theme.setOnClickListener(v -> {
+            if (isRenderedActionCurrent(v, actionGeneration)) owner.openThemeSettings();
+        });
         addInset(theme);
         addQuietDivider();
     }
@@ -648,7 +658,9 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         progressRow.addView(releaseProgressView, new LayoutParams(dp(120), dp(3)));
         bindReleaseStatus();
         release.setClickable(true);
-        release.setOnClickListener(v -> owner.openDashboardUpdate());
+        release.setOnClickListener(v -> {
+            if (isRenderedActionCurrent(v, actionGeneration)) owner.openDashboardUpdate();
+        });
         release.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (right - left == oldRight - oldLeft) return;
             // A weighted slot may be narrower than the configuration width.
@@ -689,6 +701,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
 
         nowPlayingSeeking = false;
         nowPlayingBoundTrack = nowPlayingSeekTrack = null;
+        ++nowPlayingActionGeneration;
         nowPlayingPanel = panel(true);
         nowPlayingPanel.setPadding(dp(12), dp(10), dp(12), dp(4));
         bindPalette(() -> nowPlayingPanel.setBackground(YumiorStyle.rounded(tokens.rowSurface, 24)));
@@ -735,7 +748,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         nowPlayingGlyph.setParent(nowPlayingToggle);
         bindPalette(() -> nowPlayingToggle.setBackground(Theme.createRoundRectDrawable(dp(18), Theme.multAlpha(accent, .12f))));
         paintTarget(nowPlayingToggle, this::nowPlayingToggleSurface, () -> tokens.accent, 18);
-        nowPlayingToggle.setOnClickListener(v -> toggleNowPlaying());
+        bindNowPlayingAction(nowPlayingToggle, actionGeneration, true);
         nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48));
         nowPlayingPanel.addView(nowPlayingRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         nowPlayingProgress = new SeekBar(getContext());
@@ -780,11 +793,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         paintTarget(nowPlayingPanel, () -> tokens.rowSurface, () -> tokens.accent, 24);
         nowPlayingPanel.setFocusable(true);
         nowPlayingPanel.setClickable(true);
-        nowPlayingPanel.setOnClickListener(v -> {
-            if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
-            Context activityContext = owner.getParentActivity();
-            if (activityContext != null) new AudioPlayerAlert(activityContext, owner.getResourceProvider()).show();
-        });
+        bindNowPlayingAction(nowPlayingPanel, actionGeneration, false);
         // The panel is attached once, below the main quick controls. Binding
         // doesn't require a parent; keep its intended 7dp gap on insertion.
         LayoutParams nowPlayingParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -1084,6 +1093,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                 || nowPlayingProgress == null || nowPlayingToggle == null || nowPlayingGlyph == null) return;
         MessageObject track = MediaController.getInstance().getPlayingMessageObject();
         if (track == null || track.currentAccount != owner.getCurrentAccount() || !track.isMusic()) {
+            if (nowPlayingBoundTrack != null) ++nowPlayingActionGeneration;
             nowPlayingBoundTrack = null;
             nowPlayingSeekTrack = null;
             setNowPlayingCover(null);
@@ -1120,6 +1130,8 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         }
         if (!nowPlayingSeeking) nowPlayingProgress.setProgress(Math.max(0, Math.min(1000, Math.round(track.audioProgress * 1000f))));
         boolean paused = MediaController.getInstance().isMessagePaused();
+        if (!sameTrack || nowPlayingBoundPaused != paused) ++nowPlayingActionGeneration;
+        nowPlayingBoundPaused = paused;
         nowPlayingGlyph.setPause(!paused, YumiorStyle.motionAllowed());
         String action = getString(paused ? R.string.AccActionPlay : R.string.AccActionPause);
         if (!sameTrack || !TextUtils.equals(nowPlayingToggle.getContentDescription(), action)) {
@@ -1150,15 +1162,88 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         }
     }
 
-    private void toggleNowPlaying() {
-        if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
-        MessageObject track = MediaController.getInstance().getPlayingMessageObject();
-        if (track == null || track.currentAccount != owner.getCurrentAccount() || !track.isMusic()) {
-            bindNowPlaying();
-            return;
-        }
+    private static boolean isNowPlayingActivationKey(int key) {
+        return key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
+                || key == KeyEvent.KEYCODE_NUMPAD_ENTER || key == KeyEvent.KEYCODE_SPACE;
+    }
+
+    /** Preserve native View activation while retaining the action visible at
+     * touch/key down, including across a delayed performClick or A-B-A bind.
+     * TalkBack and direct performClick have no pending press and use the
+     * currently rendered action. The deferred expiry never changes playback. */
+    private void bindNowPlayingAction(View target, long pageGeneration, boolean toggle) {
+        final long[] pending = {-1};
+        final long[] sequence = {0};
+        Runnable clearPending = () -> {
+            pending[0] = -1;
+            ++sequence[0];
+        };
+        Runnable begin = () -> {
+            pending[0] = nowPlayingActionGeneration;
+            ++sequence[0];
+        };
+        Runnable expireAfterRelease = () -> {
+            final long released = sequence[0];
+            target.postDelayed(() -> {
+                if (released == sequence[0]) clearPending.run();
+            }, ViewConfiguration.getPressedStateDuration() + 100L);
+        };
+        target.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: begin.run(); break;
+                case MotionEvent.ACTION_UP: expireAfterRelease.run(); break;
+                case MotionEvent.ACTION_CANCEL: clearPending.run(); break;
+            }
+            // The actual native click, pressed handling and scroll behavior
+            // remain View-owned, including accessibility and keyboard actions.
+            return false;
+        });
+        target.setOnKeyListener((view, key, event) -> {
+            if (isNowPlayingActivationKey(key)) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
+                        && event.hasNoModifiers()) begin.run();
+                else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    if (event.isCanceled()) clearPending.run();
+                    else expireAfterRelease.run();
+                }
+            }
+            return false;
+        });
+        target.setOnClickListener(v -> {
+            final long action = pending[0] < 0 ? nowPlayingActionGeneration : pending[0];
+            clearPending.run();
+            if (!isRenderedActionCurrent(v, pageGeneration) || !v.isShown()) return;
+            if (action != nowPlayingActionGeneration) { bindNowPlaying(); return; }
+            if (toggle) toggleNowPlaying();
+            else openNowPlaying();
+        });
+    }
+
+    private MessageObject currentRenderedNowPlaying(boolean checkPaused) {
+        if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return null; }
+        if (!isCurrentDashboard()) return null;
         MediaController controller = MediaController.getInstance();
-        if (controller.isMessagePaused()) controller.playMessage(track);
+        MessageObject track = controller.getPlayingMessageObject();
+        if (track == null || track != nowPlayingBoundTrack
+                || track.currentAccount != owner.getCurrentAccount() || !track.isMusic()
+                || (checkPaused && controller.isMessagePaused() != nowPlayingBoundPaused)) {
+            bindNowPlaying();
+            return null;
+        }
+        return track;
+    }
+
+    private void openNowPlaying() {
+        if (currentRenderedNowPlaying(false) == null) return;
+        Context activityContext = owner.getParentActivity();
+        if (activityContext != null) new AudioPlayerAlert(activityContext, owner.getResourceProvider()).show();
+    }
+
+    private void toggleNowPlaying() {
+        MessageObject track = currentRenderedNowPlaying(true);
+        if (track == null) return;
+        MediaController controller = MediaController.getInstance();
+        if (nowPlayingBoundPaused) controller.playMessage(track);
         else controller.pauseMessage(track);
         bindNowPlaying();
     }

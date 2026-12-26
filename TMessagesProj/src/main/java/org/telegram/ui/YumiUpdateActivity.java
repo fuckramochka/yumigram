@@ -1,6 +1,7 @@
 package org.telegram.ui;
 
 import android.app.AlertDialog;
+import android.app.Activity;
 import android.content.Context;
 import android.os.Build;
 import android.text.InputType;
@@ -11,6 +12,7 @@ import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.update.YumiDevUpdateManager;
 import org.telegram.messenger.yumigram.update.YumiUpdateDownloadService;
@@ -96,9 +98,28 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     private LinearLayout devProgressView;
     private YumiorProgressTrack devProgressBar;
     private TextView devProgressText;
-    private long devSpeedSampleTime;
-    private long devSpeedSampleBytes;
-    private long devSpeedBytesPerSecond;
+    private DeveloperOperation devOperation, devArtifactOwner;
+
+    /** The current operation owns the truthful progress snapshot, not a View.
+     * Weak origin references only decide whether an automatic install is still
+     * eligible; the verified result may survive recreation for an explicit tap. */
+    private static final class DeveloperOperation {
+        final int account;
+        final long clientId;
+        final WeakReference<View> view;
+        final WeakReference<Activity> activity;
+        boolean autoInstall = true;
+        YumiDevUpdateManager.RunInfo run;
+        boolean hasProgress;
+        long bytes, total, speed, sampleTime, sampleBytes;
+
+        DeveloperOperation(int account, long clientId, View view, Activity activity) {
+            this.account = account;
+            this.clientId = clientId;
+            this.view = new WeakReference<>(view);
+            this.activity = new WeakReference<>(activity);
+        }
+    }
 
     @Override
     protected CharSequence getTitle() {
@@ -115,6 +136,11 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         setHasOwnBackground(true);
         invalidateDownloadRead();
         bindCachedRelease(YumiUpdateManager.getCachedUpdate());
+        // An already authorized download can continue, but a replacement view
+        // is not an authorization to open the installer automatically.
+        if (devOperation != null) devOperation.autoInstall = false;
+        cancelDeveloperInstall();
+        retireChangedDeveloperOwner();
 
         devProgressView = new DeveloperProgressCard(context);
         devProgressView.setOrientation(LinearLayout.VERTICAL);
@@ -129,7 +155,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         styleDeveloperProgress();
         devProgressText.setPadding(0, AndroidUtilities.dp(6), 0, 0);
         devProgressView.addView(devProgressText, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        devProgressView.setVisibility(View.GONE);
+        renderDeveloperProgress();
 
         hero = new UpdateHero(context, getResourceProvider());
         fragmentView = super.createView(context);
@@ -211,6 +237,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         downloadUiAttached = false;
         invalidateDownloadRead();
         cancelDeveloperInstall();
+        devOperation = devArtifactOwner = null;
         super.onFragmentDestroy();
     }
 
@@ -222,6 +249,8 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         super.onResume();
         downloadUiAttached = true;
         styleDeveloperProgress();
+        retireChangedDeveloperOwner();
+        renderDeveloperProgress();
         if (actions && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && devInstallNotice == R.string.YumiUpdateInstallPermission
                 && getParentActivity() != null && getParentActivity().getPackageManager().canRequestPackageInstalls()) {
@@ -237,6 +266,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         downloadUiAttached = false;
         invalidateDownloadRead();
         cancelDeveloperInstall();
+        if (devOperation != null) devOperation.autoInstall = false;
         speedSampleTime = 0;
         speedSampleBytes = 0;
         lastSpeedBytesPerSecond = 0;
@@ -675,7 +705,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             devTitle = YumiLocale.getString(R.string.YumiUpdateInstallNow)
                     + " (" + devRun.sha.substring(0, Math.min(7, devRun.sha.length())) + ")";
         }
-        items.add(UItem.asButton(ID_DEV_INSTALL, R.drawable.msg_download, devTitle).accent().setEnabled(!verifyingInstall));
+        items.add(UItem.asButton(ID_DEV_INSTALL, R.drawable.msg_download, devTitle).accent().setEnabled(!verifyingInstall && devOperation == null));
         if (devRun != null) items.add(UItem.asShadow(YumiLocale.formatString("YumiActionsBuildMetadata",
                 R.string.YumiActionsBuildMetadata, devRun.branch, devRun.sha, devRun.createdAt,
                 AndroidUtilities.formatFileSize(devRun.size))));
@@ -810,27 +840,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 break;
 
             case ID_DEV_INSTALL:
-                if (devInstallTimeout != null) return;
-                if (devApk != null && devApk.isAvailable()) {
-                    startDeveloperInstall(devApk);
-                    return;
-                }
-                if (TextUtils.isEmpty(YumiDevUpdateManager.getToken())) {
-                    BulletinFactory.of(YumiUpdateActivity.this).createSimpleBulletin(
-                            R.raw.error,
-                            YumiLocale.getString(R.string.YumiActionsToken)
-                    ).show();
-                    return;
-                }
-                if (devProgressView.getVisibility() == View.VISIBLE) return;
-                devApk = null;
-                devInstallNotice = 0;
-                devProgressView.setVisibility(View.VISIBLE);
-                devProgressBar.setPercent(-1);
-                devProgressBar.setVisibility(View.INVISIBLE);
-                devProgressText.setText(YumiLocale.getString(R.string.YumiActionsLookup));
-                updateList();
-                lookupDeveloperRun(new WeakReference<>(this));
+                beginDeveloperInstallRequest();
                 break;
         }
     }
@@ -920,87 +930,187 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 });
     }
 
-    private static void lookupDeveloperRun(WeakReference<YumiUpdateActivity> activityRef) {
-        YumiDevUpdateManager.latestSuccessfulRun(new YumiDevUpdateManager.RunCallback() {
-                    @Override
-                    public void onSuccess(YumiDevUpdateManager.RunInfo run) {
-                        YumiUpdateActivity activity = activityRef.get();
-                        if (activity == null) return;
-                        activity.devRun = run;
-                        activity.devSpeedSampleTime = 0;
-                        activity.devSpeedSampleBytes = 0;
-                        activity.devSpeedBytesPerSecond = 0;
-                        if (activity.canUpdateDownloadUi()) {
-                            activity.devProgressText.setText(run.branch + " · " + run.sha.substring(0, Math.min(7, run.sha.length())));
-                            activity.updateList();
-                        }
-                        downloadDeveloperArtifact(activityRef, run);
-                    }
-
-                    @Override
-                    public void onError(String error) {
-                        YumiUpdateActivity activity = activityRef.get();
-                        if (activity == null) return;
-                        if (activity.devProgressView != null) activity.devProgressView.setVisibility(View.GONE);
-                        if (!activity.canUpdateDownloadUi()) return;
-                        activity.updateList();
-                        activity.showDeveloperUpdateError(error);
-                    }
-                });
+    private boolean developerOwnerCurrent(DeveloperOperation operation) {
+        return operation != null && operation.account >= 0 && operation.account < UserConfig.MAX_ACCOUNT_COUNT
+                && operation.account == currentAccount && operation.account == UserConfig.selectedAccount
+                && operation.clientId == UserConfig.getInstance(operation.account).getClientUserId();
     }
 
-    private static void downloadDeveloperArtifact(WeakReference<YumiUpdateActivity> activityRef, YumiDevUpdateManager.RunInfo run) {
-        YumiDevUpdateManager.installLatestRun(run, new YumiDevUpdateManager.DownloadCallback() {
-            @Override
-            public void onProgress(int percent, long downloaded, long total) {
+    private boolean retireChangedDeveloperOwner() {
+        boolean retired = false;
+        if (devOperation != null && !developerOwnerCurrent(devOperation)) {
+            retired = true;
+            devOperation = null;
+            devRun = null;
+        }
+        if (devArtifactOwner != null && !developerOwnerCurrent(devArtifactOwner)) {
+            retired = true;
+            cancelDeveloperInstall();
+            devArtifactOwner = null;
+            devApk = null;
+            devRun = null;
+            devInstallNotice = 0;
+        }
+        return retired;
+    }
+
+    private boolean canUpdateDeveloperUi() {
+        return canUpdateDownloadUi() && actions && !isFinished && !isFinishing() && !isPaused()
+                && fragmentView.isAttachedToWindow() && !getParentActivity().isFinishing();
+    }
+
+    private boolean acceptsDeveloperOperation(DeveloperOperation operation) {
+        if (devOperation != operation || isFinished || isFinishing()) return false;
+        if (!developerOwnerCurrent(operation)) {
+            retireChangedDeveloperOwner();
+            if (canUpdateDeveloperUi()) {
+                renderDeveloperProgress();
+                updateList();
+            }
+            return false;
+        }
+        return true;
+    }
+
+    private boolean canAutoInstallDeveloperResult(DeveloperOperation operation) {
+        return operation.autoInstall && canUpdateDeveloperUi() && developerOwnerCurrent(operation)
+                && (getVisibleDialog() == null || !getVisibleDialog().isShowing())
+                && operation.view.get() == fragmentView && operation.activity.get() == getParentActivity();
+    }
+
+    private void beginDeveloperInstallRequest() {
+        if (!canUpdateDeveloperUi() || currentAccount < 0 || currentAccount >= UserConfig.MAX_ACCOUNT_COUNT
+                || currentAccount != UserConfig.selectedAccount) return;
+        if (retireChangedDeveloperOwner()) {
+            renderDeveloperProgress();
+            updateList();
+        }
+        if (devOperation != null || devInstallTimeout != null) return;
+        if (devApk != null && devApk.isAvailable() && developerOwnerCurrent(devArtifactOwner)) {
+            startDeveloperInstall(devApk);
+            return;
+        }
+        if (TextUtils.isEmpty(YumiDevUpdateManager.getToken())) {
+            BulletinFactory.of(YumiUpdateActivity.this).createSimpleBulletin(
+                    R.raw.error, YumiLocale.getString(R.string.YumiActionsToken)).show();
+            return;
+        }
+        devApk = null;
+        devArtifactOwner = null;
+        devRun = null;
+        devInstallNotice = 0;
+        DeveloperOperation operation = new DeveloperOperation(currentAccount,
+                UserConfig.getInstance(currentAccount).getClientUserId(), fragmentView, getParentActivity());
+        devOperation = operation;
+        renderDeveloperProgress();
+        updateList();
+        lookupDeveloperRun(new WeakReference<>(this), operation);
+    }
+
+    private void renderDeveloperProgress() {
+        if (devProgressView == null || devProgressBar == null || devProgressText == null) return;
+        DeveloperOperation operation = devOperation;
+        if (operation == null) {
+            devProgressView.setVisibility(View.GONE);
+            devProgressBar.setPercent(-1);
+            devProgressBar.setVisibility(View.INVISIBLE);
+            return;
+        }
+        devProgressView.setVisibility(View.VISIBLE);
+        int measuredPercent = operation.hasProgress
+                ? YumiTransferPresentation.percent(operation.bytes, operation.total) : -1;
+        devProgressBar.setVisibility(measuredPercent >= 0 ? View.VISIBLE : View.INVISIBLE);
+        devProgressBar.setPercent(measuredPercent);
+        if (!operation.hasProgress) {
+            YumiDevUpdateManager.RunInfo run = operation.run;
+            devProgressText.setText(run == null ? YumiLocale.getString(R.string.YumiActionsLookup)
+                    : run.branch + " · " + run.sha.substring(0, Math.min(7, run.sha.length())));
+            return;
+        }
+        String speed = operation.speed > 0
+                ? " · " + AndroidUtilities.formatFileSize(operation.speed) + "/"
+                + YumiLocale.getString(R.string.YumiUpdateSeconds) : "";
+        long remaining = operation.speed > 0 && operation.total > operation.bytes
+                ? (operation.total - operation.bytes) / operation.speed : -1;
+        String eta = remaining >= 0 ? " · ≈ " + org.telegram.messenger.LocaleController.formatDuration(
+                (int) Math.min(Integer.MAX_VALUE, remaining)) : "";
+        devProgressText.setText(formatTransferBytes(operation.bytes, operation.total, measuredPercent) + speed + eta);
+    }
+
+    private static void lookupDeveloperRun(WeakReference<YumiUpdateActivity> activityRef, DeveloperOperation operation) {
+        YumiDevUpdateManager.latestSuccessfulRun(new YumiDevUpdateManager.RunCallback() {
+            @Override public void onSuccess(YumiDevUpdateManager.RunInfo run) {
                 YumiUpdateActivity activity = activityRef.get();
-                if (activity == null || !activity.canUpdateDownloadUi()
-                        || activity.devProgressView == null || activity.devProgressText == null || activity.devProgressBar == null) return;
-                int measuredPercent = YumiTransferPresentation.percent(downloaded, total);
-                activity.devProgressBar.setVisibility(measuredPercent >= 0 ? View.VISIBLE : View.INVISIBLE);
-                activity.devProgressBar.setPercent(measuredPercent);
-                long now = android.os.SystemClock.uptimeMillis();
-                if (activity.devSpeedSampleTime == 0 || now - activity.devSpeedSampleTime >= 1000) {
-                    long elapsed = activity.devSpeedSampleTime == 0 ? 0 : now - activity.devSpeedSampleTime;
-                    if (elapsed > 0) {
-                        activity.devSpeedBytesPerSecond = downloaded >= activity.devSpeedSampleBytes
-                                ? (downloaded - activity.devSpeedSampleBytes) * 1000L / elapsed : 0;
-                    }
-                    activity.devSpeedSampleTime = now;
-                    activity.devSpeedSampleBytes = downloaded;
+                if (activity == null || !activity.acceptsDeveloperOperation(operation) || operation.run != null) return;
+                operation.run = run;
+                activity.devRun = run;
+                if (activity.canUpdateDeveloperUi()) {
+                    activity.renderDeveloperProgress();
+                    activity.updateList();
                 }
-                String speed = activity.devSpeedBytesPerSecond > 0
-                        ? " · " + AndroidUtilities.formatFileSize(activity.devSpeedBytesPerSecond) + "/"
-                        + YumiLocale.getString(R.string.YumiUpdateSeconds) : "";
-                long remaining = activity.devSpeedBytesPerSecond > 0 && total > downloaded
-                        ? (total - downloaded) / activity.devSpeedBytesPerSecond : -1;
-                String eta = remaining >= 0 ? " · ≈ " + org.telegram.messenger.LocaleController.formatDuration(
-                        (int) Math.min(Integer.MAX_VALUE, remaining)) : "";
-                activity.devProgressText.setText(formatTransferBytes(downloaded, total, measuredPercent) + speed + eta);
+                downloadDeveloperArtifact(activityRef, operation, run);
             }
 
-            @Override
-            public void onSuccess(YumiDevUpdateManager.VerifiedArtifact apk) {
+            @Override public void onError(String error) {
                 YumiUpdateActivity activity = activityRef.get();
-                if (activity == null) return;
-                activity.devApk = apk;
-                activity.devInstallNotice = 0;
-                if (activity.devProgressView != null) activity.devProgressView.setVisibility(View.GONE);
-                if (!activity.canUpdateDownloadUi()) return;
-                activity.updateList();
-                activity.startDeveloperInstall(apk);
-            }
-
-            @Override
-            public void onError(String error) {
-                YumiUpdateActivity activity = activityRef.get();
-                if (activity == null) return;
-                if (activity.devProgressView != null) activity.devProgressView.setVisibility(View.GONE);
-                if (!activity.canUpdateDownloadUi()) return;
-                activity.updateList();
-                activity.showDeveloperUpdateError(error);
+                if (activity == null || operation.run != null) return;
+                activity.finishDeveloperError(operation, error);
             }
         });
+    }
+
+    private static void downloadDeveloperArtifact(WeakReference<YumiUpdateActivity> activityRef,
+                                                   DeveloperOperation operation, YumiDevUpdateManager.RunInfo run) {
+        YumiDevUpdateManager.installLatestRun(run, new YumiDevUpdateManager.DownloadCallback() {
+            @Override public void onProgress(int percent, long downloaded, long total) {
+                YumiUpdateActivity activity = activityRef.get();
+                if (activity == null || !activity.acceptsDeveloperOperation(operation) || operation.run != run) return;
+                operation.hasProgress = true;
+                operation.bytes = downloaded;
+                operation.total = total;
+                long now = android.os.SystemClock.uptimeMillis();
+                if (operation.sampleTime == 0 || now - operation.sampleTime >= 1000) {
+                    long elapsed = operation.sampleTime == 0 ? 0 : now - operation.sampleTime;
+                    if (elapsed > 0) {
+                        operation.speed = downloaded >= operation.sampleBytes
+                                ? (downloaded - operation.sampleBytes) * 1000L / elapsed : 0;
+                    }
+                    operation.sampleTime = now;
+                    operation.sampleBytes = downloaded;
+                }
+                if (activity.canUpdateDeveloperUi()) activity.renderDeveloperProgress();
+            }
+
+            @Override public void onSuccess(YumiDevUpdateManager.VerifiedArtifact apk) {
+                YumiUpdateActivity activity = activityRef.get();
+                if (activity == null || !activity.acceptsDeveloperOperation(operation) || operation.run != run) return;
+                boolean auto = activity.canAutoInstallDeveloperResult(operation);
+                activity.devOperation = null;
+                activity.devArtifactOwner = operation;
+                activity.devApk = apk;
+                activity.devInstallNotice = 0;
+                if (!activity.canUpdateDeveloperUi()) return;
+                activity.renderDeveloperProgress();
+                activity.updateList();
+                if (auto) activity.startDeveloperInstall(apk);
+            }
+
+            @Override public void onError(String error) {
+                YumiUpdateActivity activity = activityRef.get();
+                if (activity == null || operation.run != run) return;
+                activity.finishDeveloperError(operation, error);
+            }
+        });
+    }
+
+    private void finishDeveloperError(DeveloperOperation operation, String error) {
+        if (!acceptsDeveloperOperation(operation)) return;
+        devOperation = null;
+        devRun = null;
+        if (!canUpdateDeveloperUi()) return;
+        renderDeveloperProgress();
+        updateList();
+        showDeveloperUpdateError(error);
     }
 
     private void cancelDeveloperInstall() {
@@ -1010,7 +1120,8 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     }
 
     private void startDeveloperInstall(YumiDevUpdateManager.VerifiedArtifact apk) {
-        if (!canUpdateDownloadUi() || devInstallTimeout != null || devApk != apk) return;
+        if (!canUpdateDeveloperUi() || !developerOwnerCurrent(devArtifactOwner)
+                || devInstallTimeout != null || devApk != apk) return;
         final long deadline = android.os.SystemClock.uptimeMillis() + DEV_INSTALL_TIMEOUT_MS;
         final WeakReference<YumiUpdateActivity> activityRef = new WeakReference<>(this);
         final Runnable token = new Runnable() {
@@ -1018,7 +1129,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 YumiUpdateActivity activity = activityRef.get();
                 if (activity == null || activity.devInstallTimeout != this) return;
                 activity.cancelDeveloperInstall();
-                if (!activity.canUpdateDownloadUi()) return;
+                if (!activity.canUpdateDeveloperUi() || !activity.developerOwnerCurrent(activity.devArtifactOwner)) return;
                 activity.devInstallNotice = R.string.YumiActionsInstallUnavailable;
                 activity.updateList();
             }
@@ -1029,7 +1140,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         AndroidUtilities.runOnUIThread(token, DEV_INSTALL_TIMEOUT_MS);
         java.util.function.BooleanSupplier current = () -> {
             YumiUpdateActivity activity = activityRef.get();
-            return activity != null && activity.canUpdateDownloadUi()
+            return activity != null && activity.canUpdateDeveloperUi() && activity.developerOwnerCurrent(activity.devArtifactOwner)
                     && activity.devInstallTimeout == token && activity.devApk == apk
                     && android.os.SystemClock.uptimeMillis() < deadline;
         };

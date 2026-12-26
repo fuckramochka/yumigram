@@ -37,3 +37,5 @@ assert 'StudioSwipeDirection.childLeft(width, child.getLeft(), child.getRight(),
 assert 'child.layout(mirroredLeft, child.getTop(), mirroredLeft + childWidth, child.getBottom())' in strip
 print("PASS actual appearance carousel + Studio app-RTL integration (source contracts)")
 PYTEST
+
+python3 "$root/Tools/standard-tests/check_yumior_preview_card_measure.py" "$root"

@@ -46,6 +46,7 @@ public class YumiStylePickerRenderingTest {
                 verifyStatusContrast(target);
                 verify(target, 320, 2f, "MD3_PIXEL", captureDirectory, host);
                 verify(target, 412, 1f, "YUMI", captureDirectory, host);
+                verifyLongNativeCards(target, host);
                 return null;
             });
             instrumentation.runOnMainSync(assertion);
@@ -108,27 +109,44 @@ public class YumiStylePickerRenderingTest {
         HorizontalScrollView picker = (HorizontalScrollView) create.invoke(
                 pickerType.getConstructor().newInstance(), context, current, current, itemHeight);
         host.attach(picker);
+        // The actual adapter now supplies WRAP_CONTENT, not a guessed
+        // maximum. A scrolling RecyclerView permits the naturally measured
+        // strip to grow instead of clipping its selected-style previews.
         picker.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(Math.round((itemHeight + 14) * density),
-                        View.MeasureSpec.EXACTLY));
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         picker.layout(0, 0, picker.getMeasuredWidth(), picker.getMeasuredHeight());
         assertEquals(width, picker.getWidth());
+        assertTrue("Measured picker keeps at least the former baseline reserve",
+                picker.getHeight() >= Math.round(itemHeight * density) + Math.round(14 * density));
         LinearLayout row = (LinearLayout) picker.getChildAt(0);
         assertEquals(4, row.getChildCount());
         assertTrue("Carousel should scroll, not shrink all cards into the viewport", row.getWidth() > width);
 
         Set<String> titles = new HashSet<>();
         int selected = 0;
+        int commonCardHeight = row.getChildAt(0).getHeight();
         for (int i = 0; i < styles.length; i++) {
             String key = ((Enum<?>) styles[i]).name();
             LinearLayout card = (LinearLayout) row.getChildAt(i);
             assertTrue(key, card.getWidth() < width && card.getHeight() > 0);
+            assertEquals("All cards share the actual tallest content height", commonCardHeight, card.getHeight());
+            assertTrue(key + " card bottom must be within scrolling strip",
+                    card.getBottom() <= row.getHeight());
             TextView title = (TextView) card.getChildAt(0);
             LinearLayout sample = (LinearLayout) card.getChildAt(2);
             LinearLayout navigation = (LinearLayout) card.getChildAt(3);
             assertTrue(key + " missing or duplicate label", title.length() > 0 && titles.add(title.getText().toString()));
             assertTrue(key + " preview collapsed", sample.getHeight() > 0 && navigation.getHeight() > 0);
             assertTrue(key + " card navigation overflows", navigation.getBottom() <= card.getHeight());
+            TextView caption = (TextView) ((LinearLayout) card.getChildAt(1)).getChildAt(0);
+            assertReadableText(title);
+            assertReadableText(caption);
+            for (int n = 0; n < sample.getChildCount(); n++) {
+                View child = sample.getChildAt(n);
+                assertTrue(key + " sample child clipped vertically",
+                        child.getBottom() <= sample.getHeight() - sample.getPaddingBottom()
+                                && child.getHeight() > 0);
+            }
             int expectedTabs = switch (key) {
                 case "MD3_PIXEL" -> 3;
                 case "YUMI" -> 5;
@@ -169,6 +187,72 @@ public class YumiStylePickerRenderingTest {
                     captures == null ? null : new File(captures, widthDp + "-" + key + ".png"));
         }
         assertEquals(1, selected);
+    }
+
+    /** Force native line wrapping beyond the prior 372dp estimate. Actual
+     * app cards are tested above; this independent fixture proves the same
+     * carousel component never trades the sample away for long metadata. */
+    private static void verifyLongNativeCards(Context target, AttachedInterfaceTestHost host) throws Exception {
+        Configuration config = new Configuration(target.getResources().getConfiguration());
+        config.fontScale = 2f;
+        config.screenWidthDp = 320;
+        config.smallestScreenWidthDp = 320;
+        Context context = target.createConfigurationContext(config);
+        float density = context.getResources().getDisplayMetrics().density;
+        Class<?> type = target.getClassLoader().loadClass("org.telegram.ui.YumiorPreviewStrip");
+        java.lang.reflect.Constructor<?> ctor = type.getDeclaredConstructor(Context.class, boolean.class, int.class);
+        ctor.setAccessible(true);
+        Method getRow = type.getDeclaredMethod("row");
+        getRow.setAccessible(true);
+        Method fit = type.getDeclaredMethod("fitCardHeights", int.class, int.class);
+        fit.setAccessible(true);
+        HorizontalScrollView strip = (HorizontalScrollView) ctor.newInstance(context, false, 0);
+        LinearLayout row = (LinearLayout) getRow.invoke(strip);
+        int width = Math.round(214 * density);
+        int oldCap = Math.round(372 * density);
+        int reserve = Math.round(14 * density);
+        StringBuilder longLabel = new StringBuilder();
+        for (int n = 0; n < 24; n++) longLabel.append("Synthetic caption ").append(n).append('\n');
+        for (int n = 0; n < 2; n++) {
+            LinearLayout card = new LinearLayout(context);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(10, 10, 10, 10);
+            TextView title = new TextView(context);
+            title.setTextSize(18);
+            title.setText(n == 0 ? "Short caption" : longLabel);
+            card.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            TextView sample = new TextView(context);
+            sample.setText("Visible preview sample");
+            sample.setMinimumHeight(Math.round(72 * density));
+            card.addView(sample, new LinearLayout.LayoutParams(-1, -2, 1f));
+            TextView footer = new TextView(context);
+            footer.setText("Preview navigation");
+            card.addView(footer, new LinearLayout.LayoutParams(-1, -2));
+            row.addView(card, new LinearLayout.LayoutParams(width, -2));
+        }
+        int common = (int) fit.invoke(strip, oldCap, reserve);
+        assertTrue("Actual native content may exceed the old hard cap", common > oldCap);
+        host.attach(strip);
+        strip.measure(View.MeasureSpec.makeMeasureSpec(Math.round(320 * density), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        strip.layout(0, 0, strip.getMeasuredWidth(), strip.getMeasuredHeight());
+        assertTrue(strip.getHeight() >= common + reserve);
+        for (int n = 0; n < row.getChildCount(); n++) {
+            LinearLayout card = (LinearLayout) row.getChildAt(n);
+            assertEquals(common, card.getHeight());
+            TextView title = (TextView) card.getChildAt(0);
+            View sample = card.getChildAt(1);
+            View footer = card.getChildAt(2);
+            assertReadableText(title);
+            assertTrue("Actual body remains visible at large text sizes", sample.getHeight() >= Math.round(72 * density));
+            assertTrue(footer.getBottom() <= card.getHeight() - card.getPaddingBottom());
+        }
+    }
+
+    private static void assertReadableText(TextView text) {
+        assertNotNull("Text must have native line layout", text.getLayout());
+        assertTrue("Native text clips vertically", text.getLayout().getHeight()
+                <= text.getHeight() - text.getCompoundPaddingTop() - text.getCompoundPaddingBottom());
     }
 
     private static void assertDrawsSample(String key, LinearLayout card, View sample, File capture) throws IOException {

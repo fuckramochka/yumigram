@@ -30,6 +30,40 @@ final class YumiorPreviewStrip extends HorizontalScrollView {
 
     LinearLayout row() { return row; }
 
+    /** Measure the real localized cards at their full fixed width before
+     * choosing a common height. The former font-scale estimate is a floor,
+     * never a cap: a long label must not take pixels from the preview sample.
+     * Only the carousel calls this; Studio tabs retain their own height. */
+    int fitCardHeights(int minimumCardHeight, int stripReserve) {
+        int common = Math.max(0, minimumCardHeight);
+        final int naturalHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View card = row.getChildAt(i);
+            int width = card.getLayoutParams().width;
+            if (card.getVisibility() == GONE || width <= 0) continue;
+            card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), naturalHeight);
+            common = Math.max(common, card.getMeasuredHeight());
+        }
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View card = row.getChildAt(i);
+            android.view.ViewGroup.LayoutParams params = card.getLayoutParams();
+            if (params.height != common) {
+                params.height = common;
+                card.setLayoutParams(params);
+            }
+        }
+        android.view.ViewGroup.LayoutParams rowParams = row.getLayoutParams();
+        if (rowParams.height != LayoutParams.WRAP_CONTENT) {
+            rowParams.height = LayoutParams.WRAP_CONTENT;
+            row.setLayoutParams(rowParams);
+        }
+        // Let the surrounding RecyclerView measure WRAP_CONTENT naturally,
+        // retaining the original breathing room below the card strip.
+        setMinimumHeight((int) Math.min(Integer.MAX_VALUE,
+                (long) common + Math.max(0, stripReserve)));
+        return common;
+    }
+
     int offsetFromStart() {
         return pendingFromStart >= 0 ? pendingFromStart
                 : StudioSwipeDirection.logicalScroll(getScrollX(), lastExtent, rtl);

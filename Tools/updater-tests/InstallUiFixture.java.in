@@ -50,8 +50,11 @@ class YumiDevUpdateManager {
 /** Runs the real attempt/result methods against a deterministic fake handoff. */
 public class InstallUiFixture {
     /* FIELDS */
-    boolean active = true;
+    boolean active = true, ownerCurrent = true;
+    Object devArtifactOwner = new Object();
     boolean canUpdateDownloadUi() { return active; }
+    boolean canUpdateDeveloperUi() { return active; }
+    boolean developerOwnerCurrent(Object owner) { return owner != null && owner == devArtifactOwner && ownerCurrent; }
     Object getParentActivity() { return this; }
     void updateList() {}
     /* METHODS */
@@ -87,6 +90,19 @@ public class InstallUiFixture {
         YumiDevUpdateManager.callback.accept(YumiUpdateManager.InstallResult.APK_INVALID);
         check(ui.devApk == artifact, "hidden activity ignored old callback");
         ui.active = true;
+        ui.ownerCurrent = false;
+        int previousRequests = YumiDevUpdateManager.requests;
+        ui.startDeveloperInstall(artifact);
+        check(YumiDevUpdateManager.requests == previousRequests, "retired owner cannot request installer");
+        ui.ownerCurrent = true;
+        ui.startDeveloperInstall(artifact);
+        ui.ownerCurrent = false;
+        check(!YumiDevUpdateManager.current.getAsBoolean(), "owner change prevents late intent");
+        YumiDevUpdateManager.callback.accept(YumiUpdateManager.InstallResult.APK_CHANGED);
+        check(ui.devApk == artifact, "other owner cannot discard this artifact");
+        AndroidUtilities.pending.run();
+        check(ui.devInstallTimeout == null && ui.devInstallNotice == 0, "old timeout cannot post an unrelated notice");
+        ui.ownerCurrent = true;
         for (var result : YumiUpdateManager.InstallResult.values()) {
             ui.devApk = artifact;
             ui.startDeveloperInstall(artifact);

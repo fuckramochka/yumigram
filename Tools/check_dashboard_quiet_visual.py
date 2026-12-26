@@ -41,7 +41,7 @@ for source in (
     "copy.addView(summary, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);",
     "addQuietDivider();",
     "tile.setContentDescription(getString(labels[action])",
-    "release.setOnClickListener(v -> owner.openDashboardUpdate());",
+    "if (isRenderedActionCurrent(v, actionGeneration)) owner.openDashboardUpdate();",
     "if (isRenderedActionCurrent(v, actionGeneration)) editSlot();",
     "if (isRenderedActionCurrent(v, actionGeneration)) owner.openShortcut(action, v);",
     "tile.setOnLongClickListener",

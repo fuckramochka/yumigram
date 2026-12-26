@@ -23,9 +23,12 @@ for listener in ("onClickListener.onClick(AlertDialog.this", "positiveButtonList
     i = native.index(listener)
     assert native.index("dismiss();", i) > i
 helper = block(hub, "private boolean finishSettingsDialog(")
-assert helper.index("dialog.isDismissed()") < helper.index("dialog.dismiss();")
+assert helper.index("dialog.isDismissed()") < helper.index("retireSettingsDialog();")
 assert "getVisibleDialog() != dialog" in helper
-assert "isFinished || isPaused()" in helper and "getParentActivity() == null" in helper
+assert "settingsDialogHostCurrent(ticket)" in helper
+owner_guard=block(hub,"private boolean settingsDialogHostCurrent(")
+assert "ticket.host == fragmentView" in owner_guard and "ticket.host.isAttachedToWindow()" in owner_guard
+assert "!isFinished && !isFinishing() && !isPaused()" in owner_guard and "ticket.activity == getParentActivity()" in owner_guard
 
 reset_scope = block(hub, "private void confirmResetSection(")
 assert reset_scope.index("finishSettingsDialog(dialog)") < reset_scope.index("isSettingsAccountCurrent()") < reset_scope.index("YumiSettingsRegistry.setBoolean(")
@@ -51,55 +54,6 @@ assert longclick.index("finishSettingsDialog(dialog)") < longclick.index("YumiRe
 assert longclick.index("finishSettingsDialog(confirm)") < longclick.index("YumiSettingsRegistry.setBoolean(")
 assert longclick.count("dashboard.toggleFavorite(") == 1
 
-# Build the exact helper with minimal state doubles. A rejected stale callback
-# must never dismiss a newer modal or invoke its continuation. Successful
-# dismissal is one-shot even if the native default tries to dismiss again.
-with tempfile.TemporaryDirectory(prefix="yumior-hub-form-") as tmp:
-    folder = Path(tmp)
-    interface = folder/"android/content/DialogInterface.java"
-    interface.parent.mkdir(parents=True)
-    interface.write_text("package android.content; public interface DialogInterface { void dismiss(); }")
-    dialog=folder/"org/telegram/ui/ActionBar/AlertDialog.java"
-    dialog.parent.mkdir(parents=True)
-    dialog.write_text("""package org.telegram.ui.ActionBar;
-public class AlertDialog implements android.content.DialogInterface {
- public boolean dismissed, showing=true; public int retirements;
- public boolean isDismissed(){return dismissed;}
- public boolean isShowing(){return showing;}
- public void dismiss(){if(!dismissed){retirements++; dismissed=true; showing=false;}}
-}""")
-    test = folder/"Test.java"
-    test.write_text("""import org.telegram.ui.ActionBar.AlertDialog;
-import android.content.DialogInterface;
-public class Test {
- boolean isFinished, paused; Object parent = new Object();
- AlertDialog visible;
- boolean isPaused(){return paused;}
- Object getParentActivity(){return parent;}
- AlertDialog getVisibleDialog(){return visible;}
- """ + helper + """
- public static void main(String[] args){
-  int checked=0;
-  for(int mask=0;mask<128;mask++){
-   Test t=new Test(); AlertDialog d=new AlertDialog();
-   d.dismissed=(mask&1)!=0; d.showing=(mask&2)==0;
-   t.isFinished=(mask&4)!=0; t.paused=(mask&8)!=0;
-   if((mask&16)!=0)t.parent=null;
-   if((mask&32)!=0)t.visible=new AlertDialog();
-   else if((mask&64)!=0)t.visible=d;
-   boolean expected=(mask&63)==0;
-   if(t.finishSettingsDialog(d)!=expected)throw new AssertionError("guard "+mask);
-   if(d.retirements!=(expected?1:0))throw new AssertionError("retired "+mask);
-   if(t.visible!=null&&t.visible!=d&&t.visible.retirements!=0)throw new AssertionError("retired wrong dialog");
-   if(expected&&t.finishSettingsDialog(d))throw new AssertionError("duplicate");
-   checked++;
-  }
-  Test t=new Test();
-  if(t.finishSettingsDialog(null))throw new AssertionError("null accepted");
-  if(t.finishSettingsDialog(()->{}))throw new AssertionError("foreign dialog accepted");
-  System.out.println((checked+2)+" native guard scenarios passed");
- }
-}""")
-    subprocess.run(["javac", "-d", str(folder), str(interface), str(dialog), str(test)], check=True)
-    subprocess.run(["java", "-cp", str(folder), "Test"], check=True)
+# The expanded exact native owner guard is exercised in the T17-specific
+# check_yumior_hub_modal_owner.py (includes the prior lifecycle mask cases).
 print("Hub reset, backup, history, favorite and settings-account route checks passed")

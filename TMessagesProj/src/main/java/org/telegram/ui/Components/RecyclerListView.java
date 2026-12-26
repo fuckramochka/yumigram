@@ -119,6 +119,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     private OnItemClickListener onItemClickListener;
     private OnItemClickListenerExtended onItemClickListenerExtended;
     private OnItemAccessibilityClickListener onItemAccessibilityClickListener;
+    private OnItemAccessibilityLongClickListener onItemAccessibilityLongClickListener;
     private OnItemLongClickListener onItemLongClickListener;
     private OnItemLongClickListenerExtended onItemLongClickListenerExtended;
     private boolean longPressCalled;
@@ -242,6 +243,15 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         initializeScrollbars = notSoFinalInitializeScrollbars;
     }
 
+    private CharSequence itemAccessibilityLongClickLabel(View host, int position, java.util.function.BooleanSupplier guard) {
+        // This optional action exists only on explicitly opted-in lists with
+        // a render-bound row identity. Stock and plugin delegates are untouched.
+        if (onItemAccessibilityLongClickListener == null || guard == null
+                || !host.isEnabled() || !isItemActionCurrent(guard)) return null;
+        CharSequence label = onItemAccessibilityLongClickListener.getActionLabel(host, position);
+        return label != null && label.length() > 0 && isItemActionCurrent(guard) ? label : null;
+    }
+
     private AccessibilityDelegate accessibilityDelegate = new AccessibilityDelegate() {
         @Override
         public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
@@ -254,10 +264,24 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             } else if (host.isEnabled()) {
                 info.addAction(AccessibilityNodeInfo.ACTION_CLICK);
             }
+            if (onItemAccessibilityLongClickListener != null) {
+                CharSequence label = itemAccessibilityLongClickLabel(host, getChildAdapterPosition(host), guard);
+                info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK);
+                info.setLongClickable(label != null);
+                if (label != null) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                        AccessibilityNodeInfo.ACTION_LONG_CLICK, label));
+            }
         }
 
         @Override
         public boolean performAccessibilityAction(View host, int action, android.os.Bundle arguments) {
+            if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK && onItemAccessibilityLongClickListener != null) {
+                final int position = getChildAdapterPosition(host);
+                final java.util.function.BooleanSupplier guard = captureItemActionGuard(host, position);
+                return itemAccessibilityLongClickLabel(host, position, guard) != null
+                        && isItemActionCurrent(guard)
+                        && onItemAccessibilityLongClickListener.onItemAccessibilityLongClick(host, position);
+            }
             if (action == AccessibilityNodeInfo.ACTION_CLICK) {
                 final java.util.function.BooleanSupplier guard = captureItemActionGuard(host, getChildAdapterPosition(host));
                 if (!isItemActionCurrent(guard)) return false;
@@ -283,6 +307,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     /** Opt-in routing for a row host without a native OnClickListener. */
     public interface OnItemAccessibilityClickListener {
         boolean onItemAccessibilityClick(View view);
+    }
+
+    /** Labeled long-click action for one explicitly render-bound row route. */
+    public interface OnItemAccessibilityLongClickListener {
+        CharSequence getActionLabel(View view, int position);
+        boolean onItemAccessibilityLongClick(View view, int position);
     }
 
     public interface OnItemClickListenerExtended {
@@ -2070,6 +2100,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     public void setOnItemAccessibilityClickListener(OnItemAccessibilityClickListener listener) {
         onItemAccessibilityClickListener = listener;
+    }
+
+    public void setOnItemAccessibilityLongClickListener(OnItemAccessibilityLongClickListener listener) {
+        onItemAccessibilityLongClickListener = listener;
     }
 
     public void clickItem(View item, int position) {

@@ -18,7 +18,10 @@ fields = "    private static final long DEV_INSTALL_TIMEOUT_MS = " + middle(
 methods = "    private void cancelDeveloperInstall()" + middle(
     ui, "    private void cancelDeveloperInstall()", "    private void showDeveloperUpdateError")
 success = middle(ui, "public void onSuccess(YumiDevUpdateManager.VerifiedArtifact apk)", "public void onError")
-assert success.index("setVisibility(View.GONE)") < success.index("startDeveloperInstall(apk)")
+assert success.index("activity.devOperation = null") < success.index("activity.renderDeveloperProgress()") < success.index("if (auto) activity.startDeveloperInstall(apk)")
+assert "activity.canAutoInstallDeveloperResult(operation)" in success
+assert "activity.devArtifactOwner = operation" in success
+assert "activity.developerOwnerCurrent(activity.devArtifactOwner)" in methods
 assert "YumiActionsInstalling" not in ui
 assert "YumiUpdateManager.installApk(getParentActivity(), readyApkFile);" in ui
 assert "cancelDeveloperInstall();" in middle(ui, "public void onFragmentDestroy()", "private boolean canUpdateDownloadUi")

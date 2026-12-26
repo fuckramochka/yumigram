@@ -60,7 +60,7 @@ class Motion {
  Bar releaseProgressView=new Bar(),nowPlayingProgress=new Bar();
  View releasePanel=new View(),nowPlayingPanel=new View(),nowPlayingToggle=new View();
  Copy releaseCopy=new Copy();Owner owner=new Owner();Glyph nowPlayingGlyph=new Glyph();
- MessageObject nowPlayingBoundTrack,nowPlayingSeekTrack;boolean nowPlayingSeeking;
+ MessageObject nowPlayingBoundTrack,nowPlayingSeekTrack;boolean nowPlayingSeeking,nowPlayingBoundPaused;long nowPlayingActionGeneration;
  int width=400;float scale=1;int dashboardWidthDp(){return width;}int getWidth(){return width;}
  float effectiveTextScale(){return scale;}int dp(int n){return n;}
  String getString(int id){return id==R.string.YumiTideCheckShort?"Перевірити":id==R.string.YumiNowPlaying?"Now playing":id==R.string.AccActionPlay?"Play":id==R.string.AccActionPause?"Pause":"Label"+id;}

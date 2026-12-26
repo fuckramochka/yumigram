@@ -48,8 +48,8 @@ On supported Linux x86_64 with the existing local Docker builder and KVM:
       --new-offline-avd 'system-images;android-30;google_apis;x86_64' \
       --docker-builder yumigram-builder --yumior
 
-The explicit allowlist runs fifteen test methods in eleven native Yumior test
-classes; the runner must report OK (15 tests). With no --yumior option the
+The explicit allowlist runs sixteen test methods in twelve native Yumior test
+classes; the runner must report OK (16 tests). With no --yumior option the
 existing seven-case picker suite is unchanged. This mode refuses legacy
 render capture; no screenshots are exported. This is a test operator
 command, not authorization to use a user's physical phone, start a hosted

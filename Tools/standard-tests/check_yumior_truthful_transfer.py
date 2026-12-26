@@ -12,8 +12,10 @@ assert 'downloadProgress = "0%"' not in update
 assert 'downloadProgress = YumiLocale.getString(R.string.YumiUpdatePreparingDownload)' in update
 assert 'formatTransferBytes(state.bytes, state.total, percent)' in update
 assert 'formatTransferBytes(pausedState.bytes, pausedState.total, percent)' in update
-assert 'formatTransferBytes(downloaded, total, measuredPercent)' in update
-assert 'activity.devProgressBar.setPercent(measuredPercent)' in update
+assert 'formatTransferBytes(operation.bytes, operation.total, measuredPercent)' in update
+assert 'operation.bytes = downloaded;' in update and 'operation.total = total;' in update
+assert 'YumiTransferPresentation.percent(operation.bytes, operation.total)' in update
+assert 'devProgressBar.setPercent(measuredPercent)' in update
 assert 'devProgressBar.setVisibility(measuredPercent >= 0 ? View.VISIBLE : View.INVISIBLE)' in update
 assert 'YumiUpdateDownloadInstallPlain' in update
 assert 'ValueAnimator' not in hero and 'drawCircle' not in hero and 'postInvalidateOnAnimation' not in hero

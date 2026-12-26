@@ -29,7 +29,7 @@ assert fill.count('UItem.asButton(ID_MENU_UPDATE,') == 1
 assert 'items.add(UItem.asCustom(dashboard));' in fill
 assert 'if (!searching) addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates")' in fill
 assert 'releaseNameView = text(YumiUpdateManager.CURRENT_VERSION,' in dashboard
-assert 'release.setOnClickListener(v -> owner.openDashboardUpdate());' in dashboard
+assert 'if (isRenderedActionCurrent(v, actionGeneration)) owner.openDashboardUpdate();' in dashboard
 assert 'Yumigram  " + YumiUpdateManager.CURRENT_VERSION + ", " + fullStatus' in dashboard
 route = block(owner, 'protected void onClick(')
 start = route.index('case ID_MENU_UPDATE:')

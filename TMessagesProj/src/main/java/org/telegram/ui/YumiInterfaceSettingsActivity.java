@@ -439,7 +439,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         if (previewContext != null) {
             int previewHeight = previewCardHeight(previewContext);
             UItem previewItem = UItem.asCustomShadow(
-                    createVariantPreview(previewContext, currentStyle, selectedStyle, previewHeight), previewHeight + 14);
+                    createVariantPreview(previewContext, currentStyle, selectedStyle, previewHeight), LayoutHelper.WRAP_CONTENT);
             previewItem.id = ID_VARIANT_PREVIEW;
             items.add(previewItem);
         }
@@ -700,7 +700,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             card.setAccessibilityDelegate(PREVIEW_BUTTON_ACCESSIBILITY);
 
             View sample = createCompactHomePreview(context, style, spec.layout.chatList, colors, previewTextScale);
-            card.addView(sample, LayoutHelper.createLinear(-1, 0, 1f));
+            // Measure the sample's intrinsic content as well as its real
+            // share of any extra space; a fixed zero base would permit a
+            // tall localized caption to starve the visible illustration.
+            card.addView(sample, LayoutHelper.createLinear(-1, LayoutHelper.WRAP_CONTENT, 1f));
 
             View previewNavigation = createPreviewNavigation(context, style, previewTextScale, colors);
             int dockInset = spec.layout.navigation == InterfaceLayout.Navigation.FLOATING_BAR ? 10 : 0;
@@ -718,10 +721,11 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                     return true;
                 });
             }
-            LinearLayout.LayoutParams cardParams = LayoutHelper.createLinear(PREVIEW_CARD_WIDTH, height);
+            LinearLayout.LayoutParams cardParams = LayoutHelper.createLinear(PREVIEW_CARD_WIDTH, LayoutHelper.WRAP_CONTENT);
             cardParams.setMarginEnd(AndroidUtilities.dp(8));
             row.addView(card, cardParams);
         }
+        scroll.fitCardHeights(AndroidUtilities.dp(height), AndroidUtilities.dp(14));
         return scroll;
     }
 

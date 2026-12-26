@@ -95,6 +95,11 @@ class Check{
   void refreshHubChrome(){chromeRefreshes++;}
   void showSettingsAccountChanged(){errors++;}
   void updateSettingsList(){updates++;}
+  // Modal/backup ownership has independent native/source harnesses. This
+  // scheduler fixture intentionally models no actual dialogs or documents.
+  void retireSettingsDialog(){}
+  void retireBackupRequest(){}
+  void deliverBackupResult(){}
   void createDashboard(){Context context=new Context();CONSTRUCT}
   OWNER
  }
@@ -105,6 +110,8 @@ class Check{
   int release,playing;Runnable reenter;
   void bindReleaseStatus(){release++;if(reenter!=null){Runnable r=reenter;reenter=null;r.run();}}
   void bindNowPlaying(){playing++;}
+  // Slot-dialog retirement is independently exercised by its owner fixture.
+  void retireSlotDialog(){}
   void refresh(){bindReleaseStatus();bindNowPlaying();}
   YumiDashboard(Context c,YumiSettingsActivity o){owner=o;ATTACH}
   POLL_FIELDS

@@ -44,7 +44,8 @@ added=block(long,'if (action == 0)')
 assert added.count('dashboard.toggleFavorite(entry.key)')==1 and 'showDialog' not in added
 assert long.index('!finishSettingsDialog(dialog)') < long.index('if (action == 0)')
 retire = block(owner, 'private boolean finishSettingsDialog(')
-assert retire.index('dialog.dismiss();') < retire.index('return true;')
+assert retire.index('retireSettingsDialog();') < retire.index('return dialog.isDismissed()')
+assert 'ticket.dialog.dismiss();' in block(owner, 'private void retireSettingsDialog()')
 assert added.count('updateSettingsList();')==1
 assert 'isSettingsAccountCurrent()' in long and 'YumiSettingsRegistry.setBoolean(entry.key, after)' in long
 assert 'refreshHubChrome();' in block(owner,'@Override public void onResume()')

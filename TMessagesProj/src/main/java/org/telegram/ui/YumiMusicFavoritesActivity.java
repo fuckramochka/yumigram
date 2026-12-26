@@ -58,6 +58,22 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
         listView.setSections();
         YumiorPageDecoration.flatten(listView);
         final View searchHost = fragmentView;
+        final org.telegram.ui.Components.UniversalRecyclerView accessibilityList = listView;
+        // Screen-reader users can invoke the existing removal confirmation
+        // without discovering a touch-only long press or adding a visible row.
+        accessibilityList.setOnItemAccessibilityLongClickListener(new RecyclerListView.OnItemAccessibilityLongClickListener() {
+            @Override public CharSequence getActionLabel(View view, int position) {
+                if (accessibilityList != listView || searchHost != fragmentView
+                        || !removalOriginCurrent(searchHost, getParentActivity(), currentAccount, owner)
+                        || getVisibleDialog() != null || (reorderMode && query.isEmpty())) return null;
+                UItem item = accessibilityList.adapter.getItem(position);
+                return item != null && item.id == TRACK && item.enabled && item.object instanceof MessageObject
+                        ? YumiLocale.getString(R.string.Remove) : null;
+            }
+            @Override public boolean onItemAccessibilityLongClick(View view, int position) {
+                return getActionLabel(view, position) != null && accessibilityList.longClickItem(view, position);
+            }
+        });
         reorderAction = simpleActionBar.createMenu().addItem(1, R.drawable.list_reorder, resourceProvider);
         reorderAction.setOnClickListener(v -> {
             if (searchHost != fragmentView || isFinished || !ownerCurrent() || !query.isEmpty() || tracks.size() < 2) return;
@@ -292,16 +308,38 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
         }
     }
 
+    private boolean removalOriginCurrent(View page, Context context, int account, long removalOwner) {
+        return page != null && page == fragmentView && page.isAttachedToWindow()
+                && context != null && context == getParentActivity()
+                && account == currentAccount && removalOwner == owner && ownerCurrent()
+                && !isFinished && !isFinishing() && !isPaused();
+    }
+
     @Override protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         if (item.id != TRACK || !(item.object instanceof MessageObject)) return false;
         if (!ownerCurrent()) { reload(); return true; }
+        final View page = fragmentView;
+        final Context context = getParentActivity();
+        final int account = currentAccount;
+        final long removalOwner = owner;
+        if (!removalOriginCurrent(page, context, account, removalOwner) || view == null
+                || !view.isAttachedToWindow() || getVisibleDialog() != null) return true;
         MessageObject track = currentFavorite((MessageObject) item.object);
         if (track == null) { reload(); return true; }
-        showDialog(new AlertDialog.Builder(getParentActivity(), YumiorPageDecoration.providerFor(listView, getResourceProvider()))
+        showDialog(new AlertDialog.Builder(context, YumiorPageDecoration.providerFor(listView, getResourceProvider()))
                 .setTitle(YumiLocale.getString(R.string.YumiMusicFavoritesRemove))
-                .setMessage(track.getMusicTitle())
+                .setMessage(android.text.TextUtils.isEmpty(track.getMusicTitle())
+                        ? YumiLocale.getString(R.string.AudioUnknownTitle) : track.getMusicTitle())
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                 .setPositiveButton(YumiLocale.getString(R.string.Remove), (dialog, which) -> {
+                    // Confirmation belongs to this exact attached page and visible
+                    // dialog. A dismissed/replaced window or account slot cannot
+                    // remove a favorite, and a fresh library wrapper is fine
+                    // only for the same currently present document key.
+                    if (!removalOriginCurrent(page, context, account, removalOwner)
+                            || dialog != getVisibleDialog() || dialog.isDismissed() || !dialog.isShowing()) return;
+                    dialog.dismiss();
+                    if (!removalOriginCurrent(page, context, account, removalOwner)) return;
                     MessageObject current = currentFavorite(track);
                     if (current == null) { reload(); return; }
                     YumiMusicLibrary.remove(currentAccount, owner, documentId(current));

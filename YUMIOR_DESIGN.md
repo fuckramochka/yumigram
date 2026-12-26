@@ -150,3 +150,20 @@ the initiating page's selection or mutation.
 - Real update metadata is bound to release identity; a new cached asset must
   not inherit another asset's progress/cancel controls. Rejected diagnostic
   queue admission displays unavailable rather than indefinitely loading.
+
+### Visible-window ownership and native preview sizing
+
+- Native preview cards use their actual unbounded content measurement at their
+  intended width, with a common tallest minimum. A synthetic cap must not clip
+  enlarged localized labels or starve the illustrated preview.
+- Scoped switch animation and its ripple settle/retire on detachment; the
+  underlying checked state and the native stock switch path remain unchanged.
+- Dashboard now-playing commands refer to the exact rendered track and
+  paused-state affordance. Rebinding or replacing the action retires the old
+  press, and an obsolete press refreshes instead of controlling another track.
+- Settings confirmation windows and the optional native favorites removal
+  accessibility action use the original attached view, account, and current
+  visible native dialog. A retired modal cannot mutate a replacement page.
+- Developer transfer progress is owned by the actual operation, not its card.
+  Recreating a view preserves real measured state; a result from a retired
+  view requires an explicit subsequent install action, not automatic launch.
