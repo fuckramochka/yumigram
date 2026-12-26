@@ -71,6 +71,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     private boolean inDialogs;
     private boolean prioritizeTitleOverValue;
     private Theme.ResourcesProvider resourcesProvider;
+    private final Theme.ResourcesProvider groupedLabelProvider;
     private boolean attached;
     private int loadingSize;
     private boolean drawLoading;
@@ -106,24 +107,26 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         super(context);
 
         this.resourcesProvider = resourcesProvider;
+        groupedLabelProvider = org.telegram.ui.Components.yumior.YumiorGroupedLabelColors.wrap(resourcesProvider,
+                () -> tideGroupedRow && !isEnabled());
         leftPadding = left;
 
         textView = new SimpleTextView(context);
-        ThemeBind.textColor(textView, dialog ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        ThemeBind.textColor(textView, dialog ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText, groupedLabelProvider);
         textView.setTextSize(16);
         textView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         textView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
 
         subtitleView = new SimpleTextView(context);
-        ThemeBind.textColor(subtitleView, dialog ? Theme.key_dialogTextGray : Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+        ThemeBind.textColor(subtitleView, dialog ? Theme.key_dialogTextGray : Theme.key_windowBackgroundWhiteGrayText, groupedLabelProvider);
         subtitleView.setTextSize(13);
         subtitleView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         subtitleView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
 
         valueTextView = new AnimatedTextView(context, false, true, true);
-        ThemeBind.textColor(valueTextView, dialog ? Theme.key_dialogTextBlue2 : Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
+        ThemeBind.textColor(valueTextView, dialog ? Theme.key_dialogTextBlue2 : Theme.key_windowBackgroundWhiteValueText, groupedLabelProvider);
         valueTextView.setPadding(0, dp(18), 0, dp(18));
         valueTextView.setTextSize(dp(16));
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
@@ -143,7 +146,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             tideWrappedValueView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             tideWrappedValueView.setFocusable(false);
             tideWrappedValueView.setClickable(false);
-            ThemeBind.textColor(tideWrappedValueView, dialog ? Theme.key_dialogTextBlue2 : Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
+            ThemeBind.textColor(tideWrappedValueView, dialog ? Theme.key_dialogTextBlue2 : Theme.key_windowBackgroundWhiteValueText, groupedLabelProvider);
             tideWrappedValueView.setVisibility(GONE);
             addView(tideWrappedValueView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         } else {
@@ -152,7 +155,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
         valueSpoilersTextView = new SimpleTextView(context);
         valueSpoilersTextView.setEllipsizeByGradient(18, false);
-        ThemeBind.textColor(valueSpoilersTextView, dialog ? Theme.key_dialogTextBlue2 : Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
+        ThemeBind.textColor(valueSpoilersTextView, dialog ? Theme.key_dialogTextBlue2 : Theme.key_windowBackgroundWhiteValueText, groupedLabelProvider);
         valueSpoilersTextView.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
         valueSpoilersTextView.setTextSize(16);
         valueSpoilersTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -231,7 +234,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         final boolean enabled = grouped && resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
         if (tideGroupedRow == enabled) return;
         tideGroupedRow = enabled;
-        if (!enabled) imageView.setAlpha(1f);
+        if (!enabled) {
+            imageView.setAlpha(1f);
+            restoreGroupedLabelColors();
+        }
         // Scoped-only visual treatment; reset on rebind to the native typeface.
         textView.setTypeface(enabled
                 ? android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
@@ -409,17 +415,17 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             checkBox.setEnabled(enabled);
         }
         if (tideGroupedRow) {
-            final float textAlpha = enabled ? 1f : .72f;
             textView.animate().cancel();
             subtitleView.animate().cancel();
             valueTextView.animate().cancel();
             valueSpoilersTextView.animate().cancel();
-            textView.setAlpha(textAlpha);
-            subtitleView.setAlpha(textAlpha);
-            valueTextView.setAlpha(textAlpha);
-            valueSpoilersTextView.setAlpha(textAlpha);
+            textView.setAlpha(1f);
+            subtitleView.setAlpha(1f);
+            valueTextView.setAlpha(1f);
+            valueSpoilersTextView.setAlpha(1f);
             imageView.setAlpha(enabled ? 1f : .55f);
-            if (tideWrappedValueView != null) tideWrappedValueView.setAlpha(textAlpha);
+            if (tideWrappedValueView != null) tideWrappedValueView.setAlpha(1f);
+            restoreGroupedLabelColors();
             return;
         }
         if (animated) {
@@ -510,13 +516,26 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     private int lastIconKeyColor;
     private android.graphics.ColorFilter lastIconKeyFilter;
 
+    private void restoreGroupedLabelColors() {
+        // ThemeBind's text property retains the actual role; using the
+        // text-only provider avoids alpha compositing or stale accent colors.
+        int titleKey = textView.getTag() instanceof Integer ? (int) textView.getTag() : Theme.key_windowBackgroundWhiteBlackText;
+        if (textKeyColors) ThemeBind.textColor(textView, titleKey, groupedLabelProvider);
+        else ThemeBind.update(textView);
+        ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteGrayText, groupedLabelProvider);
+        int valueKey = tideGroupedRow ? Theme.key_windowBackgroundWhiteGrayText : Theme.key_windowBackgroundWhiteValueText;
+        ThemeBind.textColor(valueTextView, valueKey, groupedLabelProvider);
+        if (tideWrappedValueView != null) ThemeBind.textColor(tideWrappedValueView, valueKey, groupedLabelProvider);
+        ThemeBind.textColor(valueSpoilersTextView, Theme.key_windowBackgroundWhiteValueText, groupedLabelProvider);
+    }
+
     private void applyColorKeys() {
         int textKey = textView.getTag() instanceof Integer ? (int) textView.getTag() : Theme.key_windowBackgroundWhiteBlackText;
         int textColor = Theme.getColor(textKey, resourcesProvider);
         if (textKey != Theme.key_dialogTextBlack && textKey != Theme.key_windowBackgroundWhiteBlackText) {
             textColor = processColor(textColor);
         }
-        if (textKeyColors) {
+        if (textKeyColors && !tideGroupedRow) {
             textView.setTextColor(textColor);
         }
         if (iconKeyColors && imageView.getTag() instanceof Integer) {
@@ -530,6 +549,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
                 imageView.setColorFilter(lastIconKeyFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
             }
         }
+        if (tideGroupedRow) {
+            restoreGroupedLabelColors();
+            return;
+        }
         subtitleView.setTextColor(processColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider)));
         valueTextView.setTextColor(processColor(Theme.getColor(tideGroupedRow
                 ? Theme.key_windowBackgroundWhiteGrayText : Theme.key_windowBackgroundWhiteValueText, resourcesProvider)));
@@ -541,7 +564,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setColors(int icon, int text) {
-        textView.setTextColor(Theme.getColor(text, resourcesProvider));
+        if (!tideGroupedRow) textView.setTextColor(Theme.getColor(text, resourcesProvider));
         textView.setTag(text);
         textKeyColors = true;
         if (icon >= 0) {
@@ -1307,7 +1330,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(3), dp(3), paint);
             if (!staticLoading) invalidate();
         }
-        final float disabledAlpha = tideGroupedRow ? .72f : .5f;
+        final float disabledAlpha = tideGroupedRow ? 1f : .5f;
         valueTextView.setAlpha((1f - drawLoadingProgress) * (emojiDrawable == null ? 1f : 1f - emojiDrawable.isNotEmpty()) * (isEnabled() ? 1.0f : disabledAlpha));
         valueSpoilersTextView.setAlpha((1f - drawLoadingProgress) * (emojiDrawable == null ? 1f : 1f - emojiDrawable.isNotEmpty()) * (isEnabled() ? 1.0f : disabledAlpha));
         if (tideWrappedValueView != null && tideWrappedValueView.getVisibility() == VISIBLE) {

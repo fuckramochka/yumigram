@@ -33,7 +33,8 @@ assert "R.string.YumiAiKeyConfigured" in fill and "keyStatus" in fill
 assert "key.substring(" not in fill and "••" not in fill
 assert "YumiLocale.getString(R.string.YumiAiModeChange), modeValue" in fill
 assert "downloadStatus == null" in block(ai,"private void appendLocalDownloadAction(")
-assert "downloadStatus = YumiLocale.getString(R.string.Downloading)" in ai
+assert "YumiLocalAiManager.getOperationSnapshot()" in block(ai,"private void syncModelOperationStatus(")
+assert "downloadProgressLabel(operation.percent, operation.downloadedBytes, operation.totalBytes)" in ai
 assert "⏳" not in ai and " ✅" not in ai
 assert "setText(currentKey" in api and api.index("PasswordTransformationMethod.getInstance()") < api.index("setText(currentKey")
 assert "TYPE_TEXT_VARIATION_PASSWORD" in api and "IMPORTANT_FOR_AUTOFILL_NO" in api

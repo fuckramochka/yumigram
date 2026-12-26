@@ -20,6 +20,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.concurrent.FutureTask;
 
@@ -41,9 +42,22 @@ public class YumiorHeaderRenderingTest {
                 "me.yumigram.app.web.pickerqa", target.getPackageName());
         try (AttachedInterfaceTestHost host = AttachedInterfaceTestHost.launch(instrumentation)) {
             FutureTask<Void> checks = new FutureTask<>(() -> {
-                verify(target, host, 320, 640, 2f, false, true, true);
-                verify(target, host, 640, 320, 2f, true, true, false);
-                verify(target, host, 412, 800, 1f, false, false, true);
+                // Telegram's manifest disables framework RTL. Exercise the
+                // actual in-memory layout flag, not just a possibly ignored
+                // View direction. Nothing is persisted or translated here.
+                Field direction = target.getClassLoader().loadClass("org.telegram.messenger.LocaleController")
+                        .getField("isRTL");
+                boolean original = direction.getBoolean(null);
+                try {
+                    direction.setBoolean(null, false);
+                    verify(target, host, 320, 640, 2f, false, true, true);
+                    direction.setBoolean(null, true);
+                    verify(target, host, 640, 320, 2f, true, true, false);
+                    direction.setBoolean(null, false);
+                    verify(target, host, 412, 800, 1f, false, false, true);
+                } finally {
+                    direction.setBoolean(null, original);
+                }
                 return null;
             });
             instrumentation.runOnMainSync(checks);
@@ -131,12 +145,10 @@ public class YumiorHeaderRenderingTest {
         assertEquals(View.SCROLLBARS_INSIDE_OVERLAY, list.getScrollBarStyle());
         boolean nativeRtl = loader.loadClass("org.telegram.messenger.LocaleController")
                 .getField("isRTL").getBoolean(null);
-        // Telegram's manifest may disable framework RTL; use the resolved
-        // view direction (or the native locale) rather than claiming a requested
-        // but unresolved View direction actually mirrored the app.
-        assertEquals(list.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL || nativeRtl
-                        ? View.SCROLLBAR_POSITION_LEFT : View.SCROLLBAR_POSITION_RIGHT,
-                list.getVerticalScrollbarPosition());
+        assertEquals("Native locale-direction fixture is actually active", rtl, nativeRtl);
+        final int expectedScrollbar = rtl ? View.SCROLLBAR_POSITION_LEFT : View.SCROLLBAR_POSITION_RIGHT;
+        assertEquals("Native scrollbar follows the actual locale direction",
+                expectedScrollbar, list.getVerticalScrollbarPosition());
 
         View first = manager.findViewByPosition(0);
         assertNotNull("The real first row is laid out", first);
@@ -159,6 +171,8 @@ public class YumiorHeaderRenderingTest {
                     occupiesStatus, toolbar, bottom, dock, left, right);
             measure(root, width, height);
             assertGeometry(root, header, list, toolbar + systemTop, expectedPadding, left, right);
+            assertEquals("Inset replay retains locale scrollbar edge",
+                    expectedScrollbar, list.getVerticalScrollbarPosition());
             assertSame("Repeated attach/inset does not replace unchanged background",
                     background, header.getBackground());
             View still = manager.findViewByPosition(7);
@@ -187,6 +201,8 @@ public class YumiorHeaderRenderingTest {
                 occupiesStatus, toolbar, resizedBottom, dock, left, right);
         measure(root, width, smallerHeight);
         assertGeometry(root, header, list, toolbar + systemTop, expectedPadding, left, right);
+        assertEquals("Search resize retains locale scrollbar edge",
+                expectedScrollbar, list.getVerticalScrollbarPosition());
         assertTrue("Search gets real width even in a 320dp viewport", field.getWidth() > 0);
         View result = manager.findViewByPosition(0);
         assertNotNull("Filtered result is laid out", result);
@@ -199,6 +215,7 @@ public class YumiorHeaderRenderingTest {
         measure(root, width, height);
         assertFalse((boolean) barType.getMethod("isSearchFieldVisible").invoke(header));
         assertGeometry(root, header, list, toolbar + systemTop, expectedPadding, left, right);
+        assertEquals(expectedScrollbar, list.getVerticalScrollbarPosition());
     }
 
     private static void applyNativeThenYumior(Method nativeInsets, Method install, Method viewport,

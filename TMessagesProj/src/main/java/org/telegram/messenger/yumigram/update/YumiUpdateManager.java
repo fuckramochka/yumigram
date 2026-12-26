@@ -59,6 +59,8 @@ public class YumiUpdateManager {
     private static final long AUTO_RETRY_INTERVAL_MS = 15L * 60L * 1000L;
     private static final int MAX_RELEASE_RESPONSE_BYTES = 2 * 1024 * 1024;
     private static volatile boolean isDownloading = false;
+    // Admission/queue-rejection ownership only, guarded by the manager lock.
+    private static long downloadAttemptGeneration;
     private static volatile boolean cancelDownloadRequested = false;
     private static volatile boolean pauseDownloadRequested = false;
     private static volatile YumiDownloadEngine activeEngine;
@@ -314,6 +316,12 @@ public class YumiUpdateManager {
         if (active.active && update.tagName.equals(active.tag) && update.sha256.equalsIgnoreCase(active.sha256)) return active;
         Context context = ApplicationLoader.applicationContext;
         if (context == null) return active;
+        return readDurableDownloadSnapshot(context, update);
+    }
+
+    /** Caller validates release metadata. May touch the filesystem; use only
+     * from a worker when reserving a transfer or reading page metadata. */
+    private static DownloadSnapshot readDurableDownloadSnapshot(Context context, UpdateInfo update) {
         File blocks = new File(new File(context.getCacheDir(), "yumi_updates"), "blocks-" + update.sha256);
         // A server without Range support forces a restart from zero. Don't show
         // its discarded single-stream partial as resumable progress while paused.
@@ -533,7 +541,8 @@ public class YumiUpdateManager {
             }
             return;
         }
-        if (ApplicationLoader.applicationContext == null) {
+        final Context downloadContext = ApplicationLoader.applicationContext;
+        if (downloadContext == null) {
             if (callback != null) {
                 String message = org.telegram.messenger.yumigram.util.YumiLocale.getString(
                         R.string.YumiUpdateUnavailable);
@@ -541,22 +550,23 @@ public class YumiUpdateManager {
             }
             return;
         }
-        DownloadSnapshot previousDownload = getDownloadSnapshot(update);
-        boolean hasPartialDownload = previousDownload != null && previousDownload.bytes > 0;
-        isDownloading = true;
+        // Reserve the slot immediately, with memory-only state. The range
+        // directory may contain hundreds of files; never scan it on the
+        // service/main thread while holding this monitor.
+        final DownloadSnapshot previousState = getDownloadSnapshot();
+        final boolean previousCancel = cancelDownloadRequested, previousPause = pauseDownloadRequested;
+        final long attempt = ++downloadAttemptGeneration;
         activeDownloadTag = update.tagName;
         activeDownloadDigest = update.sha256;
         activeDownloadBytes = 0;
         activeDownloadTotal = update.apkSize;
         activeDownloadPaused = false;
         activeDownloadVerifying = false;
-        org.telegram.messenger.yumigram.YumiDiagnostics.record(hasPartialDownload
-                ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.DOWNLOAD_RESUME_ATTEMPTED
-                : org.telegram.messenger.yumigram.YumiDiagnostics.Event.DOWNLOAD_STARTED);
         cancelDownloadRequested = false;
         pauseDownloadRequested = false;
+        isDownloading = true;
 
-        downloadQueue.postRunnable(() -> {
+        boolean posted = downloadQueue.postRunnable(() -> {
             File updatesDir = new File(ApplicationLoader.applicationContext.getCacheDir(), "yumi_updates");
             File destination = new File(updatesDir, apkFileName(update, false));
             File tempFile = new File(updatesDir, apkFileName(update, true));
@@ -580,6 +590,10 @@ public class YumiUpdateManager {
             });
             activeEngine = engine;
             try {
+                // Deliberately bypass the active in-memory snapshot: resume
+                // classification comes from the durable range files. The
+                // engine alone publishes actual downloaded/verified bytes.
+                recordDurableDownloadAttempt(downloadContext, update);
                 // A process may have died while assembling the verified range
                 // blocks into the temporary APK. It is never a resume source;
                 // the durable range files remain untouched and will be used
@@ -660,6 +674,40 @@ public class YumiUpdateManager {
                 activeDownloadVerifying = false;
             }
         });
+        if (!posted) rollbackRejectedDownload(attempt, update, previousState, previousCancel, previousPause, callback);
+    }
+
+    private static void recordDurableDownloadAttempt(Context context, UpdateInfo update) {
+        try {
+            DownloadSnapshot previousDownload = readDurableDownloadSnapshot(context, update);
+            org.telegram.messenger.yumigram.YumiDiagnostics.record(previousDownload.bytes > 0
+                    ? org.telegram.messenger.yumigram.YumiDiagnostics.Event.DOWNLOAD_RESUME_ATTEMPTED
+                    : org.telegram.messenger.yumigram.YumiDiagnostics.Event.DOWNLOAD_STARTED);
+        } catch (RuntimeException ignored) {
+            // A failed diagnostic scan is not a transfer failure and must
+            // not fabricate a resume classification. The engine still owns
+            // the actual storage checks and error/cancellation paths.
+        }
+    }
+
+    private static synchronized void rollbackRejectedDownload(long attempt, UpdateInfo update,
+            DownloadSnapshot previousState, boolean previousCancel, boolean previousPause, DownloadCallback callback) {
+        if (attempt != downloadAttemptGeneration || !isDownloading || !matchesActiveDownload(update)) return;
+        // Handler rejected the work: no worker will retire this reservation.
+        // Restore the exact pre-admission memory state, never clear a newer job.
+        activeDownloadTag = previousState.tag;
+        activeDownloadDigest = previousState.sha256;
+        activeDownloadBytes = previousState.bytes;
+        activeDownloadTotal = previousState.total;
+        activeDownloadPaused = previousState.paused;
+        activeDownloadVerifying = previousState.verifying;
+        cancelDownloadRequested = previousCancel;
+        pauseDownloadRequested = previousPause;
+        isDownloading = previousState.active;
+        if (callback != null) {
+            String message = org.telegram.messenger.yumigram.util.YumiLocale.getString(R.string.YumiUpdateUnavailable);
+            mainHandler.post(() -> callback.onError(message));
+        }
     }
 
     public static boolean hasMatchingSigner(PackageInfo installedPackage, PackageInfo downloadedPackage) {

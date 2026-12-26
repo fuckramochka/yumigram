@@ -21,7 +21,9 @@ The Yumior suite is designed to cover:
 - Native grouped rows: actual first/middle/last rendering and reuse, titles,
   descriptions, checked semantics and text wrapping.
 - Opaque toolbar/physical content viewport: safe top and bottom edges,
-  adaptive native layout rather than a decorative seam.
+  adaptive native layout rather than a decorative seam. The isolated header
+  test explicitly switches Telegram's in-memory RTL layout flag (restored in
+  finally), ensuring the scrollbar really changes edges; no language is saved.
 - Honest update state: real status view, unknown/known/paused/error states,
   stable progress geometry, and independent synthetic UI data.
 
@@ -46,8 +48,8 @@ On supported Linux x86_64 with the existing local Docker builder and KVM:
       --new-offline-avd 'system-images;android-30;google_apis;x86_64' \
       --docker-builder yumigram-builder --yumior
 
-The explicit allowlist runs nine test methods in six native Yumior test
-classes; the runner must report OK (9 tests). With no --yumior option the
+The explicit allowlist runs eleven test methods in seven native Yumior test
+classes; the runner must report OK (11 tests). With no --yumior option the
 existing seven-case picker suite is unchanged. This mode refuses legacy
 render capture; no screenshots are exported. This is a test operator
 command, not authorization to use a user's physical phone, start a hosted
@@ -55,25 +57,36 @@ workflow, or publish an APK.
 
 ## Manual phone acceptance (owner-approved test APK)
 
-When testing a signed, separately approved Yumigram build:
+Run the isolated suite first. On a separately approved signed APK, collect
+screenshots or short recordings of the **running Android application**, not
+preview boards or rendered mockups. Record the exact build SHA and APK/version,
+device/Android, viewport width in dp (or resolution and display density), font
+scale, theme/accent, app language and orientation.
 
-1. Open Yumior settings at the top and while scrolling. Check the complete
-   banner, native toolbar, no overlapped content, no layout shift as real
-   update/music state changes.
-2. Try each actual style preview; make sure previewing does not apply the
-   setting until its real confirmation. Test only settings values you are
-   comfortable changing.
-3. Check normal font and large system font, light/dark/custom accent, and all
-   four app locales; look for clipped strings or unreachable buttons.
-4. Navigate every subpage, search for a valid setting and confirm highlight
-   targets the correct live row. Check back/cancel, a secondary confirmation,
-   and the keyboard on form input without entering sensitive credentials.
-5. Confirm native scroll feedback, TalkBack labels/check state if available,
-   and reduced motion; no decorative or fabricated live indicators.
-6. Check release/diagnostic pages using real available status, not fabricated
-   metrics or forced connection failures. Never delete the existing app or
-   archived user data merely to run a visual test.
+Use the normal phone viewport and the narrowest practical display/large-font
+combination (320 dp and 2× when available). Sweep Ukrainian, English, Russian
+and German at the normal viewport; repeat the longest labels at the narrow
+viewport. Check light, dark and a custom accent. Check landscape/tablet only on
+available approved hardware; mark anything unavailable untested.
 
-Report a screenshot or screen recording of the exact observed issue, device
-resolution/font/theme, build SHA, and steps. Keep private messages, tokens,
-contacts and other personal data out of QA captures.
+| Capture | Actual screen or interaction | Acceptance criterion |
+| --- | --- | --- |
+| A | Yumior hub at the very top, before scrolling | Full logo/title; opaque toolbar and first content never overlap. Hub hero has 14 dp breathing room; detail viewport has 8 dp top padding. No decorative seam, gradient or crop. |
+| B | Same hub scrolled to system rows, then return to top | Native scrollbar feedback; top and bottom reserves remain usable. Changing genuine update/music status must not move otherwise unchanged rows. |
+| C | Appearance controls, style preview, then cancel/apply | Verify full-row click and checked/disabled state. Preview alone never applies the style. Yumior custom targets are at least 48 dp; normal text contrast ≥4.5:1, non-text control contrast ≥3:1. |
+| D | Narrow/large-font and longest translated settings labels | No clipped text or inaccessible controls; controls wrap or scroll. No duplicate labels/buttons or invented status. |
+| E | Same settings composition in light, dark and custom accent | Contrast and legibility maintained; coherent reusable controls, no new decorative gradients or glows. |
+| F | Native search open, result reveal, back, view rebuild | Highlight the correct live row, preserve the toolbar boundary. A rebuilt closed search has no hidden filter; saved filters/favorites remain. |
+| G | Form with keyboard visible, then cancel and review | All intended controls/actions reachable; only one modal at a time; canceled/retired forms do not save. Use synthetic profile text, never credentials or a real API-key save. |
+| H | Lyrics player, plus 10–15 seconds across two line changes | No redundant default lyric-offset/codec/EQ chips; existing legitimate advanced controls stay accessible. Smooth spring motion and no abrupt jumping; verify reduced motion separately. Use only an ordinary user-provided or authorized local test track, without sharing its audio. |
+
+Also open all six built-in detail pages. Use actual release/diagnostic state,
+not forced failures or fabricated progress. Verify TalkBack labels/check
+state where available, and never delete the existing app or stored user data
+to run acceptance. Test only preferences the owner is comfortable changing.
+
+Keep private chats, contacts, tokens, track metadata and other personal data
+out of shared captures. If a capture identifies an issue, record the exact
+steps and which criteria failed. If a scenario was not run, report it as
+untested; unrun instrumentations or source checks do not establish visual
+quality, real-device performance, or a 1:1 appearance match.

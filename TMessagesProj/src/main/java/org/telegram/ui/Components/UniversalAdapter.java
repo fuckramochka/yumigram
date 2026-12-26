@@ -138,6 +138,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     private int[] yumiTideNativeActionIds;
     // Scoped only; weak holder keys avoid extending a recycled row's lifetime.
     private java.util.WeakHashMap<View, NativeActionIdentity> yumiTideBoundActions;
+    private java.util.WeakHashMap<View, NativeFocusState> yumiTideFocusStates;
     private boolean yumiTideResetHeadersEnabled;
     private boolean yumiTideGroupedRowsEnabled;
     private boolean holderCreated;
@@ -420,6 +421,36 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         return yumiTideBoundActions == null ? null : yumiTideBoundActions.get(view);
     }
 
+    // Save the actual holder's original focus mode, including FOCUSABLE_AUTO.
+    // A recycled flat/plugin row must not inherit a keyboard stop from Yumior.
+    static final class NativeFocusState {
+        final int mode;
+        final boolean inTouchMode;
+
+        NativeFocusState(View view) {
+            mode = view.getFocusable();
+            inTouchMode = view.isFocusableInTouchMode();
+        }
+
+        void restore(View view) {
+            view.setFocusableInTouchMode(inTouchMode);
+            view.setFocusable(mode);
+        }
+    }
+
+    private void bindYumiorKeyboardFocus(View view, boolean enabled) {
+        if (listView instanceof UniversalRecyclerView universal && universal.supportsYumiorKeyboardActions()
+                && isYumiTideNativeActionRow(view)) {
+            if (yumiTideFocusStates == null) yumiTideFocusStates = new java.util.WeakHashMap<>();
+            if (!yumiTideFocusStates.containsKey(view)) yumiTideFocusStates.put(view, new NativeFocusState(view));
+            view.setFocusableInTouchMode(false);
+            view.setFocusable(enabled ? View.FOCUSABLE : View.NOT_FOCUSABLE);
+        } else if (yumiTideFocusStates != null) {
+            final NativeFocusState previous = yumiTideFocusStates.remove(view);
+            if (previous != null) previous.restore(view);
+        }
+    }
+
     private int tideGroupEdges(int position) {
         if (!isTideGroupedItem(getItem(position), position)) return -1;
         return (!isTideGroupedItem(getItem(position - 1), position - 1) ? 1 : 0)
@@ -482,6 +513,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         yumiTideNavigationIds = null;
         yumiTideNativeActionIds = null;
         yumiTideBoundActions = null;
+        yumiTideFocusStates = null;
         yumiTideResetHeadersEnabled = false;
         yumiTideGroupedRowsEnabled = false;
         notifyDataSetChanged();
@@ -1369,7 +1401,10 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         if (item.bind != null) {
             item.bind.run(holder.itemView);
         }
-        if (tide) bindYumiorAction(holder.itemView, item, grouped);
+        if (tide) {
+            bindYumiorAction(holder.itemView, item, grouped);
+            bindYumiorKeyboardFocus(holder.itemView, item.enabled);
+        }
         if (!tide && settingsRowSurfacesEnabled && shouldStyleAsSettingsRow(viewType)) {
             StyleComponentFactory.applySettingsRowSurface(holder.itemView, resourcesProvider);
         }

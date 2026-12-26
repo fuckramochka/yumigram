@@ -97,3 +97,19 @@ and stock screens are not a test surface for Yumior changes.
 - Native acceptance is documented in
   `TMessagesProj_AppTests/YUMIOR_ACCEPTANCE.md`. Host source checks do not
   substitute for the isolated Android test suite or actual device review.
+
+### Readability and keyboard input
+
+Disabled native settings rows keep readable, solid semantic `disabledInk`;
+the disabled control indicator, accessibility state and input behavior still
+communicate inactivity. Re-enable and recycling restore the original theme
+role, including accent/error labels. Keep this scoped to Yumior groups.
+
+DPAD Center, Enter and Space activate only an opted-in native focused row
+using its rendered action identity; repeat, stale rebind, focus loss and
+disabled rows must not dispatch. Other lists, child inputs and navigation keys
+retain native handling. Avoid adding a second clickable target.
+
+An activity label is based on the actual single operation, not the lifetime
+of the page that started it. A newly opened page must not silently perform
+the initiating page's selection or mutation.

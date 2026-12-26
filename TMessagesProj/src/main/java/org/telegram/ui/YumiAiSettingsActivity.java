@@ -61,10 +61,32 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     private static final int ID_AI_DOWNLOAD_LOCAL = 26;
 
     private String downloadStatus = null;
+
+    private void syncModelOperationStatus() {
+        YumiLocalAiManager.OperationSnapshot operation = YumiLocalAiManager.getOperationSnapshot();
+        if (operation == null) {
+            downloadStatus = null;
+            return;
+        }
+        String state = operation.deleting
+                ? YumiLocale.getString(R.string.YumiAiRemovingLocalModel)
+                : downloadProgressLabel(operation.percent, operation.downloadedBytes, operation.totalBytes);
+        downloadStatus = YumiLocalAiManager.getModelInfo(operation.modelId).name + " · " + state;
+    }
+
+    private void refreshModelOperationStatus() {
+        syncModelOperationStatus();
+        updateList();
+    }
     private String switchToLocalAfterDownloadModelId = null;
     private long downloadUiGeneration;
     private long settingsOwner;
     private boolean settingsPageDestroyed;
+    private final Runnable modelOperationObserver = () -> {
+        if (!canShowDownloadNotice(downloadUiGeneration, currentAccount, settingsOwner)) return;
+        refreshModelOperationStatus();
+    };
+
     private AiModal activeAiModal;
     private android.app.Dialog retiringAiDialog;
 
@@ -140,7 +162,14 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         }
     }
 
+    @Override public void onResume() {
+        super.onResume();
+        YumiLocalAiManager.addOperationObserver(modelOperationObserver);
+        refreshModelOperationStatus();
+    }
+
     @Override public void onPause() {
+        YumiLocalAiManager.removeOperationObserver(modelOperationObserver);
         closeAiModal();
         super.onPause();
     }
@@ -313,6 +342,8 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         settingsPageDestroyed = false;
         settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
         downloadUiGeneration++;
+        switchToLocalAfterDownloadModelId = null;
+        syncModelOperationStatus();
         fragmentView = super.createView(context);
         listView.setSections();
         org.telegram.ui.Components.yumior.YumiorPageDecoration.flatten(listView);
@@ -332,6 +363,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        syncModelOperationStatus();
         // 1. One visual entry point to the AI workspace.
         Context context = getParentActivity();
         if (context != null) items.add(UItem.asCustomShadow(createAgentHero(context), android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -410,6 +442,8 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if ((item.id == ID_AI_MODE_TOGGLE || item.id == ID_AI_LOCAL_MODEL || item.id == ID_AI_DOWNLOAD_LOCAL)
+                && !canShowDownloadNotice(downloadUiGeneration, currentAccount, settingsOwner)) return;
         switch (item.id) {
             case ID_AI_OPEN_COPILOT:
                 presentFragment(new YumiAiCopilotActivity());
@@ -462,7 +496,8 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, YumiLocale.getString(R.string.YumiAiLocalUnsupportedInfo)).show();
                         break;
                     }
-                    if (downloadStatus != null) {
+                    if (YumiLocalAiManager.getOperationSnapshot() != null) {
+                        refreshModelOperationStatus();
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, YumiLocale.getString(R.string.YumiAiLocalDownloadInProgress)).show();
                         break;
                     }
@@ -476,6 +511,10 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                                 .setPositiveButton(YumiLocale.getString(R.string.YumiAiSwitchLocalDownloadAction), (dialog, which) -> {
                                     if (!modal.consumeAlert(dialog)) return;
+                                    if (YumiLocalAiManager.getOperationSnapshot() != null) {
+                                        refreshModelOperationStatus();
+                                        return;
+                                    }
                                     if (YumiLocalAiManager.isModelDownloaded(model.id)) {
                                         setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
                                                 YumiConfig.getAiLocalModelId(), model.id, YumiConfig::setAiLocalModelId);
@@ -483,8 +522,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                                         updateList();
                                         return;
                                     }
-                                    switchToLocalAfterDownloadModelId = model.id;
-                                    startLocalModelDownload();
+                                    startLocalModelDownload(model.id, true);
                                 }).create());
                         break;
                     }
@@ -508,7 +546,8 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                 showModelWheelPicker(false);
                 break;
             case ID_AI_LOCAL_MODEL:
-                if (downloadStatus != null) {
+                if (YumiLocalAiManager.getOperationSnapshot() != null) {
+                    refreshModelOperationStatus();
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, YumiLocale.getString(R.string.YumiAiLocalDownloadInProgress)).show();
                 } else {
                     showLocalModelWheelPicker();
@@ -577,6 +616,10 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
         YumiWheelPickerDialog sheet = new YumiWheelPickerDialog(getParentActivity(), YumiLocale.getString(R.string.YumiAiSelectLocalModel), names, initialIndex, tideDialogProvider(), (index, value) -> {
             if (!modal.consumeSheet()) return;
+            if (YumiLocalAiManager.getOperationSnapshot() != null) {
+                refreshModelOperationStatus();
+                return;
+            }
             if (index >= 0 && index < list.size()) {
                 YumiLocalAiManager.LocalModelInfo selected = list.get(index);
                 if (!YumiLocalAiManager.isModelDownloaded(selected.id)) {
@@ -588,14 +631,17 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                             .setNegativeButton(YumiLocale.getString(R.string.Cancel), null)
                             .setPositiveButton(YumiLocale.getString(R.string.YumiAiSwitchLocalDownloadAction), (dialog, which) -> {
                                 if (!confirmation.consumeAlert(dialog)) return;
+                                if (YumiLocalAiManager.getOperationSnapshot() != null) {
+                                    refreshModelOperationStatus();
+                                    return;
+                                }
                                 if (YumiLocalAiManager.isModelDownloaded(selected.id)) {
                                     setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
                                             YumiConfig.getAiLocalModelId(), selected.id, YumiConfig::setAiLocalModelId);
                                     updateList();
                                     return;
                                 }
-                                switchToLocalAfterDownloadModelId = selected.id;
-                                startLocalModelDownload(selected.id);
+                                startLocalModelDownload(selected.id, true);
                             }).create());
                     return;
                 }
@@ -609,15 +655,20 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     }
 
     private void startLocalModelDownload() {
-        startLocalModelDownload(YumiConfig.getAiLocalModelId());
+        startLocalModelDownload(YumiConfig.getAiLocalModelId(), false);
     }
 
-    private void startLocalModelDownload(String modelId) {
-        if (downloadStatus != null) return;
+    private void startLocalModelDownload(String modelId, boolean enableAfterDownload) {
+        if (!canShowDownloadNotice(downloadUiGeneration, currentAccount, settingsOwner)) return;
+        if (YumiLocalAiManager.getOperationSnapshot() != null) {
+            refreshModelOperationStatus();
+            return;
+        }
         final int account = currentAccount;
         final long owner = settingsOwner;
         final long generation = downloadUiGeneration;
         YumiLocalAiManager.LocalModelInfo info = YumiLocalAiManager.getModelInfo(modelId);
+        switchToLocalAfterDownloadModelId = enableAfterDownload ? info.id : null;
         if (YumiLocalAiManager.isModelDownloaded(info.id)) {
             if (switchToLocalAfterDownloadModelId != null && switchToLocalAfterDownloadModelId.equals(info.id)) {
                 setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
@@ -635,16 +686,17 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                     .setNegativeButton(YumiLocale.getString(R.string.YumiAiDeleteLocalModelCancel), null)
                     .setPositiveButton(YumiLocale.getString(R.string.YumiAiDeleteLocalModelAction), (dialog, which) -> {
                         if (!modal.consumeAlert(dialog) || !isDownloadUiCurrent(generation, account, owner)) return;
-                        downloadStatus = YumiLocale.getString(R.string.YumiAiRemovingLocalModel);
-                        updateList();
+                        if (YumiLocalAiManager.getOperationSnapshot() != null) {
+                            refreshModelOperationStatus();
+                            return;
+                        }
                         YumiLocalAiManager.deleteModel(info.id, new YumiLocalAiManager.DeleteModelCallback() {
                             @Override public void onSuccess() {
                                 if (!isDownloadUiCurrent(generation, account, owner)) return;
                                 if (YumiConfig.isLocalAi() && YumiConfig.getAiLocalModelId().equals(info.id)) {
                                     setAiModeWithHistory("cloud");
                                 }
-                                downloadStatus = null;
-                                updateList();
+                                refreshModelOperationStatus();
                                 if (canShowDownloadNotice(generation, account, owner)) {
                                     BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.chats_infotip,
                                             YumiLocale.getString(R.string.YumiAiLocalModelRemoved)).show();
@@ -652,39 +704,39 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                             }
                             @Override public void onError(String error) {
                                 if (!isDownloadUiCurrent(generation, account, owner)) return;
-                                downloadStatus = null;
-                                updateList();
+                                refreshModelOperationStatus();
                                 if (canShowDownloadNotice(generation, account, owner))
                                     BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.error, error).show();
                             }
                         });
+                        refreshModelOperationStatus();
                     }).create());
             return;
         }
 
-        // No percentage before the downloader supplies actual progress.
-        downloadStatus = YumiLocale.getString(R.string.Downloading);
-        updateList();
-
         YumiLocalAiManager.downloadModel(info.id, new YumiLocalAiManager.DownloadProgressCallback() {
             @Override
             public void onProgress(int percent, long downloadedBytes, long totalBytes) {
-                if (!isDownloadUiCurrent(generation, account, owner)) return;
-                downloadStatus = downloadProgressLabel(percent, downloadedBytes, totalBytes);
-                updateList();
+                // Visible pages observe the real manager snapshot. The initiator
+                // alone retains the existing completion intent below.
             }
 
             @Override
             public void onSuccess(File modelFile) {
                 if (!isDownloadUiCurrent(generation, account, owner)) return;
-                downloadStatus = null;
                 if (switchToLocalAfterDownloadModelId != null && info.id.equals(switchToLocalAfterDownloadModelId)) {
-                    setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
-                            YumiConfig.getAiLocalModelId(), info.id, YumiConfig::setAiLocalModelId);
-                    setAiModeWithHistory("local");
+                    // A newly admitted delete may race the origin's posted
+                    // completion. Do not select a missing/removing model.
+                    YumiLocalAiManager.OperationSnapshot current = YumiLocalAiManager.getOperationSnapshot();
+                    if ((current == null || !current.deleting || !info.id.equals(current.modelId))
+                            && YumiLocalAiManager.isModelDownloaded(info.id)) {
+                        setAiModelWithHistory(R.string.YumiAiSelectLocalModel,
+                                YumiConfig.getAiLocalModelId(), info.id, YumiConfig::setAiLocalModelId);
+                        setAiModeWithHistory("local");
+                    }
                     switchToLocalAfterDownloadModelId = null;
                 }
-                updateList();
+                refreshModelOperationStatus();
                 if (canShowDownloadNotice(generation, account, owner)) {
                     BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.chats_infotip,
                             YumiConfig.isLocalAi() ? YumiLocale.getString(R.string.YumiAiLocalModeEnabledAfterDownload)
@@ -695,15 +747,15 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             @Override
             public void onError(String error) {
                 if (!isDownloadUiCurrent(generation, account, owner)) return;
-                downloadStatus = null;
                 switchToLocalAfterDownloadModelId = null;
-                updateList();
+                refreshModelOperationStatus();
                 if (canShowDownloadNotice(generation, account, owner)) {
                     BulletinFactory.of(YumiAiSettingsActivity.this).createSimpleBulletin(R.raw.error,
                             String.format(YumiLocale.getString(R.string.YumiAiDownloadError), error)).show();
                 }
             }
         });
+        refreshModelOperationStatus();
     }
 
     private static String downloadProgressLabel(int percent, long downloadedBytes, long totalBytes) {
@@ -733,6 +785,8 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     public void onFragmentDestroy() {
         settingsPageDestroyed = true;
         downloadUiGeneration++;
+        switchToLocalAfterDownloadModelId = null;
+        YumiLocalAiManager.removeOperationObserver(modelOperationObserver);
         closeAiModal();
         super.onFragmentDestroy();
     }

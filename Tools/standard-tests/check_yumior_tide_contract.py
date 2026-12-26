@@ -396,7 +396,7 @@ for rel,expected in CONTRACT["hashes"].items():
     if rel.endswith("/YumiUpdateDownloadService.java"):
         expected = "3d7033c89b52139b606856477086a265a0f54e0969c41218e9081a5b5fe01482"
     if rel.endswith("/YumiUpdateManager.java"):
-        expected = "410a42a18e46888ae5dbd5236153cb1b6c4a4229d8ed3fc9070c2a38e0aad406"
+        expected = "180b2fc1a5c06ec29bd97adfedd885e07b373966abfdd90bd5f198fb0c00d1e8"  # T14 worker-only prequeue metadata classification, exact rejected-admission rollback
     check(path.is_file() and digest(raw)==expected,"Protected O19 persistence/runtime/ABI: "+rel)
 # T3 scoped dialog visual-only alternatives, reviewed against exact O19 bodies and
 # patch SHA 41a5c669d380d1744bc4cc9ca3858e28720e1eb343c0cc5d3d049c64e76b5db0.
@@ -463,8 +463,8 @@ T11_REVIEWED_METHOD_HASHES = {
 # before the same existing deletion action; destruction closes owned modal.
 T13_REVIEWED_METHOD_HASHES = {
     ('YumiInterfaceSettingsActivity.java', 'onFragmentDestroy'): ['8c44cf0ed689a662e2eb0c895b568581a242a563ca5a7bc277445a30f8409c9f'],  # Invalidate pending Studio selection before original cleanup
-    ('YumiAiSettingsActivity.java', 'startLocalModelDownload'): ['14d5f042098bfd77d9724bd88367147da98369fd4a11f0c1aa4148f935837147', '3b8f2a12dce6237d70e3be9f714ce4d91b2cf778eba51ab23a92284269de54fe'],
-    ('YumiAiSettingsActivity.java', 'onFragmentDestroy'): ['9096255071a6ee613093ad7c9470fd3a1afb29f1adeb527fb448ccca3a651156'],
+    ('YumiAiSettingsActivity.java', 'startLocalModelDownload'): ['ec4185e0938c3c5a8a0023572ce679733e427e9d1fd7cc0e96b2efa59ace136e', 'aac6d22efe9772adec286cf42cb91a091f1cf4deb96e364684cceb1f6de70975'],
+    ('YumiAiSettingsActivity.java', 'onFragmentDestroy'): ['b5b2203453a1cc0a60b96ae198f7a0c9391e27766d7df9dcfbd1c2ea34e4a1a9'],
 }
 for rel,expected in CONTRACT["methods"].items():
     src=(ROOT/rel).read_text()

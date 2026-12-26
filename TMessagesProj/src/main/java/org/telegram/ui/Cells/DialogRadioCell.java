@@ -42,6 +42,7 @@ public class DialogRadioCell extends FrameLayout {
     private boolean needDivider;
     private boolean scalableText;
     private final boolean tideText;
+    private final Theme.ResourcesProvider groupedLabelProvider;
     private boolean tideGroupedRow;
     private int padding = 23;
 
@@ -56,12 +57,14 @@ public class DialogRadioCell extends FrameLayout {
     public DialogRadioCell(Context context, boolean dialog, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         tideText = resourcesProvider instanceof org.telegram.ui.Components.yumior.YumiorControls;
+        groupedLabelProvider = org.telegram.ui.Components.yumior.YumiorGroupedLabelColors.wrap(resourcesProvider,
+                () -> tideGroupedRow && !isEnabled());
 
         textView = new TextView(context);
         if (dialog) {
-            ThemeBind.textColor(textView, Theme.key_dialogTextBlack, resourcesProvider);
+            ThemeBind.textColor(textView, Theme.key_dialogTextBlack, groupedLabelProvider);
         } else {
-            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, groupedLabelProvider);
         }
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         textView.setLines(1);
@@ -73,9 +76,9 @@ public class DialogRadioCell extends FrameLayout {
 
         valueTextView = new TextView(context);
         if (dialog) {
-            ThemeBind.textColor(valueTextView, Theme.key_dialogTextBlue2, resourcesProvider);
+            ThemeBind.textColor(valueTextView, Theme.key_dialogTextBlue2, groupedLabelProvider);
         } else {
-            ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
+            ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteValueText, groupedLabelProvider);
         }
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         valueTextView.setLines(1);
@@ -134,6 +137,8 @@ public class DialogRadioCell extends FrameLayout {
             valueTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT,
                     (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, padding, 0, padding, 0));
         }
+        ThemeBind.update(textView);
+        ThemeBind.update(valueTextView);
         updateLayout();
     }
 
@@ -300,12 +305,16 @@ public class DialogRadioCell extends FrameLayout {
             textView.animate().cancel();
             valueTextView.animate().cancel();
             radioButton.animate().cancel();
-            textView.setAlpha(value ? 1f : .72f);
-            valueTextView.setAlpha(value ? 1f : .72f);
+            textView.setAlpha(1f);
+            valueTextView.setAlpha(1f);
+            ThemeBind.update(textView);
+            ThemeBind.update(valueTextView);
             radioButton.setAlpha(value ? 1f : .55f);
             radioButton.setEnabled(value);
             return;
         }
+        // On grouped -> flat reuse, do not retain the old disabled indicator.
+        if (tideText) radioButton.setEnabled(value);
         if (animated) {
             textView.animate().alpha(value ? 1.0f : 0.5f).start();
             valueTextView.animate().alpha(value ? 1.0f : 0.5f).start();
@@ -318,6 +327,14 @@ public class DialogRadioCell extends FrameLayout {
     }
 
    public void setEnabled(boolean value, ArrayList<Animator> animators) {
+        if (tideGroupedRow) {
+            setEnabled(value, false);
+            return;
+        }
+        if (tideText) {
+            super.setEnabled(value);
+            radioButton.setEnabled(value);
+        }
         if (animators != null) {
             animators.add(ObjectAnimator.ofFloat(textView, "alpha", value ? 1.0f : 0.5f));
             animators.add(ObjectAnimator.ofFloat(valueTextView, "alpha", value ? 1.0f : 0.5f));

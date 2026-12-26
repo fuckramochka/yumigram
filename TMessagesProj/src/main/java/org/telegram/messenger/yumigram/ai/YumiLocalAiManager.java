@@ -20,7 +20,9 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Local on-device AI Manager for Yumigram (Юмиграм).
@@ -33,7 +35,103 @@ public class YumiLocalAiManager {
     private static final long DISK_SPACE_RESERVE_BYTES = 128L * 1024L * 1024L;
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final DispatchQueue2 modelDownloadQueue = new DispatchQueue2("yumiModelDownload");
-    private static final ConcurrentHashMap<String, Boolean> activeDownloads = new ConcurrentHashMap<>();
+    // Model files are shared by all accounts. Admission must happen before queueing,
+    // not inside its serial worker, and deletion must own the same reservation.
+    private static final AtomicReference<ModelOperation> activeOperation = new AtomicReference<>();
+    private static final CopyOnWriteArrayList<Runnable> operationObservers = new CopyOnWriteArrayList<>();
+    private static final AtomicBoolean operationNoticePending = new AtomicBoolean();
+
+    public static final class OperationSnapshot {
+        public final String modelId;
+        public final boolean deleting;
+        public final int percent;
+        public final long downloadedBytes, totalBytes;
+
+        private OperationSnapshot(String modelId, boolean deleting, int percent, long downloadedBytes, long totalBytes) {
+            this.modelId = modelId;
+            this.deleting = deleting;
+            this.percent = percent;
+            this.downloadedBytes = downloadedBytes;
+            this.totalBytes = totalBytes;
+        }
+    }
+
+    private static final class ModelOperation {
+        volatile OperationSnapshot snapshot;
+        final AtomicBoolean terminalScheduled = new AtomicBoolean();
+
+        ModelOperation(String modelId, boolean deleting) {
+            // Preparing/removing is a real state, not a fabricated 0%.
+            snapshot = new OperationSnapshot(modelId, deleting, -1, 0, -1);
+        }
+    }
+
+    public static OperationSnapshot getOperationSnapshot() {
+        ModelOperation operation = activeOperation.get();
+        return operation == null ? null : operation.snapshot;
+    }
+
+    public static void addOperationObserver(Runnable observer) {
+        if (observer != null) operationObservers.addIfAbsent(observer);
+    }
+
+    public static void removeOperationObserver(Runnable observer) {
+        operationObservers.remove(observer);
+    }
+
+    private static void notifyOperationChanged() {
+        if (!operationNoticePending.compareAndSet(false, true)) return;
+        try {
+            if (!mainHandler.post(() -> {
+                operationNoticePending.set(false);
+                for (Runnable observer : operationObservers) {
+                    try { observer.run(); }
+                    catch (RuntimeException error) { FileLog.e(TAG, error); }
+                }
+            })) operationNoticePending.set(false);
+        } catch (RuntimeException error) {
+            operationNoticePending.set(false);
+            FileLog.e(TAG, error);
+        }
+    }
+
+    private static ModelOperation beginOperation(String modelId, boolean deleting) {
+        ModelOperation operation = new ModelOperation(modelId, deleting);
+        if (!activeOperation.compareAndSet(null, operation)) return null;
+        notifyOperationChanged();
+        return operation;
+    }
+
+    private static boolean finishOperation(ModelOperation operation) {
+        if (!activeOperation.compareAndSet(operation, null)) return false;
+        notifyOperationChanged();
+        return true;
+    }
+
+    private static void completeOperation(ModelOperation operation, Runnable completion) {
+        if (activeOperation.get() != operation || !operation.terminalScheduled.compareAndSet(false, true)) return;
+        // Keep the reservation until the origin's main-thread completion has
+        // processed its explicit intent; a new delete cannot race auto-selection.
+        try {
+            if (!mainHandler.post(() -> {
+                if (activeOperation.get() != operation) return;
+                try {
+                    if (completion != null) completion.run();
+                } finally {
+                    finishOperation(operation);
+                }
+            })) finishOperation(operation);
+        } catch (RuntimeException error) {
+            FileLog.e(TAG, error);
+            finishOperation(operation);
+        }
+    }
+
+    private static void updateOperationProgress(ModelOperation operation, int percent, long bytes, long total) {
+        if (activeOperation.get() != operation || operation.terminalScheduled.get()) return;
+        operation.snapshot = new OperationSnapshot(operation.snapshot.modelId, false, percent, bytes, total);
+        notifyOperationChanged();
+    }
 
     public static class LocalModelInfo {
         public final String id;
@@ -162,18 +260,28 @@ public class YumiLocalAiManager {
     }
 
     public static void deleteModel(String modelId, DeleteModelCallback callback) {
-        File modelFile = getModelFile(modelId);
+        LocalModelInfo info = getModelInfo(modelId);
+        ModelOperation operation = beginOperation(info.id, true);
+        if (operation == null) {
+            if (callback != null) mainHandler.post(() -> callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadInProgress)));
+            return;
+        }
         try {
+            File modelFile = getModelFile(info.id);
             YumiLocalInference.deleteModel(modelFile.getAbsolutePath(), (deleted, error) -> {
-                if (callback == null) return;
-                if (!Boolean.TRUE.equals(deleted)) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiDeleteLocalModelFailed));
-                else callback.onSuccess();
+                completeOperation(operation, () -> {
+                    if (callback == null) return;
+                    if (!Boolean.TRUE.equals(deleted)) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiDeleteLocalModelFailed));
+                    else callback.onSuccess();
+                });
             });
         } catch (Throwable e) {
             FileLog.e(TAG, e);
-            if (callback != null) mainHandler.post(() -> callback.onError(YumiLocale.formatString(
-                    "YumiAiUnloadLocalModelFailed", org.telegram.messenger.R.string.YumiAiUnloadLocalModelFailed,
-                    e.getLocalizedMessage() == null ? "" : e.getLocalizedMessage())));
+            completeOperation(operation, () -> {
+                if (callback != null) callback.onError(YumiLocale.formatString(
+                        "YumiAiUnloadLocalModelFailed", org.telegram.messenger.R.string.YumiAiUnloadLocalModelFailed,
+                        e.getLocalizedMessage() == null ? "" : e.getLocalizedMessage()));
+            });
         }
     }
 
@@ -186,123 +294,166 @@ public class YumiLocalAiManager {
             return;
         }
         LocalModelInfo info = getModelInfo(modelId);
-        File destination = new File(getModelsDir(), info.fileName);
+        ModelOperation operation = beginOperation(info.id, false);
+        if (operation == null) {
+            if (callback != null) mainHandler.post(() -> callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadInProgress)));
+            return;
+        }
 
-        modelDownloadQueue.postRunnable(() -> {
-            if (activeDownloads.putIfAbsent(info.id, true) != null) {
-                mainHandler.post(() -> {
-                    if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadInProgress));
-                });
+        final boolean queued;
+        try {
+            queued = modelDownloadQueue.postRunnable(() -> runModelDownload(info, operation, callback));
+        } catch (RuntimeException error) {
+            FileLog.e(TAG, error);
+            completeOperation(operation, () -> {
+                if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFailed));
+            });
+            return;
+        }
+        if (!queued) completeOperation(operation, () -> {
+            if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFailed));
+        });
+    }
+
+    private static void runModelDownload(LocalModelInfo info, ModelOperation operation, DownloadProgressCallback callback) {
+        if (activeOperation.get() != operation || operation.terminalScheduled.get()) return;
+        HttpURLConnection conn = null;
+        File destination = null, tempFile = null, checksumTemp = null;
+        boolean downloadedCompletely = false;
+        String failure = null;
+        try {
+            destination = new File(getModelsDir(), info.fileName);
+            if (isModelDownloaded(info.id)) {
+                // Another earlier operation may already have installed the
+                // validated artifact. Never re-open the network for a cache hit.
+                downloadedCompletely = true;
                 return;
             }
-            HttpURLConnection conn = null;
-            File tempFile = new File(getModelsDir(), info.fileName + ".download");
-            File checksumTemp = new File(getModelsDir(), info.fileName + ".sha256.download");
-            boolean downloadedCompletely = false;
-            try {
-                URL url = new URL(info.hfUrl);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(true);
-                conn.setConnectTimeout(20000);
-                conn.setReadTimeout(60000);
-                conn.setRequestProperty("User-Agent", "Yumigram-Android/1.0");
-                int code = conn.getResponseCode();
-                if (code != HttpURLConnection.HTTP_OK) {
-                    throw new IllegalStateException(YumiLocale.formatString("YumiAiLocalDownloadHttpError",
-                            org.telegram.messenger.R.string.YumiAiLocalDownloadHttpError, code));
-                }
-
-                long totalSize = conn.getContentLengthLong();
-                if (totalSize != info.expectedBytes) {
-                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalModelSizeMismatch));
-                }
-                if (totalSize > MAX_MODEL_BYTES) {
-                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalModelTooLarge));
-                }
-                long neededSpace = totalSize > 0 ? totalSize : DISK_SPACE_RESERVE_BYTES;
-                if (getModelsDir().getUsableSpace() < neededSpace + DISK_SPACE_RESERVE_BYTES) {
-                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalInsufficientSpace));
-                }
-
-                MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                try (InputStream in = conn.getInputStream();
-                     FileOutputStream out = new FileOutputStream(tempFile)) {
-
-                    byte[] buffer = new byte[65536];
-                    long downloaded = 0;
-                    int bytesRead;
-                    int lastPercent = -1;
-
-                    while ((bytesRead = in.read(buffer)) != -1) {
-                        out.write(buffer, 0, bytesRead);
-                        digest.update(buffer, 0, bytesRead);
-                        downloaded += bytesRead;
-                        if (downloaded > MAX_MODEL_BYTES || (totalSize > 0 && downloaded > totalSize)) {
-                            throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalModelSizeMismatch));
-                        }
-                        if (totalSize > 0) {
-                            int percent = (int) ((downloaded * 100) / totalSize);
-                            if (percent != lastPercent) {
-                                lastPercent = percent;
-                                long d = downloaded;
-                                mainHandler.post(() -> {
-                                    if (callback != null) callback.onProgress(percent, d, totalSize);
-                                });
-                            }
-                        }
-                    }
-                    out.getFD().sync();
-                    if (downloaded <= 1024L * 1024L || (totalSize > 0 && downloaded != totalSize)) {
-                        throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadIncomplete));
-                    }
-                }
-
-                String actualSha256 = toHex(digest.digest());
-                if (!info.sha256.equals(actualSha256)) {
-                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalChecksumMismatch));
-                }
-
-                try (FileOutputStream checksumOutput = new FileOutputStream(checksumTemp)) {
-                    checksumOutput.write(info.sha256.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-                    checksumOutput.getFD().sync();
-                }
-                if (destination.exists() && !destination.delete()) {
-                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
-                }
-                if (!tempFile.renameTo(destination)) {
-                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
-                }
-                File checksumDestination = new File(destination.getAbsolutePath() + ".sha256");
-                if (checksumDestination.exists() && !checksumDestination.delete()) {
-                    destination.delete();
-                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
-                }
-                if (!checksumTemp.renameTo(checksumDestination)) {
-                    destination.delete();
-                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
-                }
-                downloadedCompletely = true;
-                mainHandler.post(() -> {
-                    if (callback != null) callback.onSuccess(destination);
-                });
-            } catch (Exception e) {
-                FileLog.e(TAG, e);
-                String detail = e.getLocalizedMessage();
-                String error = e instanceof IllegalStateException && detail != null
-                        ? YumiLocale.formatString("YumiAiDownloadError", org.telegram.messenger.R.string.YumiAiDownloadError, detail)
-                        : YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFailed);
-                mainHandler.post(() -> {
-                    if (callback != null) callback.onError(error);
-                });
-            } finally {
-                if (conn != null) conn.disconnect();
-                if (checksumTemp.exists()) checksumTemp.delete();
-                if (!downloadedCompletely && tempFile.exists() && !tempFile.delete()) {
-                    FileLog.e(TAG + ": failed to remove incomplete model download " + tempFile.getName());
-                }
-                activeDownloads.remove(info.id);
+            tempFile = new File(getModelsDir(), info.fileName + ".download");
+            checksumTemp = new File(getModelsDir(), info.fileName + ".sha256.download");
+            URL url = new URL(info.hfUrl);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(20000);
+            conn.setReadTimeout(60000);
+            conn.setRequestProperty("User-Agent", "Yumigram-Android/1.0");
+            int code = conn.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) {
+                throw new IllegalStateException(YumiLocale.formatString("YumiAiLocalDownloadHttpError",
+                        org.telegram.messenger.R.string.YumiAiLocalDownloadHttpError, code));
             }
-        });
+
+            long totalSize = conn.getContentLengthLong();
+            if (totalSize != info.expectedBytes) {
+                throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalModelSizeMismatch));
+            }
+            if (totalSize > MAX_MODEL_BYTES) {
+                throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalModelTooLarge));
+            }
+            long neededSpace = totalSize > 0 ? totalSize : DISK_SPACE_RESERVE_BYTES;
+            if (getModelsDir().getUsableSpace() < neededSpace + DISK_SPACE_RESERVE_BYTES) {
+                throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalInsufficientSpace));
+            }
+
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (InputStream in = conn.getInputStream();
+                 FileOutputStream out = new FileOutputStream(tempFile)) {
+
+                byte[] buffer = new byte[65536];
+                long downloaded = 0;
+                int bytesRead;
+                int lastPercent = -1;
+
+                while ((bytesRead = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, bytesRead);
+                    digest.update(buffer, 0, bytesRead);
+                    downloaded += bytesRead;
+                    if (downloaded > MAX_MODEL_BYTES || (totalSize > 0 && downloaded > totalSize)) {
+                        throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalModelSizeMismatch));
+                    }
+                    if (totalSize > 0) {
+                        int percent = (int) ((downloaded * 100) / totalSize);
+                        if (percent != lastPercent) {
+                            lastPercent = percent;
+                            long d = downloaded;
+                            updateOperationProgress(operation, percent, d, totalSize);
+                            mainHandler.post(() -> {
+                                if (callback != null) callback.onProgress(percent, d, totalSize);
+                            });
+                        }
+                    }
+                }
+                out.getFD().sync();
+                if (downloaded <= 1024L * 1024L || (totalSize > 0 && downloaded != totalSize)) {
+                    throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadIncomplete));
+                }
+            }
+
+            String actualSha256 = toHex(digest.digest());
+            if (!info.sha256.equals(actualSha256)) {
+                throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalChecksumMismatch));
+            }
+
+            try (FileOutputStream checksumOutput = new FileOutputStream(checksumTemp)) {
+                checksumOutput.write(info.sha256.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                checksumOutput.getFD().sync();
+            }
+            if (destination.exists() && !destination.delete()) {
+                throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
+            }
+            if (!tempFile.renameTo(destination)) {
+                throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
+            }
+            File checksumDestination = new File(destination.getAbsolutePath() + ".sha256");
+            if (checksumDestination.exists() && !checksumDestination.delete()) {
+                destination.delete();
+                throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
+            }
+            if (!checksumTemp.renameTo(checksumDestination)) {
+                destination.delete();
+                throw new IllegalStateException(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFileError));
+            }
+            downloadedCompletely = true;
+        } catch (Exception e) {
+            FileLog.e(TAG, e);
+            String detail = e.getLocalizedMessage();
+            failure = e instanceof IllegalStateException && detail != null
+                    ? YumiLocale.formatString("YumiAiDownloadError", org.telegram.messenger.R.string.YumiAiDownloadError, detail)
+                    : YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFailed);
+        } finally {
+            try {
+                // Cleanup targets are unchanged. One failed cleanup must not
+                // suppress the others or kill the serial model queue.
+                try {
+                    if (conn != null) conn.disconnect();
+                } catch (RuntimeException error) {
+                    FileLog.e(TAG, error);
+                }
+                try {
+                    if (checksumTemp != null && checksumTemp.exists()) checksumTemp.delete();
+                } catch (RuntimeException error) {
+                    FileLog.e(TAG, error);
+                }
+                try {
+                    if (!downloadedCompletely && tempFile != null && tempFile.exists() && !tempFile.delete()) {
+                        FileLog.e(TAG + ": failed to remove incomplete model download " + tempFile.getName());
+                    }
+                } catch (RuntimeException error) {
+                    FileLog.e(TAG, error);
+                }
+            } finally {
+                // Allow terminal delivery only after durable installation or
+                // cleanup; reservation stays held through the origin callback.
+                final File result = destination;
+                final boolean success = downloadedCompletely;
+                final String error = failure;
+                completeOperation(operation, () -> {
+                    if (callback == null) return;
+                    if (success) callback.onSuccess(result);
+                    else callback.onError(error != null ? error : YumiLocale.getString(org.telegram.messenger.R.string.YumiAiLocalDownloadFailed));
+                });
+            }
+        }
     }
 
     /**

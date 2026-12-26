@@ -31,7 +31,7 @@ t3_dispatch = {
  ('YumiInterfaceSettingsActivity', 'protected void onClick('): '157f2d2dd53726b4dd88b3592488a97e5d8895bed9c99acf77762333d5103323',
  ('YumiInterfaceSettingsActivity', 'protected boolean onLongClick('): '3a2053a222de1cf074b1768e6c6ab5c216c4f4fc970b806571e22fe375eeef7d',
  ('YumiPlayerSettingsActivity', 'protected void onClick('): '6140f76de8d0cb8e761d46d7cf572a07127a357216d9667a0678606e7742180e',
- ('YumiAiSettingsActivity', 'protected void onClick('): '8d60e66a7edb32577e37efee2345fb68c770593fced972ddd27f1e0130542f82',  # T13 scoped modal retirement
+ ('YumiAiSettingsActivity', 'protected void onClick('): 'f04ee7e8b845abeaf577f8d23feb11188f7ef2793134484764cbe37b006f2847',  # T13 scoped modal retirement
  ('YumiMusicFavoritesActivity', 'protected boolean onLongClick('): '581f9c2a4779d7e9a1e78377530fbe4ab7c5e355c434d2055c43032cfe29b59a',
  ('YumiDiagnosticsActivity', 'protected void onClick('): '682f2407791a86d51d833d146e8651fe2d7f18f7a5be61f3ef2156612560181f',
 }

@@ -75,7 +75,11 @@ python3 Tools/standard-tests/check_yumior_sleep_timer_tick.py
 python3 Tools/standard-tests/check_yumior_appearance_state.py
 python3 Tools/standard-tests/check_yumior_ai_modal_owner.py
 python3 Tools/standard-tests/check_yumior_update_cancel_ownership.py
+python3 Tools/standard-tests/check_yumior_update_worker_admission.py
 python3 Tools/check_dashboard_outline_contrast.py
+python3 Tools/check_yumior_home_release_version.py
+python3 Tools/standard-tests/check_yumior_disabled_labels.py
+python3 Tools/standard-tests/check_yumior_ai_model_operation.py
 python3 Tools/standard-tests/check_yumior_hub_forms.py
 python3 Tools/standard-tests/check_yumior_update_async.py
 python3 Tools/android-smoke/check_yumior_device_suite.py

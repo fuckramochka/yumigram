@@ -303,7 +303,8 @@ assert '!isItemActionCurrent(currentItemActionGuard)' in recycler
 assert 'if (guard != null && !isItemActionCurrent(guard))' in recycler
 assert 'info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);' in recycler
 assert 'if (!isItemActionCurrent(guard)) return false;' in recycler
-assert 'if (tide) bindYumiorAction(holder.itemView, item, grouped);' in adapter
+assert 'bindYumiorAction(holder.itemView, item, grouped);' in adapter
+assert 'bindYumiorKeyboardFocus(holder.itemView, item.enabled);' in adapter
 actual_surface_grouped=actual_block(surface,'public boolean isGrouped(')
 with tempfile.TemporaryDirectory(prefix="yumior-group-action-") as td:
     d=Path(td)
@@ -336,7 +337,7 @@ public class ActionRoute {
  interface Access {boolean hit(View v);}
  static final BaseList base=new BaseList();
  static class BaseList {protected java.util.function.BooleanSupplier captureItemActionGuard(View view,int position){return null;}}
- UniversalAdapter adapter=new UniversalAdapter(); Physical physical; LongPhysical longPhysical; Access access;
+ UniversalAdapter adapter=new UniversalAdapter(); boolean yumiorKeyboardActions; Physical physical; LongPhysical longPhysical; Access access;
  void setOnItemClickListener(Physical p){physical=p;}
  void setOnItemLongClickListener(LongPhysical p){longPhysical=p;}
  void setOnItemAccessibilityClickListener(Access a){access=a;}
@@ -410,3 +411,115 @@ public class ActionRoute {
     test=d/'ActionRoute.java';test.write_text(code)
     subprocess.run(['javac','-d',td,str(sf),str(test)],check=True)
     subprocess.run(['java','-cp',td,'ActionRoute'],check=True)
+
+# Separate native keyboard regression harness: use the exact key state
+# machine + focus binding/restoration, with synthetic Android primitives.
+# The Android suite also dispatches real attached KeyEvents.
+keyboard='\n'.join(actual_block(universal,sig) for sig in (
+    'private static final class YumiorKeyPress', 'private static boolean isYumiorActivationKey(',
+    'private void clearYumiorKeyPress(', 'public boolean dispatchKeyEvent(',
+    'public void requestChildFocus(', 'public void clearChildFocus(',
+    'public void onWindowFocusChanged(', 'protected void onDetachedFromWindow('))
+keyboard_focus='\n'.join(actual_block(adapter,sig) for sig in (
+    'static final class NativeFocusState', 'private void bindYumiorKeyboardFocus('))
+with tempfile.TemporaryDirectory(prefix="yumior-native-key-") as td:
+    d=Path(td)
+    code='''import java.util.*;
+import java.util.function.BooleanSupplier;
+class KeyEvent{
+ static final int KEYCODE_DPAD_CENTER=23,KEYCODE_ENTER=66,KEYCODE_NUMPAD_ENTER=160,KEYCODE_SPACE=62,KEYCODE_DPAD_DOWN=20;
+ static final int ACTION_DOWN=0,ACTION_UP=1;
+ int code,action,device,repeat;long time;boolean canceled,modified;
+ KeyEvent(int a,int c,long t){action=a;code=c;time=t;}
+ int getKeyCode(){return code;}int getAction(){return action;}int getDeviceId(){return device;}
+ long getDownTime(){return time;}boolean hasNoModifiers(){return !modified;}
+ int getRepeatCount(){return repeat;}boolean isCanceled(){return canceled;}
+}
+class SoundEffectConstants{static final int CLICK=0;}
+class AccessibilityEvent{static final int TYPE_VIEW_CLICKED=1;}
+class View{
+ static final int FOCUSABLE=1,NOT_FOCUSABLE=0,FOCUSABLE_AUTO=16;
+ int focusMode=FOCUSABLE_AUTO,sounds,events; boolean inTouchMode,pressed,scoped,enabled=true,attached=true;
+ int position=0,identity=1;
+ void setFocusable(int mode){focusMode=mode;}int getFocusable(){return focusMode;}
+ boolean isFocusableInTouchMode(){return inTouchMode;}void setFocusableInTouchMode(boolean value){inTouchMode=value;}
+ void setPressed(boolean value){pressed=value;}void playSoundEffect(int v){sounds++;}
+ void sendAccessibilityEvent(int v){events++;}
+}
+class Adapter{
+ boolean isYumiTideNativeActionRow(View v){return v!=null&&v.scoped;}
+ Object listView;WeakHashMap<View,NativeFocusState> yumiTideFocusStates;
+ __FOCUS__
+}
+class Base{
+ int fallback,focusRequests,focusClears,windowCalls,detaches;
+ public boolean dispatchKeyEvent(KeyEvent e){fallback++;return false;}
+ public void requestChildFocus(View child,View focused){focusRequests++;}
+ public void clearChildFocus(View child){focusClears++;}
+ public void onWindowFocusChanged(boolean has){windowCalls++;}
+ protected void onDetachedFromWindow(){detaches++;}
+}
+class UniversalRecyclerView extends Base{
+ final Adapter adapter=new Adapter();boolean yumiorKeyboardActions=true;YumiorKeyPress yumiorKeyPress;
+ View focus;int clicks;boolean supportsYumiorKeyboardActions(){return yumiorKeyboardActions;}
+ View findFocus(){return focus;}View findContainingItemView(View v){return v.scoped?v:null;}
+ int getChildAdapterPosition(View view){return view.position;}
+ BooleanSupplier captureItemActionGuard(View v,int position){
+  int pressed=v.identity; boolean accepted=v.enabled&&v.attached&&v.scoped;
+  return ()->accepted&&v.enabled&&v.attached&&v.scoped&&v.position==position&&v.identity==pressed;
+ }
+ void clickItem(View v,int position){clicks++;}
+ __KEYBOARD__
+}
+public class KeyboardCheck{
+ static int n;
+ static void ck(boolean value){n++;if(!value)throw new AssertionError(n);}
+ static KeyEvent down(int key,long t){return new KeyEvent(0,key,t);}
+ static KeyEvent up(int key,long t){return new KeyEvent(1,key,t);}
+ static void send(UniversalRecyclerView r,KeyEvent event,boolean expected){ck(r.dispatchKeyEvent(event)==expected);}
+ public static void main(String[] args){
+  UniversalRecyclerView r=new UniversalRecyclerView();r.adapter.listView=r;
+  View v=new View();v.scoped=true;r.focus=v;
+  for(int key:new int[]{23,66,160,62}){
+   int old=r.clicks;
+   send(r,down(key,10),true);ck(v.pressed);
+   KeyEvent repeat=down(key,10);repeat.repeat=2;send(r,repeat,true);
+   ck(r.clicks==old);send(r,up(key,10),true);
+   ck(r.clicks==old+1&&!v.pressed);ck(v.sounds==r.clicks&&v.events==r.clicks);
+   send(r,up(key,10),false);ck(r.clicks==old+1);
+  }
+  int old=r.clicks;
+  send(r,down(23,11),true);v.identity=2;send(r,up(23,11),true);ck(r.clicks==old&&!v.pressed);
+  send(r,down(66,12),true);v.position=1;send(r,up(66,12),true);ck(r.clicks==old);v.position=0;
+  send(r,down(66,13),true);v.enabled=false;send(r,up(66,13),true);ck(r.clicks==old);v.enabled=true;
+  send(r,down(66,14),true);v.attached=false;send(r,up(66,14),true);ck(r.clicks==old);v.attached=true;
+  send(r,down(66,15),true);v.scoped=false;send(r,up(66,15),true);ck(r.clicks==old);v.scoped=true;
+  send(r,down(66,16),true);KeyEvent canceled=up(66,16);canceled.canceled=true;send(r,canceled,true);ck(r.clicks==old);
+  send(r,down(66,17),true);r.onWindowFocusChanged(false);ck(!v.pressed);send(r,up(66,17),false);ck(r.clicks==old);
+  send(r,down(66,18),true);r.onDetachedFromWindow();ck(!v.pressed);send(r,up(66,18),false);ck(r.clicks==old);
+  send(r,down(66,19),true);View another=new View();r.focus=another;r.requestChildFocus(another,another);
+  ck(!v.pressed);send(r,up(66,19),false);ck(r.clicks==old);
+  r.focus=v;send(r,down(66,20),true);r.clearChildFocus(v);ck(!v.pressed);send(r,up(66,20),false);ck(r.clicks==old);
+  // Preserve ordinary modifiers, directional navigation, unscoped and non-action lists.
+  KeyEvent modified=down(66,21);modified.modified=true;send(r,modified,false);
+  send(r,down(20,21),false);
+  v.scoped=false;send(r,down(23,22),false);send(r,up(23,22),false);
+  v.scoped=true;r.yumiorKeyboardActions=false;send(r,down(23,23),false);r.yumiorKeyboardActions=true;
+  // Actual focus state save/restore: AUTO and touch-focus flags must survive
+  // disabled refresh and transition from an opted-in holder to a plain one.
+  for(int mode:new int[]{View.FOCUSABLE_AUTO,View.FOCUSABLE,View.NOT_FOCUSABLE}){
+   for(boolean touch:new boolean[]{false,true}){
+    View row=new View();row.focusMode=mode;row.inTouchMode=touch;row.scoped=true;
+    r.adapter.bindYumiorKeyboardFocus(row,true);ck(row.focusMode==View.FOCUSABLE&&!row.inTouchMode);
+    r.adapter.bindYumiorKeyboardFocus(row,false);ck(row.focusMode==View.NOT_FOCUSABLE&&!row.inTouchMode);
+    r.adapter.bindYumiorKeyboardFocus(row,true);ck(row.focusMode==View.FOCUSABLE);
+    row.scoped=false;r.adapter.bindYumiorKeyboardFocus(row,true);ck(row.focusMode==mode&&row.inTouchMode==touch);
+   }
+  }
+  System.out.println("PASS exact native scoped keyboard route and focus restoration: "+n);
+ }
+}
+'''.replace('__FOCUS__',keyboard_focus.replace('private void bindYumiorKeyboardFocus(', 'void bindYumiorKeyboardFocus(')).replace('__KEYBOARD__',keyboard)
+    f=d/'KeyboardCheck.java';f.write_text(code)
+    subprocess.run(['javac','-d',td,str(f)],check=True)
+    subprocess.run(['java','-cp',td,'KeyboardCheck'],check=True)

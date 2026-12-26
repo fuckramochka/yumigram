@@ -411,7 +411,10 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             items.add(UItem.asButton(ID_PLUGINS, R.drawable.yumior_tide_plugins, getString(R.string.YumiSectionPlugins)));
         if (!searching) addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates");
         if (matches("update release notes version versions history changelog download install stable apk developer builds token github actions automatic auto check automatically background scheduled проверка обновлений автоматическая проверка обновлений автоматически фоновая автоматична перевірка оновлень оновлення", R.string.YumiMenuUpdate))
-            items.add(UItem.asButton(ID_MENU_UPDATE, R.drawable.yumior_tide_update, getString(R.string.YumiMenuUpdate), YumiUpdateManager.CURRENT_VERSION));
+            // Home already shows the installed version on the release card.
+            // Keep the value in search, where that card is not present.
+            items.add(UItem.asButton(ID_MENU_UPDATE, R.drawable.yumior_tide_update, getString(R.string.YumiMenuUpdate),
+                    searching ? YumiUpdateManager.CURRENT_VERSION : null));
         if (matches("diagnostic diagnostics debug sdk testing test logs log crash crashes crash log crash report fatal exception logcat логи журнал журналы падения падение упало краш крашлог сбой авария помилка помилки збій падіння аварійний звіт", R.string.YumiDiagnosticsTitle))
             items.add(UItem.asButton(ID_DIAGNOSTICS, R.drawable.yumior_tide_diagnostics, getString(R.string.YumiDiagnosticsTitle)));
         if (matches("about version app yumigram exteragram о приложении версия", R.string.YumiAboutApp))

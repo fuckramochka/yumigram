@@ -66,6 +66,7 @@ public class TextCheckCell extends FrameLayout {
     private boolean drawCheckRipple;
     private int padding;
     private Theme.ResourcesProvider resourcesProvider;
+    private final Theme.ResourcesProvider groupedLabelProvider;
     ImageView imageView;
     private boolean isRTL;
     private boolean adaptiveTextLayout = true;
@@ -103,12 +104,14 @@ public class TextCheckCell extends FrameLayout {
     public TextCheckCell(Context context, int padding, boolean dialog, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        groupedLabelProvider = org.telegram.ui.Components.yumior.YumiorGroupedLabelColors.wrap(resourcesProvider,
+                () -> tideGroupedRow && !isEnabled());
 
         this.padding = padding;
         height = org.telegram.messenger.yumigram.style.UiStyleManager.settingsMetrics().checkRowHeight;
 
         textView = new TextView(context);
-        ThemeBind.textColor(textView, dialog ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        ThemeBind.textColor(textView, dialog ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText, groupedLabelProvider);
         textView.setTextSize(usesTideTextLayout() ? android.util.TypedValue.COMPLEX_UNIT_SP : org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(16));
         textView.setLines(1);
@@ -119,7 +122,7 @@ public class TextCheckCell extends FrameLayout {
         addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 70 : padding, 0, LocaleController.isRTL ? padding : 70, 0));
 
         valueTextView = new TextView(context);
-        ThemeBind.textColor(valueTextView, dialog ? Theme.key_dialogIcon : Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
+        ThemeBind.textColor(valueTextView, dialog ? Theme.key_dialogIcon : Theme.key_windowBackgroundWhiteGrayText2, groupedLabelProvider);
         valueTextView.setTextSize(usesTideTextLayout() ? android.util.TypedValue.COMPLEX_UNIT_SP : org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(13));
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
@@ -166,6 +169,8 @@ public class TextCheckCell extends FrameLayout {
             valueTextView.setAlpha(isEnabled() ? 1f : .5f);
             checkBox.setAlpha(isEnabled() ? 1f : .5f);
         }
+        ThemeBind.update(textView);
+        ThemeBind.update(valueTextView);
         final LayoutParams switchParams = (LayoutParams) checkBox.getLayoutParams();
         switchParams.leftMargin = switchParams.rightMargin = AndroidUtilities.dp(next ? 26 : 22);
         requestLayout();
@@ -241,8 +246,10 @@ public class TextCheckCell extends FrameLayout {
         checkBox.animate().cancel();
         // Keep disabled labels legible; the actual inactive switch and native
         // disabled accessibility semantics communicate that the row is inactive.
-        textView.setAlpha(enabled ? 1f : .72f);
-        valueTextView.setAlpha(enabled ? 1f : .72f);
+        textView.setAlpha(1f);
+        valueTextView.setAlpha(1f);
+        ThemeBind.update(textView);
+        ThemeBind.update(valueTextView);
         checkBox.setAlpha(enabled ? 1f : .55f);
         checkBox.setEnabled(enabled);
     }
@@ -325,7 +332,7 @@ public class TextCheckCell extends FrameLayout {
     }
 
     public void setColors(int key, int switchKey, int switchKeyChecked, int switchThumb, int switchThumbChecked) {
-        ThemeBind.textColor(textView, key, resourcesProvider);
+        ThemeBind.textColor(textView, key, groupedLabelProvider);
         checkBox.setColors(switchKey, switchKeyChecked, switchThumb, switchThumbChecked);
         textView.setTag(key);
     }
@@ -421,6 +428,9 @@ public class TextCheckCell extends FrameLayout {
             applyGroupedEnabled(value);
             return;
         }
+        // A Yumior holder can leave a disabled group before being rebound as
+        // an enabled flat row. Restore the actual native child enabled state.
+        if (usesTideTextLayout()) checkBox.setEnabled(value);
         if (animators != null) {
             animators.add(ObjectAnimator.ofFloat(textView, View.ALPHA, value ? 1.0f : 0.5f));
             animators.add(ObjectAnimator.ofFloat(checkBox, View.ALPHA, value ? 1.0f : 0.5f));

@@ -10,6 +10,7 @@ import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.MotionEvent;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -189,6 +190,95 @@ public class YumiorNativeGroupedRowsTest {
         }
     }
 
+    @Test
+    public void keyboardActivatesFocusedNativeRowsOnceAndRestoresFlatFocus() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context target = isolatedContext(instrumentation);
+        final boolean[] originalTouchMode = {false}, sampledTouchMode = {false};
+        try (AttachedInterfaceTestHost host = AttachedInterfaceTestHost.launch(instrumentation)) {
+            FutureTask<Void> run = new FutureTask<>(() -> {
+                Context context = configured(target, 1f);
+                List<Object> rows = new ArrayList<>();
+                List<Integer> clicks = new ArrayList<>();
+                rows.add(item(context, 0, 91, "Destination", null, false, true));
+                rows.add(item(context, 1, 92, "Switch", null, false, true));
+                rows.add(item(context, 2, 93, "Radio", null, true, true));
+                Object plain = item(context, 1, 94, "Flat native row", null, false, true);
+                plain.getClass().getField("transparent").setBoolean(plain, true);
+                rows.add(plain);
+                ViewGroup list = newList(context, rows, clicks);
+                Object adapter = list.getClass().getField("adapter").get(list);
+                host.attach(list);
+                layoutList(context, list);
+                originalTouchMode[0] = list.isInTouchMode();
+                sampledTouchMode[0] = true;
+                int[] keys = {KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE};
+                for (int i = 0; i < 3; i++) {
+                    View row = list.getChildAt(i);
+                    assertTrue("each grouped native action has its own DPAD stop", row.isFocusable());
+                    assertFalse("do not consume native list touch", row.isClickable());
+                    assertTrue(row.requestFocusFromTouch());
+                    assertSame(row, list.findFocus());
+                    long now = SystemClock.uptimeMillis();
+                    assertTrue(key(list, keys[i], KeyEvent.ACTION_DOWN, now, 0));
+                    assertTrue(key(list, keys[i], KeyEvent.ACTION_DOWN, now, 1));
+                    assertEquals(i, clicks.size());
+                    assertTrue(key(list, keys[i], KeyEvent.ACTION_UP, now, 0));
+                    assertEquals(i + 1, clicks.size());
+                    assertFalse(row.isPressed());
+                }
+                assertEquals(List.of(91, 92, 93), clicks);
+
+                View first = list.getChildAt(0);
+                assertTrue(first.requestFocusFromTouch());
+                long now = SystemClock.uptimeMillis();
+                assertTrue(key(list, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.ACTION_DOWN, now, 0));
+                Object holder = call(list, "findViewHolderForAdapterPosition", new Class[]{int.class}, 0);
+                call(rows.get(0), "setId", new Class[]{int.class}, 95);
+                rows.get(0).getClass().getField("text").set(rows.get(0), "Replacement");
+                bind(context, adapter, holder, 0);
+                key(list, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.ACTION_UP, now, 0);
+                assertEquals("old held key must not activate replacement", List.of(91, 92, 93), clicks);
+
+                View check = list.getChildAt(1);
+                assertTrue(check.requestFocusFromTouch());
+                now = SystemClock.uptimeMillis();
+                assertTrue(key(list, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_DOWN, now, 0));
+                Object checkHolder = call(list, "findViewHolderForAdapterPosition", new Class[]{int.class}, 1);
+                call(rows.get(1), "setEnabled", new Class[]{boolean.class}, false);
+                bind(context, adapter, checkHolder, 1);
+                assertFalse(check.isFocusable());
+                key(list, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP, now, 0);
+                assertEquals(List.of(91, 92, 93), clicks);
+                call(rows.get(1), "setEnabled", new Class[]{boolean.class}, true);
+                bind(context, adapter, checkHolder, 1);
+                assertTrue(check.isFocusable());
+
+                View flat = list.getChildAt(3);
+                Object flatHolder = call(list, "findViewHolderForAdapterPosition", new Class[]{int.class}, 3);
+                int baseline = flat.getFocusable();
+                boolean baselineTouch = flat.isFocusableInTouchMode();
+                plain.getClass().getField("transparent").setBoolean(plain, false);
+                bind(context, adapter, flatHolder, 3);
+                assertTrue(flat.isFocusable());
+                plain.getClass().getField("transparent").setBoolean(plain, true);
+                bind(context, adapter, flatHolder, 3);
+                assertEquals(baseline, flat.getFocusable());
+                assertEquals(baselineTouch, flat.isFocusableInTouchMode());
+                return null;
+            });
+            instrumentation.runOnMainSync(run);
+            run.get();
+        } finally {
+            if (sampledTouchMode[0]) instrumentation.setInTouchMode(originalTouchMode[0]);
+        }
+    }
+
+    private static boolean key(ViewGroup list, int code, int action, long down, int repeat) {
+        return list.dispatchKeyEvent(new KeyEvent(down, down + (action == KeyEvent.ACTION_UP ? 20 : repeat),
+                action, code, repeat));
+    }
+
     private static void layoutList(Context context, ViewGroup list) {
         list.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         int width = dp(context, 320), height = dp(context, 400);
@@ -252,7 +342,8 @@ public class YumiorNativeGroupedRowsTest {
                 assertTrue("minimum accessible row", row.getHeight() >= dp(context, 48));
                 if (large) assertTrue("long large-font row grows", row.getHeight() > dp(context, 64));
                 assertEquals("actual native enabled state", position != 1, row.isEnabled());
-                assertEquals(position == 1 ? .72f : 1f, fieldView(row, "textView").getAlpha(), .02f);
+                assertEquals("disabled label readability is encoded by its semantic ink, not alpha",
+                        1f, fieldView(row, "textView").getAlpha(), .02f);
                 if (kind != 0) assertEquals(position == 1 ? .55f : 1f,
                         fieldView(row, kind == 1 ? "checkBox" : "radioButton").getAlpha(), .02f);
                 assertGeometry(row, kind, rtl, value);

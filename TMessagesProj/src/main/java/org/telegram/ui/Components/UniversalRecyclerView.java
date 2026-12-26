@@ -14,6 +14,9 @@ import android.graphics.RectF;
 import android.util.Log;
 import android.util.Pair;
 import android.view.View;
+import android.view.KeyEvent;
+import android.view.SoundEffectConstants;
+import android.view.accessibility.AccessibilityEvent;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -59,6 +62,104 @@ public class UniversalRecyclerView extends RecyclerListView {
             return pressed != null && adapter.isYumiTideNativeActionRow(view)
                     && pressed.matches(current) && canDispatchYumiorRow(view, position, current);
         };
+    }
+
+    private boolean yumiorKeyboardActions;
+    private YumiorKeyPress yumiorKeyPress;
+
+    boolean supportsYumiorKeyboardActions() {
+        return yumiorKeyboardActions;
+    }
+
+    private static final class YumiorKeyPress {
+        final View row;
+        final int position, code, device;
+        final long downTime;
+        final java.util.function.BooleanSupplier guard;
+
+        YumiorKeyPress(View row, int position, KeyEvent event, java.util.function.BooleanSupplier guard) {
+            this.row = row;
+            this.position = position;
+            code = event.getKeyCode();
+            device = event.getDeviceId();
+            downTime = event.getDownTime();
+            this.guard = guard;
+        }
+
+        boolean matches(KeyEvent event) {
+            return code == event.getKeyCode() && device == event.getDeviceId() && downTime == event.getDownTime();
+        }
+    }
+
+    private static boolean isYumiorActivationKey(int code) {
+        return code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                || code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_SPACE;
+    }
+
+    private void clearYumiorKeyPress() {
+        final YumiorKeyPress old = yumiorKeyPress;
+        yumiorKeyPress = null;
+        if (old != null) old.row.setPressed(false);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (!yumiorKeyboardActions || !isYumiorActivationKey(event.getKeyCode())) return super.dispatchKeyEvent(event);
+        final View focused = findFocus();
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (yumiorKeyPress != null && yumiorKeyPress.matches(event)) return true; // held key, not another action
+            clearYumiorKeyPress();
+            // Only the native row itself is a keyboard action. A focused
+            // child input or other screen keeps its original key handling.
+            if (!event.hasNoModifiers() || focused == null || findContainingItemView(focused) != focused
+                    || !adapter.isYumiTideNativeActionRow(focused)) return super.dispatchKeyEvent(event);
+            if (event.getRepeatCount() != 0 || event.isCanceled()) return true;
+            final int position = getChildAdapterPosition(focused);
+            final java.util.function.BooleanSupplier guard = captureItemActionGuard(focused, position);
+            if (guard != null) {
+                yumiorKeyPress = new YumiorKeyPress(focused, position, event, guard);
+                if (guard.getAsBoolean()) focused.setPressed(true);
+                return true;
+            }
+        } else if (event.getAction() == KeyEvent.ACTION_UP) {
+            final YumiorKeyPress press = yumiorKeyPress;
+            if (press != null && press.matches(event)) {
+                clearYumiorKeyPress();
+                if (!event.isCanceled() && event.hasNoModifiers() && focused == press.row && press.guard.getAsBoolean()) {
+                    try {
+                        press.row.playSoundEffect(SoundEffectConstants.CLICK);
+                    } catch (RuntimeException ignore) {}
+                    press.row.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
+                    clickItem(press.row, press.position);
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public void requestChildFocus(View child, View focused) {
+        if (yumiorKeyPress != null && focused != yumiorKeyPress.row) clearYumiorKeyPress();
+        super.requestChildFocus(child, focused);
+    }
+
+    @Override
+    public void clearChildFocus(View child) {
+        if (yumiorKeyPress != null && child == yumiorKeyPress.row) clearYumiorKeyPress();
+        super.clearChildFocus(child);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        if (!hasWindowFocus) clearYumiorKeyPress();
+        super.onWindowFocusChanged(hasWindowFocus);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        clearYumiorKeyPress();
+        super.onDetachedFromWindow();
     }
 
     private boolean doNotDetachViews;
@@ -157,6 +258,7 @@ public class UniversalRecyclerView extends RecyclerListView {
         setAdapter(adapter = new UniversalAdapter(this, context, currentAccount, classGuid, dialog, fillItems, resourcesProvider));
 
         if (onClick != null) {
+            yumiorKeyboardActions = true;
             setOnItemClickListener((view, position, x, y) -> {
                 UItem item = adapter.getItem(position);
                 if (item == null || !canDispatchYumiorRow(view, position, item)) return;
