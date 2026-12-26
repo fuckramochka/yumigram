@@ -4,6 +4,8 @@ This file records the current implementation status. The complete scope, milesto
 criteria are in [INTERFACE_VARIANTS_PLAN.md](INTERFACE_VARIANTS_PLAN.md). Interface work is in
 progress; the project-wide redesign is not complete yet.
 
+New or revised Yumior components follow the [Yumior design standard](YUMIOR_DESIGN.md).
+
 The selected interface and Telegram color theme are independent. New variant components read
 semantic roles from the active Telegram theme and, where supplied, a chat-local
 `Theme.ResourcesProvider`. A variant must not replace the user's `.attheme`, accent or wallpaper.
