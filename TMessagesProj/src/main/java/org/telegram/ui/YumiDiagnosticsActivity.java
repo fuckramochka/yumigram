@@ -12,6 +12,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.yumigram.YumiDiagnostics;
 import org.telegram.messenger.yumigram.YumiDiagnostics.Component;
+import org.telegram.messenger.yumigram.YumiProcessExitHistory;
 import org.telegram.messenger.yumigram.update.YumiUpdateManager;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -22,6 +23,7 @@ import org.telegram.ui.Components.UniversalFragment;
 import org.telegram.ui.Components.yumior.YumiorPageDecoration;
 
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.util.ArrayList;
@@ -37,6 +39,9 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
     private String query = "", preview = "", pending;
     private int category, period;
     private boolean errors;
+    private int exitRequest;
+    private boolean exitRequested;
+    private YumiProcessExitHistory.Result exitHistory;
     private final long[] ages = {604800000L,86400000L,3600000L};
 
     @Override protected CharSequence getTitle() { return getString(R.string.YumiDiagnosticsTitle); }
@@ -163,12 +168,97 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         if (found == 0) items.add(UItem.asShadow(getString(R.string.NoResult)));
         report.append("\n\n").append(org.telegram.messenger.yumigram.util.YumiLocale.formatString(
                 "YumiLogReportCount", R.string.YumiLogReportCount, found));
+        appendExitHistory(items, report, format, cutoff);
         preview = report.toString();
     }
 
     private String[] periods() { return new String[]{getString(R.string.YumiLogWeek), getString(R.string.YumiLogDay), getString(R.string.YumiLogHour)}; }
-    private void refresh() { if (listView != null) listView.adapter.update(true); }
-    @Override public void onResume() { super.onResume(); refresh(); }
+    private void appendExitHistory(ArrayList<UItem> items, StringBuilder report, DateFormat format, long cutoff) {
+        if (!YumiDiagnostics.enabled() || category != 0 && category != Component.APP.ordinal() + 1) return;
+        String title = getString(R.string.YumiLogOsExitTitle);
+        items.add(UItem.asHeader(title));
+        report.append("\n\n").append(title);
+        String policy = getString(R.string.YumiLogOsExitPolicy);
+        items.add(UItem.asShadow(policy));
+        report.append("\n").append(policy);
+        if (exitHistory == null) {
+            String loading = getString(R.string.Loading);
+            items.add(UItem.asShadow(loading));
+            report.append("\n").append(loading);
+            return;
+        }
+        if (exitHistory.state != YumiProcessExitHistory.State.AVAILABLE) {
+            String status = getString(exitHistory.state == YumiProcessExitHistory.State.UNSUPPORTED
+                    ? R.string.YumiLogOsExitUnsupported : R.string.YumiLogOsExitUnavailable);
+            items.add(UItem.asShadow(status));
+            report.append("\n").append(status);
+            return;
+        }
+        int matches = 0;
+        for (YumiProcessExitHistory.Exit exit : exitHistory.exits) {
+            if (exit.time < cutoff || errors && !exit.isError()) continue;
+            int label = switch (exit.kind) {
+                case JAVA_CRASH -> R.string.YumiLogOsJavaCrash;
+                case NATIVE_CRASH -> R.string.YumiLogOsNativeCrash;
+                case ANR -> R.string.YumiLogOsAnr;
+                case LOW_MEMORY -> R.string.YumiLogOsLowMemory;
+                case SIGNALED -> R.string.YumiLogOsSignaled;
+                case INIT_FAILURE -> R.string.YumiLogOsInitFailure;
+                case SYSTEM_EXIT -> R.string.YumiLogOsSystemExit;
+                default -> R.string.YumiLogOsOtherExit;
+            };
+            String line = format.format(new Date(exit.time)) + " · " + getString(label) + " (" + exit.reason + ")";
+            if (!line.toLowerCase(Locale.ROOT).contains(query)) continue;
+            items.add(UItem.asShadow(line));
+            report.append("\n").append(line);
+            matches++;
+        }
+        if (matches == 0) {
+            String none = getString(R.string.NoResult);
+            items.add(UItem.asShadow(none));
+            report.append("\n").append(none);
+        }
+    }
+
+    private void loadExitHistory() {
+        if (!YumiDiagnostics.enabled()) {
+            exitRequest++;
+            exitRequested = false;
+            exitHistory = null;
+            return;
+        }
+        if (isFinished || isPaused() || exitRequested || getContext() == null) return;
+        Context context = getContext().getApplicationContext();
+        final int request = ++exitRequest;
+        exitRequested = true;
+        WeakReference<YumiDiagnosticsActivity> owner = new WeakReference<>(this);
+        Utilities.globalQueue.postRunnable(() -> {
+            YumiProcessExitHistory.Result result = YumiProcessExitHistory.read(context, System.currentTimeMillis());
+            AndroidUtilities.runOnUIThread(() -> {
+                YumiDiagnosticsActivity screen = owner.get();
+                if (screen == null || screen.isFinished || screen.isPaused()
+                        || screen.exitRequest != request || !YumiDiagnostics.enabled()) return;
+                screen.exitHistory = result;
+                if (screen.listView != null && screen.listView.adapter != null) screen.listView.adapter.update(true);
+            });
+        });
+    }
+
+    private void refresh() {
+        loadExitHistory();
+        if (listView != null && listView.adapter != null) listView.adapter.update(true);
+    }
+    @Override public void onResume() {
+        super.onResume();
+        exitRequested = false;
+        refresh();
+    }
+    @Override public void onPause() {
+        super.onPause();
+        exitRequest++;
+        exitRequested = false;
+    }
+
 
     @Override protected void onClick(UItem item, View v, int position, float x, float y) {
         switch (item.id) {

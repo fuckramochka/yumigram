@@ -59,6 +59,7 @@ python3 Tools/standard-tests/check_yumior_choice_group.py .
 python3 Tools/standard-tests/check_yumior_group_routes.py .
 python3 Tools/standard-tests/check_yumior_visual_polish.py .
 python3 Tools/standard-tests/check_yumior_subpage_compaction.py .
+python3 Tools/standard-tests/check_process_exit_history.py
 python3 Tools/standard-tests/check_yumior_registry_routes.py .
 python3 Tools/check_dashboard_quiet_visual.py
 python3 Tools/check_dashboard_feedback.py .
