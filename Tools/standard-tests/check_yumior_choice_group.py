@@ -65,7 +65,6 @@ with tempfile.TemporaryDirectory() as tmp:
 public class Theme { public interface ResourcesProvider {} public interface Colorable { void updateColors(); } }""")
     locale=put("org/telegram/messenger/LocaleController.java", "package org.telegram.messenger; public class LocaleController { public static boolean isRTL; }")
     tokens=str(helper.with_name("YumiorTokens.java"))
-    geometry=str(helper.with_name("YumiorGeometry.java"))
     style=str(helper.with_name("YumiorStyle.java"))
     roles=put("org/telegram/messenger/yumigram/style/ThemeRoles.java", """package org.telegram.messenger.yumigram.style;
 public class ThemeRoles { public int background,surface,primaryText,secondaryText,accent,outline,error;
@@ -121,5 +120,5 @@ public class ChoiceTest {
     subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-d",str(out),theme,roles,tokens,str(metrics),main],check=True)
     subprocess.run(["java","-cp",str(out),"org.telegram.ui.Components.yumior.ChoiceTest"],check=True)
     if sdk:
-        subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-cp",str(sdk),"-d",str(out),theme,locale,roles,tokens,geometry,android_utils,shared,ui_style,style,str(metrics),str(helper)],check=True)
+        subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-cp",str(sdk),"-d",str(out),theme,locale,roles,tokens,android_utils,shared,ui_style,style,str(metrics),str(helper)],check=True)
         print("PASS actual API SDK compile for native RadioButton / StaticLayout / responsive measurement helper (app stubs only)")

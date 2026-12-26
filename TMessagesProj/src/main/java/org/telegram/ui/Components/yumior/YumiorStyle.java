@@ -1,13 +1,6 @@
 package org.telegram.ui.Components.yumior;
 
 import android.content.res.ColorStateList;
-import android.graphics.Canvas;
-import android.graphics.ColorFilter;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.PixelFormat;
-import android.graphics.Rect;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -100,62 +93,5 @@ public final class YumiorStyle {
         surface.setCornerRadius(dp(CHOICE_RADIUS_DP));
         if (strokeDp > 0f) surface.setStroke(Math.max(1, dp(strokeDp)), outline);
         return surface;
-    }
-
-    public static Drawable seam(YumiorTokens tokens, int mode, boolean rtl) {
-        // A narrow semantic accent edge, decorative only; no extra strokes or layers.
-        int edge = tokens.seam;
-        return new ShapeDrawable(tokens.hero, edge, mode, rtl, false);
-    }
-
-    public static Drawable drop(int fill) { return new ShapeDrawable(fill, 0, YumiorGeometry.HUB, false, true); }
-
-    /**
-     * Bounds rebuild only; draw is allocation-free and never schedules frames.
-     * The caller paints the settings body beneath the transparent lower seam.
-     */
-    private static final class ShapeDrawable extends Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path(), behind = new Path();
-        private final RectF bounds = new RectF();
-        private final int fill, seam, mode;
-        private final boolean rtl, drop;
-        private int alpha = 255;
-
-        ShapeDrawable(int fill, int seam, int mode, boolean rtl, boolean drop) {
-            this.fill=fill; this.seam=seam; this.mode=mode; this.rtl=rtl; this.drop=drop;
-        }
-        @Override protected void onBoundsChange(Rect b) {
-            super.onBoundsChange(b);
-            bounds.set(b);
-            if (drop) YumiorGeometry.dropPath(path, bounds);
-            else {
-                YumiorGeometry.heroPath(path, bounds, mode, rtl);
-                YumiorGeometry.heroPath(behind, bounds, mode, rtl);
-                behind.offset(0, Math.min(dp(1), bounds.height() * .025f));
-            }
-        }
-        @Override public void draw(Canvas canvas) {
-            final int save = canvas.save();
-            canvas.clipRect(getBounds());
-            if (!drop) {
-                paint.setColor(seam);
-                paint.setAlpha(alpha * (seam >>> 24) / 255);
-                canvas.drawPath(behind, paint);
-            }
-            paint.setColor(fill);
-            paint.setAlpha(alpha * (fill >>> 24) / 255);
-            canvas.drawPath(path, paint);
-            canvas.restoreToCount(save);
-        }
-        @Override public void setAlpha(int value) {
-            alpha = Math.max(0, Math.min(255, value));
-            invalidateSelf();
-        }
-        @Override public void setColorFilter(ColorFilter filter) {
-            paint.setColorFilter(filter);
-            invalidateSelf();
-        }
-        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }

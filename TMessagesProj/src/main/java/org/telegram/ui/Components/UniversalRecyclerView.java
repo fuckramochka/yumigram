@@ -38,6 +38,15 @@ public class UniversalRecyclerView extends RecyclerListView {
     public final UniversalAdapter adapter;
     public ItemTouchHelper itemTouchHelper;
 
+    /** Native list delayed clicks can outlive a row bind. Never deliver a
+     * disabled or stale grouped action; preserve every unscoped route. */
+    private boolean canDispatchYumiorRow(View view, int position, UItem item) {
+        if (!adapter.isYumiTideGroupedRow(view)) return true;
+        return item != null && item.enabled && view.isEnabled()
+                && position != NO_POSITION && getChildAdapterPosition(view) == position
+                && adapter.isYumiTideGroupedPosition(position);
+    }
+
     private boolean doNotDetachViews;
     public void doNotDetachViews() {
         doNotDetachViews = true;
@@ -136,15 +145,26 @@ public class UniversalRecyclerView extends RecyclerListView {
         if (onClick != null) {
             setOnItemClickListener((view, position, x, y) -> {
                 UItem item = adapter.getItem(position);
-                if (item == null) return;
+                if (item == null || !canDispatchYumiorRow(view, position, item)) return;
                 onClick.run(item, view, position, x, y);
+            });
+            // Only explicitly grouped native Yumior rows use this route. The
+            // RecyclerListView delegate exposes CLICK; its default View action
+            // does not know UniversalRecyclerView's item callback.
+            setOnItemAccessibilityClickListener(view -> {
+                if (!adapter.isYumiTideGroupedRow(view)) return false;
+                final int position = getChildAdapterPosition(view);
+                final UItem item = adapter.getItem(position);
+                if (!canDispatchYumiorRow(view, position, item)) return false;
+                onClick.run(item, view, position, view.getWidth() / 2f, view.getHeight() / 2f);
+                return true;
             });
         }
 
         if (onLongClick != null) {
             setOnItemLongClickListener((view, position, x, y) -> {
                 UItem item = adapter.getItem(position);
-                if (item == null) return false;
+                if (item == null || !canDispatchYumiorRow(view, position, item)) return false;
                 return onLongClick.run(item, view, position, x, y);
             });
         }

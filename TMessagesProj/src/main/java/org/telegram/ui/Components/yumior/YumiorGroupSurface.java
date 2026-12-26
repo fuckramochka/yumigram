@@ -46,6 +46,11 @@ public final class YumiorGroupSurface extends Drawable implements Theme.Colorabl
         surface.setEdges(first, last, flat);
         surface.updateColors();
     }
+    /** Flat/reorder/plugin rows may use this drawable family for recycling,
+     * but only the connected presentation opts into grouped-row actions. */
+    public boolean isGrouped() {
+        return !flat;
+    }
     private void setEdges(boolean first, boolean last, boolean flat) {
         if (this.first == first && this.last == last && this.flat == flat) return;
         this.first = first;

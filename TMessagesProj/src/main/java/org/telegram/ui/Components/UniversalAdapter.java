@@ -350,6 +350,17 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 && !item.transparent && item.bind == null && !isReorderItem(position);
     }
 
+    boolean isYumiTideGroupedRow(View view) {
+        return yumiTideGroupedRowsEnabled && yumiTideControls != null && view != null
+                && view.getBackground() instanceof org.telegram.ui.Components.yumior.YumiorGroupSurface surface
+                && surface.isGrouped();
+    }
+
+    boolean isYumiTideGroupedPosition(int position) {
+        return yumiTideGroupedRowsEnabled && yumiTideControls != null
+                && isTideGroupedItem(getItem(position), position);
+    }
+
     private int tideGroupEdges(int position) {
         if (!isTideGroupedItem(getItem(position), position)) return -1;
         return (!isTideGroupedItem(getItem(position - 1), position - 1) ? 1 : 0)

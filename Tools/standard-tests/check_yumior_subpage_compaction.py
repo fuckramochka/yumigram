@@ -83,10 +83,12 @@ ck("boolean ready = available && downloadStateKnown && readyApkFile != null;" in
     "case READY -> R.string.YumiUpdateApkReadyTitle;" in update,"truthful ready status")
 ck("items.add(available ? check : check.accent());" in update and
    "items.add(UItem.asButton(ID_DOWNLOAD_INSTALL" in update,"actual primary action hierarchy")
-ck("statusCard.addView(icon, dp(32), dp(32));" in hero and
-   "statusCard.addView(labels, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));" in hero,
+ck("headerRow.addView(icon, dp(32), dp(32));" in hero and
+   "headerRow.addView(labels, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));" in hero,
    "compact real status card, no large vertical hero")
-ck("track.setVisibility(!transfer ? GONE : percent >= 0 ? VISIBLE : INVISIBLE)" in hero,"honest measured progress")
+ck("statusCard.addView(detail, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)" in hero and
+   "statusCard.addView(track, trackParams)" in hero, "full-width transfer metadata and rail below compact identity")
+ck("track.setVisibility(!transfer ? GONE : shownPercent >= 0 ? VISIBLE : INVISIBLE)" in hero,"honest measured progress")
 ck("setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO)" in hero and
    "detail.setVisibility(transfer ? VISIBLE : GONE)" in hero,"accessible status text and real transfer details")
 ck("new TideBandLayout(context, frequency, seek, gain," in eq and

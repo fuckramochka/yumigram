@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host color and geometry fixtures; optional Android SDK compile (not an Android renderer)."""
+"""Host color and live control fixtures; optional Android SDK compile (not an Android renderer)."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -48,23 +48,7 @@ public class Theme { public interface ResourcesProvider {}
 public static int getColor(int key, ResourcesProvider p) { return 0xff554433; }
 public static final int key_windowBackgroundWhite=1,key_dialogBackground=2,key_windowBackgroundWhiteInputField=3,key_windowBackgroundWhiteBlackText=4,key_windowBackgroundWhiteGrayText=5,key_windowBackgroundWhiteBlueText=6,key_windowBackgroundWhiteGrayText4=7,key_chat_inBubbleSelected=8,key_text_RedRegular=9,key_chat_messagePanelBackground=10,key_chat_inBubble=11,key_chat_outBubble=12; }""")
     theme_roles = str(java / "org/telegram/messenger/yumigram/style/ThemeRoles.java")
-    # Record coordinates, not rendering. SDK signatures also independently compiled below.
-    rect = put("android/graphics/RectF.java", """package android.graphics;
-public class RectF { public float left,top,right,bottom;
-public RectF(float a,float b,float c,float d){left=a;top=b;right=c;bottom=d;}
-public boolean isEmpty(){return width()<=0 || height()<=0;}
-public float width(){return right-left;} public float height(){return bottom-top;} }""")
-    path = put("android/graphics/Path.java", """package android.graphics;
-import java.util.*;
-public class Path { public final List<Float> xy=new ArrayList<>(); public boolean closed;
-public void reset(){xy.clear();closed=false;}
-private void record(float... a){for(float f:a)xy.add(f);}
-public void moveTo(float x,float y){record(x,y);}
-public void lineTo(float x,float y){record(x,y);}
-public void cubicTo(float x,float y,float u,float v,float s,float t){record(x,y,u,v,s,t);}
-public void close(){closed=true;} }""")
     main = put("Test.java", """import java.util.*;
-import android.graphics.*;
 import org.telegram.ui.Components.yumior.*;
 public class Test {
 static int checks;
@@ -103,19 +87,6 @@ static void tokens(int bg,int d,int ink,int muted,int a,int o,int e) {
   ok(t.dark==(YumiorTokens.luminance(bg)<.28),"dark");
   ok((t.hero>>>24)==255 && (t.surface>>>24)==255 && (t.rowSurface>>>24)==255 && (t.headerSurface>>>24)==255,"opaque backgrounds");
 }
-static void paths(RectF b,int mode) {
-  Path l=new Path(),r=new Path(),drop=new Path();
-  YumiorGeometry.heroPath(l,b,mode,false);YumiorGeometry.heroPath(r,b,mode,true);
-  YumiorGeometry.dropPath(drop,b);
-  ok(l.closed&&r.closed&&drop.closed,"closed");ok(l.xy.size()==r.xy.size(),"same topology");
-  for(int i=0;i<l.xy.size();i+=2){float x=l.xy.get(i),y=l.xy.get(i+1);
-    ok(x>=b.left-.001 && x<=b.right+.001 && y>=b.top-.001 && y<=b.bottom+.001,"hero bounds");
-    ok(Math.abs(x+r.xy.get(i)-b.left-b.right)<.001 && y==r.xy.get(i+1),"RTL mirror");
-  }
-  for(int i=0;i<drop.xy.size();i+=2){float x=drop.xy.get(i),y=drop.xy.get(i+1);
-    ok(x>=b.left-.001 && x<=b.right+.001 && y>=b.top-.001 && y<=b.bottom+.001,"drop bounds");}
-  YumiorGeometry.heroPath(l,new RectF(0,0,0,0),mode,false);ok(l.xy.isEmpty()&&!l.closed,"recycled empty bounds");
-}
 public static void main(String[] a) {
   Random rng=new Random(275);
   // Reproduce the old overlay failure with a valid threshold text color:
@@ -130,15 +101,14 @@ public static void main(String[] a) {
   tokens(0xffffffff,0xfff5f4f4,0xff111111,0xff808080,0xfff3a4cb,0xffbbbbbb,0xffff0000);
   for(int i=0;i<5000;i++) tokens(rng.nextInt()|0xff000000,rng.nextInt(),rng.nextInt(),rng.nextInt(),rng.nextInt(),rng.nextInt(),rng.nextInt());
   YumiorTokens oled=YumiorTokens.fromColors(0xff000000,0xff000000,0xffffffff,0xff888888,0xffe5486b,0xff555555,0xffaabbcc);
-  ok(oled.oled && oled.hero==0xff000000,"OLED hero");ok(oled.surface!=oled.hero,"visible seam");
-  for(int w:new int[]{1,48,320,390,720,1280})for(int h:new int[]{1,20,80,220,600})for(int mode:new int[]{YumiorGeometry.HUB,YumiorGeometry.DETAIL})paths(new RectF(13,17,13+w,17+h),mode);
-  System.out.println("PASS "+checks+" assertions: theme contrast/OLED, shape bounds/RTL/recycled empty path.");
+  ok(oled.oled && oled.hero==0xff000000,"OLED hero");ok(oled.surface!=oled.hero,"distinct OLED hero and content surfaces");
+  System.out.println("PASS "+checks+" assertions: theme contrast/OLED and live control state palette.");
 }
 }""")
     out = temp / "classes"
     out.mkdir()
-    common = [theme, theme_roles, str(foundation / "YumiorTokens.java"), str(foundation / "YumiorGeometry.java")]
-    subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-d",str(out),*common,rect,path,main],check=True)
+    common = [theme, theme_roles, str(foundation / "YumiorTokens.java")]
+    subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-d",str(out),*common,main],check=True)
     subprocess.run(["java","-cp",str(out),"Test"],check=True)
     if args.android_jar:
         android_utils = put("org/telegram/messenger/AndroidUtilities.java", """package org.telegram.messenger; public class AndroidUtilities { public static int dp(float v){return (int)Math.ceil(v);} }""")
@@ -148,4 +118,4 @@ public static void main(String[] a) {
         controls_stub = put("org/telegram/ui/Components/yumior/YumiorControls.java", """package org.telegram.ui.Components.yumior; public class YumiorControls implements org.telegram.ui.ActionBar.Theme.ResourcesProvider { public YumiorTokens getTokens(){return null;} }""")
         sdkout=temp/"sdk";sdkout.mkdir()
         subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-cp",str(args.android_jar),"-d",str(sdkout),*common,android_utils,shared,style,locale,controls_stub,str(foundation/"YumiorStyle.java"),str(foundation/"YumiorFormControls.java")],check=True)
-        print("PASS Android SDK signature compile of palette, geometry, state drawables and native form helpers (app dependency stubs).")
+        print("PASS Android SDK signature compile of palette, state drawables and native form helpers (app dependency stubs).")

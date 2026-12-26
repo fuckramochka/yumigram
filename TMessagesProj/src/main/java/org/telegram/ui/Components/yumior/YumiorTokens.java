@@ -8,10 +8,9 @@ public final class YumiorTokens {
     public static final int TITLE_SP = 23, LABEL_SP = 16, CAPTION_SP = 13, SECTION_SP = 14;
     public static final int MIN_TARGET_DP = 48, EDGE_DP = 16, ROW_GAP_DP = 10, PILL_RADIUS_DP = 26;
     public static final int ROW_MIN_DP = 48, ROW_ICON_DP = 22, ROW_LABEL_SP = 15, ROW_VALUE_SP = 13;
-    public static final int HUB_SEAM_DP = 48, DETAIL_SEAM_DP = 44;
     public final int surface, rowSurface, sectionSurface, sectionInk, hero, headerSurface, ink, secondaryInk, heroInk, accent, onAccent,
-            divider, controlOutline, selected, disabledInk, error, quickSurface, quickInk, heroAccent, quickAccent, seam;
-    // Release text sits on its own tinted pill, not directly on the hero.
+            divider, controlOutline, selected, disabledInk, error, quickSurface, quickInk, heroAccent, quickAccent;
+    // Release card uses its own surface and contrast-correct text colors.
     public final int releaseSurface, releaseInk, releaseAccent;
     public final boolean dark, oled;
 
@@ -64,7 +63,6 @@ public final class YumiorTokens {
         releaseInk = ensure(heroInk, releaseSurface, 4.5);
         releaseAccent = ensure(heroAccent, releaseSurface, 4.5);
         quickAccent = ensure(brand, quickSurface, 4.5);
-        seam = mix(surface, accent, dark ? .16 : .13);
     }
 
     static int plumUndertone(int tinted, int base) {

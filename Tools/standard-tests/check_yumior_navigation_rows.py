@@ -282,3 +282,79 @@ public class Mixed {
     f=d/'Mixed.java';f.write_text(src)
     subprocess.run(['javac','-d',td,str(f)],check=True)
     subprocess.run(['java','-cp',td,'Mixed'],check=True)
+
+# Execute exact native callback bodies and grouped eligibility guards; no Android
+# touch/rendering claim here. Attached instrumentation exercises actual list taps.
+universal=(base/'Components/UniversalRecyclerView.java').read_text()
+route=universal[universal.index('        if (onClick != null) {'):universal.index('        DefaultItemAnimator itemAnimator')]
+gate=actual_block(universal,'private boolean canDispatchYumiorRow(')
+scoped='\n'.join(actual_block(adapter,sig) for sig in (
+    'boolean isYumiTideGroupedRow(', 'boolean isYumiTideGroupedPosition('))
+actual_surface_grouped=actual_block(surface,'public boolean isGrouped(')
+with tempfile.TemporaryDirectory(prefix="yumior-group-action-") as td:
+    d=Path(td)
+    sf=d/'org/telegram/ui/Components/yumior/YumiorGroupSurface.java'
+    sf.parent.mkdir(parents=True)
+    sf.write_text('package org.telegram.ui.Components.yumior; public class YumiorGroupSurface { public boolean flat; '+actual_surface_grouped+' }')
+    code='''import java.util.*;
+import org.telegram.ui.Components.yumior.YumiorGroupSurface;
+public class ActionRoute {
+ static final int NO_POSITION=-1;
+ static class View {
+  Object background; boolean enabled=true; int position=0;
+  Object getBackground(){return background;} boolean isEnabled(){return enabled;} int getWidth(){return 320;} int getHeight(){return 52;}
+ }
+ static class UItem {boolean enabled=true,grouped=true;}
+ static class Adapter {
+  boolean yumiTideGroupedRowsEnabled=true; Object yumiTideControls=new Object(); UItem item=new UItem();
+  UItem getItem(int i){return i==0?item:null;}
+  boolean isTideGroupedItem(UItem item,int position){return item!=null&&item.grouped;}
+  __ADAPTER__
+ }
+ interface Click {void run(UItem u,View v,int pos,float x,float y);}
+ interface Long {boolean run(UItem u,View v,int pos,float x,float y);}
+ interface Physical {void hit(View v,int pos,float x,float y);}
+ interface LongPhysical {boolean hit(View v,int pos,float x,float y);}
+ interface Access {boolean hit(View v);}
+ Adapter adapter=new Adapter(); Physical physical; LongPhysical longPhysical; Access access;
+ void setOnItemClickListener(Physical p){physical=p;}
+ void setOnItemLongClickListener(LongPhysical p){longPhysical=p;}
+ void setOnItemAccessibilityClickListener(Access a){access=a;}
+ int getChildAdapterPosition(View v){return v.position;}
+ __GATE__
+ int taps,longs;
+ void setup(Click onClick,Long onLongClick){
+ __ROUTE__
+ }
+ static int n; static void ck(boolean b){n++;if(!b)throw new AssertionError(n);}
+ void physical(View v,int pos,boolean accepted){int old=taps;physical.hit(v,pos,4,17);ck(taps==old+(accepted?1:0));}
+ void access(View v,boolean accepted){int old=taps;ck(access.hit(v)==accepted);ck(taps==old+(accepted?1:0));}
+ void longTap(View v,int pos,boolean accepted){int old=longs;ck(longPhysical.hit(v,pos,4,17)==accepted);ck(longs==old+(accepted?1:0));}
+ public static void main(String[] args){
+  ActionRoute r=new ActionRoute();r.setup((u,v,p,x,y)->r.taps++,(u,v,p,x,y)->{r.longs++;return true;});
+  View v=new View();YumiorGroupSurface s=new YumiorGroupSurface();v.background=s;
+  r.physical(v,0,true);r.access(v,true);r.longTap(v,0,true);
+  r.adapter.item.enabled=false;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
+  r.adapter.item.enabled=true;v.enabled=false;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
+  v.enabled=true;v.position=-1;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
+  v.position=1;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
+  v.position=0;r.adapter.item.grouped=false;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
+  r.adapter.item.grouped=true;
+  // Unscoped existing behavior remains exactly the old route, including a
+  // flat presentation and legacy disabled callbacks owned by their screen.
+  r.adapter.item.enabled=false;s.flat=true;
+  r.physical(v,0,true);r.access(v,false);r.longTap(v,0,true);
+  s.flat=false;r.adapter.yumiTideGroupedRowsEnabled=false;
+  r.physical(v,0,true);r.access(v,false);r.longTap(v,0,true);
+  r.adapter.yumiTideGroupedRowsEnabled=true;r.adapter.yumiTideControls=null;
+  r.physical(v,0,true);r.access(v,false);r.longTap(v,0,true);
+  r.adapter.yumiTideControls=new Object();v.background=new Object();
+  r.physical(v,0,true);r.access(v,false);r.longTap(v,0,true);
+  v.background=s;r.adapter.item=null;r.physical(v,0,false);r.access(v,false);r.longTap(v,0,false);
+  System.out.println("PASS actual grouped native touch, accessibility and long-click routing: "+n);
+ }
+}
+'''.replace('__ADAPTER__',scoped).replace('__GATE__',gate).replace('__ROUTE__',route)
+    test=d/'ActionRoute.java';test.write_text(code)
+    subprocess.run(['javac','-d',td,str(sf),str(test)],check=True)
+    subprocess.run(['java','-cp',td,'ActionRoute'],check=True)

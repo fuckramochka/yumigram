@@ -17,10 +17,12 @@ assert 'if (measuredPercent >= 0) activity.devProgressBar.setProgress(measuredPe
 assert 'devProgressBar.setVisibility(measuredPercent >= 0 ? View.VISIBLE : View.INVISIBLE)' in update
 assert 'YumiUpdateDownloadInstallPlain' in update
 assert 'ValueAnimator' not in hero and 'drawCircle' not in hero and 'postInvalidateOnAnimation' not in hero
-assert 'track.setVisibility(!transfer ? GONE : percent >= 0 ? VISIBLE : INVISIBLE)' in hero
+assert 'track.setVisibility(!transfer ? GONE : shownPercent >= 0 ? VISIBLE : INVISIBLE)' in hero
 assert 'if (percent < 0 || getWidth() <= 0 || getHeight() <= 0) return;' in hero
 assert 'title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE)' in hero
 assert 'detail.setMinLines(2)' in hero
+assert 'int shownPercent = state == State.VERIFYING ? -1 : percent;' in hero
+assert 'state != State.VERIFYING && info != null' in hero
 assert 'report.append("\\n").append(trace);' in diag
 assert 'if (!query.isEmpty() && trace.toLowerCase(Locale.ROOT).contains(query)) items.add(UItem.asShadow(trace));' in diag
 assert 'DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM,' in diag

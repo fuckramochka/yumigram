@@ -6,12 +6,14 @@ unset ANDROID_I_WANT_MY_TCG
 if [[ ${1:-} == --help && $# == 1 ]]; then
     cat <<'HELP'
 Usage: Tools/android-smoke/run_picker_app_tests.sh --new-offline-avd IMAGE \
-    [--docker-builder EXISTING_LOCAL_IMAGE] [--allow-tcg]
+    [--docker-builder EXISTING_LOCAL_IMAGE] [--allow-tcg] [--yumior]
 Supported image: system-images;android-30;google_apis;x86_64 (Linux x86_64 KVM;
 --allow-tcg explicitly permits slower software acceleration if KVM is absent).
 Native arm64-v8a system images at API 30+ are also supported.
 --docker-builder uses the repository's existing Dockerfile image for APK build
 only. The host runs a new AVD; test APKs never leave the local job.
+--yumior selects the explicit Yumior native acceptance suite instead of the
+legacy picker suite; it requires the default isolated target and no render collection.
 Set YUMI_PICKER_RENDER_DIR to optionally retain the eight offscreen renders
 in a private host directory after a passing test (default: no capture).
 HELP
@@ -25,17 +27,25 @@ image=$2
 shift 2
 docker_builder=
 allow_tcg=false
+yumior=false
 while (( $# )); do
     case $1 in
         --allow-tcg)
             [[ $allow_tcg == false ]] || exit 2
             allow_tcg=true; shift ;;
+        --yumior)
+            [[ $yumior == false ]] || exit 2
+            yumior=true; shift ;;
         --docker-builder)
             [[ $# -ge 2 && -z $docker_builder && $2 != -* && -n $2 ]] || exit 2
             docker_builder=$2; shift 2 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
 done
+if [[ $yumior == true && -n ${YUMI_PICKER_RENDER_DIR:-} ]]; then
+    echo "Yumior acceptance does not export legacy picker renders." >&2
+    exit 2
+fi
 x86=false
 if [[ $image == 'system-images;android-30;google_apis;x86_64' ]]; then
     x86=true
@@ -127,6 +137,10 @@ else
 fi
 target=$(cat "$tmp/pair/target-package")
 [[ $target =~ ^[[:alnum:]_.]+\.web\.pickerqa$ ]] || { echo "Unexpected APK target." >&2; exit 1; }
+if [[ $yumior == true && $target != me.yumigram.app.web.pickerqa ]]; then
+    echo "Yumior acceptance requires the default isolated target." >&2
+    exit 2
+fi
 runner="$target.test"
 render_dir=${YUMI_PICKER_RENDER_DIR:-}
 capture_args=()
@@ -238,9 +252,16 @@ device shell pm list instrumentation | grep -Fq "instrumentation:$component (tar
 # An explicit allowlist avoids running the unrelated network/broadcast instrumentations.
 # Exercise these actual Android View implementations with one target install.
 native_views=org.telegram.ui.YumiStylePickerRenderingTest,org.telegram.ui.YumiDockHubAccessibilityTest,org.telegram.ui.YumiSeekBarInputTest,org.telegram.ui.YumiTabletRailLayoutTest,org.telegram.ui.YumiStyleStudioLayoutTest,com.exteragram.messenger.badges.UserBadgeNameLayoutTest
+if [[ $yumior == true ]]; then
+    native_views=org.telegram.ui.YumiorNativeControlsTest,org.telegram.ui.YumiorNativeFormsTest,org.telegram.ui.YumiorNativeGroupedRowsTest,org.telegram.ui.YumiorHeaderRenderingTest,org.telegram.ui.YumiorStatusRenderingTest
+fi
 timeout 10m "$adb" -H 127.0.0.1 -P "$chosen_adb_port" -s "$serial" shell am instrument -w -r \
     -e class "$native_views" "${capture_args[@]}" "$component" | tee "$tmp/result.txt"
-grep -Eq '^OK \(7 tests\)[[:space:]]*$' "$tmp/result.txt"
+if [[ $yumior == true ]]; then
+    grep -Eq '^OK \(6 tests\)[[:space:]]*$' "$tmp/result.txt"
+else
+    grep -Eq '^OK \(7 tests\)[[:space:]]*$' "$tmp/result.txt"
+fi
 if [[ -n $render_dir ]]; then
     ADB="$adb" bash Tools/android-smoke/collect_picker_renders.sh \
         --loopback-guest "$chosen_adb_port" "$serial" "$target" "$render_dir"
