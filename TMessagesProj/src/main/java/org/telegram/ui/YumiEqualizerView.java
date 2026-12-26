@@ -114,9 +114,13 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
             seek.setMax(curve.max - curve.min);
             seek.setProgress(curve.gain[i] - curve.min);
             if (Build.VERSION.SDK_INT >= 21) {
-                seek.setThumbTintList(ColorStateList.valueOf(accentColor));
-                seek.setProgressTintList(ColorStateList.valueOf(accentColor));
-                seek.setProgressBackgroundTintList(ColorStateList.valueOf(tideSettings ? tideOutline : ColorUtils.setAlphaComponent(textColor, 48)));
+                if (tideSettings) {
+                    applyTideSliderColors(seek);
+                } else {
+                    seek.setThumbTintList(ColorStateList.valueOf(accentColor));
+                    seek.setProgressTintList(ColorStateList.valueOf(accentColor));
+                    seek.setProgressBackgroundTintList(ColorStateList.valueOf(ColorUtils.setAlphaComponent(textColor, 48)));
+                }
             }
             seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 private boolean changed;
@@ -351,11 +355,19 @@ public final class YumiEqualizerView extends LinearLayout implements Theme.Color
         accentColor = t.accent;
         tideOutline = t.controlOutline;
         for (TextView label : tideLabels) label.setTextColor(t.ink);
-        for (SeekBar slider : tideSliders) {
-            slider.setThumbTintList(ColorStateList.valueOf(t.accent));
-            slider.setProgressTintList(ColorStateList.valueOf(t.accent));
-            slider.setProgressBackgroundTintList(ColorStateList.valueOf(t.controlOutline));
-        }
+        for (SeekBar slider : tideSliders) applyTideSliderColors(slider);
+    }
+
+    private void applyTideSliderColors(SeekBar slider) {
+        // A real band-adjustment failure disables this native control. Do not
+        // leave its thumb/progress painted as an active accent, including when
+        // the user changes the theme while that band is disabled.
+        ColorStateList valueTint = new ColorStateList(
+                new int[][] {new int[]{-android.R.attr.state_enabled}, new int[0]},
+                new int[]{tideOutline, accentColor});
+        slider.setThumbTintList(valueTint);
+        slider.setProgressTintList(valueTint);
+        slider.setProgressBackgroundTintList(ColorStateList.valueOf(tideOutline));
     }
 
     private TextView label() {

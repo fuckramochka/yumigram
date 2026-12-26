@@ -63,17 +63,17 @@ assert 'tide && viewType == VIEW_TYPE_CHECK && item.text != null && !TextUtils.i
 assert 'checkCell.setTextAndValueAndCheck(item.text.toString(), item.textValue.toString(),' in adapter
 assert 'checkCell.setTextAndCheck(item.text, item.checked, divider);' in adapter
 
-assert 'sectionCell.setTideResetAction(item.text, item.subtext, item.clickCallback);' in adapter
+assert 'sectionCell.setTideResetAction(item.text, item.subtext, item.object, item.clickCallback);' in adapter
 assert 'sectionCell.clearTideResetAction();' in adapter
-assert 'tideResetAction.setOnClickListener(listener);' in gray
+assert 'tideResetAction.setOnClickListener(v -> {' in gray and 'bound == tideResetAction' in gray
 assert 'TextUtils.concat(action, ": ", title)' in gray
 assert 'LayoutHelper.createFrame(48, LayoutHelper.MATCH_PARENT' in gray
 assert 'sectionActionWidth(usable, desired, dp(48))' in gray
 assert 'tideResetAction.setMinimumHeight(dp(48))' in gray
 assert 'tideResetAction.setText(action)' in gray
-assert 'tideResetAction.setText(null)' in gray
-assert 'titleWidth = Math.max(1, usable - actionWidth)' in gray
-assert 'Math.max(textView.getMeasuredHeight() + dp(12),' in gray
+assert 'retired.setText(null)' in gray and 'removeView(retired)' in gray
+assert 'titleWidth = Math.max(1, reset && !stacked ? usable - actionWidth : contentWidth)' in gray
+assert 'titleHeight = textView.getMeasuredHeight() + dp(12)' in gray and 'height = Math.max(height, titleHeight)' in gray
 assert 'old instanceof YumiorGroupSurface' in surface
 assert 'canvas.drawPath(path, paint)' in surface
 assert 'getTokens().rowSurface' in surface and 'getTokens().sectionSurface' in surface

@@ -99,6 +99,11 @@ python3 Tools/check_dashboard_now_playing_action.py
 python3 Tools/check_yumior_hub_modal_owner.py
 python3 Tools/player-tests/check_yumior_favorites_removal_accessibility.py
 python3 Tools/standard-tests/check_yumior_developer_operation.py
+# T18 measured section and actual locale layout; nonempty keyboard matching.
+python3 Tools/check_dashboard_physical_rtl.py
+python3 Tools/check_yumior_search_empty_transliteration.py
+python3 Tools/player-tests/check_yumior_music_control_skin.py
+python3 Tools/standard-tests/check_yumior_gray_section.py
 python3 Tools/android-smoke/check_yumior_device_suite.py
 python3 Tools/check_dashboard_feedback.py .
 python3 Tools/check_dashboard_motion.py

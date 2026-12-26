@@ -1300,7 +1300,10 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             case VIEW_TYPE_GRAY_SECTION:
                 GraySectionCell sectionCell = (GraySectionCell) holder.itemView;
                 if (tide && yumiTideResetHeadersEnabled && item.clickCallback != null && item.subtext != null) {
-                    sectionCell.setTideResetAction(item.text, item.subtext, item.clickCallback);
+                    sectionCell.setTideResetAction(item.text, item.subtext, item.object, item.clickCallback);
+                } else if (tide && yumiTideResetHeadersEnabled && item.clickCallback == null
+                        && TextUtils.isEmpty(item.subtext)) {
+                    sectionCell.setText(item.text);
                 } else {
                     sectionCell.clearTideResetAction();
                     if (TextUtils.equals(sectionCell.getText(), item.text)) {

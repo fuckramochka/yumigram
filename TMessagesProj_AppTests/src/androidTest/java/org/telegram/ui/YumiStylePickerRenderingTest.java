@@ -31,10 +31,10 @@ public class YumiStylePickerRenderingTest {
     public void productionCardsMeasureLayoutAndDrawAtPhoneWidths() throws Exception {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Context target = instrumentation.getTargetContext();
+        assertEquals("Picker rendering is only allowed on the isolated QA target",
+                "me.yumigram.app.web.pickerqa", target.getPackageName());
         File captures = null;
         if ("true".equals(InstrumentationRegistry.getArguments().getString("yumiCapturePicker"))) {
-            assertEquals("Picker capture is only allowed on the isolated QA target",
-                    "me.yumigram.app.web.pickerqa", target.getPackageName());
             captures = new File(target.getFilesDir(), "picker-renders");
             if (!captures.mkdirs() && !captures.isDirectory()) {
                 throw new IOException("Could not create private picker-renders directory");

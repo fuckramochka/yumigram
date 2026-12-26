@@ -46,7 +46,7 @@ CONTRACT = json.loads(r"""
     "TMessagesProj/src/main/java/org/telegram/messenger/yumigram/player/YumiPlayerController.java": "2e5bc12f51611c846d51800ac8e506611ad3b4b0188a36282dac83c4ace56c52",
     "TMessagesProj/src/main/java/org/telegram/messenger/yumigram/player/YumiSleepTimerReceiver.java": "19574f38bde623f98e3885bbc800e6a7907af5ed9f125294e926c480d195dfc7",
     "TMessagesProj/src/main/java/org/telegram/messenger/yumigram/player/YumiSpotifyPlayer.java": "3123fc53b13999189f05a03affbd06483831cf8613bcdb29b9c7675fff0bb530",
-    "TMessagesProj/src/main/java/org/telegram/messenger/yumigram/settings/YumiSettingsRegistry.java": "2e0707e8dbb02a2f01b5b9deb2cda2f0c4ad14587c7621a0aed5eecc3a3fde91",
+    "TMessagesProj/src/main/java/org/telegram/messenger/yumigram/settings/YumiSettingsRegistry.java": "b39fa973218a7a42a4e0226192626cd0eeac1ac442037555d1895b13e9933834",
     "TMessagesProj/src/main/java/org/telegram/messenger/yumigram/style/InterfaceStyle.java": "d7e4784d5266418d96d2420a455f665a311bece8ec95ca119b0e38a083e3db09",
     "TMessagesProj/src/main/java/org/telegram/messenger/yumigram/style/InterfaceStyleSelection.java": "a51898867958dc18994da4d201e13602f4b2ce01f3a618b889b186ce629b72c8",
     "TMessagesProj/src/main/java/org/telegram/messenger/yumigram/style/UiStyleManager.java": "99bda2d23e588649e2cf2c909c3ebe98ba291d34a8007319bc3828e8460ed628",

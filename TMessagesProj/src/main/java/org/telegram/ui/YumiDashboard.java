@@ -563,6 +563,36 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         addQuietDivider();
     }
 
+    private static void alignDashboardText(TextView label, boolean rtl, boolean trailing) {
+        // Use physical alignment, not START/END; Telegram's manifest does not
+        // let the framework infer layout direction from the selected app locale.
+        label.setGravity((rtl != trailing ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        label.setTextDirection(rtl ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+    }
+
+    private static void layoutNowPlayingHeader(LinearLayout nowPlayingRow, ImageView nowPlayingIcon,
+            LinearLayout nowPlayingCopy, TextView nowPlayingTitle, TextView nowPlayingArtist,
+            ImageView nowPlayingToggle, boolean rtl) {
+        nowPlayingRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        nowPlayingCopy.setPadding(dp(rtl ? 8 : 10), 0, dp(rtl ? 10 : 8), 0);
+        alignDashboardText(nowPlayingTitle, rtl, false);
+        alignDashboardText(nowPlayingArtist, rtl, false);
+        if (rtl) nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48));
+        else nowPlayingRow.addView(nowPlayingIcon, dp(42), dp(42));
+        nowPlayingRow.addView(nowPlayingCopy, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        if (rtl) nowPlayingRow.addView(nowPlayingIcon, dp(42), dp(42));
+        else nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48));
+    }
+
+    private static void layoutPinnedRow(LinearLayout item, TextView title, TextView stateView, boolean rtl) {
+        item.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        alignDashboardText(title, rtl, false);
+        alignDashboardText(stateView, rtl, true);
+        if (rtl) item.addView(stateView);
+        item.addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        if (!rtl) item.addView(stateView);
+    }
+
     private static void addQuietHorizontal(LinearLayout target, View icon, View copy, View trailing) {
         // Framework RTL is disabled in the manifest. Mirror position explicitly
         // from the app's language so clipped decor and reading order agree.
@@ -708,7 +738,6 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         LinearLayout nowPlayingRow = new LinearLayout(getContext());
         nowPlayingRow.setOrientation(HORIZONTAL);
         nowPlayingRow.setGravity(Gravity.CENTER_VERTICAL);
-        nowPlayingRow.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         nowPlayingCover = null;
         nowPlayingIcon = new ImageView(getContext());
         nowPlayingIcon.setImageResource(R.drawable.yumi_music_note);
@@ -721,10 +750,8 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         nowPlayingIconInset = dp(8);
         nowPlayingIcon.setPadding(nowPlayingIconInset, nowPlayingIconInset, nowPlayingIconInset, nowPlayingIconInset);
         nowPlayingIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        nowPlayingRow.addView(nowPlayingIcon, dp(42), dp(42));
         LinearLayout nowPlayingCopy = new LinearLayout(getContext());
         nowPlayingCopy.setOrientation(VERTICAL);
-        nowPlayingCopy.setPadding(dp(10), 0, dp(8), 0);
         // Show the actual metadata instead of a redundant "Now playing"
         // eyebrow. Keep two physical text lines regardless of metadata length.
         // Full title and artist remain in the panel's accessible description.
@@ -739,7 +766,6 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
 
         nowPlayingCopy.addView(nowPlayingTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         nowPlayingCopy.addView(nowPlayingArtist, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        nowPlayingRow.addView(nowPlayingCopy, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
         nowPlayingToggle = new ImageView(getContext());
         nowPlayingGlyph = new PlayPauseDrawable(22);
         bindPalette(() -> nowPlayingGlyph.setColorFilter(new android.graphics.PorterDuffColorFilter(accent,
@@ -749,7 +775,8 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         bindPalette(() -> nowPlayingToggle.setBackground(Theme.createRoundRectDrawable(dp(18), Theme.multAlpha(accent, .12f))));
         paintTarget(nowPlayingToggle, this::nowPlayingToggleSurface, () -> tokens.accent, 18);
         bindNowPlayingAction(nowPlayingToggle, actionGeneration, true);
-        nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48));
+        layoutNowPlayingHeader(nowPlayingRow, nowPlayingIcon, nowPlayingCopy,
+                nowPlayingTitle, nowPlayingArtist, nowPlayingToggle, LocaleController.isRTL);
         nowPlayingPanel.addView(nowPlayingRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         nowPlayingProgress = new SeekBar(getContext());
         nowPlayingProgress.setMax(1000);
@@ -943,6 +970,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             TextView pinned = text(getString(R.string.YumiPinnedSettings), 14, true);
             androidx.core.view.ViewCompat.setAccessibilityHeading(pinned, true);
             pinned.setPadding(dp(6), dp(16), dp(6), dp(8));
+            alignDashboardText(pinned, LocaleController.isRTL, false);
             addInset(pinned);
             for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
                 if (!favorites.contains(entry.key)) continue;
@@ -955,9 +983,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                 String state = getString(Boolean.TRUE.equals(enabled) ? R.string.YumiOn : R.string.YumiOff);
                 TextView stateView = text(state, 13, false);
                 stateView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                item.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-                item.addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-                item.addView(stateView);
+                layoutPinnedRow(item, title, stateView, LocaleController.isRTL);
                 item.setFocusable(true);
                 item.setClickable(true);
                 item.setContentDescription(getString(entry.title) + ", " + state);

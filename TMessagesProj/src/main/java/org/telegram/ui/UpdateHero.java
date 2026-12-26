@@ -155,11 +155,11 @@ final class UpdateHero extends LinearLayout implements Theme.Colorable {
      * only, never bound to a TextView as data or exposed to accessibility.
      * Unexpected longer real labels still expand naturally rather than clip.
      */
-    private static final class TransferDetail extends TextView {
+    static final class TransferDetail extends TextView {
         private int reserveWidth = -1, reserveHeight;
         private float reserveTextSize = -1;
         private java.util.Locale reserveLocale;
-        private String reserveLanguage;
+        private String reserveLanguage, reserveLookup;
         private boolean reserveRtl;
         private android.graphics.Typeface reserveTypeface;
 
@@ -172,15 +172,18 @@ final class UpdateHero extends LinearLayout implements Theme.Colorable {
             java.util.Locale locale = java.util.Locale.getDefault();
             // The app language can change independently of the system locale.
             String language = YumiLocale.getString(R.string.YumiUpdatePreparingDownload);
+            String lookup = YumiLocale.getString(R.string.YumiActionsLookup);
             boolean rtl = YumiorStyle.isRtl(this);
             android.graphics.Typeface typeface = getTypeface();
             if (width != reserveWidth || size != reserveTextSize || !locale.equals(reserveLocale)
-                    || !TextUtils.equals(language, reserveLanguage) || rtl != reserveRtl
+                    || !TextUtils.equals(language, reserveLanguage) || !TextUtils.equals(lookup, reserveLookup)
+                    || rtl != reserveRtl
                     || !java.util.Objects.equals(typeface, reserveTypeface)) {
                 reserveWidth = width;
                 reserveTextSize = size;
                 reserveLocale = locale;
                 reserveLanguage = language;
+                reserveLookup = lookup;
                 reserveRtl = rtl;
                 reserveTypeface = typeface;
                 reserveHeight = 0;
@@ -216,6 +219,7 @@ final class UpdateHero extends LinearLayout implements Theme.Colorable {
         String second = YumiLocale.getString(R.string.YumiUpdateSeconds);
         java.util.ArrayList<String> examples = new java.util.ArrayList<>();
         examples.add(YumiLocale.getString(R.string.YumiUpdatePreparingDownload));
+        examples.add(YumiLocale.getString(R.string.YumiActionsLookup));
         // Each unit can wrap differently. The longest ETA contains all
         // duration units, and both formatter extrema cover plural variants.
         for (String amount : bytes) {

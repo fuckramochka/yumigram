@@ -11,7 +11,7 @@ def block(src,needle):
   level+=(src[j]=='{')-(src[j]=='}')
   if not level:return src[a:j+1]
  raise AssertionError(needle)
-methods='\n'.join(block(s,n) for n in ['public static List<Entry> search(','private static int searchScore(','public static boolean matches(','private static boolean isSearchStopWord(','private static boolean isGenericSettingsWord(','private static boolean editDistanceAtMostOne(','private static String transliterate(','private static boolean matchesKeyboardQuery(','private static String swapKeyboardLayout(','private static String swapCyrillicToEnglishLayout('])
+methods='\n'.join(block(s,n) for n in ['public static List<Entry> search(','private static int searchScore(','public static boolean matches(','private static boolean isSearchStopWord(','private static boolean isGenericSettingsWord(','private static boolean editDistanceAtMostOne(','private static String transliterate(','private static boolean nonEmptyTransliteration(','private static boolean matchesKeyboardQuery(','private static String swapKeyboardLayout(','private static String swapCyrillicToEnglishLayout('])
 constants='\n'.join(re.findall(r'private static final String (?:ENGLISH|RUSSIAN|UKRAINIAN)_KEYBOARD = ".*?";',s))
 entries=re.findall(r'add\(entries, R\.string\.(\w+), "([^"]+)", "([^"]+)", "([^"]+)", YumiConfig::',s)
 assert len(entries)==20,len(entries)

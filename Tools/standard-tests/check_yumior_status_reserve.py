@@ -11,7 +11,7 @@ def extract(s,n):
     while depth:
         depth+=(s[end]=='{')-(s[end]=='}');end+=1
     return s[start:end]
-reserve=extract(source,'private static final class TransferDetail')
+reserve=extract(source,'static final class TransferDetail')
 samples=extract(source,'private static String[] transferLayoutSamples(')
 assert 'setText(' not in reserve, 'measure-only samples never become visible/accessibility copy'
 assert 'setContentDescription(' not in reserve
@@ -19,7 +19,8 @@ assert 'StaticLayout.Builder.obtain(candidate' in reserve
 assert 'Math.max(getMeasuredHeight(), reserveHeight)' in reserve
 assert '.setTextDirection(rtl' in reserve
 assert 'reserveWidth' in reserve and 'reserveTextSize' in reserve
-assert 'reserveTypeface' in reserve and 'reserveRtl' in reserve and 'reserveLanguage' in reserve
+assert 'reserveTypeface' in reserve and 'reserveRtl' in reserve and 'reserveLanguage' in reserve and 'reserveLookup' in reserve
+assert 'examples.add(YumiLocale.getString(R.string.YumiActionsLookup));' in samples
 assert 'invalidateReserve' not in source, 'adapter rebinding must not invalidate reserve every update'
 assert 'headerRow.addView(icon, dp(32), dp(32))' in source
 assert 'statusCard.addView(detail, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)' in source
@@ -32,6 +33,19 @@ assert 'state == State.ERROR && info != null' in source
 track=(ROOT/'TMessagesProj/src/main/java/org/telegram/ui/Components/yumior/YumiorProgressTrack.java').read_text()
 assert 'if (percent < 0 || getWidth() <= 0 || getHeight() <= 0) return' in track
 assert 'new YumiorProgressTrack(context)' in source
+update=(ROOT/'TMessagesProj/src/main/java/org/telegram/ui/YumiUpdateActivity.java').read_text()
+create=extract(update,'public View createView(')
+assert 'devProgressText = new UpdateHero.TransferDetail(context);' in create
+assert 'devProgressText.setMinLines(2);' in create and 'devProgressText.setFontFeatureSettings("tnum");' in create
+assert 'devProgressView.addView(devProgressText, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)' in create
+render=extract(update,'private void renderDeveloperProgress(')
+assert '? R.string.YumiActionsLookup : R.string.YumiUpdatePreparingDownload' in render
+assert 'run.branch' not in render and 'run.sha' not in render
+fill=extract(update,'private void fillActions(')
+assert 'devTitle = YumiLocale.getString(R.string.YumiUpdateInstallNow);' in fill
+assert fill.count('R.string.YumiActionsBuildMetadata')==1
+assert 'devRun.branch, devRun.sha, devRun.createdAt,' in fill and 'AndroidUtilities.formatFileSize(devRun.size)' in fill
+assert fill.count('devRun.sha')==1 and 'devRun.sha.substring(' not in fill
 fixture=r'''
 class StatusReserve {
  static int checks;
@@ -83,10 +97,10 @@ class StatusReserve {
  }
  static class TextUtils {static boolean equals(CharSequence a,CharSequence b){return java.util.Objects.equals(a,b);}}
  static class YumiorStyle {static boolean rtl;static boolean isRtl(TextView x){return rtl;}}
- static class R {static class string {static int YumiUpdatePreparingDownload=1,YumiUpdateSeconds=2;}}
+ static class R {static class string {static int YumiUpdatePreparingDownload=1,YumiUpdateSeconds=2,YumiActionsLookup=3;}}
  static class YumiLocale {
-  static String language="Preparing download";
-  static String getString(int id){return id==1?language:"s";}
+  static String language="Preparing download", lookup="Checking successful builds…";
+  static String getString(int id){return id==1?language:id==3?lookup:"s";}
  }
  static class AndroidUtilities {
   static String formatFileSize(long b){return b<1024?b+" B":b<1048576?"1024.0 KB":b<1048576000?"1000.0 MB":"2.05 GB";}
@@ -114,6 +128,7 @@ class StatusReserve {
     cached=StaticLayout.builds;t.paint.size=size+1;t.onMeasure(width-5,0);check(StaticLayout.builds>cached,"new font size recalculates");
     cached=StaticLayout.builds;YumiorStyle.rtl=!YumiorStyle.rtl;t.onMeasure(width-5,0);check(StaticLayout.builds>cached,"RTL remeasures");
     cached=StaticLayout.builds;YumiLocale.language+="!";t.onMeasure(width-5,0);check(StaticLayout.builds>cached,"language remeasures");
+    cached=StaticLayout.builds;YumiLocale.lookup+="!";t.onMeasure(width-5,0);check(StaticLayout.builds>cached,"developer lookup label locale remeasures");
     cached=StaticLayout.builds;t.typeface=new android.graphics.Typeface(2);t.onMeasure(width-5,0);check(StaticLayout.builds>cached,"new typeface recalculates");
     t.onMeasure(width-5,100);check(t.h<=100,"parent bound obeyed");
    }

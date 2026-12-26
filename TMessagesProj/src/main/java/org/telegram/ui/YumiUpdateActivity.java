@@ -151,7 +151,9 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         devProgressBar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         devProgressBar.setVisibility(View.INVISIBLE);
         devProgressView.addView(devProgressBar, LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(4));
-        devProgressText = new TextView(context);
+        devProgressText = new UpdateHero.TransferDetail(context);
+        devProgressText.setMinLines(2);
+        devProgressText.setFontFeatureSettings("tnum");
         styleDeveloperProgress();
         devProgressText.setPadding(0, AndroidUtilities.dp(6), 0, 0);
         devProgressView.addView(devProgressText, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -702,8 +704,9 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         } else if (devRun == null || devApk == null || !devApk.isAvailable()) {
             devTitle = YumiLocale.getString(R.string.YumiActionsInstall);
         } else {
-            devTitle = YumiLocale.getString(R.string.YumiUpdateInstallNow)
-                    + " (" + devRun.sha.substring(0, Math.min(7, devRun.sha.length())) + ")";
+            // The complete branch/commit appears once in the metadata just
+            // below; keep the button devoted to its real action.
+            devTitle = YumiLocale.getString(R.string.YumiUpdateInstallNow);
         }
         items.add(UItem.asButton(ID_DEV_INSTALL, R.drawable.msg_download, devTitle).accent().setEnabled(!verifyingInstall && devOperation == null));
         if (devRun != null) items.add(UItem.asShadow(YumiLocale.formatString("YumiActionsBuildMetadata",
@@ -1022,9 +1025,8 @@ public class YumiUpdateActivity extends YumiSettingsPage {
         devProgressBar.setVisibility(measuredPercent >= 0 ? View.VISIBLE : View.INVISIBLE);
         devProgressBar.setPercent(measuredPercent);
         if (!operation.hasProgress) {
-            YumiDevUpdateManager.RunInfo run = operation.run;
-            devProgressText.setText(run == null ? YumiLocale.getString(R.string.YumiActionsLookup)
-                    : run.branch + " · " + run.sha.substring(0, Math.min(7, run.sha.length())));
+            devProgressText.setText(YumiLocale.getString(operation.run == null
+                    ? R.string.YumiActionsLookup : R.string.YumiUpdatePreparingDownload));
             return;
         }
         String speed = operation.speed > 0

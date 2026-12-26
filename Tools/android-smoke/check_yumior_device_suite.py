@@ -10,10 +10,11 @@ classes = (
     'YumiorNativeControlsTest', 'YumiorNativeFormsTest', 'YumiorNativeGroupedRowsTest',
     'YumiorHeaderRenderingTest', 'YumiorStatusRenderingTest', 'YumiorAppearanceContrastTest', 'YumiorDisabledRowsTest', 'YumiorFormActionStatesTest',
     'YumiorNativeWheelControlsTest', 'YumiorPreviewDirectionTest', 'YumiorProgressRasterTest', 'YumiorNativeSwitchLifecycleTest',
+    'YumiorDashboardRtlRowsTest', 'YumiorNativeGraySectionTest',
 )
 expected = ','.join('org.telegram.ui.' + c for c in classes)
 assert 'native_views=' + expected in source
-assert "grep -Eq '^OK \\(16 tests\\)[[:space:]]*$'" in source
+assert "grep -Eq '^OK \\(18 tests\\)[[:space:]]*$'" in source
 assert "grep -Eq '^OK \\(7 tests\\)[[:space:]]*$'" in source
 assert 'native_views=org.telegram.ui.YumiStylePickerRenderingTest,' in source
 assert 'if [[ $yumior == true && $target != me.yumigram.app.web.pickerqa ]]' in source
@@ -26,7 +27,7 @@ for c in classes:
     text = (tests / (c + '.java')).read_text()
     assert 'me.yumigram.app.web.pickerqa' in text
     count += len(re.findall(r'@Test\b', text))
-assert count == 16, count
+assert count == 18, count
 subprocess.run(['bash', '-n', str(runner)], check=True)
 opts = ['bash', str(runner), '--new-offline-avd', 'system-images;android-30;google_apis;x86_64', '--yumior']
 with tempfile.TemporaryDirectory() as tmp:
@@ -34,4 +35,4 @@ with tempfile.TemporaryDirectory() as tmp:
                             text=True, capture_output=True)
     assert result.returncode == 2 and 'does not export legacy picker renders' in result.stderr
     assert not Path(tmp, 'not-created').exists()
-print('PASS: 12 native Yumior classes / 16 cases, explicit isolated target, default legacy suite and capture guard preserved; no Android run')
+print('PASS: 14 native Yumior classes / 18 cases, explicit isolated target, default legacy suite and capture guard preserved; no Android run')

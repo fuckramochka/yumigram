@@ -339,26 +339,17 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
 
     private void showCustomSleepTimer(PlayerDialogOwner modal) {
         if (!modal.current()) return;
-        android.widget.LinearLayout form = new android.widget.LinearLayout(getParentActivity());
-        form.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int edge = org.telegram.messenger.AndroidUtilities.dp(org.telegram.ui.Components.yumior.YumiorTokens.EDGE_DP);
-        form.setPadding(edge, 0, edge, 0);
         android.widget.EditText input = new android.widget.EditText(getParentActivity());
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setSingleLine(true);
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});
         input.setHint(YumiLocale.getString(R.string.YumiSleepTimerCustomHint));
         input.setContentDescription(YumiLocale.getString(R.string.YumiSleepTimerCustomHint));
-        input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
-                org.telegram.ui.Components.yumior.YumiorTokens.LABEL_SP);
-        input.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(
-                org.telegram.ui.ActionBar.Theme.key_dialogTextBlack, tideDialogProvider()));
-        input.setHintTextColor(org.telegram.ui.ActionBar.Theme.getColor(
-                org.telegram.ui.ActionBar.Theme.key_dialogTextGray, tideDialogProvider()));
-        input.setMinimumHeight(org.telegram.messenger.AndroidUtilities.dp(
-                org.telegram.ui.Components.yumior.YumiorTokens.MIN_TARGET_DP));
-        form.addView(input, new android.widget.LinearLayout.LayoutParams(-1, -2));
-        AlertDialog timerDialog = new AlertDialog.Builder(getParentActivity(), tideDialogProvider())
+        // Reuse the same outlined, contrast-safe native form as other Yumior
+        // numeric fields. The technical value stays LTR within an RTL dialog.
+        final org.telegram.ui.ActionBar.Theme.ResourcesProvider provider = tideDialogProvider();
+        View form = org.telegram.ui.Components.yumior.YumiorFormControls.dialogInput(input, provider, false, true);
+        AlertDialog timerDialog = new AlertDialog.Builder(getParentActivity(), provider)
                 .setTitle(YumiLocale.getString(R.string.YumiSleepTimerCustom))
                 .setView(form)
                 .setNegativeButton(YumiLocale.getString(R.string.Cancel), (dialog, which) -> dialog.dismiss())

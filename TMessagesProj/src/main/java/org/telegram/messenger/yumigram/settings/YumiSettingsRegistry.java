@@ -1032,6 +1032,7 @@ public final class YumiSettingsRegistry {
         if (normalizedQuery.isEmpty()) return true;
         if (!normalizedQuery.contains(" ") && isSearchStopWord(normalizedQuery)) return isGenericSettingsWord(normalizedQuery);
         String normalizedTerms = terms == null ? "" : terms.toLowerCase(Locale.ROOT);
+        String normalizedTransliteration = transliterate(normalizedQuery);
         String russianKeyboardQuery = swapKeyboardLayout(normalizedQuery, RUSSIAN_KEYBOARD);
         String ukrainianKeyboardQuery = swapKeyboardLayout(normalizedQuery, UKRAINIAN_KEYBOARD);
         String englishFromRussianQuery = swapCyrillicToEnglishLayout(normalizedQuery, RUSSIAN_KEYBOARD);
@@ -1050,13 +1051,14 @@ public final class YumiSettingsRegistry {
                 // Keep one-character searches exact to avoid matching nearly
                 // every setting, but accept a two-character transliterated
                 // prefix (for example, "mu" for "музыка" / "music").
-                if (normalizedQuery.length() == 2
-                        && transliterate(word).startsWith(transliterate(normalizedQuery))) return true;
+                if (normalizedQuery.length() == 2 && !normalizedTransliteration.isEmpty()
+                        && transliterate(word).startsWith(normalizedTransliteration)) return true;
             }
             return false;
         }
         if (normalizedTerms.contains(normalizedQuery)
-                || transliterate(normalizedTerms).contains(transliterate(normalizedQuery))) return true;
+                || nonEmptyTransliteration(normalizedQuery, normalizedTransliteration)
+                && transliterate(normalizedTerms).contains(normalizedTransliteration)) return true;
         String[] words = normalizedTerms.split("[^\\p{L}\\p{N}]+");
         String[] queryWords = normalizedQuery.split("[^\\p{L}\\p{N}]+");
         boolean foundMeaningfulWord = false;
@@ -1069,7 +1071,7 @@ public final class YumiSettingsRegistry {
                 String transliteratedWord = transliterate(word);
                 if (word.contains(queryWord) || Math.min(word.length(), queryWord.length()) >= 4
                         && (word.startsWith(queryWord) || queryWord.startsWith(word))
-                        || transliteratedWord.contains(transliteratedQuery)
+                        || !transliteratedQuery.isEmpty() && transliteratedWord.contains(transliteratedQuery)
                         || Math.min(transliteratedWord.length(), transliteratedQuery.length()) >= 4
                         && (transliteratedWord.startsWith(transliteratedQuery) || transliteratedQuery.startsWith(transliteratedWord))
                         || queryWord.length() >= 4 && word.length() >= 4 && editDistanceAtMostOne(queryWord, word)
@@ -1168,10 +1170,26 @@ public final class YumiSettingsRegistry {
         return result.toString();
     }
 
+    private static boolean nonEmptyTransliteration(String original, String transliterated) {
+        if (transliterated.trim().isEmpty()) return false;
+        // A meaningful query token must not disappear and turn a multi-word
+        // search into an unrelated substring match. Keep normal soft signs
+        // inside words (e.g. профіль) and literal matches unchanged.
+        for (String word : original.split("[^\\p{L}\\p{N}]+")) {
+            if (!word.isEmpty() && transliterate(word).isEmpty()) return false;
+        }
+        return true;
+    }
+
     private static boolean matchesKeyboardQuery(String original, String converted, String terms, String title) {
-        return !converted.equals(original) && (title.equals(converted) || title.startsWith(converted)
-                || terms.contains(converted)
-                || transliterate(terms).contains(transliterate(converted)));
+        if (converted.equals(original)) return false;
+        // A layout conversion can turn Latin m or ] into only soft/hard
+        // signs. The transliterator removes them; contains("") would match
+        // every unrelated settings row before the short-query exact checks.
+        String transliterated = transliterate(converted);
+        return !transliterated.trim().isEmpty() && (title.equals(converted) || title.startsWith(converted)
+                || terms.contains(converted) || nonEmptyTransliteration(converted, transliterated)
+                && transliterate(terms).contains(transliterated));
     }
 
     /** Converts an accidentally typed English query to a Cyrillic keyboard layout. */

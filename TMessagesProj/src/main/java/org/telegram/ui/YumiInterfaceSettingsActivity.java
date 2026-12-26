@@ -866,7 +866,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         });
     }
 
-    private record StudioContent(LinearLayout root, TextView cancel, TextView select, boolean previewingActive) {}
+    private record StudioContent(View root, TextView cancel, TextView select, boolean previewingActive) {}
 
     private StudioContent createStudioContent(Context context, InterfaceStyle style) {
         final org.telegram.messenger.yumigram.style.ThemeRoles colors =
@@ -898,9 +898,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         LinearLayout pageHost = new LinearLayout(context);
         pageHost.setOrientation(LinearLayout.VERTICAL);
         pageScroll.addView(pageHost, new ScrollView.LayoutParams(-1, -1));
-        // BottomSheet supplies the current viewport; reserve space for the title, tabs and
-        // wrapping action buttons before giving the remaining height to the scrolling sample.
-        root.addView(pageScroll, LayoutHelper.createLinear(-1, 0, 1f));
+        // The Studio's adaptive native viewport below measures the fixed
+        // chrome before assigning this sample its actual scrolling height.
+        root.addView(pageScroll, LayoutHelper.createLinear(-1, LayoutHelper.WRAP_CONTENT));
 
         String[] labels = {
                 YumiLocale.getString(R.string.MainTabsChats),
@@ -994,7 +994,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 org.telegram.messenger.AndroidUtilities.dp(8));
         actions.addView(select, selectParams);
         root.addView(actions, LayoutHelper.createLinear(-1, -2));
-        return new StudioContent(root, cancel, select, previewingActive);
+        View viewport = new YumiorStudioLayout(context, root, pageScroll, AndroidUtilities.dp(48));
+        return new StudioContent(viewport, cancel, select, previewingActive);
     }
 
     private void updateStudioTabs(TextView[] tabs, int selected, InterfaceStyle style,

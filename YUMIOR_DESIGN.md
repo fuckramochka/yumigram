@@ -167,3 +167,22 @@ the initiating page's selection or mutation.
 - Developer transfer progress is owned by the actual operation, not its card.
   Recreating a view preserves real measured state; a result from a retired
   view requires an explicit subsequent install action, not automatic launch.
+
+### Measured sections, short panes, and localized actions
+
+- Section titles use actual native measured height even without a reset action.
+  Empty right labels must not create phantom buttons. Apply physical locale
+  alignment on every bind. A reset child retains identity only for equivalent
+  rendered scope/action; retirement clears its pending input and callback.
+- Now-playing and pinned-row physical ordering follows app RTL, even when
+  framework RTL is disabled. The media seek direction remains native.
+- Studio's sample retains its real minimum in short, large-text panes. If
+  fixed chrome cannot leave that space, scroll the full column with only one
+  active vertical scroll range; always keep the actual native actions reachable.
+- The custom sleep interval uses the shared numeric form. Unavailable EQ
+  controls use their neutral disabled tint, not a misleading active accent.
+- Developer update view presents full build identity once and shares the
+  measured transfer detail component; real preparing/download status labels
+  never invent a percentage, build or time.
+- Empty transliteration is not a wildcard. Meaningful localized and
+  wrong-keyboard-layout queries keep the established matching routes.

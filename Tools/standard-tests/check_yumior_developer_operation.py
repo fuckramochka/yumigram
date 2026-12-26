@@ -40,7 +40,7 @@ class Base {View fragmentView=new View();Activity activity=new Activity();boolea
  boolean isFinishing(){return finishing;}boolean isPaused(){return paused;}Activity getParentActivity(){return activity;}Dialog getVisibleDialog(){return dialog;}
  public void onPause(){paused=true;}public void onFragmentDestroy(){isFinished=true;}}
 class TextUtils {static boolean isEmpty(String s){return s==null||s.isEmpty();}}
-class R {static class raw {static final int error=1;}static class string {static final int YumiActionsToken=1,YumiActionsLookup=2,YumiUpdateSeconds=3;}}
+class R {static class raw {static final int error=1;}static class string {static final int YumiActionsToken=1,YumiActionsLookup=2,YumiUpdateSeconds=3,YumiUpdatePreparingDownload=4;}}
 class YumiLocale {static String getString(int id){return "label-"+id;}}
 class AndroidUtilities {static String formatFileSize(long v){return "bytes:"+v;}}
 class BulletinFactory {static int shows;static BulletinFactory of(Object host){return new BulletinFactory();}BulletinFactory createSimpleBulletin(int raw,String text){return this;}void show(){shows++;}}
@@ -79,6 +79,7 @@ public class YumiUpdateActivity extends Base {
   check(first!=null);check(YumiDevUpdateManager.lookups==1);check(a.devProgressView.visibility==View.VISIBLE);check(a.devProgressBar.visibility==View.INVISIBLE);check(a.devProgressText.text.equals("label-2"));
   a.beginDeveloperInstallRequest();check(YumiDevUpdateManager.lookups==1);
   var lookup=YumiDevUpdateManager.lookup;var r=run("branch A");lookup.onSuccess(r);check(YumiDevUpdateManager.downloads==1);check(a.devRun==r);
+  check(a.devProgressText.text.equals("label-4"));check(!a.devProgressText.text.contains(r.branch));
   lookup.onSuccess(r);check(YumiDevUpdateManager.downloads==1);var cb=YumiDevUpdateManager.download;
   android.os.SystemClock.now=10;cb.onProgress(99,50,-1);check(a.devProgressBar.value==-1);check(a.devProgressBar.visibility==View.INVISIBLE);check(a.devProgressText.text.startsWith("50/-1:-1"));
   android.os.SystemClock.now=1010;cb.onProgress(0,200,1000);check(a.devProgressBar.value==20);check(a.devProgressBar.visibility==View.VISIBLE);

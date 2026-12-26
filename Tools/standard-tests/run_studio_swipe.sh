@@ -39,3 +39,5 @@ print("PASS actual appearance carousel + Studio app-RTL integration (source cont
 PYTEST
 
 python3 "$root/Tools/standard-tests/check_yumior_preview_card_measure.py" "$root"
+
+python3 "$root/Tools/standard-tests/check_yumior_studio_viewport.py" "$root"
