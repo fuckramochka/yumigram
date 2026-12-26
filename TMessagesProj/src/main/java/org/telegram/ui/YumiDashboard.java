@@ -251,8 +251,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                 && a.releaseInk == b.releaseInk && a.releaseAccent == b.releaseAccent
                 && a.divider == b.divider && a.controlOutline == b.controlOutline
                 && a.quickSurface == b.quickSurface && a.quickInk == b.quickInk
-                && a.heroAccent == b.heroAccent && a.quickAccent == b.quickAccent
-                && a.seam == b.seam;
+                && a.heroAccent == b.heroAccent && a.quickAccent == b.quickAccent;
     }
 
     @Override public void updateColors() {

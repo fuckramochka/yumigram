@@ -32,6 +32,7 @@ for path in source.rglob("*"):
 # The retired seams are absent, not replaced by an arbitrary Canvas decoration.
 hub = (source / "main/java/org/telegram/ui/YumiDashboard.java").read_text()
 decor = (pkg / "YumiorPageDecoration.java").read_text()
+assert not re.search(r'\.\s*seam\b', hub), 'stale removed palette token in dashboard'
 assert 'YumiorDashboardLayout.inlineHeader(' in hub
 assert 'YumiorDashboardLayout.releaseProgressWidth(' in hub
 assert 'StyleSpec.of(style)' in hub and 'owner.openStylePreview(style)' in hub
