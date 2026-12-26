@@ -468,6 +468,8 @@ T13_REVIEWED_METHOD_HASHES = {
 }
 # T15 independently reviewed picker ownership and shared measured track.
 T15_REVIEWED_METHOD_HASHES = {('YumiUpdateActivity.java', 'downloadDeveloperArtifact'): ['7084bf4987b6de534548184064f6d9310324324c2167697925ce9537aa5639fd'], ('YumiSettingsActivity.java', 'backupAccountIsCurrent'): ['dc1864295e5bac182cadf60e751d062788b57a2fed120157854b62cb76c551f0'], ('YumiSettingsActivity.java', 'onActivityResultFragment'): ['78a99f30ba2126ea5a451238a3d504ef37924c0984202e2d11281c533d39c14d'], ('YumiSettingsActivity.java', 'showBackupPreview'): ['c11635c702e9d0b0098674122a5461e82ccae693fc1df0b78b0a2107762b1e64'], ('YumiSettingsActivity.java', 'beginBackupExport'): ['8d241b52aecebbc285fdeb50d866f93fa562d0fb35775e4f9c98135727c2d84f'], ('YumiSettingsActivity.java', 'beginBackupImport'): ['16dc856b3dd3a6d58f74a3204113fa355743b1568f0013cce881220cefbcd19a']}
+# T16 reviewed exact shortcut dialog ownership and current favorite queue snapshot.
+T16_REVIEWED_METHOD_HASHES = {('YumiDashboard.java', 'editSlot'): ['c99cfdf83283eb82e9d46677c878e8b612fccddc07d45056037686ada2258efa'], ('YumiDashboard.java', 'choose'): ['f083558b7c9657ea3385ed397879c6818e6de912e87dd49addb7120e303e562b'], ('YumiMusicFavoritesActivity.java', 'reload'): ['ca13e785b5a0248407c2d50a18b9d1015f11467172c43cb94708cd1edc35931f']}
 for rel,expected in CONTRACT["methods"].items():
     src=(ROOT/rel).read_text()
     for name,hashes in expected.items():
@@ -480,6 +482,7 @@ for rel,expected in CONTRACT["methods"].items():
         expected_hashes = T11_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         expected_hashes = T13_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         expected_hashes = T15_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
+        expected_hashes = T16_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         check(actual==expected_hashes,"Protected action/lifecycle method: "+key[0]+"."+name)
 for rel,expected in CONTRACT["ids"].items():
     src=(ROOT/rel).read_text()

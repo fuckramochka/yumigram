@@ -329,23 +329,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
                 choice.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(10));
                 choice.setFocusable(true);
                 choice.setBackground(YumiorStyle.choiceBackground(tokens.rowSurface, tokens.ink, tokens.controlOutline, false));
-                android.content.res.ColorStateList radioTint = new android.content.res.ColorStateList(
-                        new int[][] { new int[] {android.R.attr.state_checked}, new int[] {} },
-                        new int[] {
-                                org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogRadioBackgroundChecked, provider),
-                                org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogRadioBackground, provider)
-                        });
-                choice.setButtonTintList(radioTint);
-                if (rtl && choice.getButtonDrawable() != null) {
-                    // Move the actual stateful radio mark to the physical right.
-                    // Android manifest disables framework RTL; the native checked
-                    // state/accessibility remains with the RadioButton itself.
-                    android.graphics.drawable.Drawable indicator = choice.getButtonDrawable().mutate();
-                    choice.setButtonDrawable((android.graphics.drawable.Drawable) null);
-                    indicator.setTintList(radioTint);
-                    choice.setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null);
-                    choice.setCompoundDrawablePadding(AndroidUtilities.dp(8));
-                }
+                YumiorFormControls.radioIndicator(choice, tokens.accent, tokens.controlOutline, rtl);
             }
             motionChoices.addView(choice, new RadioGroup.LayoutParams(-1, -2));
         }

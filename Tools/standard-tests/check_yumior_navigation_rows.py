@@ -321,7 +321,7 @@ public class ActionRoute {
  }
  static final int VIEW_TYPE_TEXT=1,VIEW_TYPE_CHECK=2,VIEW_TYPE_RADIO=3;
  static class TextUtils {static boolean equals(CharSequence a,CharSequence b){return Objects.equals(a,b);}}
- static class UItem {boolean enabled=true,grouped=true,transparent,checked; int id=5,viewType=1; Object settingItem,object,object2; String text="Action A",textValue="Value";}
+ static class UItem {boolean enabled=true,grouped=true,transparent,checked,locked,accent,red; int id=5,viewType=1,iconResId; Object settingItem,object,object2; String text="Action A",textValue="Value";}
  static class UniversalAdapter {
   boolean yumiTideGroupedRowsEnabled=true; Object yumiTideControls=new Object(); UItem item=new UItem();
   int[] yumiTideNativeActionIds;

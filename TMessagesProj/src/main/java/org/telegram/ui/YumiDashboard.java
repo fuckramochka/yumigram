@@ -51,6 +51,23 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             R.drawable.yumior_tide_interface, R.drawable.yumior_tide_music,
             R.drawable.yumior_tide_badge, R.drawable.yumior_tide_plugins};
     private final int[] slots = new int[3];
+    private long renderedActions;
+    private android.app.Dialog slotDialog;
+
+    private static final class ShortcutDrag {
+        final YumiDashboard dashboard;
+        final long generation;
+        final int source;
+        final int[] snapshot;
+
+        ShortcutDrag(YumiDashboard dashboard, long generation, int source, int[] snapshot) {
+            this.dashboard = dashboard;
+            this.generation = generation;
+            this.source = source;
+            this.snapshot = snapshot;
+        }
+    }
+
     private int accent;
     private YumiorTokens tokens;
     private final java.util.ArrayList<Runnable> paletteBindings = new java.util.ArrayList<>();
@@ -165,6 +182,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             }
             @Override public void onViewDetachedFromWindow(View view) {
                 stopReleaseStatusPolling();
+                retireSlotDialog();
             }
         });
     }
@@ -550,6 +568,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
     }
 
     void refresh() {
+        final long actionGeneration = ++renderedActions;
         renderedWidthDp = dashboardWidthDp();
         loadSlots();
         resolveTokens();
@@ -786,7 +805,9 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         edit.setContentDescription(getString(R.string.Edit) + " · " + getString(R.string.YumiQuickAccess));
         edit.setFocusable(true);
         edit.setClickable(true);
-        edit.setOnClickListener(v -> editSlot());
+        edit.setOnClickListener(v -> {
+            if (isRenderedActionCurrent(v, actionGeneration)) editSlot();
+        });
         if (LocaleController.isRTL) shortcutHeader.addView(edit, dp(48), dp(48));
         shortcutHeader.addView(shortcutTitle, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
         if (!LocaleController.isRTL) shortcutHeader.addView(edit, dp(48), dp(48));
@@ -845,51 +866,41 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             tile.setClickable(true);
             tile.setContentDescription(getString(labels[action]) + ", " + value(action)
                     + ". " + getString(R.string.YumiDragToReorder));
-            tile.setOnClickListener(v -> owner.openShortcut(action, v));
+            tile.setOnClickListener(v -> {
+                if (isRenderedActionCurrent(v, actionGeneration)) owner.openShortcut(action, v);
+            });
             tile.setOnLongClickListener(v -> {
-                if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return true; }
+                if (!isRenderedActionCurrent(v, actionGeneration) || !slotSnapshotCurrent(slots)) return true;
+                ShortcutDrag drag = new ShortcutDrag(this, actionGeneration, slot, slots.clone());
                 ClipData data = ClipData.newPlainText("yumi-shortcut", Integer.toString(slot));
                 View.DragShadowBuilder shadow = new View.DragShadowBuilder(v);
                 if (android.os.Build.VERSION.SDK_INT >= 24) {
-                    return v.startDragAndDrop(data, shadow, slot, 0);
+                    return v.startDragAndDrop(data, shadow, drag, 0);
                 }
-                return v.startDrag(data, shadow, slot, 0);
+                return v.startDrag(data, shadow, drag, 0);
             });
             tile.setOnDragListener((target, event) -> {
                 switch (event.getAction()) {
                     case DragEvent.ACTION_DRAG_STARTED:
                         return event.getClipDescription() != null
-                                && TextUtils.equals("yumi-shortcut", event.getClipDescription().getLabel());
+                                && TextUtils.equals("yumi-shortcut", event.getClipDescription().getLabel())
+                                && isShortcutDragCurrent(target, event.getLocalState(), actionGeneration);
                     case DragEvent.ACTION_DRAG_ENTERED:
-                        target.setAlpha(.72f);
+                        if (!isShortcutDragCurrent(target, event.getLocalState(), actionGeneration)) return false;
+                        target.setPressed(true);
                         return true;
                     case DragEvent.ACTION_DRAG_EXITED:
                     case DragEvent.ACTION_DRAG_ENDED:
-                        target.setAlpha(1f);
+                        target.setPressed(false);
                         return true;
                     case DragEvent.ACTION_DROP:
-                        if (!owner.isSettingsAccountCurrent()) {
-                            owner.showSettingsAccountChanged();
-                            return false;
-                        }
-                        Object local = event.getLocalState();
-                        if (!(local instanceof Integer)) return false;
-                        int from = (Integer) local;
-                        if (from < 0 || from >= slots.length) return false;
-                        int to = slot;
-                        if (from != to) {
-                            int displaced = slots[to];
-                            int value = slots[from];
-                            slots[from] = slots[to];
-                            slots[to] = value;
-                            SharedPreferences.Editor editor = prefs.edit();
-                            for (int slotIndex = 0; slotIndex < slots.length; slotIndex++)
-                                editor.putInt("shortcut" + slotIndex, slots[slotIndex]);
-                            editor.apply();
-                            org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.recordNamedChange(
-                                    R.string.YumiQuickAccess,
-                                    getString(labels[displaced]), getString(labels[value]));
-                            post(YumiDashboard.this::refresh);
+                        target.setPressed(false);
+                        if (!isShortcutDragCurrent(target, event.getLocalState(), actionGeneration)) return false;
+                        ShortcutDrag drag = (ShortcutDrag) event.getLocalState();
+                        // The drag payload is tied to the exact rendered source
+                        // and all three original slot actions, never just an index.
+                        if (drag.source != slot) {
+                            assignSlot(slot, drag.snapshot[drag.source], drag.snapshot);
                         }
                         return true;
                     default:
@@ -951,11 +962,15 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                                 getString(R.string.YumiFavoriteRemoveAction)));
                     }
                 });
-                item.setOnClickListener(v -> owner.openSetting(entry.section, entry.title, entry.key));
+                item.setOnClickListener(v -> {
+                    if (isRenderedActionCurrent(v, actionGeneration) && isFavorite(entry.key))
+                        owner.openSetting(entry.section, entry.title, entry.key);
+                });
                 item.setOnLongClickListener(v -> {
-                    if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return true; }
-                    // toggleFavorite performs the single owner-checked rebuild.
-                    toggleFavorite(entry.key);
+                    // This is a Remove action, not a toggle. A stale callback
+                    // from a rebuilt row must never re-add a removed pin.
+                    if (isRenderedActionCurrent(v, actionGeneration) && isFavorite(entry.key))
+                        toggleFavorite(entry.key);
                     return true;
                 });
                 LayoutParams itemParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -1191,35 +1206,89 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         return YumiSettingsRegistry.activeDashboardFavorites(prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet())).equals(favorites);
     }
 
+    private boolean isCurrentDashboard() {
+        return owner.isDashboardPollingCurrent(this) && isAttachedToWindow() && isShown();
+    }
+
+    private boolean isRenderedActionCurrent(View target, long generation) {
+        return target != null && target.isAttachedToWindow()
+                && generation == renderedActions && isCurrentDashboard();
+    }
+
+    private boolean slotSnapshotCurrent(int[] snapshot) {
+        return snapshot != null && snapshot.length == slots.length
+                && java.util.Arrays.equals(slots, snapshot)
+                && java.util.Arrays.equals(YumiSettingsRegistry.dashboardSlots(prefs), snapshot);
+    }
+
+    private boolean isShortcutDragCurrent(View target, Object state, long generation) {
+        return state instanceof ShortcutDrag drag
+                && drag.dashboard == this && drag.generation == generation
+                && drag.source >= 0 && drag.source < slots.length
+                && isRenderedActionCurrent(target, generation)
+                && slotSnapshotCurrent(drag.snapshot);
+    }
+
+    private void retireSlotDialog() {
+        android.app.Dialog current = slotDialog;
+        slotDialog = null;
+        if (current != null && current.isShowing()) current.dismiss();
+    }
+
+    private boolean consumeSlotDialog(android.content.DialogInterface dialog, int[] snapshot) {
+        if (!(dialog instanceof AlertDialog source) || source != slotDialog
+                || source.isDismissed() || !source.isShowing()
+                || !isCurrentDashboard() || !slotSnapshotCurrent(snapshot)
+                || (owner.getVisibleDialog() != null && owner.getVisibleDialog() != source)) return false;
+        // A native setItems callback runs before its automatic dismiss.
+        // Retire only the exact old modal, before showing a second one.
+        retireSlotDialog();
+        return source.isDismissed() && !source.isShowing()
+                && isCurrentDashboard() && slotSnapshotCurrent(snapshot);
+    }
+
+    private void assignSlot(int slot, int action, int[] snapshot) {
+        if (!isCurrentDashboard() || !slotSnapshotCurrent(snapshot)
+                || slot < 0 || slot >= slots.length || action <= 0 || action >= labels.length
+                || slots[slot] == action) return;
+        int previous = slots[slot];
+        for (int i = 0; i < slots.length; i++) if (slots[i] == action) slots[i] = previous;
+        slots[slot] = action;
+        SharedPreferences.Editor editor = prefs.edit();
+        for (int i = 0; i < slots.length; i++) editor.putInt("shortcut" + i, slots[i]);
+        editor.apply();
+        YumiSettingsRegistry.recordNamedChange(R.string.YumiQuickAccess,
+                getString(labels[previous]), getString(labels[action]));
+        // Retire old rendered callbacks as soon as the persisted order changes,
+        // not only when the native drag dispatch has unwound to rebuild.
+        final long generation = ++renderedActions;
+        post(() -> {
+            if (generation == renderedActions && isCurrentDashboard()) refresh();
+        });
+    }
+
     private void editSlot() {
-        if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
+        if (!isCurrentDashboard() || (owner.getVisibleDialog() != null && owner.getVisibleDialog().isShowing())) return;
+        int[] snapshot = slots.clone();
+        if (!slotSnapshotCurrent(snapshot)) return;
         String[] titles = new String[slots.length];
-        for (int i = 0; i < slots.length; i++) titles[i] = getString(labels[slots[i]]);
-        owner.showDialog(new AlertDialog.Builder(getContext(), owner.tideProvider()).setTitle(getString(R.string.YumiQuickAccess))
+        for (int i = 0; i < slots.length; i++) titles[i] = getString(labels[snapshot[i]]);
+        slotDialog = owner.showDialog(new AlertDialog.Builder(getContext(), owner.tideProvider()).setTitle(getString(R.string.YumiQuickAccess))
                 .setItems(titles, (d, slot) -> {
-                    if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
-                    choose(slot);
+                    if (slot < 0 || slot >= slots.length || !consumeSlotDialog(d, snapshot)) return;
+                    choose(slot, snapshot);
                 }).create());
     }
 
-    private void choose(int slot) {
-        if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
+    private void choose(int slot, int[] snapshot) {
+        if (!isCurrentDashboard() || !slotSnapshotCurrent(snapshot) || slot < 0 || slot >= slots.length
+                || (owner.getVisibleDialog() != null && owner.getVisibleDialog().isShowing())) return;
         String[] choices = new String[labels.length - 1];
         for (int i = 0; i < choices.length; i++) choices[i] = getString(labels[i + 1]);
-        owner.showDialog(new AlertDialog.Builder(getContext(), owner.tideProvider()).setTitle(getString(R.string.YumiQuickAccess))
+        slotDialog = owner.showDialog(new AlertDialog.Builder(getContext(), owner.tideProvider()).setTitle(getString(R.string.YumiQuickAccess))
                 .setItems(choices, (dialog, selected) -> {
-                    int action = selected + 1;
-                    if (!owner.isSettingsAccountCurrent()) { owner.showSettingsAccountChanged(); return; }
-                    String previousAction = getString(labels[slots[slot]]);
-                    for (int i = 0; i < slots.length; i++) if (slots[i] == action) slots[i] = slots[slot];
-                    slots[slot] = action;
-                    SharedPreferences.Editor editor = prefs.edit();
-                    for (int i = 0; i < slots.length; i++) editor.putInt("shortcut" + i, slots[i]);
-                    editor.apply();
-                    if (!previousAction.equals(getString(labels[action])))
-                        YumiSettingsRegistry.recordNamedChange(R.string.YumiQuickAccess,
-                                previousAction, getString(labels[action]));
-                    refresh();
+                    if (selected < 0 || selected >= choices.length || !consumeSlotDialog(dialog, snapshot)) return;
+                    assignSlot(slot, selected + 1, snapshot);
                 }).create());
     }
 }

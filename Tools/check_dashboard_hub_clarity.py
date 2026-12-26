@@ -38,6 +38,7 @@ assert 'info.addAction(new android.view.accessibility.AccessibilityNodeInfo.Acce
 assert 'getString(R.string.YumiFavoriteRemoveAction)' in src
 pin=block(src,'item.setOnLongClickListener(v -> {')
 assert pin.count('toggleFavorite(entry.key)')==1 and 'refresh();' not in pin
+assert 'isRenderedActionCurrent(v, actionGeneration) && isFavorite(entry.key)' in pin
 long=block(owner,'protected boolean onLongClick(')
 added=block(long,'if (action == 0)')
 assert added.count('dashboard.toggleFavorite(entry.key)')==1 and 'showDialog' not in added

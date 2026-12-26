@@ -383,22 +383,27 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
 
     // Compare the actual render-bound action, not a mutable adapter position.
     // A visually/semantically identical rebind is allowed; changes in target,
-    // title, value, or checked state require a fresh deliberate interaction.
+    // title, value, checked state or semantic affordance (such as a
+    // favorite track's play/pause icon) require a fresh deliberate interaction.
     static final class NativeActionIdentity {
-        final int id, type;
+        final int id, type, icon;
         final Object target, secondaryTarget;
         final String title, value;
-        final boolean checked, enabled;
+        final boolean checked, enabled, locked, accent, red;
 
         NativeActionIdentity(UItem item) {
             id = item.id;
             type = item.viewType;
+            icon = item.iconResId;
             target = item.object;
             secondaryTarget = item.object2;
             title = item.text == null ? null : item.text.toString();
             value = item.textValue == null ? null : item.textValue.toString();
             checked = item.checked;
             enabled = item.enabled;
+            locked = item.locked;
+            accent = item.accent;
+            red = item.red;
         }
 
         // Same render snapshot, new interaction token after a detach. A cached
@@ -406,18 +411,24 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         NativeActionIdentity(NativeActionIdentity old) {
             id = old.id;
             type = old.type;
+            icon = old.icon;
             target = old.target;
             secondaryTarget = old.secondaryTarget;
             title = old.title;
             value = old.value;
             checked = old.checked;
             enabled = old.enabled;
+            locked = old.locked;
+            accent = old.accent;
+            red = old.red;
         }
 
         boolean matches(UItem item) {
-            return item != null && id == item.id && type == item.viewType
+            return item != null && id == item.id && type == item.viewType && icon == item.iconResId
                     && target == item.object && secondaryTarget == item.object2
-                    && checked == item.checked && enabled == item.enabled && TextUtils.equals(title, item.text)
+                    && checked == item.checked && enabled == item.enabled
+                    && locked == item.locked && accent == item.accent && red == item.red
+                    && TextUtils.equals(title, item.text)
                     && TextUtils.equals(value, item.textValue);
         }
     }

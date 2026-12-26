@@ -114,13 +114,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     public View createView(Context context) {
         setHasOwnBackground(true);
         invalidateDownloadRead();
-        // Populate with cached update if exists
-        updateInfo = YumiUpdateManager.getCachedUpdate();
-        if (updateInfo != null) {
-            hasUpdateAvailable = updateInfo.isNewerThan(YumiUpdateManager.CURRENT_VERSION);
-            // Durable updater metadata is loaded off the UI thread on resume.
-            readyApkFile = null;
-        }
+        bindCachedRelease(YumiUpdateManager.getCachedUpdate());
 
         devProgressView = new DeveloperProgressCard(context);
         devProgressView.setOrientation(LinearLayout.VERTICAL);
@@ -144,6 +138,27 @@ public class YumiUpdateActivity extends YumiSettingsPage {
 
         revealSearchTarget();
         return fragmentView;
+    }
+
+    /** A shared cache check can replace the release while this page has no
+     * view. Never attach old progress or cancel tickets to a different asset. */
+    private void bindCachedRelease(YumiUpdateManager.UpdateInfo cached) {
+        boolean changed = updateInfo != cached && (updateInfo == null || cached == null
+                || !sameAsset(cached, updateInfo.tagName, updateInfo.sha256));
+        updateInfo = cached;
+        hasUpdateAvailable = cached == null ? null : cached.isNewerThan(YumiUpdateManager.CURRENT_VERSION);
+        // Durable metadata is always refreshed off the UI thread on resume.
+        readyApkFile = null;
+        if (!changed) return;
+        downloadProgress = otherDownloadInfo = null;
+        otherPausedAsset = null;
+        currentActionTicket = otherActionTicket = null;
+        failed = downloadFailed = verifying = downloadPaused = false;
+        pausedDownloadBytes = pausedDownloadTotal = 0;
+        lastRenderedProgress = -1;
+        lastProgressRenderTime = 0;
+        speedSampleTime = speedSampleBytes = lastSpeedBytesPerSecond = 0;
+        resumePollUntil = 0;
     }
 
     /** Re-resolve semantic tokens on Telegram theme traversal, like UpdateHero. */

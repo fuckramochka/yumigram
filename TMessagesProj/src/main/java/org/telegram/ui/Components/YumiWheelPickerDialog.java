@@ -30,6 +30,7 @@ import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.yumior.YumiorStyle;
 import org.telegram.ui.Components.yumior.YumiorControls;
+import org.telegram.ui.Components.yumior.YumiorFormControls;
 import org.telegram.ui.Components.yumior.YumiorTokens;
 
 import java.util.List;
@@ -248,6 +249,10 @@ public class YumiWheelPickerDialog extends BottomSheet {
                 0, 8, 0, 8));
 
         final RadioButton[] buttons = new RadioButton[items.size()];
+        final int checkedInk = YumiorTokens.ensure(tokens.accent,
+                YumiorTokens.mix(tokens.rowSurface, tokens.accent, .10), 3);
+        final int uncheckedInk = YumiorTokens.ensure(tokens.controlOutline, tokens.surface, 3);
+        final boolean rtl = YumiorStyle.isRtl(root);
         for (int i = 0; i < items.size(); i++) {
             final int option = i;
             RadioButton row = new RadioButton(context) {
@@ -267,9 +272,7 @@ public class YumiWheelPickerDialog extends BottomSheet {
             row.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
             row.setFocusable(true);
             row.setPadding(dp(8), dp(10), dp(8), dp(10));
-            row.setButtonTintList(new ColorStateList(
-                    new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                    new int[]{tokens.accent, tokens.controlOutline}));
+            YumiorFormControls.radioIndicator(row, checkedInk, uncheckedInk, rtl);
             buttons[i] = row;
             options.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             styleOption(row, option == selectedIndex);
@@ -282,21 +285,9 @@ public class YumiWheelPickerDialog extends BottomSheet {
             });
         }
         TextView apply = new TextView(context);
-        YumiorStyle.text(apply, YumiorTokens.ROW_LABEL_SP, tokens.onAccent, true);
+        YumiorFormControls.footerAction(apply, tokens, true);
         apply.setText(YumiLocale.getString(R.string.Apply));
-        apply.setGravity(Gravity.CENTER);
-        apply.setMinimumHeight(dp(YumiorTokens.MIN_TARGET_DP));
-        apply.setPadding(dp(12), dp(10), dp(12), dp(10));
-        apply.setBackground(YumiorStyle.choiceBackground(tokens.accent, tokens.onAccent, tokens.onAccent, false));
-        apply.setFocusable(true);
         apply.setEnabled(selectedIndex >= 0);
-        apply.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View host,
-                    android.view.accessibility.AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(host, info);
-                info.setClassName(android.widget.Button.class.getName());
-            }
-        });
         final boolean[] applied = {false};
         apply.setOnClickListener(v -> {
             if (applied[0] || isDismissed() || !selectionAllowed.getAsBoolean()

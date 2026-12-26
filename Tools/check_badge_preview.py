@@ -41,8 +41,10 @@ assert "if (!tide || !rtl) row.addView(preview, previewParams);" in gallery_sour
 assert "if (rtl) row.addView(preview, previewParams);" in gallery_source
 assert "row.setBackground(YumiorStyle.choiceBackground(tokens.rowSurface, tokens.ink, tokens.controlOutline, false))" in gallery_source
 assert "choice.setMaxLines(Integer.MAX_VALUE)" in gallery_source and "choice.setSingleLine(false)" in gallery_source
-assert "choice.setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null)" in gallery_source
-assert "choice.setButtonDrawable((android.graphics.drawable.Drawable) null)" in gallery_source
+assert "YumiorFormControls.radioIndicator(choice, tokens.accent, tokens.controlOutline, rtl);" in gallery_source
+radio_forms=(root / "java/org/telegram/ui/Components/yumior/YumiorFormControls.java").read_text()
+assert "radio.setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null)" in radio_forms
+assert "radio.setButtonDrawable((Drawable) null)" in radio_forms
 assert "row.setOnClickListener(v -> showInfo(host, badgeId, provider));" in gallery_source  # legacy route preserved
 assert gallery_source.index("continue;") < gallery_source.index("TextView description = new TextView")
 assert "afterBadgeDialogDismissed(host, (AlertDialog) dialog, onClosed)" in card

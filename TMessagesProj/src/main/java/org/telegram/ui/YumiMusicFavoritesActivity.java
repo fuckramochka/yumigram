@@ -23,6 +23,7 @@ import java.util.Locale;
 /** Private, account-local list of saved audio documents. */
 public final class YumiMusicFavoritesActivity extends UniversalFragment implements NotificationCenter.NotificationCenterDelegate {
     private static final int TRACK = 1;
+    private enum PlaybackAction { PLAY, RESUME, PAUSE }
     private final ArrayList<MessageObject> tracks = new ArrayList<>();
     private String query = "";
     private long owner;
@@ -145,6 +146,13 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
         return null;
     }
 
+    private PlaybackAction playbackAction(MessageObject track, MessageObject playing, boolean paused) {
+        boolean current = playing != null && playing.currentAccount == track.currentAccount
+                && playing.getDialogId() == track.getDialogId() && playing.getId() == track.getId()
+                && documentId(playing) == documentId(track);
+        return current ? (paused ? PlaybackAction.RESUME : PlaybackAction.PAUSE) : PlaybackAction.PLAY;
+    }
+
     private void updateReorderAction() {
         boolean available = ownerCurrent() && query.isEmpty() && tracks.size() >= 2;
         if (tracks.size() < 2 || !ownerCurrent()) reorderMode = false;
@@ -165,12 +173,14 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
             tracks.clear();
         } else {
             java.util.HashMap<Long, MessageObject> queued = new java.util.HashMap<>();
-            ArrayList<MessageObject> activeQueue = MediaController.getInstance().getPlaylist();
+            ArrayList<MessageObject> activeQueue = MediaController.getInstance()
+                    .getActiveYumiFavoritesPlaylist(currentAccount, owner);
             // The private library creates fresh synthetic IDs on every read.
-            // Preserve only existing exact queue-owned wrappers, so a real
-            // current favorite doesn't acquire a fake new playback identity.
-            for (MessageObject old : tracks) {
-                if (documentId(old) > 0 && activeQueue.contains(old)) queued.put(documentId(old), old);
+            // A newly opened fragment has no previous track wrappers. Reuse
+            // the controller's exact owner-scoped favorites queue, but only for
+            // entries still present in the freshly read library below.
+            for (MessageObject active : activeQueue) {
+                if (documentId(active) > 0) queued.put(documentId(active), active);
             }
             ArrayList<MessageObject> fresh = YumiMusicLibrary.messages(currentAccount, owner);
             tracks.clear();
@@ -195,10 +205,9 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
             return;
         }
         if (reorderMode && query.isEmpty() && tracks.size() >= 2) reorderSectionId = adapter.reorderSectionStart();
-        MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
-        String playbackState = playing == null ? null : YumiLocale.getString(
-                MediaController.getInstance().isMessagePaused()
-                        ? R.string.YumiMusicTrackPaused : R.string.YumiMusicTrackPlaying);
+        MediaController controller = MediaController.getInstance();
+        MessageObject playing = controller.getPlayingMessageObject();
+        boolean paused = controller.isMessagePaused();
         int shown = 0;
         for (MessageObject track : tracks) {
             String title = track.getMusicTitle();
@@ -206,10 +215,11 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
             if (android.text.TextUtils.isEmpty(title)) title = YumiLocale.getString(R.string.AudioUnknownTitle);
             if (android.text.TextUtils.isEmpty(author)) author = YumiLocale.getString(R.string.AudioUnknownArtist);
             if (!query.isEmpty() && !(title + " " + author).toLowerCase(Locale.ROOT).contains(query)) continue;
-            boolean current = playbackState != null && playing.currentAccount == track.currentAccount
-                    && playing.getDialogId() == track.getDialogId() && playing.getId() == track.getId()
-                    && documentId(playing) == documentId(track);
-            int icon = current ? MediaController.getInstance().isMessagePaused()
+            PlaybackAction action = playbackAction(track, playing, paused);
+            boolean current = action != PlaybackAction.PLAY;
+            String playbackState = current ? YumiLocale.getString(action == PlaybackAction.RESUME
+                    ? R.string.YumiMusicTrackPaused : R.string.YumiMusicTrackPlaying) : null;
+            int icon = current ? action == PlaybackAction.RESUME
                     ? R.drawable.filled_gift_play_24 : R.drawable.filled_gift_pause_24 : R.drawable.yumi_category_player;
             UItem row = UItem.asButton(TRACK, icon, title, author);
             if (current) row.accent();
@@ -217,6 +227,7 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
             // changes the row's height or author copy as audio starts/stops.
             row.onBind(v -> androidx.core.view.ViewCompat.setStateDescription(v, current ? playbackState : null));
             row.object = track;
+            row.object2 = action;
             items.add(row);
             shown++;
         }
@@ -255,10 +266,13 @@ public final class YumiMusicFavoritesActivity extends UniversalFragment implemen
         if (selected == null) { reload(); return; }
         MediaController controller = MediaController.getInstance();
         MessageObject playing = controller.getPlayingMessageObject();
-        if (playing != null && playing.currentAccount == currentAccount
-                && playing.getDialogId() == selected.getDialogId() && playing.getId() == selected.getId()
-                && documentId(playing) == documentId(selected)) {
-            boolean resume = controller.isMessagePaused();
+        PlaybackAction action = playbackAction(selected, playing, controller.isMessagePaused());
+        // A delayed tap must not perform the opposite of the icon that was
+        // actually rendered. Update the row instead of restarting playback
+        // or turning a rendered pause action into resume.
+        if (item.object2 != action) { refresh(); return; }
+        if (action != PlaybackAction.PLAY) {
+            boolean resume = action == PlaybackAction.RESUME;
             boolean changed = resume ? controller.playMessage(playing) : controller.pauseMessage(playing);
             if (!changed && getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(),
                     YumiLocale.getString(R.string.YumiMusicFavoritesPlayFailed), android.widget.Toast.LENGTH_LONG).show();

@@ -35,8 +35,10 @@ assert r.index('YumiMusicLibrary.saveOrder') < r.index('tracks.clear()')
 assert 'if (current == null || !seen.add(documentId(current)))' in r
 assert 'if (ordered.size() != tracks.size())' in r
 assert 'if (!ownerCurrent())' in block(favorites,'private void reload(')
-assert 'activeQueue.contains(old)' in favorites
-assert 'documentId(playing) == documentId(selected)' in favorites
+assert 'getActiveYumiFavoritesPlaylist(currentAccount, owner)' in block(favorites,'private void reload(')
+assert 'documentId(playing) == documentId(track)' in block(favorites,'private PlaybackAction playbackAction(')
+assert 'row.object2 = action;' in block(favorites,'protected void fillItems(')
+assert 'if (item.object2 != action) { refresh(); return; }' in block(favorites,'protected void onClick(')
 assert 'MessageObject current = currentFavorite(track)' in block(favorites,'protected boolean onLongClick(')
 
 fixture=r'''

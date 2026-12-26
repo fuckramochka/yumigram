@@ -48,8 +48,8 @@ public class EpochCheck {
   static boolean equals(CharSequence a, CharSequence b) { return Objects.equals(a,b); }
  }
  static final class UItem {
-  int id=10, viewType=1; Object object, object2; CharSequence text="First", textValue="On";
-  boolean checked, enabled=true;
+  int id=10, viewType=1, iconResId; Object object, object2; CharSequence text="First", textValue="On";
+  boolean checked, enabled=true, locked, accent, red;
  }
  static class View {
   boolean enabled=true, attached=true, scoped=true, touchFocus=false;
@@ -99,6 +99,31 @@ public class EpochCheck {
   press=list.captureItemActionGuard(row,0);
   a.item.checked=true;bind(list,row);a.item.checked=false;bind(list,row);
   check(!press.getAsBoolean(),"check reversal is not same interaction");
+
+  // Actual favorites row keeps the same immutable target/title/author but
+  // changes the rendered play/pause action icon and active presentation.
+  a.item.object=new Object();a.item.text="Track";a.item.textValue="Artist";
+  a.item.iconResId=24;a.item.accent=true;bind(list,row);
+  press=list.captureItemActionGuard(row,0);
+  a.item.iconResId=25; // play -> pause before a bind
+  check(!press.getAsBoolean(),"actual controller action changed in current row");
+  bind(list,row);
+  check(!press.getAsBoolean(),"play -> pause rebind");
+  a.item.iconResId=24;bind(list,row);
+  check(!press.getAsBoolean(),"play -> pause -> play cannot revive press");
+  press=list.captureItemActionGuard(row,0);
+  a.item.accent=false;bind(list,row);a.item.accent=true;bind(list,row);
+  check(!press.getAsBoolean(),"retired active affordance cannot revive press");
+  press=list.captureItemActionGuard(row,0);
+  a.item.locked=true;bind(list,row);a.item.locked=false;bind(list,row);
+  check(!press.getAsBoolean(),"loading/available affordance cycle retires press");
+  press=list.captureItemActionGuard(row,0);
+  a.item.red=true;bind(list,row);a.item.red=false;bind(list,row);
+  check(!press.getAsBoolean(),"destructive affordance cycle retires press");
+  press=list.captureItemActionGuard(row,0);
+  a.item.object2=Thread.State.RUNNABLE;bind(list,row);
+  check(!press.getAsBoolean(),"explicit rendered action enum changed");
+  check(list.captureItemActionGuard(row,0).getAsBoolean(),"fresh action still accepted");
 
   press=list.captureItemActionGuard(row,0);
   row.attached=false;

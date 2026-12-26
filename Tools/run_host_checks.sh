@@ -89,6 +89,11 @@ python3 Tools/standard-tests/check_yumior_form_action_states.py
 python3 Tools/standard-tests/check_yumior_diagnostics_dialog_owner.py
 python3 Tools/player-tests/check_yumior_player_dialog_owner.py
 python3 Tools/check_yumior_backup_lifecycle.py
+# T16 shared wheel controls, shortcut ownership, favorites playback and cached status.
+python3 Tools/standard-tests/check_yumior_wheel_controls.py
+python3 Tools/check_yumior_shortcut_owner.py
+python3 Tools/player-tests/check_yumior_favorites_playback_owner.py
+python3 Tools/standard-tests/check_yumior_cache_and_exit_admission.py
 python3 Tools/android-smoke/check_yumior_device_suite.py
 python3 Tools/check_dashboard_feedback.py .
 python3 Tools/check_dashboard_motion.py

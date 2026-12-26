@@ -29,7 +29,9 @@ assert 'state == State.VERIFYING ? -1 : percent' in source
 assert 'track.setVisibility(!transfer ? GONE : shownPercent >= 0 ? VISIBLE : INVISIBLE)' in source
 assert 'detail.setVisibility(transfer ? VISIBLE : GONE)' in source
 assert 'state == State.ERROR && info != null' in source
-assert 'if (percent < 0 || getWidth() <= 0 || getHeight() <= 0) return' in source
+track=(ROOT/'TMessagesProj/src/main/java/org/telegram/ui/Components/yumior/YumiorProgressTrack.java').read_text()
+assert 'if (percent < 0 || getWidth() <= 0 || getHeight() <= 0) return' in track
+assert 'new YumiorProgressTrack(context)' in source
 fixture=r'''
 class StatusReserve {
  static int checks;

@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.RadioButton;
 import android.widget.TextView;
 
 import org.telegram.ui.ActionBar.Theme;
@@ -42,6 +43,24 @@ public final class YumiorFormControls {
         inset.setPadding(dp(YumiorTokens.EDGE_DP), dp(4), dp(YumiorTokens.EDGE_DP), dp(4));
         inset.addView(field, new FrameLayout.LayoutParams(-1, -2));
         return inset;
+    }
+
+    /** Initial binding for an owned native radio row. Telegram's manifest disables
+     * framework RTL, so move the actual stateful mark to the physical right when
+     * the current locale calls for it. Native checked state and actions stay intact.
+     */
+    public static void radioIndicator(RadioButton radio, int checkedInk, int uncheckedInk, boolean rtl) {
+        ColorStateList tint = new ColorStateList(
+                new int[][] {new int[]{android.R.attr.state_checked}, new int[0]},
+                new int[]{checkedInk, uncheckedInk});
+        radio.setButtonTintList(tint);
+        if (rtl && radio.getButtonDrawable() != null) {
+            Drawable indicator = radio.getButtonDrawable().mutate();
+            radio.setButtonDrawable((Drawable) null);
+            indicator.setTintList(tint);
+            radio.setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null);
+            radio.setCompoundDrawablePadding(dp(8));
+        }
     }
 
     /** Secondary text actions are flat, full-width rows, not decorative capsules. */

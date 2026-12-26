@@ -8,7 +8,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -111,7 +110,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private static final int ID_YUMI_SPACE_ICON_BASE = 30000;
 
     private final InterfaceStyleSelection styleSelection = new InterfaceStyleSelection();
-    private HorizontalScrollView previewCarousel;
+    private YumiorPreviewStrip previewCarousel;
     private long previewStudioEpoch;
     private int previewScrollFromStart;
     private InterfaceStyle keyboardFocusAfterStage;
@@ -619,35 +618,13 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     /** Compare the same home screen in each variant before entering its full preview studio. */
     private View createVariantPreview(Context context, InterfaceStyle current, InterfaceStyle selected, int height) {
         if (keyboardFocusAfterStage != selected) keyboardFocusAfterStage = null;
-        if (previewCarousel != null && previewCarousel.isLaidOut() && previewCarousel.getChildCount() > 0) {
-            int oldX = previewCarousel.getScrollX();
-            previewScrollFromStart = previewCarousel.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
-                    ? maxPreviewScroll(previewCarousel) - oldX : oldX;
-        }
-        HorizontalScrollView scroll = new HorizontalScrollView(context);
+        if (previewCarousel != null) previewScrollFromStart = previewCarousel.offsetFromStart();
+        YumiorPreviewStrip scroll = new YumiorPreviewStrip(context, LocaleController.isRTL, previewScrollFromStart);
         previewCarousel = scroll;
-        final int restoreFromStart = Math.max(0, previewScrollFromStart);
-        if (restoreFromStart > 0) {
-            scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-                @Override
-                public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft,
-                                           int oldTop, int oldRight, int oldBottom) {
-                    if (right <= left || scroll.getChildCount() == 0) return;
-                    scroll.removeOnLayoutChangeListener(this);
-                    final int max = maxPreviewScroll(scroll);
-                    final int offset = Math.min(max, restoreFromStart);
-                    scroll.scrollTo(scroll.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? max - offset : offset, 0);
-                }
-            });
-        }
-        scroll.setHorizontalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
         scroll.setPadding(org.telegram.messenger.AndroidUtilities.dp(16), 0,
                 org.telegram.messenger.AndroidUtilities.dp(16), org.telegram.messenger.AndroidUtilities.dp(8));
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        scroll.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        scroll.addView(row, new HorizontalScrollView.LayoutParams(-2, -1));
+        LinearLayout row = scroll.row();
         for (InterfaceStyle style : InterfaceStyle.values()) {
             StyleSpec spec = StyleSpec.of(style);
             UiVariantProfile previewProfile = UiStyleManager.profile(style);
@@ -771,11 +748,6 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             chipParams.setMarginStart(gap);
             row.addView(chip, chipParams);
         }
-    }
-
-    private static int maxPreviewScroll(HorizontalScrollView scroll) {
-        return Math.max(0, scroll.getChildAt(0).getWidth() + scroll.getPaddingLeft()
-                + scroll.getPaddingRight() - scroll.getWidth());
     }
 
     private static int compactHomeDescription(InterfaceLayout.ChatList layout) {
@@ -908,11 +880,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         title.setTextColor(colors.primaryText);
         root.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
 
-        HorizontalScrollView tabsScroll = new HorizontalScrollView(context);
-        tabsScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout tabs = new LinearLayout(context);
-        tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabsScroll.addView(tabs, new HorizontalScrollView.LayoutParams(-2, -1));
+        // The app deliberately disables framework RTL. Share the physical
+        // strip and its captured logical direction with the carousel.
+        YumiorPreviewStrip tabsScroll = new YumiorPreviewStrip(context, LocaleController.isRTL, 0);
+        LinearLayout tabs = tabsScroll.row();
         root.addView(tabsScroll, LayoutHelper.createLinear(-1, 50));
 
         ScrollView pageScroll = new ScrollView(context);
@@ -973,7 +944,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                                 || Math.abs(velocityX) < org.telegram.messenger.AndroidUtilities.dp(280)) {
                             return false;
                         }
-                        boolean rtl = tabs.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+                        boolean rtl = tabsScroll.isAppRtl();
                         int nextPage = StudioSwipeDirection.nextPage(selectedPage[0], tabViews.length, distanceX, rtl);
                         if (nextPage < 0) return false;
                         showStudioPage(context, pageHost, tabsScroll, tabViews, selectedPage, nextPage, style, colors);
@@ -984,8 +955,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             pageGestures.onTouchEvent(event);
             return false;
         });
-        LinearLayout actions = new LinearLayout(context);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout actions = new YumiorPreviewStrip.LogicalRow(context, tabsScroll.isAppRtl());
         actions.setGravity(Gravity.CENTER_VERTICAL);
         TextView cancel = new TextView(context);
         cancel.setText(YumiLocale.getString(R.string.Cancel));
@@ -1042,7 +1012,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     }
 
     private void showStudioPage(Context context, LinearLayout pageHost,
-                                HorizontalScrollView tabsScroll, TextView[] tabs,
+                                YumiorPreviewStrip tabsScroll, TextView[] tabs,
                                 int[] selectedPage, int page, InterfaceStyle style,
                                 org.telegram.messenger.yumigram.style.ThemeRoles colors) {
         if (page < 0 || page >= tabs.length || selectedPage[0] == page) return;
@@ -1050,10 +1020,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         updateStudioTabs(tabs, page, style, colors);
         tabs[page].sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
         tabsScroll.post(() -> {
-            int targetX = Math.max(0, tabs[page].getLeft()
-                    - (tabsScroll.getWidth() - tabs[page].getWidth()) / 2);
-            if (UiStyleManager.isReducedMotionEnabled()) tabsScroll.scrollTo(targetX, 0);
-            else tabsScroll.smoothScrollTo(targetX, 0);
+            if (selectedPage[0] == page && tabsScroll.isAttachedToWindow())
+                tabsScroll.centerChild(tabs[page], !UiStyleManager.isReducedMotionEnabled());
         });
         pageHost.animate().cancel();
         boolean reducedMotion = UiStyleManager.isReducedMotionEnabled();

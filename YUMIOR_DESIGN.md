@@ -131,3 +131,22 @@ the initiating page's selection or mutation.
 - Native file/diagnostic result handling is tied to the initiating page,
   account, and visible confirmation. Do not discard a valid result solely
   because Android delivers it before the fragment resumes.
+
+### Mirrored choice and shortcut semantics
+
+- The native radio indicator is shared by the model wheel and badge gallery.
+  Mirror the actual checked drawable physically for app RTL (Android framework
+  RTL is disabled in this client), not just the label. Keep a single native
+  radio action and reuse the form footer, including disabled/focus states.
+- The style preview strip and Studio share explicit app-direction ordering,
+  logical scroll offsets, and native swipe semantics on rebuild or resize.
+- Shortcut editing retires the originating choice dialog before the next one,
+  and a drag/drop belongs to one rendered dashboard and unchanged slot snapshot.
+  Avoid duplicate writes and preserve keyboard/TalkBack edit access.
+- A favorites row describes the exact currently rendered playback action.
+  If that changes before dispatch, refresh rather than execute the opposite
+  action. Reopening an active owner-bound favorites queue preserves wrappers
+  but does not borrow identity from ordinary chat/profile playlists.
+- Real update metadata is bound to release identity; a new cached asset must
+  not inherit another asset's progress/cancel controls. Rejected diagnostic
+  queue admission displays unavailable rather than indefinitely loading.

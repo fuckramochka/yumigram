@@ -40,7 +40,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
     private int category, period;
     private boolean errors;
     private int exitRequest;
-    private boolean exitRequested;
+    private boolean exitRequested, exitReadUnavailable;
     private YumiProcessExitHistory.Result exitHistory;
     private final long[] ages = {604800000L,86400000L,3600000L};
 
@@ -208,9 +208,9 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         items.add(UItem.asShadow(policy));
         report.append("\n").append(policy);
         if (exitHistory == null) {
-            String loading = getString(R.string.Loading);
-            items.add(UItem.asShadow(loading));
-            report.append("\n").append(loading);
+            String status = getString(exitReadUnavailable ? R.string.YumiLogOsExitUnavailable : R.string.Loading);
+            items.add(UItem.asShadow(status));
+            report.append("\n").append(status);
             return;
         }
         if (exitHistory.state != YumiProcessExitHistory.State.AVAILABLE) {
@@ -250,6 +250,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         if (!YumiDiagnostics.enabled()) {
             exitRequest++;
             exitRequested = false;
+            exitReadUnavailable = false;
             exitHistory = null;
             return;
         }
@@ -257,8 +258,9 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         Context context = getContext().getApplicationContext();
         final int request = ++exitRequest;
         exitRequested = true;
+        exitReadUnavailable = false;
         WeakReference<YumiDiagnosticsActivity> owner = new WeakReference<>(this);
-        Utilities.globalQueue.postRunnable(() -> {
+        boolean posted = Utilities.globalQueue.postRunnable(() -> {
             YumiProcessExitHistory.Result result = YumiProcessExitHistory.read(context, System.currentTimeMillis());
             AndroidUtilities.runOnUIThread(() -> {
                 YumiDiagnosticsActivity screen = owner.get();
@@ -268,6 +270,13 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
                 if (screen.listView != null && screen.listView.adapter != null) screen.listView.adapter.update(true);
             });
         });
+        if (!posted) {
+            // No worker exists to deliver a result. Say unavailable rather than
+            // indefinitely loading; permit the next explicit refresh to retry.
+            exitRequested = false;
+            exitReadUnavailable = true;
+            exitHistory = null;
+        }
     }
 
     private void refresh() {

@@ -31,11 +31,11 @@ for route in (
     'theme.setOnClickListener(v -> owner.openThemeSettings());',
     'release.setOnClickListener(v -> owner.openDashboardUpdate());',
     'nowPlayingToggle.setOnClickListener(v -> toggleNowPlaying());',
-    'edit.setOnClickListener(v -> editSlot());',
-    'tile.setOnClickListener(v -> owner.openShortcut(action, v));',
+    'if (isRenderedActionCurrent(v, actionGeneration)) editSlot();',
+    'if (isRenderedActionCurrent(v, actionGeneration)) owner.openShortcut(action, v);',
     'tile.setOnLongClickListener',
     'tile.setOnDragListener',
-    'item.setOnClickListener(v -> owner.openSetting(entry.section, entry.title, entry.key));',
+    'owner.openSetting(entry.section, entry.title, entry.key);',
     'YumiorStyle.motionAllowed()',
 ):
     assert route in source, route

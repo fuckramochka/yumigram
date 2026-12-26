@@ -4819,6 +4819,31 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return playlist;
     }
 
+    /**
+     * Snapshot the exact local wrappers of an active (including paused)
+     * Yumigram favorites queue. A chat/profile playlist must never acquire
+     * favorite playback identity solely because its document ID matches.
+     */
+    public ArrayList<MessageObject> getActiveYumiFavoritesPlaylist(int account, long owner) {
+        ArrayList<MessageObject> result = new ArrayList<>();
+        if (!currentYumiFavoritesPlaylist || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT
+                || account != UserConfig.selectedAccount || owner == 0
+                || UserConfig.getInstance(account).getClientUserId() != owner) return result;
+        final MessageObject active = playingMessageObject;
+        if (active == null) return result;
+        boolean activeFound = false;
+        java.util.HashSet<Long> documents = new java.util.HashSet<>();
+        for (MessageObject message : playlist) {
+            if (message == null || message.currentAccount != account || message.getDialogId() != owner
+                    || message.getId() >= 0 || !message.isMusic() || message.getDocument() == null
+                    || message.getDocument().id <= 0 || !documents.add(message.getDocument().id)) return new ArrayList<>();
+            if (message == active) activeFound = true;
+            result.add(message);
+        }
+        // Never borrow a stale queue that no longer owns current playback.
+        return activeFound ? result : new ArrayList<>();
+    }
+
     public MessagesController.SavedMusicList getMusicList() {
         return currentSavedMusicList;
     }

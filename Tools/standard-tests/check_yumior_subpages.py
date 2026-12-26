@@ -51,7 +51,7 @@ t4_config_tokens = {
 t10_dispatch = {
  ('YumiUpdateActivity','protected void onClick('): '7b888fe413a0a304fd6e1659eb0c3a0a0e5102bbe57d8c65875f88303ceb475e', # T13 immutable displayed update action tickets, same async read/installer
  ('YumiPlayerSettingsActivity','protected void onClick('): '0eb427adb479761d283f4b732a22255c508cef45c91952e86b3d8f59abff2ebb',
- ('YumiMusicFavoritesActivity','protected void onClick('): '7142e7088d8b79450293e846138e74f3f08b4135546f19be3c692edcb166e26d',
+ ('YumiMusicFavoritesActivity','protected void onClick('): '93b0151eb31eb7dd31649f301b5d30c99a3d4ff1454eedcc786df26b0ab181cc',
  ('YumiMusicFavoritesActivity','protected boolean onLongClick('): 'd1fec1bb590c445f9a0474cb984c34e1e90da94177805c7de7f55edd68b3de8d',
  ('YumiInterfaceSettingsActivity','protected void onClick('): 'b70c8e7d963410eacba0830ea3d6d81879ad0e9b0d1334817eb2306deb2064c8', # T13 scoped reset guard
  ('YumiInterfaceSettingsActivity','protected boolean onLongClick('): 'e19d059ec048d38e9585cb074404309e801b7269035a517bbe50bc1594bf0169', # T13 managed long-press forms
