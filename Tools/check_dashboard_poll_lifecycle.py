@@ -107,6 +107,7 @@ class Check{
   int release,playing;Runnable reenter;
   void bindReleaseStatus(){release++;if(reenter!=null){Runnable r=reenter;reenter=null;r.run();}}
   void bindNowPlaying(){playing++;}
+ void retireSlotDialog(){}
   void refresh(){bindReleaseStatus();bindNowPlaying();}
   YumiDashboard(Context c,YumiSettingsActivity o){owner=o;ATTACH}
   POLL_FIELDS
