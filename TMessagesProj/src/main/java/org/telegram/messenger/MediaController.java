@@ -2615,6 +2615,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             return;
         }
 
+        // Retire the previous decoder before releasing it, including synchronous callbacks.
+        if (audioPlayer != null || videoPlayer != null) ++playerNum;
+        stopProgressTimer();
         YumiPlayerController.clearSleepAfterCurrentTrack();
         pendingAudioSeek.clear();
 
@@ -3255,6 +3258,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         boolean last = traversePlaylist(currentPlayList, isPlaylistOrderReversed() ? +1 : -1);
         if (last && byStop && SharedConfig.repeatMode == 0 && !forceLoopCurrentPlaylist) {
             if (audioPlayer != null || videoPlayer != null) {
+                ++playerNum;
+                stopProgressTimer();
                 if (audioPlayer != null) {
                     if (reporter != null) {
                         reporter.destroy();
@@ -3747,10 +3752,18 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             @Override
             public void onError(VideoPlayer player, Exception e) {
                 FileLog.e(e);
+                if (messageObject.isRoundVideo()) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (tag == playerNum && videoPlayer == player && playingMessageObject == messageObject) {
+                            cleanupPlayer(true, true, false, false);
+                        }
+                    });
+                }
             }
 
             @Override
             public void onVideoSizeChanged(int width, int height, int unappliedRotationDegrees, float pixelWidthHeightRatio) {
+                if (tag != playerNum || videoPlayer == null) return;
                 currentAspectRatioFrameLayoutRotation = unappliedRotationDegrees;
                 if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
                     int temp = width;
@@ -3766,11 +3779,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
             @Override
             public void onRenderedFirstFrame() {
+                if (tag != playerNum || videoPlayer == null) return;
                 hideRoundFrame();
                 if (currentAspectRatioFrameLayout != null && !currentAspectRatioFrameLayout.isDrawingReady()) {
                     isDrawingWasReady = true;
                     currentAspectRatioFrameLayout.setDrawingReady(true);
-                    currentTextureViewContainer.setTag(1);
+                    if (currentTextureViewContainer != null) currentTextureViewContainer.setTag(1);
                 }
             }
 
@@ -4060,10 +4074,18 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 @Override
                 public void onError(VideoPlayer player, Exception e) {
                     FileLog.e(e);
+                    if (messageObject.isRoundVideo()) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (tag == playerNum && videoPlayer == player && playingMessageObject == messageObject) {
+                                cleanupPlayer(true, true, false, false);
+                            }
+                        });
+                    }
                 }
 
                 @Override
                 public void onVideoSizeChanged(int width, int height, int unappliedRotationDegrees, float pixelWidthHeightRatio) {
+                    if (tag != playerNum || videoPlayer == null) return;
                     currentAspectRatioFrameLayoutRotation = unappliedRotationDegrees;
                     if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
                         int temp = width;
@@ -4079,11 +4101,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
                 @Override
                 public void onRenderedFirstFrame() {
+                    if (tag != playerNum || videoPlayer == null) return;
                     hideRoundFrame();
                     if (currentAspectRatioFrameLayout != null && !currentAspectRatioFrameLayout.isDrawingReady()) {
                         isDrawingWasReady = true;
                         currentAspectRatioFrameLayout.setDrawingReady(true);
-                        currentTextureViewContainer.setTag(1);
+                        if (currentTextureViewContainer != null) currentTextureViewContainer.setTag(1);
                         //if (currentTextureViewContainer != null && currentTextureViewContainer.getVisibility() != View.VISIBLE) {
                         //    currentTextureViewContainer.setVisibility(View.VISIBLE);
                         //}
@@ -4216,6 +4239,14 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         if (tag != playerNum) return;
                         if (messageObject.isMusic()) recordYumiPlayerEvent(
                                 org.telegram.messenger.yumigram.YumiDiagnostics.Event.TRACK_PLAY_FAILED);
+                        else if (messageObject.isVoice()) {
+                            FileLog.e(e);
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (tag == playerNum && audioPlayer == player && playingMessageObject == messageObject) {
+                                    cleanupPlayer(true, true, false, false);
+                                }
+                            });
+                        }
                     }
 
                     @Override

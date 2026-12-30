@@ -801,8 +801,25 @@ public class FileLoadOperation {
     }
 
     protected long[] getDownloadedLengthFromOffset(final long offset, final long length) {
-        final CountDownLatch countDownLatch = new CountDownLatch(1);
         final long[] result = new long[2];
+        try {
+            queryDownloadedLengthFromOffset(offset, length, result);
+        } catch (InterruptedException ignore) {
+            // Preserve the legacy result for callers not participating in streaming.
+        }
+        return result;
+    }
+
+    // Unlike legacy callers, the Media3 data source must be able to cancel
+    // while the stage queue is answering a range query.
+    long[] getDownloadedLengthFromOffsetForStream(final long offset, final long length) throws InterruptedException {
+        final long[] result = new long[2];
+        queryDownloadedLengthFromOffset(offset, length, result);
+        return result;
+    }
+
+    private void queryDownloadedLengthFromOffset(final long offset, final long length, final long[] result) throws InterruptedException {
+        final CountDownLatch countDownLatch = new CountDownLatch(1);
         Utilities.stageQueue.postRunnable(() -> {
             try {
                 result[0] = getDownloadedLengthFromOffsetInternal(notLoadedBytesRanges, offset, length);
@@ -815,12 +832,7 @@ public class FileLoadOperation {
             }
             countDownLatch.countDown();
         });
-        try {
-            countDownLatch.await();
-        } catch (Exception ignore) {
-
-        }
-        return result;
+        countDownLatch.await();
     }
 
     public String getFileName() {
@@ -2753,6 +2765,11 @@ public class FileLoadOperation {
 
     public boolean isFinished() {
         return state == stateFinished;
+    }
+
+    boolean isStreamFailed() {
+        int currentState = state;
+        return currentState == stateFailed || currentState == stateCanceled;
     }
 
     // While its requests keep the link busy, consecutive chunks of a file arrive at the link's speed.

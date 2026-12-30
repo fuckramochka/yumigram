@@ -165,15 +165,38 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     public boolean allowMultipleInstances;
 
     private boolean triedReinit;
+    private volatile long playbackPreparationGeneration;
 
     private Uri currentUri;
 
     private boolean videoPlayerReady;
     private boolean audioPlayerReady;
-    private boolean mixedPlayWhenReady;
+    private volatile boolean mixedPlayWhenReady;
 
     private VideoPlayerDelegate delegate;
-    private AudioVisualizerDelegate audioVisualizerDelegate;
+    private volatile AudioVisualizerDelegate audioVisualizerDelegate;
+    private volatile boolean audioVisualizerReleased;
+    private final java.util.concurrent.atomic.AtomicInteger audioVisualizerEpoch =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    private void resetAudioVisualizer(boolean notify) {
+        final int epoch = audioVisualizerEpoch.incrementAndGet();
+        audioUpdateHandler.removeCallbacksAndMessages(null);
+        final AudioVisualizerDelegate owner = audioVisualizerDelegate;
+        if (notify && owner != null && !audioVisualizerReleased) {
+            Runnable stop = () -> {
+                if (!audioVisualizerReleased && audioVisualizerEpoch.get() == epoch
+                        && audioVisualizerDelegate == owner) {
+                    owner.onVisualizerUpdate(false, true, null);
+                }
+            };
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                stop.run();
+            } else {
+                audioUpdateHandler.post(stop);
+            }
+        }
+    }
     private int lastReportedPlaybackState;
     private boolean lastReportedPlayWhenReady;
 
@@ -248,6 +271,8 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             .build();
 
         if (player == null) {
+            resetAudioVisualizer(false);
+            audioVisualizerReleased = false;
             DefaultRenderersFactory factory;
             if (audioVisualizerDelegate != null) {
                 factory = new AudioVisualizerRenderersFactory(ApplicationLoader.applicationContext);
@@ -306,6 +331,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public void preparePlayerLoop(Uri videoUri, String videoType, Uri audioUri, String audioType) {
+        playbackPreparationGeneration++;
         this.videoQualities = null;
         this.videoQualityToSelect = null;
         this.videoUri = videoUri;
@@ -381,6 +407,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public void preparePlayer(Uri uri, String type, int priority, long videoByteOffset) {
+        playbackPreparationGeneration++;
         this.videoQualities = null;
         this.videoQualityToSelect = null;
         this.videoUri = uri;
@@ -403,6 +430,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public void preparePlayer(ArrayList<Quality> qualities, Quality select) {
+        playbackPreparationGeneration++;
         this.videoQualities = qualities;
         this.videoQualityToSelect = select;
         this.videoUri = null;
@@ -712,6 +740,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     private void setSelectedQuality(boolean start, Quality quality) {
+        playbackPreparationGeneration++;
         if (player == null) return;
 
         final boolean lastPlaying = player.isPlaying();
@@ -1334,6 +1363,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public void releasePlayer(boolean async) {
+        playbackPreparationGeneration++;
+        audioVisualizerReleased = true;
+        resetAudioVisualizer(false);
         activePlayers.remove(playerId);
         if (player != null) {
             player.release();
@@ -1470,10 +1502,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             audioPlayer.setPlayWhenReady(false);
         }
 
-        if (audioVisualizerDelegate != null) {
-            audioUpdateHandler.removeCallbacksAndMessages(null);
-            audioVisualizerDelegate.onVisualizerUpdate(false, true, null);
-        }
+        resetAudioVisualizer(true);
     }
 
     public void setPlaybackSpeed(float speed) {
@@ -1615,6 +1644,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public void setAudioVisualizerDelegate(AudioVisualizerDelegate audioVisualizerDelegate) {
+        resetAudioVisualizer(false);
         this.audioVisualizerDelegate = audioVisualizerDelegate;
     }
 
@@ -1692,10 +1722,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             checkPlayersReady();
         }
         if (playbackState != Player.STATE_READY) {
-            audioUpdateHandler.removeCallbacksAndMessages(null);
-            if (audioVisualizerDelegate != null) {
-                audioVisualizerDelegate.onVisualizerUpdate(false, true, null);
-            }
+            resetAudioVisualizer(true);
         }
     }
 
@@ -1706,63 +1733,63 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         }
     }
 
+    private boolean ownsFailedPlayback(ExoPlayer failedPlayer, long generation) {
+        return failedPlayer != null && player == failedPlayer && playbackPreparationGeneration == generation;
+    }
+
     @Override
     public void onPlayerError(PlaybackException error) {
+        final ExoPlayer failedPlayer = player;
+        final long generation = playbackPreparationGeneration;
         AndroidUtilities.runOnUIThread(() -> {
+            if (!ownsFailedPlayback(failedPlayer, generation)) return;
             Throwable cause = error.getCause();
-            if (cause instanceof MediaCodecDecoderException) {
-                if (cause.toString().contains("av1") || cause.toString().contains("av01")) {
-                    FileLog.e(error);
-                    FileLog.e("av1 codec failed, we think this codec is not supported");
-                    MessagesController.getGlobalMainSettings().edit().putBoolean("unsupport_video/av01", true).commit();
-                    if (cachedSupportedCodec != null) {
-                        cachedSupportedCodec.clear();
-                    }
-                    videoQualities = Quality.filterByCodec(videoQualities);
-                    if (videoQualities != null) {
-                        preparePlayer(videoQualities, videoQualityToSelect);
-                    }
+            if (!triedReinit && cause instanceof MediaCodecDecoderException
+                    && (cause.toString().contains("av1") || cause.toString().contains("av01"))) {
+                triedReinit = true;
+                FileLog.e(error);
+                FileLog.e("av1 codec failed, we think this codec is not supported");
+                MessagesController.getGlobalMainSettings().edit().putBoolean("unsupport_video/av01", true).commit();
+                if (cachedSupportedCodec != null) cachedSupportedCodec.clear();
+                videoQualities = Quality.filterByCodec(videoQualities);
+                if (videoQualities != null && !videoQualities.isEmpty()) {
+                    Quality select = videoQualities.contains(videoQualityToSelect) ? videoQualityToSelect : null;
+                    preparePlayer(videoQualities, select);
                     return;
                 }
             }
-            if (textureView != null && (!triedReinit && cause instanceof MediaCodecRenderer.DecoderInitializationException || cause instanceof SurfaceNotValidException)) {
+            final TextureView failedTexture = textureView;
+            if (!triedReinit && failedTexture != null
+                    && (cause instanceof MediaCodecRenderer.DecoderInitializationException || cause instanceof SurfaceNotValidException)) {
                 triedReinit = true;
-                if (player != null) {
-                    ViewGroup parent = (ViewGroup) textureView.getParent();
-                    if (parent != null) {
-                        int i = parent.indexOfChild(textureView);
-                        parent.removeView(textureView);
-                        parent.addView(textureView, i);
-                    }
-                    if (workerQueue != null) {
-                        workerQueue.postRunnable(() -> {
-                            if (player != null) {
-                                player.clearVideoTextureView(textureView);
-                                player.setVideoTextureView(textureView);
-                                if (videoQualities != null) {
-                                    preparePlayer(videoQualities, videoQualityToSelect);
-                                } else if (loopingMediaSource) {
-                                    preparePlayerLoop(videoUri, videoType, audioUri, audioType);
-                                } else {
-                                    preparePlayer(videoUri, videoType);
-                                }
-                                play();
-                            }
-                        });
-                    } else {
-                        player.clearVideoTextureView(textureView);
-                        player.setVideoTextureView(textureView);
-                        if (videoQualities != null) {
-                            preparePlayer(videoQualities, videoQualityToSelect);
-                        } else if (loopingMediaSource) {
-                            preparePlayerLoop(videoUri, videoType, audioUri, audioType);
-                        } else {
-                            preparePlayer(videoUri, videoType);
-                        }
-                        play();
-                    }
+                ViewGroup parent = (ViewGroup) failedTexture.getParent();
+                if (parent != null) {
+                    int i = parent.indexOfChild(failedTexture);
+                    parent.removeView(failedTexture);
+                    parent.addView(failedTexture, i);
                 }
-            } else {
+                Runnable retry = () -> {
+                    if (!ownsFailedPlayback(failedPlayer, generation)) return;
+                    if (textureView != failedTexture) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (ownsFailedPlayback(failedPlayer, generation) && delegate != null) delegate.onError(this, error);
+                        });
+                        return;
+                    }
+                    failedPlayer.clearVideoTextureView(failedTexture);
+                    failedPlayer.setVideoTextureView(failedTexture);
+                    if (videoQualities != null) {
+                        preparePlayer(videoQualities, videoQualityToSelect);
+                    } else if (loopingMediaSource) {
+                        preparePlayerLoop(videoUri, videoType, audioUri, audioType);
+                    } else {
+                        preparePlayer(videoUri, videoType);
+                    }
+                    play();
+                };
+                if (workerQueue != null) workerQueue.postRunnable(retry);
+                else retry.run();
+            } else if (delegate != null) {
                 delegate.onError(this, error);
             }
         });
@@ -1841,65 +1868,80 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     private class VisualizerBufferSink implements TeeAudioProcessor.AudioBufferSink {
 
-        private final int BUFFER_SIZE = 1024;
-        private final int MAX_BUFFER_SIZE = BUFFER_SIZE * 8;
+        private final int BUFFER_SIZE = 1024; // PCM16 samples, not bytes.
+        private final int WINDOW_BYTES = BUFFER_SIZE * Short.BYTES;
         FourierTransform.FFT fft = new FourierTransform.FFT(BUFFER_SIZE, 48000);
         float[] real = new float[BUFFER_SIZE];
-        ByteBuffer byteBuffer;
-        int position = 0;
-
-        public VisualizerBufferSink() {
-            byteBuffer = ByteBuffer.allocateDirect(MAX_BUFFER_SIZE);
-            byteBuffer.position(0);
-        }
-
-        @Override
-        public void flush(int sampleRateHz, int channelCount, int encoding) {
-
-        }
-
-
+        private final ByteBuffer byteBuffer = ByteBuffer.allocateDirect(WINDOW_BYTES)
+                .order(ByteOrder.nativeOrder());
+        private boolean pcm16;
+        private boolean idlePosted;
+        private volatile int bufferEpoch;
+        private int previousEpoch = -1;
         long lastUpdateTime;
 
         @Override
+        public void flush(int sampleRateHz, int channelCount, int encoding) {
+            ++bufferEpoch;
+            byteBuffer.clear();
+            pcm16 = encoding == C.ENCODING_PCM_16BIT;
+            idlePosted = false;
+            previousEpoch = audioVisualizerEpoch.get();
+        }
+
+        @Override
         public void handleBuffer(ByteBuffer buffer) {
-            if (audioVisualizerDelegate == null) {
+            final AudioVisualizerDelegate owner = audioVisualizerDelegate;
+            final int epoch = audioVisualizerEpoch.get();
+            if (audioVisualizerReleased || owner == null) {
+                byteBuffer.clear();
                 return;
             }
-            if (buffer == AudioProcessor.EMPTY_BUFFER || !mixedPlayWhenReady) {
-                audioUpdateHandler.postDelayed(() -> {
-                    audioUpdateHandler.removeCallbacksAndMessages(null);
-                    audioVisualizerDelegate.onVisualizerUpdate(false, true, null);
-                }, 80);
-                return;
+            if (previousEpoch != epoch) {
+                ++bufferEpoch;
+                byteBuffer.clear();
+                idlePosted = false;
+                previousEpoch = epoch;
             }
-
-            if (!audioVisualizerDelegate.needUpdate()) {
-                return;
-            }
-
-            int len = buffer.limit();
-            if (len > MAX_BUFFER_SIZE) {
-                audioUpdateHandler.removeCallbacksAndMessages(null);
-                audioVisualizerDelegate.onVisualizerUpdate(false, true, null);
-                return;
-//                len = MAX_BUFFER_SIZE;
-//                byte[] bytes = new byte[BUFFER_SIZE];
-//                buffer.get(bytes);
-//                byteBuffer.put(bytes, 0, BUFFER_SIZE);
-            } else {
-                byteBuffer.put(buffer);
-            }
-            position += len;
-
-            if (position >= BUFFER_SIZE) {
-                len = BUFFER_SIZE;
-                byteBuffer.position(0);
-                for (int i = 0; i < len; i++) {
-                    real[i] = (byteBuffer.getShort()) / 32768.0F;
+            if (buffer == AudioProcessor.EMPTY_BUFFER || !buffer.hasRemaining()
+                    || !mixedPlayWhenReady || !pcm16) {
+                byteBuffer.clear();
+                if (!idlePosted) {
+                    idlePosted = true;
+                    final int idleEpoch = ++bufferEpoch;
+                    audioUpdateHandler.postDelayed(() -> {
+                        if (!audioVisualizerReleased && audioVisualizerEpoch.get() == epoch
+                                && audioVisualizerDelegate == owner && bufferEpoch == idleEpoch) {
+                            owner.onVisualizerUpdate(false, true, null);
+                        }
+                    }, 80);
                 }
-                byteBuffer.rewind();
-                position = 0;
+                return;
+            }
+            if (idlePosted) {
+                idlePosted = false;
+                ++bufferEpoch;
+            }
+            final int frameEpoch = bufferEpoch;
+
+            if (!owner.needUpdate()) {
+                byteBuffer.clear();
+                return;
+            }
+
+            // The tee is optional visualization, not the audio stream. Copy at most
+            // the remaining space for one full FFT window; do not mutate its input.
+            ByteBuffer source = buffer.duplicate();
+            int bytes = Math.min(source.remaining(), byteBuffer.remaining());
+            source.limit(source.position() + bytes);
+            byteBuffer.put(source);
+            if (!byteBuffer.hasRemaining()) {
+                final int len = BUFFER_SIZE;
+                byteBuffer.flip();
+                for (int i = 0; i < len; i++) {
+                    real[i] = byteBuffer.getShort() / 32768.0F;
+                }
+                byteBuffer.clear();
 
                 fft.forward(real);
                 float sum = 0;
@@ -1957,7 +1999,13 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 }
                 lastUpdateTime = System.currentTimeMillis();
 
-                audioUpdateHandler.postDelayed(() -> audioVisualizerDelegate.onVisualizerUpdate(true, true, partsAmplitude), 130);
+                audioUpdateHandler.postDelayed(() -> {
+                    if (!audioVisualizerReleased && mixedPlayWhenReady
+                            && audioVisualizerEpoch.get() == epoch
+                            && audioVisualizerDelegate == owner && bufferEpoch == frameEpoch) {
+                        owner.onVisualizerUpdate(true, true, partsAmplitude);
+                    }
+                }, 130);
             }
         }
     }
