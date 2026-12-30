@@ -77,12 +77,14 @@ class Check{
    int account;static UserConfig getInstance(int a){UserConfig c=new UserConfig();c.account=a;return c;}
    long getClientUserId(){return owners[account];}
   }
+  static class yumigram{static class style{static class UiStyleManager{static Object getCurrent(){return new Object();}}}}
   static class NotificationCenter{
    static int pluginSettingsRegistered,pluginSettingsUnregistered;
    static NotificationCenter getGlobalInstance(){return new NotificationCenter();}
    void removeObserver(Object x,int event){}
   }
  }}}
+ static class YumiDepthOrbitSession{int binds;void bindOwner(int a,long owner,Object style){binds++;}}
  static class YumiSettingsRegistry{static void beginTracking(Object owner){}static void endTracking(Object owner){}}
  static class BaseFragment{
   boolean paused=true,isFinished;int currentAccount;
@@ -92,6 +94,7 @@ class Check{
  }
  static class YumiSettingsActivity extends BaseFragment{
   long settingsOwner=42;YumiDashboard dashboard;int errors,updates,chromeRefreshes;
+  final YumiDepthOrbitSession depthOrbitSession=new YumiDepthOrbitSession();
   void refreshHubChrome(){chromeRefreshes++;}
   void showSettingsAccountChanged(){errors++;}
   void updateSettingsList(){updates++;}
@@ -112,7 +115,9 @@ class Check{
   void bindNowPlaying(){playing++;}
   // Slot-dialog retirement is independently exercised by its owner fixture.
   void retireSlotDialog(){}
-  void refresh(){bindReleaseStatus();bindNowPlaying();}
+  boolean orbitActive;
+  void setDepthOrbitActive(boolean active){orbitActive=active;}
+  void refresh(){orbitActive=owner.isDashboardPollingCurrent(this);bindReleaseStatus();bindNowPlaying();}
   YumiDashboard(Context c,YumiSettingsActivity o){owner=o;ATTACH}
   POLL_FIELDS
   POLL_METHODS
@@ -130,6 +135,7 @@ class Check{
   YumiSettingsActivity old=make(true);YumiDashboard d=old.dashboard;d.attach();
   int before=d.release,playing=d.playing;
   old.onPause();d.releaseStatusHandler.step(60000);
+  req(!d.orbitActive,"paused owner retires Depth orbit");
   System.out.println("paused attached 60s: release polls="+(d.release-before)+", now playing polls="+(d.playing-playing));
   req(d.release==before&&d.playing==playing,"paused owner does no polling");
   queue(d,0,"paused owner cancels queued work");
@@ -139,6 +145,7 @@ class Check{
   YumiSettingsActivity o=make(false);d=o.dashboard;d.attach();
   queue(d,0,"paused creation/attach no poll");req(d.release==1&&d.playing==1,"initial construction refresh unchanged");
   o.onResume();req(d.release==2&&d.playing==2,"resumed owner refresh one immediate bind");
+  req(d.orbitActive && o.depthOrbitSession.binds==1,"resume restores host; initial session owner bound");
   queue(d,1,"exactly one resumed poll");
   d.releaseStatusHandler.step(1199);req(d.release==2,"no earlier tick");d.releaseStatusHandler.step(1);req(d.release==3&&d.playing==3,"same visible interval");
   Runnable stale=d.releaseStatusHandler.next();o.onPause();queue(d,0,"pause removes outstanding task");
@@ -172,6 +179,7 @@ class Check{
   // createView replacement cancels old dashboard and identity rejects any stale visibility.
   stale=d.releaseStatusHandler.next();YumiDashboard discarded=d;o.createDashboard();d=o.dashboard;
   queue(discarded,0,"replaced dashboard canceled");h=discarded.release;
+  req(!discarded.orbitActive && o.depthOrbitSession.binds==2,"replacement retires old orbit host and rebinds account owner");
   discarded.show(false);discarded.show(true);stale.run();
   req(discarded.release==h,"old dashboard identity no work");queue(discarded,0,"old dashboard can't rearm");
   d.attach();queue(d,1,"new dashboard polls");
@@ -181,6 +189,7 @@ class Check{
   req(d.playing==playerBefore,"pause during release bind skips stale player bind");queue(d,0,"reentrant pause no rearm");
   o.onResume();Runnable destroyStale=d.releaseStatusHandler.next();h=d.release;
   o.onFragmentDestroy();queue(d,0,"destroy cancels task even if view attached");
+  req(!d.orbitActive,"destroy stops Depth orbit even attached");
   d.show(false);d.show(true);destroyStale.run();queue(d,0,"destroyed host cannot rearm");
   req(d.release==h,"destroyed stale callback no work");
   System.out.println("PASS "+checks+" exact dashboard poll/owner lifecycle assertions; synthetic");

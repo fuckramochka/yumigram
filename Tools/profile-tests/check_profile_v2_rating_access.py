@@ -90,3 +90,67 @@ with tempfile.TemporaryDirectory() as work:
     java=Path(work)/'RatingAccessCheck.java';java.write_text(source)
     subprocess.run(['java','-m','jdk.compiler/com.sun.tools.javac.Main','-d',work,str(java)],check=True)
     subprocess.run(['java','-cp',work,'RatingAccessCheck'],check=True)
+
+# Test UserFull replacement through music and note notifications using actual source branches.
+music = method("else if (id == NotificationCenter.profileMusicUpdated)").split("{",1)[1][:-1]
+note = method("if (v2NoteMenu) {\n                        ProfileActivity.this.userInfo = userInfo;")
+i = p.index(note) + len(note)
+tail = p[i:].lstrip()
+assert tail.startswith("else {")
+n = tail.index("{") + 1
+depth = 1
+while depth:
+    depth += (tail[n] == "{") - (tail[n] == "}")
+    n += 1
+note += " " + tail[:n]
+refresh_methods = "\n".join(method(x) for x in ("private void checkStarRatingVisible()", "private boolean isProfileV2RatingCurrent()", "private void refreshProfileRating()"))
+replacement_source = r'''class ProfileActivity {
+ static class View { static final int IMPORTANT_FOR_ACCESSIBILITY_YES=1, IMPORTANT_FOR_ACCESSIBILITY_NO=2; }
+ static class StarRatingView { Integer data; boolean enabled, clickable, focusable; int importance; void set(Integer r){data=r;} void setVisibility(boolean v){enabled=clickable=v&&data!=null;} void setFocusable(boolean v){focusable=v;} void setImportantForAccessibility(int v){importance=v;} }
+ static class TLRPC { static class UserFull {long id; Integer stars_rating; UserFull(long i,Integer s){id=i;stars_rating=s;} } }
+ static class Menu {boolean exists=true,shown;boolean hasSubItem(int id){return exists&&id==view_rating;}void setSubItemShown(int id,boolean v){shown=v;}}
+ static class Config {long owner=42;long getClientUserId(){return owner;}}
+ static class Controller {TLRPC.UserFull next; TLRPC.UserFull getUserFull(long id){return next;}}
+ static class ListView {boolean isComputingLayout(){return false;}void post(Runnable r){r.run();}}
+ static class Adapter {int changes,removed;void notifyDataSetChanged(){changes++;}void notifyItemRemoved(int p){removed++;}}
+ static final int view_rating=49;
+ boolean v2=true,mediaHeaderVisible,isStarRatingVisible1=true;
+ int currentAccount=1,profileV2RatingAccount=1,rows,selected,animated;
+ long profileV2RatingOwner=42,userId=42;
+ Config config=new Config(); Controller controller=new Controller();
+ StarRatingView ratingView=new StarRatingView(); Menu otherItem=new Menu(); ListView listView=null; Adapter listAdapter=new Adapter(); TLRPC.UserFull userInfo;
+ boolean isProfileV2User(){return v2;}Config getUserConfig(){return config;}Controller getMessagesController(){return controller;}long getDialogId(){return userId;}
+ void updateRowsIds(){rows++;}void updateSelectedMediaTabText(){selected++;}void updateListAnimated(boolean b){animated++;}
+ METHODS
+ void musicEvent(Object... args){MUSIC}
+ void noteEvent(boolean v2NoteMenu,TLRPC.UserFull userInfo,int position){NOTE}
+ void initial(long peer,Integer rating){userId=peer; userInfo=new TLRPC.UserFull(peer,rating);refreshProfileRating();}
+ static boolean eq(Object a,Object b){return java.util.Objects.equals(a,b);}
+ static int checkCount, failures;
+ static void check(boolean b,String why){checkCount++;if(!b){failures++;System.out.println("FAIL:"+why);}}
+ public static void main(String[] args){
+   for(long peer:new long[]{42,99}){
+    ProfileActivity x=new ProfileActivity();x.initial(peer,null);x.controller.next=new TLRPC.UserFull(peer,7);x.musicEvent(peer);
+    check(eq(x.ratingView.data,7)&&x.ratingView.enabled&&x.otherItem.shown,"music absent-to-present "+peer);
+    check(x.rows==1&&x.selected==1&&x.listAdapter.changes==1,"music native rows unchanged "+peer);
+    x.initial(peer,7);x.controller.next=new TLRPC.UserFull(peer,11);x.musicEvent(peer);check(eq(x.ratingView.data,11)&&x.otherItem.shown,"music changed level "+peer);
+    x.initial(peer,11);x.controller.next=new TLRPC.UserFull(peer,null);x.musicEvent(peer);check(x.ratingView.data==null&&!x.ratingView.enabled&&!x.otherItem.shown,"music present-to-absent "+peer);
+    x.initial(peer,4);x.controller.next=null;x.musicEvent(peer);check(eq(x.ratingView.data,4)&&x.otherItem.shown,"null fetch preserves prior "+peer);
+    x.controller.next=new TLRPC.UserFull(peer,9);x.musicEvent(peer+1);check(eq(x.ratingView.data,4),"wrong notification peer ignored "+peer);
+    x.initial(peer,4);x.controller.next=new TLRPC.UserFull(peer+1,9);x.musicEvent(peer);check(x.ratingView.data==null&&!x.otherItem.shown,"wrong fetched peer hides "+peer);
+    x.initial(peer,4);x.config.owner=999;x.controller.next=new TLRPC.UserFull(peer,9);x.musicEvent(peer);check(x.ratingView.data==null&&!x.otherItem.shown,"retired owner hides "+peer);x.config.owner=42;
+    x.initial(peer,null);x.noteEvent(true,new TLRPC.UserFull(peer,18),4);check(eq(x.ratingView.data,18)&&x.otherItem.shown,"note absent-to-present "+peer);
+    x.initial(peer,18);x.noteEvent(true,new TLRPC.UserFull(peer,21),4);check(eq(x.ratingView.data,21)&&x.otherItem.shown,"note changed level "+peer);
+    x.initial(peer,21);x.noteEvent(true,new TLRPC.UserFull(peer,null),4);check(x.ratingView.data==null&&!x.otherItem.shown,"note present-to-absent "+peer);
+    check(x.animated==3,"v2 note list refresh untouched "+peer);
+  }
+  ProfileActivity x=new ProfileActivity();x.v2=false;x.initial(42,3);x.controller.next=new TLRPC.UserFull(42,9);x.musicEvent(42L);check(eq(x.ratingView.data,3)&&x.userInfo.stars_rating==9&&!x.otherItem.shown,"legacy music remains original refresh behavior");
+  x.noteEvent(false,new TLRPC.UserFull(42,18),4);check(x.listAdapter.removed==1&&x.userInfo.stars_rating==9,"legacy note else unchanged");
+  if(failures!=0) throw new AssertionError(failures+" failures");
+  System.out.println("PASS "+checkCount+" rating replacement checks");
+ }
+}'''.replace("METHODS", refresh_methods).replace("MUSIC", music).replace("NOTE", note)
+with tempfile.TemporaryDirectory() as work:
+    java = Path(work)/"ProfileActivity.java"; java.write_text(replacement_source)
+    subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", work, str(java)], check=True)
+    subprocess.run(["java", "-cp", work, "ProfileActivity"], check=True)

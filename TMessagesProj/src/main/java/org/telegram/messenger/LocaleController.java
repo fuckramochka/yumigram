@@ -39,6 +39,7 @@ import androidx.annotation.StringRes;
 import org.telegram.utils.localization.Localization;
 import org.telegram.localization.LocalizationUtils;
 import org.telegram.messenger.time.FastDateFormat;
+import org.telegram.messenger.yumigram.util.YumiLanguagePolicy;
 import org.telegram.tgnet.Vector;
 import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.Stars.StarsController;
@@ -1314,12 +1315,12 @@ public class LocaleController {
     }
 
     private boolean canApplyBundledLanguage(LocaleInfo info) {
-        if (BuildVars.USE_CLOUD_STRINGS || !info.isBuiltIn() || info.isLocal()
+        if (!info.isBuiltIn() || info.isLocal()
                 || info.isUnofficial() || getLanguageFromDict(info.shortName) != info) {
             return false;
         }
         String code = info.shortName;
-        if (!"en".equals(code) && !"uk".equals(code) && !"ru".equals(code) && !"de".equals(code)) {
+        if (!YumiLanguagePolicy.isBundledCode(code)) {
             return false;
         }
         // Match the effective locale used by applyLanguage, not just the catalog label.
@@ -1344,7 +1345,8 @@ public class LocaleController {
             return 0;
         }
         int requestId = 0;
-        final boolean bundledOnly = canApplyBundledLanguage(localeInfo);
+        final boolean bundledAvailable = canApplyBundledLanguage(localeInfo);
+        final boolean bundledOnly = YumiLanguagePolicy.useBundledOnly(YumiLanguagePolicy.USE_OFFICIAL_CLOUD_STRINGS, bundledAvailable);
         boolean hasBase = localeInfo.hasBaseLang();
         File pathToFile = localeInfo.getPathToFile();
         File pathToBaseFile = localeInfo.getPathToBaseFile();
@@ -1373,10 +1375,16 @@ public class LocaleController {
                 FileLog.d("reload locale because one of file doesn't exist " + pathToFile + " " + pathToBaseFile);
             }
             isLoadingRemote = true;
+            // The bundled locale is usable now. A cloud pack can fill missing core
+            // labels later without blocking or re-completing the language picker.
+            final Runnable remoteDone = bundledAvailable ? null : onDone;
             if (init) {
-                AndroidUtilities.runOnUIThread(() -> applyRemoteLanguage(localeInfo, null, true, currentAccount, onDone));
+                AndroidUtilities.runOnUIThread(() -> applyRemoteLanguage(localeInfo, null, true, currentAccount, remoteDone));
             } else {
-                requestId = applyRemoteLanguage(localeInfo, null, true, currentAccount, onDone);
+                final int remoteRequestId = applyRemoteLanguage(localeInfo, null, true, currentAccount, remoteDone);
+                if (!bundledAvailable) {
+                    requestId = remoteRequestId;
+                }
             }
         }
         try {
@@ -1413,7 +1421,7 @@ public class LocaleController {
                     localeValues.putAll(getLocaleFileStrings(localeInfo.getPathToFile()));
                 }
                 localizationExternal = new Localization.Builder()
-                    .addLocalization(localeValues)
+                    .addLocalization(YumiLanguagePolicy.officialOverlay(localeValues, localeInfo.isRemote()))
                     .build();
                 localizationExternalSize = calculateTranslatedCount(localeValues);
             }
@@ -1458,7 +1466,7 @@ public class LocaleController {
                 reloadLastFile = false;
                 FileLog.d("reloadLastFile=false");
             }
-            if (!isLoadingRemote) {
+            if (YumiLanguagePolicy.shouldFinishSelection(bundledAvailable, isLoadingRemote)) {
                 if (init) {
                     AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface));
                 } else {
@@ -1618,9 +1626,9 @@ public class LocaleController {
                 stringBuilder.insert(a, symbol);
             }
 
-            String value = BuildVars.USE_CLOUD_STRINGS ? getInstance().localizationExternal.getByResName(param) : null;
+            String value = YumiLanguagePolicy.USE_OFFICIAL_CLOUD_STRINGS ? getInstance().localizationExternal.getByResName(param) : null;
             if (value == null) {
-                value = BuildVars.USE_CLOUD_STRINGS ? getInstance().localizationExternal.getByResName(key + "_other") : null;
+                value = YumiLanguagePolicy.USE_OFFICIAL_CLOUD_STRINGS ? getInstance().localizationExternal.getByResName(key + "_other") : null;
             }
             if (value == null) {
                 try {
@@ -2111,19 +2119,33 @@ public class LocaleController {
         } else {
             Locale newLocale = newConfig.locale;
             if (newLocale != null) {
-                String d1 = newLocale.getDisplayName();
-                String d2 = currentLocale.getDisplayName();
-                if (d1 != null && d2 != null && !d1.equals(d2)) {
-                    recreateFormatters();
+                // Match startup's system locale selection. Changing only currentLocale
+                // leaves the previous descriptor and cloud overlay active; a late
+                // response for that descriptor can even restore the old locale.
+                LocaleInfo systemInfo = getLanguageFromDict(newLocale.getLanguage());
+                if (systemInfo == null) {
+                    systemInfo = getLanguageFromDict(getLocaleString(newLocale));
                 }
-                currentLocale = newLocale;
-                if (currentLocaleInfo != null && !TextUtils.isEmpty(currentLocaleInfo.pluralLangCode)) {
-                    currentPluralRules = allRules.get(currentLocaleInfo.pluralLangCode);
+                if (systemInfo == null) {
+                    systemInfo = getLanguageFromDict("en");
                 }
-                if (currentPluralRules == null) {
-                    currentPluralRules = allRules.get(currentLocale.getLanguage());
+                if (systemInfo != null && systemInfo != currentLocaleInfo) {
+                    applyLanguage(systemInfo, false, false, UserConfig.selectedAccount);
+                } else {
+                    String d1 = newLocale.getDisplayName();
+                    String d2 = currentLocale.getDisplayName();
+                    if (d1 != null && d2 != null && !d1.equals(d2)) {
+                        recreateFormatters();
+                    }
+                    currentLocale = newLocale;
+                    if (currentLocaleInfo != null && !TextUtils.isEmpty(currentLocaleInfo.pluralLangCode)) {
+                        currentPluralRules = allRules.get(currentLocaleInfo.pluralLangCode);
+                    }
                     if (currentPluralRules == null) {
-                        currentPluralRules = allRules.get("en");
+                        currentPluralRules = allRules.get(currentLocale.getLanguage());
+                        if (currentPluralRules == null) {
+                            currentPluralRules = allRules.get("en");
+                        }
                     }
                 }
             }
@@ -3145,8 +3167,10 @@ public class LocaleController {
                     saveOtherLanguages();
                 }
             }
-            recreateFormatters();
-            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+            if (localeInfo != null && currentLocaleInfo == localeInfo) {
+                recreateFormatters();
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+            }
             if (onDone != null) {
                 onDone.run();
             }
@@ -3207,15 +3231,10 @@ public class LocaleController {
                         } else {
                             newLocale = new Locale(args[0], args[1]);
                         }
-                        languageOverride = localeInfo.shortName;
-
-                        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                        SharedPreferences.Editor editor = preferences.edit();
-                        editor.putString("language", localeInfo.getKey());
-                        editor.commit();
-
+                        // Selection (including system language versus explicit
+                        // override) belongs to applyLanguage, not a pack response.
                         localizationExternal = new Localization.Builder()
-                            .addLocalization(valuesToSet)
+                            .addLocalization(YumiLanguagePolicy.officialOverlay(valuesToSet, localeInfo.isRemote()))
                             .build();
                         localizationExternalSize = calculateTranslatedCount(valuesToSet);
 
@@ -3247,8 +3266,10 @@ public class LocaleController {
                     FileLog.e(e);
                     changingConfiguration = false;
                 }
-                recreateFormatters();
-                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                if (currentLocaleInfo == localeInfo) {
+                    recreateFormatters();
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                }
                 if (onDone != null) {
                     onDone.run();
                 }
@@ -3411,6 +3432,8 @@ public class LocaleController {
             if (response instanceof Vector) {
                 AndroidUtilities.runOnUIThread(() -> {
                     loadingRemoteLanguages = false;
+                    final LocaleInfo previouslySelected = currentLocaleInfo;
+                    final boolean selectedWasRemote = previouslySelected != null && previouslySelected.isRemote();
                     Vector res = (Vector) response;
                     for (int a = 0, size = remoteLanguages.size(); a < size; a++) {
                         remoteLanguages.get(a).serverIndex = Integer.MAX_VALUE;
@@ -3468,10 +3491,19 @@ public class LocaleController {
                     }
                     saveOtherLanguages();
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.suggestedLangpack);
-                    if (applyCurrent) {
-                        applyLanguage(currentLocaleInfo, true, false, currentAccount);
+                    // Opening the picker uses applyCurrent=false. A first online
+                    // catalog can nevertheless turn the selected built-in locale
+                    // into a remote descriptor; fetch its core labels immediately.
+                    final boolean selectedBecameRemote = previouslySelected != null
+                            && previouslySelected == currentLocaleInfo
+                            && YumiLanguagePolicy.shouldRefreshCatalogSelection(YumiLanguagePolicy.USE_OFFICIAL_CLOUD_STRINGS,
+                            selectedWasRemote, previouslySelected.isRemote(), canApplyBundledLanguage(previouslySelected));
+                    if (applyCurrent || selectedBecameRemote) {
+                        applyLanguage(currentLocaleInfo, languageOverride != null, false, currentAccount);
                     }
                 });
+            } else {
+                AndroidUtilities.runOnUIThread(() -> loadingRemoteLanguages = false);
             }
         }, ConnectionsManager.RequestFlagWithoutLogin);
     }
@@ -3625,7 +3657,10 @@ public class LocaleController {
                     }), ConnectionsManager.RequestFlagWithoutLogin);
                     request.token = requestId;
                 } else {
-                    for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    // An older request may retry after the user selected a new
+                    // language. Only the active locale may touch global MTProto
+                    // language state; the old response can still fill its cache.
+                    if (currentLocaleInfo == localeInfo) {
                         ConnectionsManager.setLangCode(localeInfo.getLangCode());
                     }
                     FileLog.d("applyRemoteLanguage getLangPack");
@@ -4812,7 +4847,7 @@ public class LocaleController {
         final Context context = ApplicationLoader.applicationContext;
         String value;
 
-        if (BuildVars.USE_CLOUD_STRINGS) {
+        if (YumiLanguagePolicy.USE_OFFICIAL_CLOUD_STRINGS) {
             value = localizationExternal.getByResNameOrResId(context, key, stringRes);
             if (value != null) {
                 return value;

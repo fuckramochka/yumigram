@@ -28,6 +28,9 @@ assert "addView(nowPlayingPanel, nowPlayingParams);" in dashboard
 assert "nowPlayingParams.topMargin = dp(7);" in dashboard
 assert "removeView(nowPlayingPanel)" not in dashboard
 assert "java.util.Set<String> favorites = YumiSettingsRegistry.activeDashboardFavorites(" in dashboard
+assert "new PinnedRow(getContext())" in dashboard
+assert "YumiorDashboardLayout.pinnedStateMaxWidth(MeasureSpec.getSize(widthSpec)" in dashboard
+assert "stateView.setSingleLine(false);" in dashboard
 assert "YumiorHeaderContinuity.install(simpleActionBar, listView, getResourceProvider());\n        applyDockBottomInset(mSystemInsets.bottom);" in activity
 assert "super.onInsets(left, top, right, bottom);\n        applyDockBottomInset(bottom);" in activity
 assert "if (!hasMainTabs || listView == null) return;" in activity
@@ -92,6 +95,16 @@ public class Test {
    check(YumiorDashboardLayout.releaseProgressWidth(60,0,120)==60);
    check(YumiorDashboardLayout.releaseProgressWidth(230,0,120)==120);
    check(YumiorDashboardLayout.releaseProgressWidth(6,12,120)==0);
+   // Keep the title's majority of space after physical padding and the mirrored gap.
+   check(YumiorDashboardLayout.pinnedStateMaxWidth(320,12,12,10)==114);
+   check(YumiorDashboardLayout.pinnedStateMaxWidth(412,12,12,10)==151);
+   check(YumiorDashboardLayout.pinnedStateMaxWidth(40,12,12,16)==0);
+   check(YumiorDashboardLayout.pinnedStateMaxWidth(Integer.MAX_VALUE,0,0,0)==858993458);
+   for(int w=280;w<=620;w+=5) for(int pads : new int[]{0,12,24,48}) for(int g : new int[]{0,10,20,40}) {
+     int content=Math.max(0,w-pads*2-g);
+     int cap=YumiorDashboardLayout.pinnedStateMaxWidth(w,pads,pads,g);
+     check(cap>=0 && cap*5<=content*2 && content-cap>0);
+   }
    // Native list overscan plus actual bottom inset, once, plus tab reserve.
    check(YumiorDashboardLayout.bottomPadding(24,24,68)==116);
    check(YumiorDashboardLayout.bottomPadding(24,24,68)==116); // repeat is not cumulative

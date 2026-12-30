@@ -49,6 +49,9 @@ public class YumiorPreviewDirectionTest {
         host.attach(strip);
         int wide = dp(context, 220), narrow = dp(context, 160), height = dp(context, 56);
         size(strip, wide, height);
+        assertTrue(strip.isHorizontalScrollBarEnabled());
+        assertTrue(strip.isScrollbarFadingEnabled());
+        assertEquals(View.SCROLLBARS_INSIDE_OVERLAY, strip.getScrollBarStyle());
         assertEquals(View.LAYOUT_DIRECTION_LTR, strip.getLayoutDirection());
         assertEquals(View.LAYOUT_DIRECTION_LTR, row.getLayoutDirection());
         assertEquals(rtl, direction.invoke(strip));

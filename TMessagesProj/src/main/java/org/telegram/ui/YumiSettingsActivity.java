@@ -52,6 +52,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     private java.util.List<MenuItemRecord> pluginMenuItems = java.util.Collections.emptyList();
     private java.util.List<PluginSettingSearchResult> pluginSettingResults = java.util.Collections.emptyList();
     private YumiDashboard dashboard;
+    private final YumiDepthOrbitSession depthOrbitSession = new YumiDepthOrbitSession();
     private static final int ID_DIAGNOSTICS = 11;
     private static final int ID_HISTORY = 12, ID_RESET = 13, ID_BACKUPS = 14;
     private static final int ID_MENU_FAVORITES = 15;
@@ -151,8 +152,13 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         settingsSearchItem = null;
         settingsSearchHint = null;
         settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
+        depthOrbitSession.bindOwner(currentAccount, settingsOwner,
+                org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent());
         YumiSettingsRegistry.beginTracking(this);
-        if (dashboard != null) dashboard.stopReleaseStatusPolling();
+        if (dashboard != null) {
+            dashboard.setDepthOrbitActive(false);
+            dashboard.stopReleaseStatusPolling();
+        }
         dashboard = new YumiDashboard(context, this);
         dashboard.refresh();
         fragmentView = super.createView(context);
@@ -199,12 +205,18 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                     @Override
                     public void onSearchCollapse() {
-                        if (searchHost == fragmentView) applySettingsQuery("");
+                        if (searchHost == fragmentView && !isFinished && isSettingsAccountCurrent()) {
+                            applySettingsQuery("");
+                            if (dashboard != null) dashboard.setDepthOrbitActive(true);
+                        }
                     }
 
                     @Override
                     public void onSearchExpand() {
-                        if (searchHost == fragmentView) applySettingsQuery("");
+                        if (searchHost == fragmentView && !isFinished && isSettingsAccountCurrent()) {
+                            applySettingsQuery("");
+                            if (dashboard != null) dashboard.setDepthOrbitActive(false);
+                        }
                     }
 
                     @Override
@@ -284,7 +296,10 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     public void onFragmentDestroy() {
         retireSettingsDialog();
         retireBackupRequest();
-        if (dashboard != null) dashboard.stopReleaseStatusPolling();
+        if (dashboard != null) {
+            dashboard.setDepthOrbitActive(false);
+            dashboard.stopReleaseStatusPolling();
+        }
         org.telegram.messenger.NotificationCenter.getGlobalInstance().removeObserver(this,
                 org.telegram.messenger.NotificationCenter.pluginSettingsRegistered);
         org.telegram.messenger.NotificationCenter.getGlobalInstance().removeObserver(this,
@@ -707,17 +722,28 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         return dashboard == candidate && !isPaused() && !isFinished && isSettingsAccountCurrent();
     }
 
+    boolean isDepthOrbitCurrent(YumiDashboard candidate) {
+        return isDashboardPollingCurrent(candidate) && settingsQuery.trim().isEmpty()
+                && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible());
+    }
+
     @Override public void onPause() {
         retireSettingsDialog();
+        if (dashboard != null) {
+            dashboard.setDepthOrbitActive(false);
+            dashboard.stopReleaseStatusPolling();
+        }
         super.onPause();
-        if (dashboard != null) dashboard.stopReleaseStatusPolling();
     }
 
     @Override public void onResume() {
         super.onResume();
         if (!isSettingsAccountCurrent()) {
             retireBackupRequest();
-            if (dashboard != null) dashboard.stopReleaseStatusPolling();
+            if (dashboard != null) {
+                dashboard.setDepthOrbitActive(false);
+                dashboard.stopReleaseStatusPolling();
+            }
             showSettingsAccountChanged();
             return;
         }
@@ -747,6 +773,28 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 if (host == fragmentView) deliverBackupResult();
             });
         }
+    }
+
+    YumiDepthOrbitSession getDepthOrbitSession() {
+        return depthOrbitSession;
+    }
+
+    void openOrbitPrivacy() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(new PrivacySettingsActivity());
+    }
+
+    void openOrbitNotifications() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(new NotificationsSettingsActivity());
+    }
+
+    @Override public boolean onBackPressed(boolean invoked) {
+        if (!super.onBackPressed(invoked)) return false;
+        if (dashboard != null && settingsQuery.trim().isEmpty()
+                && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible())
+                && dashboard.closeDepthScope(invoked)) return false;
+        return true;
     }
 
     void openDashboardUpdate() {

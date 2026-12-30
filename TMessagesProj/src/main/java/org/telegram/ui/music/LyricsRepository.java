@@ -24,7 +24,12 @@ final class LyricsRepository {
             .build();
     private static final long NEGATIVE_CACHE_TTL_MS = 10 * 60 * 1000L;
     private static final LruCache<String, LyricsData> MEMORY_CACHE = new LruCache<>(32);
-    private static final ConcurrentHashMap<String, Long> NEGATIVE_CACHE = new ConcurrentHashMap<>();
+    private static final Object CACHE_LOCK = new Object();
+    // Invalidation can run on the import worker while a separate lyrics
+    // worker is resolving old data. Guard the receipt and cache publication
+    // with the same lock; a global epoch avoids an unbounded per-track map.
+    private static long cacheEpoch;
+    private static final LyricsNegativeCache NEGATIVE_CACHE = new LyricsNegativeCache();
     private static volatile long retryAt;
 
     private Future<?> pending;
@@ -69,8 +74,11 @@ final class LyricsRepository {
     static void invalidateCache(MusicLibraryController lib, MessageObject song) {
         if (lib == null || song == null || song.getDocument() == null) return;
         String key = cacheKey(lib, song);
-        MEMORY_CACHE.remove(key);
-        NEGATIVE_CACHE.remove(key);
+        synchronized (CACHE_LOCK) {
+            cacheEpoch++;
+            MEMORY_CACHE.remove(key);
+            NEGATIVE_CACHE.remove(key);
+        }
     }
 
     void cancel() {
@@ -84,14 +92,19 @@ final class LyricsRepository {
         cancel();
         if (lib == null || m == null || m.getDocument() == null) return;
         String key = cacheKey(lib, m);
-        LyricsData mem = MEMORY_CACHE.get(key);
+        final LyricsData mem;
+        final long requestCacheEpoch;
+        synchronized (CACHE_LOCK) {
+            mem = MEMORY_CACHE.get(key);
+            requestCacheEpoch = cacheEpoch;
+        }
         if (mem != null) {
             callback.show(new ArrayList<>(mem.lines), mem.plain, mem.instrumental);
             return;
         }
         int request = generation;
         pending = NETWORK.submit(() -> {
-            LyricsData data = resolve(lib, m, embedded, album);
+            LyricsData data = resolve(lib, m, embedded, album, requestCacheEpoch);
             AndroidUtilities.runOnUIThread(() -> {
                 if (generation == request) {
                     callback.show(new ArrayList<>(data.lines), data.plain, data.instrumental);
@@ -100,7 +113,7 @@ final class LyricsRepository {
         });
     }
 
-    private LyricsData resolve(MusicLibraryController lib, MessageObject m, String embedded, String album) {
+    private LyricsData resolve(MusicLibraryController lib, MessageObject m, String embedded, String album, long requestCacheEpoch) {
         String key = cacheKey(lib, m);
         ArrayList<LrcParser.Line> lines = LrcParser.parse(embedded);
         File own = file(lib, m, ".lrc");
@@ -125,8 +138,7 @@ final class LyricsRepository {
                         cache.delete();
                     }
                 }
-                Long missUntil = NEGATIVE_CACHE.get(key);
-                boolean skipNetwork = missUntil != null && SystemClock.elapsedRealtime() < missUntil;
+                boolean skipNetwork = NEGATIVE_CACHE.isLive(key, SystemClock.elapsedRealtime());
                 if (result == null && !skipNetwork && lib.canRequestOnlineLyrics(m) && !Thread.currentThread().isInterrupted()) {
                     result = lookup(lib, m, album);
                     if (Thread.currentThread().isInterrupted() || !lib.canRequestOnlineLyrics(m)) {
@@ -135,7 +147,11 @@ final class LyricsRepository {
                         NEGATIVE_CACHE.remove(key);
                         writeAtomicJson(cache, result);
                     } else if (System.currentTimeMillis() >= retryAt) {
-                        NEGATIVE_CACHE.put(key, SystemClock.elapsedRealtime() + NEGATIVE_CACHE_TTL_MS);
+                        synchronized (CACHE_LOCK) {
+                            if (cacheEpoch == requestCacheEpoch) {
+                                NEGATIVE_CACHE.remember(key, SystemClock.elapsedRealtime(), NEGATIVE_CACHE_TTL_MS);
+                            }
+                        }
                     }
                 }
                 if (result != null) {
@@ -150,7 +166,11 @@ final class LyricsRepository {
 
         LyricsData data = new LyricsData(lines, plain, instrumental);
         if (!lines.isEmpty() || !TextUtils.isEmpty(plain) || instrumental) {
-            MEMORY_CACHE.put(key, data);
+            synchronized (CACHE_LOCK) {
+                if (cacheEpoch == requestCacheEpoch && !Thread.currentThread().isInterrupted()) {
+                    MEMORY_CACHE.put(key, data);
+                }
+            }
         }
         return data;
     }

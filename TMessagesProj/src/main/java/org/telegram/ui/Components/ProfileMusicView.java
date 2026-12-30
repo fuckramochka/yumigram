@@ -119,7 +119,11 @@ public class ProfileMusicView extends View {
     private long playbackProgressAnchorTime;
     private final int touchSlop;
     private final Runnable longPressRunnable = () -> {
-        if (touchCaptured && !gestureMoved && profileV2) {
+        if (touchCaptured && profileV2 && !isProfileV2PillTouchVisible()) {
+            retireProfileV2PillGesture();
+            return;
+        }
+        if (touchCaptured && !gestureMoved && profileV2 && bounce.isPressed()) {
             longPressTriggered = performLongClick();
             if (longPressTriggered) bounce.setPressed(false);
         }
@@ -263,6 +267,7 @@ public class ProfileMusicView extends View {
 
     public void setProfileV2(boolean enabled) {
         if (profileV2 == enabled) return;
+        if (profileV2 && touchCaptured) retireProfileV2PillGesture();
         profileV2 = enabled;
         radialGradient = null;
         if (hasMusicDocument || profileV2PlaybackDocument != null) {
@@ -388,7 +393,14 @@ public class ProfileMusicView extends View {
     @Override
     public void setAlpha(float alpha) {
         super.setAlpha(alpha);
+        if (profileV2 && touchCaptured && !(getAlpha() > 0f)) retireProfileV2PillGesture();
         if (trailingView != null) trailingView.setAlpha(alpha);
+    }
+
+    @Override
+    public void setVisibility(int visibility) {
+        super.setVisibility(visibility);
+        if (profileV2 && touchCaptured && getVisibility() != VISIBLE) retireProfileV2PillGesture();
     }
 
     protected boolean isOnProfilePhoto() {
@@ -399,6 +411,7 @@ public class ProfileMusicView extends View {
         if (trailingView != null) trailingView.updatePosition(y, newHeight);
         currentHeight = newHeight;
         setTranslationY(y - dp(12));
+        if (profileV2 && touchCaptured && !(currentHeight > 0f)) retireProfileV2PillGesture();
         invalidate();
     }
 
@@ -431,11 +444,35 @@ public class ProfileMusicView extends View {
         return true;
     }
 
+    private boolean isProfileV2PillTouchVisible() {
+        return isEnabled() && isClickable() && hasVisibleProfileV2Pill();
+    }
+
+    private void retireProfileV2PillGesture() {
+        final boolean owned = touchCaptured;
+        removeCallbacks(longPressRunnable);
+        touchCaptured = false;
+        touchPlaybackMessage = null;
+        touchPlaybackGeneration = 0;
+        scrubStarted = gestureMoved = longPressTriggered = false;
+        scrubFraction = -1f;
+        bounce.setPressed(false);
+        if (owned) {
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            invalidate();
+        }
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
-            touchCaptured = currentHeight > 0 && rect.contains(event.getX(), event.getY());
+            if (profileV2) {
+                if (touchCaptured) retireProfileV2PillGesture();
+                else removeCallbacks(longPressRunnable);
+            }
+            touchCaptured = currentHeight > 0 && rect.contains(event.getX(), event.getY())
+                    && (!profileV2 || isProfileV2PillTouchVisible());
             touchPlaybackMessage = touchCaptured && profileV2 ? profilePlaybackMessage : null;
             touchPlaybackGeneration = touchPlaybackMessage != null ? MediaController.getInstance().getPlaybackGeneration() : 0;
             scrubStarted = gestureMoved = false;
@@ -449,6 +486,16 @@ public class ProfileMusicView extends View {
             return touchCaptured;
         }
         if (!touchCaptured) return false;
+        // V2's pill uses a single pointer. A second pointer can replace index
+        // zero on POINTER_UP; never let that finish the previous tap or scrub.
+        if (profileV2 && (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
+            retireProfileV2PillGesture();
+            return true;
+        }
+        if (profileV2 && !isProfileV2PillTouchVisible()) {
+            retireProfileV2PillGesture();
+            return true;
+        }
         if (action == MotionEvent.ACTION_MOVE) {
             float dx = event.getX() - touchDownX;
             float dy = event.getY() - touchDownY;
@@ -726,6 +773,7 @@ public class ProfileMusicView extends View {
     @Override
     protected void onDetachedFromWindow() {
         profileV2PillHovered = false;
+        if (profileV2) retireProfileV2PillGesture();
         if (profileV2) rect.setEmpty();
         super.onDetachedFromWindow();
     }

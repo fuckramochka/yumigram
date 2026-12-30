@@ -922,7 +922,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             tab.setFocusable(true);
             tab.setClickable(true);
             tab.setOnClickListener(v -> {
-                showStudioPage(context, pageHost, tabsScroll, tabViews, selectedPage, page, style, colors);
+                showStudioPage(context, pageHost, pageScroll, tabsScroll, tabViews, selectedPage, page, style, colors);
             });
             tabViews[index] = tab;
             tabs.addView(tab, LayoutHelper.createLinear(-2, 48, 0, 0, 6, 0));
@@ -951,7 +951,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                         boolean rtl = tabsScroll.isAppRtl();
                         int nextPage = StudioSwipeDirection.nextPage(selectedPage[0], tabViews.length, distanceX, rtl);
                         if (nextPage < 0) return false;
-                        showStudioPage(context, pageHost, tabsScroll, tabViews, selectedPage, nextPage, style, colors);
+                        showStudioPage(context, pageHost, pageScroll, tabsScroll, tabViews, selectedPage, nextPage, style, colors);
                         return true;
                     }
                 });
@@ -1016,7 +1016,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         }
     }
 
-    private void showStudioPage(Context context, LinearLayout pageHost,
+    private void showStudioPage(Context context, LinearLayout pageHost, ScrollView pageScroll,
                                 YumiorPreviewStrip tabsScroll, TextView[] tabs,
                                 int[] selectedPage, int page, InterfaceStyle style,
                                 org.telegram.messenger.yumigram.style.ThemeRoles colors) {
@@ -1034,6 +1034,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         pageHost.removeAllViews();
         pageHost.addView(createStudioPage(context, style, page, colors),
                 new LinearLayout.LayoutParams(-1, -2));
+        // The preview ScrollView is shared across sample pages. Start a new
+        // page at its own top instead of inheriting the preceding scroll.
+        pageScroll.scrollTo(0, 0);
         if (reducedMotion) return;
         pageHost.animate().alpha(1f).setDuration(UiStyleManager.duration(style, 180)).setInterpolator(
                 org.telegram.messenger.yumigram.style.StyleSpec.of(style).motion.spring

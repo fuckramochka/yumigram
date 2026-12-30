@@ -12132,6 +12132,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 final TLRPC.UserFull newUserInfo = getMessagesController().getUserFull(userId);
                 if (newUserInfo != null) {
                     userInfo = newUserInfo;
+                    if (isProfileV2User()) refreshProfileRating();
                 }
                 updateRowsIds();
                 updateSelectedMediaTabText();
@@ -20260,6 +20261,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
                     if (v2NoteMenu) {
                         ProfileActivity.this.userInfo = userInfo;
+                        refreshProfileRating();
                         // The note may have moved while the confirmation was displayed.
                         updateListAnimated(false);
                     } else {

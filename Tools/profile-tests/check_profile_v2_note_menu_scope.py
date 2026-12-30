@@ -89,7 +89,7 @@ class ProfileActivity {
   }
  }
  boolean v2=true,myProfile,fullyVisible=true,paused;
- int currentAccount,rowCount=9,noteRow=5,edits,stores,requests,diffs,rows;
+ int currentAccount,rowCount=9,noteRow=5,edits,stores,requests,diffs,rows,ratingRefreshes;
  long userId=7,dialog=7,requestPeer;
  UserConfig config=new UserConfig();
  RecyclerListView listView=new RecyclerListView();ListAdapter listAdapter=new ListAdapter();
@@ -104,6 +104,7 @@ class ProfileActivity {
  ProfileActivity getMessagesStorage(){return this;}void updateUserInfo(TLRPC.UserFull info,boolean existing){stores++;}
  ProfileActivity getConnectionsManager(){return this;}void sendRequest(TLRPC.TL_updateContactNote req,Object callback){requests++;requestPeer=req.id;}
  void presentFragment(ContactAddActivity f){if(!f.args.focus||f.args.user!=userId)throw new AssertionError();edits++;}
+ void refreshProfileRating(){ratingRefreshes++;}
  void updateListAnimated(boolean b){diffs++;updateRowsIds();}
  void updateRowsIds(){rows++;if(userInfo.note==null)noteRow=-1;}
  METHODS
@@ -171,9 +172,10 @@ class ProfileActivity {
    p.confirmation.onClick(null,0);
    req(p.requests==(allowed?1:0)&&p.stores==(allowed?1:0),"confirm stale="+stale);
    req(p.diffs==(allowed?1:0)&&p.listAdapter.removed==0,"V2 current diff, never captured old position");
+   req(p.ratingRefreshes==(allowed?1:0),"V2 current rating refreshed exactly once on confirmation");
    if(allowed){
     req(p.controller.full.note==null&&p.requestPeer==7,"exact original delete");
-    p.confirmation.onClick(null,0);req(p.requests==1,"duplicate confirmation");
+    p.confirmation.onClick(null,0);req(p.requests==1&&p.ratingRefreshes==1,"duplicate confirmation");
    }
    cases++;
   }
@@ -183,7 +185,7 @@ class ProfileActivity {
   req(!missing.editNotes(missing.anchor,5)&&missing.popup==null,"missing note no stale menu");
   ProfileActivity legacy=new ProfileActivity();legacy.v2=false;legacy.editNotes(legacy.anchor,5);legacy.popup.click(3);
   legacy.confirmation.onClick(null,0);
-  req(legacy.requests==1&&legacy.listAdapter.removed==1&&legacy.diffs==0,"legacy existing path unchanged");
+  req(legacy.requests==1&&legacy.listAdapter.removed==1&&legacy.diffs==0&&legacy.ratingRefreshes==0,"legacy existing path unchanged");
   System.out.println("PASS: "+cases+" actual popup/confirmation scope cases + row moves, fresh/cancel/missing/duplicate/legacy");
  }
 }

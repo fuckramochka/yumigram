@@ -92,6 +92,12 @@ public class SearchRebuild {
    long owner=42;
    List<Integer> tracks=List.of(1,2,3);
    boolean ownerCurrent(){return accountCurrent;}
+   boolean isSettingsAccountCurrent(){return accountCurrent;}
+   static class Dashboard {
+     boolean orbitActive=true;
+     void setDepthOrbitActive(boolean active){orbitActive=active;}
+   }
+   final Dashboard dashboard=new Dashboard();
    void updateReorderAction(){reorderRebinds++;}
    void refresh(){refreshes++;}
    // Hub query update itself is covered by check_yumi_search_dispatch.py.
@@ -114,6 +120,7 @@ public class SearchRebuild {
  static void verify(Fixture f){
    Listener retired=f.newView();
    f.simpleActionBar.visible=true;retired.expand();enter(f,retired,"old");
+   if(f instanceof Hub)check(!f.dashboard.orbitActive,"search expansion retires orbit host");
    check(f.activeQuery().equals("old"),"old field filters");
    var oldField=f.simpleActionBar.field;
    Listener current=f.newView();
@@ -122,6 +129,7 @@ public class SearchRebuild {
    int previous=f.refreshes;
    oldField.text="stale";retired.text(oldField);retired.collapse();retired.expand();
    check(f.activeQuery().equals("new")&&f.refreshes==previous,"retired toolbar cannot overwrite new query");
+   if(f instanceof Hub)check(!f.dashboard.orbitActive,"retired toolbar cannot reactivate host");
    current.text(oldField);
    check(f.activeQuery().equals("new"),"foreign input cannot overwrite new query");
    if(f instanceof Favorites){
@@ -131,6 +139,7 @@ public class SearchRebuild {
    }
    f.simpleActionBar.visible=false;current.collapse();
    check(f.activeQuery().isEmpty(),"collapse clears current query");previous=f.refreshes;
+   if(f instanceof Hub)check(f.dashboard.orbitActive,"search collapse restores orbit host");
    enter(f,current,"hidden");
    check(f.activeQuery().isEmpty()&&f.refreshes==previous,"collapsed field cannot filter invisibly");
    f.simpleActionBar.visible=true;current.expand();enter(f,current,"again");
@@ -139,10 +148,12 @@ public class SearchRebuild {
    if(f.ownsAccount()){
       f.accountCurrent=false;enter(f,current,"foreign account");current.collapse();
       check(f.activeQuery().equals("again"),"retired account search ignored");
+      if(f instanceof Hub)check(!f.dashboard.orbitActive,"stale account collapse cannot reactivate orbit");
       f.accountCurrent=true;
    }
    f.isFinished=true;enter(f,current,"closed fragment");current.collapse();
    check(f.activeQuery().equals("again"),"finished fragment ignored");
+   if(f instanceof Hub)check(!f.dashboard.orbitActive,"finished fragment cannot reactivate orbit");
  }
  public static void main(String[] args){
    verify(new Hub());verify(new Diagnostics());verify(new Favorites());

@@ -9,3 +9,4 @@ java -m jdk.compiler/com.sun.tools.javac.Main -d "$OUT" "$MUSIC/ArtworkImport.ja
 java -cp "$OUT" org.telegram.ui.music.ArtworkImportCheck
 java "$ROOT/Tools/player-tests/PlayerJavacParse.java" "$MUSIC/ArtworkManager.java" "$MUSIC/ArtworkImport.java"
 python3 "$ROOT/Tools/artwork-tests/check_tint_routing.py"
+python3 "$ROOT/Tools/artwork-tests/check_worker_ownership.py"

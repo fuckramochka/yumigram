@@ -49,6 +49,26 @@ public class PushListenerController {
     public static final int NOTIFICATION_ID = 1;
     private static final long PUSH_COMPLETION_TIMEOUT_MS = 10_000L;
 
+    static long parsePushUserId(Object value) {
+        if (value instanceof Integer || value instanceof Long) {
+            long id = ((Number) value).longValue();
+            return id > 0 ? id : 0;
+        }
+        if (!(value instanceof String)) return 0;
+        String text = (String) value;
+        if (text.isEmpty() || text.length() > 19) return 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c < '0' || c > '9') return 0;
+        }
+        try {
+            long id = Long.parseLong(text);
+            return id > 0 ? id : 0;
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
     public static void sendRegistrationToServer(@PushType int pushType, String token) {
         Utilities.stageQueue.postRunnable(() -> {
             ConnectionsManager.setRegId(token, pushType, SharedConfig.pushStringStatus);
@@ -178,19 +198,14 @@ public class PushListenerController {
                     } else {
                         userIdObject = null;
                     }
-                    long accountUserId;
-                    if (userIdObject == null) {
-                        accountUserId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
-                    } else {
-                        if (userIdObject instanceof Long) {
-                            accountUserId = (Long) userIdObject;
-                        } else if (userIdObject instanceof Integer) {
-                            accountUserId = (Integer) userIdObject;
-                        } else if (userIdObject instanceof String) {
-                            accountUserId = Utilities.parseInt((String) userIdObject);
-                        } else {
-                            accountUserId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
+                    long accountUserId = userIdObject == null
+                            ? UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId()
+                            : parsePushUserId(userIdObject);
+                    if (accountUserId <= 0) {
+                        if (BuildVars.LOGS_ENABLED) {
+                            FileLog.d(tag + " INVALID ACCOUNT ID");
                         }
+                        return;
                     }
                     int account = UserConfig.selectedAccount;
                     boolean foundAccount = false;

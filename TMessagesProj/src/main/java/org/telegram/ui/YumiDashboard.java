@@ -74,6 +74,8 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
     private int accent;
     private YumiorTokens tokens;
     private final java.util.ArrayList<Runnable> paletteBindings = new java.util.ArrayList<>();
+    private final java.util.ArrayList<Runnable> orbitStateBindings = new java.util.ArrayList<>();
+    private YumiDepthOrbitPanel depthOrbitPanel;
     private int activeThemeAccent;
     private int renderedWidthDp = -1;
     private boolean widthRefreshPending;
@@ -518,11 +520,29 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                         android.view.accessibility.AccessibilityNodeInfo info) {
                     super.onInitializeAccessibilityNodeInfo(host, info);
                     info.setClassName(android.widget.Button.class.getName());
-                    info.setSelected(selected);
+                    info.setSelected(host.isSelected());
                 }
             });
             button.setContentDescription(getString(styleLabels[i]) + ", " + getString(selected
                     ? R.string.YumiStyleActive : R.string.YumiStylePreview));
+            final int accessibilityLabel = styleLabels[i];
+            // Direct orbit apply may preserve this hub until the native safe
+            // rebuild boundary. Keep the conventional preview tiles truthful.
+            Runnable syncSelection = () -> {
+                boolean activeNow = UiStyleManager.getCurrent() == style;
+                int fill = styleTileSurface(activeNow);
+                button.setSelected(activeNow);
+                indicator.setVisibility(activeNow ? View.VISIBLE : View.INVISIBLE);
+                button.setBackground(YumiorStyle.rounded(fill, YumiorStyle.CHOICE_RADIUS_DP));
+                button.setForeground(YumiorStyle.outlineFeedback(fill, tokens.accent,
+                        YumiorStyle.CHOICE_RADIUS_DP));
+                label.setTextColor(YumiorTokens.ensure(tokens.ink, fill, 4.5));
+                indicator.setColorFilter(YumiorTokens.ensure(tokens.accent, fill, 3));
+                button.setContentDescription(getString(accessibilityLabel) + ", " + getString(activeNow
+                        ? R.string.YumiStyleActive : R.string.YumiStylePreview));
+            };
+            bindPalette(syncSelection);
+            orbitStateBindings.add(syncSelection);
             button.setOnClickListener(v -> {
                 if (isRenderedActionCurrent(v, actionGeneration)) owner.openStylePreview(style);
             });
@@ -584,12 +604,41 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         else nowPlayingRow.addView(nowPlayingToggle, dp(48), dp(48));
     }
 
+    static final class PinnedRow extends LinearLayout {
+        TextView stateView;
+
+        PinnedRow(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPadding(dp(12), dp(8), dp(12), dp(8));
+            setMinimumHeight(dp(48));
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            if (stateView != null) {
+                int max = MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED ? Integer.MAX_VALUE
+                        : YumiorDashboardLayout.pinnedStateMaxWidth(MeasureSpec.getSize(widthSpec),
+                        getPaddingLeft(), getPaddingRight(), dp(YumiorTokens.ROW_GAP_DP));
+                if (stateView.getMaxWidth() != max) {
+                    stateView.setMaxWidth(max);
+                }
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
+    }
+
     private static void layoutPinnedRow(LinearLayout item, TextView title, TextView stateView, boolean rtl) {
         item.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         alignDashboardText(title, rtl, false);
         alignDashboardText(stateView, rtl, true);
+        if (item instanceof PinnedRow) ((PinnedRow) item).stateView = stateView;
+        stateView.setSingleLine(false);
+        LayoutParams titleBounds = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+        if (rtl) titleBounds.leftMargin = dp(YumiorTokens.ROW_GAP_DP);
+        else titleBounds.rightMargin = dp(YumiorTokens.ROW_GAP_DP);
         if (rtl) item.addView(stateView);
-        item.addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        item.addView(title, titleBounds);
         if (!rtl) item.addView(stateView);
     }
 
@@ -613,6 +662,8 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         loadSlots();
         resolveTokens();
         paletteBindings.clear();
+        orbitStateBindings.clear();
+        if (depthOrbitPanel != null) depthOrbitPanel.setHostActive(false);
         removeAllViews();
         LinearLayout hero = panel(true);
         // This is content padding, not a second system inset. The parent
@@ -728,6 +779,22 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         }
         hero.addView(heroActions, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         addView(hero, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+
+        // The new native orbit lives only in Yumigram's own unfiltered hub.
+        // Its original quick cards, list, pinned settings and search remain
+        // available as an ordinary navigation and accessibility fallback.
+        depthOrbitPanel = new YumiDepthOrbitPanel(getContext(), owner, owner.getDepthOrbitSession(),
+                () -> owner.isDepthOrbitCurrent(this)
+                        && isRenderedActionCurrent(depthOrbitPanel, actionGeneration),
+                () -> {
+                    if (!owner.isDepthOrbitCurrent(this)
+                            || !isRenderedActionCurrent(depthOrbitPanel, actionGeneration)) return;
+                    for (Runnable binding : orbitStateBindings) binding.run();
+                }, tokens);
+        YumiDepthOrbitPanel renderedOrbit = depthOrbitPanel;
+        bindPalette(() -> renderedOrbit.updatePalette(tokens));
+        addInset(renderedOrbit);
+        renderedOrbit.setHostActive(owner.isDepthOrbitCurrent(this));
 
         nowPlayingSeeking = false;
         nowPlayingBoundTrack = nowPlayingSeekTrack = null;
@@ -885,6 +952,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             String state = shortcutSummary(action, wide);
             if (!TextUtils.isEmpty(state)) {
                 TextView summary = text(state, 13, false);
+                orbitStateBindings.add(() -> summary.setText(shortcutSummary(action, wide)));
                 summary.setIncludeFontPadding(true);
                 summary.setGravity(gravity);
                 summary.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -902,6 +970,9 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             tile.setClickable(true);
             tile.setContentDescription(getString(labels[action]) + ", " + value(action)
                     + ". " + getString(R.string.YumiDragToReorder));
+            orbitStateBindings.add(() -> tile.setContentDescription(
+                    getString(labels[action]) + ", " + value(action)
+                            + ". " + getString(R.string.YumiDragToReorder)));
             tile.setOnClickListener(v -> {
                 if (isRenderedActionCurrent(v, actionGeneration)) owner.openShortcut(action, v);
             });
@@ -974,7 +1045,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
             addInset(pinned);
             for (YumiSettingsRegistry.Entry entry : YumiSettingsRegistry.entries()) {
                 if (!favorites.contains(entry.key)) continue;
-                LinearLayout item = panel(false);
+                LinearLayout item = new PinnedRow(getContext());
                 paintTarget(item, () -> tokens.surface, () -> tokens.accent, 14);
                 TextView title = text(getString(entry.title), 14, true);
                 title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -987,6 +1058,12 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                 item.setFocusable(true);
                 item.setClickable(true);
                 item.setContentDescription(getString(entry.title) + ", " + state);
+                orbitStateBindings.add(() -> {
+                    String persisted = getString(Boolean.TRUE.equals(YumiSettingsRegistry.getBoolean(entry.key))
+                            ? R.string.YumiOn : R.string.YumiOff);
+                    stateView.setText(persisted);
+                    item.setContentDescription(getString(entry.title) + ", " + persisted);
+                });
                 item.setAccessibilityDelegate(new View.AccessibilityDelegate() {
                     @Override public void onInitializeAccessibilityNodeInfo(View host,
                             android.view.accessibility.AccessibilityNodeInfo info) {
@@ -1315,6 +1392,17 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         int[] current = YumiSettingsRegistry.dashboardSlots(prefs);
         for (int i = 0; i < current.length; i++) if (current[i] != shortcuts.get(i)) return false;
         return YumiSettingsRegistry.activeDashboardFavorites(prefs.getStringSet("favoriteSettings", java.util.Collections.emptySet())).equals(favorites);
+    }
+
+    void setDepthOrbitActive(boolean active) {
+        if (depthOrbitPanel != null) {
+            depthOrbitPanel.setHostActive(active && owner.isDashboardPollingCurrent(this));
+        }
+    }
+
+    boolean closeDepthScope(boolean invoked) {
+        return depthOrbitPanel != null && isCurrentDashboard()
+                && depthOrbitPanel.closeScope(invoked);
     }
 
     private boolean isCurrentDashboard() {

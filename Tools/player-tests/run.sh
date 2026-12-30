@@ -24,6 +24,8 @@ java -cp "$temp" org.telegram.ui.music.LyricsRequestPolicyTest
 java -cp "$temp" org.telegram.ui.music.LyricsRowHighlightTest
 java -cp "$temp" org.telegram.ui.music.LyricsSpringTest
 python3 "$root/Tools/player-tests/check_lyrics_spring_route.py"
+python3 "$root/Tools/player-tests/check_lyrics_negative_cache.py"
+python3 "$root/Tools/player-tests/check_lyrics_import_cache.py"
 python3 "$root/Tools/player-tests/check_player_advanced_controls.py"
 python3 "$root/Tools/player-tests/check_player_modal_retirement.py"
 java -cp "$temp" org.telegram.ui.music.SeekBarInputTest

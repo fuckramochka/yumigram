@@ -57,7 +57,7 @@ class MediaController {
 }
 class ProfileMusicView {
     Text author,title; CharSequence authorText,titleText,trackArtistText,trackTitleText;
-    boolean hasMusicDocument,profileV2,playing;
+    boolean hasMusicDocument,profileV2,playing,touchCaptured;
     Object radialGradient;
     MessageObject profilePlaybackMessage;
     TLRPC.Document profileV2PlaybackDocument;
@@ -69,6 +69,7 @@ class ProfileMusicView {
     void invalidate(){invalidates++;}
     void setMusicPlaying(boolean value){playing=value;}
     void cancelProfileScrub(){scrubFraction=-1f;} // actual gesture ownership tested separately
+    void retireProfileV2PillGesture(){touchCaptured=false;} // full native touch retirement tested separately
     static String getString(int id){return id==1?"Unknown Track":id==2?"Unknown Artist":"Music";}
     METHODS
 }
@@ -134,7 +135,8 @@ class MusicMetadataCheck{
         m.playing=mb;p.updateProfileGiftsMusicState();m.active=false;p.updateProfileGiftsMusicState();
         label(v,"Saved C"," - Artist C","inactive session restores saved C");
         m.active=true;m.playing=mb;p.updateProfileGiftsMusicState();
-        v.setProfileV2(false);label(v,"Artist C"," - Saved C","legacy uses original format");
+        v.touchCaptured=true;v.setProfileV2(false);label(v,"Artist C"," - Saved C","legacy uses original format");
+        check(!v.touchCaptured,"switching to legacy requests retirement");
         before=v.textUpdates;m.playing=ma;p.updateProfileGiftsMusicState();
         label(v,"Artist C"," - Saved C","legacy unaffected by playback");
         check(v.textUpdates==before,"legacy no text rebuild");

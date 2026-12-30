@@ -63,24 +63,35 @@ public final class ArtworkManager {
                 final Bitmap safeCopy;
                 try {
                     safeCopy = copyForPalette(bitmap);
-                    if (safeCopy == null) return;
+                    // Prove ownership before enqueue. Never capture the borrowed bitmap.
+                    if (safeCopy == null || safeCopy == bitmap) return;
                 } catch (RuntimeException e) {
                     return;
                 }
-                final String title = song.getMusicTitle();
-                WORKER.execute(() -> {
-                    try {
-                        ArtworkPalette palette = ArtworkPalette.fromBitmap(safeCopy, title);
-                        PALETTE_CACHE.put(cacheKey, palette);
-                        AndroidUtilities.runOnUIThread(() -> {
-                            if (view.getTag() == token) callback.ready(palette);
-                        });
-                    } finally {
-                        if (safeCopy != bitmap && !safeCopy.isRecycled()) {
-                            safeCopy.recycle();
+                boolean queued = false;
+                try {
+                    final String title = song.getMusicTitle();
+                    WORKER.execute(() -> {
+                        try {
+                            ArtworkPalette palette = ArtworkPalette.fromBitmap(safeCopy, title);
+                            PALETTE_CACHE.put(cacheKey, palette);
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (view.getTag() == token) callback.ready(palette);
+                            });
+                        } finally {
+                            if (!safeCopy.isRecycled()) {
+                                safeCopy.recycle();
+                            }
                         }
+                    });
+                    queued = true;
+                } catch (RejectedExecutionException ignored) {
+                    // The fallback palette was already delivered synchronously.
+                } finally {
+                    if (!queued && !safeCopy.isRecycled()) {
+                        safeCopy.recycle();
                     }
-                });
+                }
             });
         }
 

@@ -109,11 +109,18 @@ public class YumiorDashboardRtlRowsTest {
 
     private static void verifyPinned(AttachedInterfaceTestHost host, Context context, Method layout,
                                      int widthDp, boolean rtl) throws Exception {
-        LinearLayout row = row(context);
+        // Use the target app's class loader for its package-private native row.
+        ClassLoader loader = layout.getDeclaringClass().getClassLoader();
+        java.lang.reflect.Constructor<?> constructor = loader.loadClass("org.telegram.ui.YumiDashboard$PinnedRow")
+                .getDeclaredConstructor(Context.class);
+        constructor.setAccessible(true);
+        LinearLayout row = (LinearLayout) constructor.newInstance(context);
         TextView title = new TextView(context);
         TextView state = new TextView(context);
+        title.setTextSize(14);
+        state.setTextSize(13);
         title.setText("Synthetic setting with a long title إعدادات");
-        state.setText(rtl ? "مفعّل" : "On");
+        state.setText(rtl ? "مفعّل" : "Deaktiviert");
         layout.invoke(null, row, title, state, rtl);
         measure(host, row, context, widthDp);
         assertEquals(View.LAYOUT_DIRECTION_LTR, row.getLayoutDirection());
@@ -121,10 +128,28 @@ public class YumiorDashboardRtlRowsTest {
         View first = rtl ? state : title, last = rtl ? title : state;
         assertSame(first, row.getChildAt(0));
         assertSame(last, row.getChildAt(1));
-        assertEquals(0, first.getLeft());
-        assertEquals(first.getRight(), last.getLeft());
-        assertEquals(row.getMeasuredWidth(), last.getRight());
+        Class<?> tokens = loader.loadClass("org.telegram.ui.Components.yumior.YumiorTokens");
+        int gapDp = tokens.getField("ROW_GAP_DP").getInt(null);
+        Class<?> utilities = loader.loadClass("org.telegram.messenger.AndroidUtilities");
+        int gap = (Integer) utilities.getMethod("dp", float.class).invoke(null, (float) gapDp);
+        Class<?> geometry = loader.loadClass("org.telegram.ui.Components.yumior.YumiorDashboardLayout");
+        Method capMethod = geometry.getMethod("pinnedStateMaxWidth", int.class, int.class, int.class, int.class);
+        int cap = (Integer) capMethod.invoke(null, row.getMeasuredWidth(), row.getPaddingLeft(), row.getPaddingRight(), gap);
+        assertEquals(row.getPaddingLeft(), first.getLeft());
+        assertEquals(gap, last.getLeft() - first.getRight());
+        assertEquals(row.getMeasuredWidth() - row.getPaddingRight(), last.getRight());
         assertTrue(title.getWidth() > 0 && state.getWidth() > 0);
+        assertTrue(state.getWidth() <= cap);
+        // Remeasure a deliberately wider localized state; the title still has room.
+        state.setText(rtl ? "مفعّل مع إعداد طويل جدًا" : "Vollständig deaktiviert und nicht verfügbar");
+        measure(host, row, context, widthDp);
+        assertTrue(title.getWidth() > 0 && state.getWidth() > 0 && state.getWidth() <= cap);
+        assertEquals(row.getPaddingLeft(), first.getLeft());
+        assertEquals(gap, last.getLeft() - first.getRight());
+        assertEquals(row.getMeasuredWidth() - row.getPaddingRight(), last.getRight());
+        if (!rtl && widthDp == 320 && context.getResources().getConfiguration().fontScale >= 2f) {
+            assertTrue("long localized state wraps at large text scale", state.getLineCount() > 1);
+        }
         assertAligned(title, rtl, false);
         assertAligned(state, rtl, true);
     }

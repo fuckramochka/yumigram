@@ -21,7 +21,9 @@ final class YumiorPreviewStrip extends HorizontalScrollView {
         // Scroll X is always physical; never let the framework perform an
         // independent RTL restoration/mirror in addition to our logical row.
         setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        setHorizontalScrollBarEnabled(false);
+        setHorizontalScrollBarEnabled(true);
+        setScrollbarFadingEnabled(true);
+        setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
         row = new LogicalRow(context, rtl);
         addView(row, new HorizontalScrollView.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
     }

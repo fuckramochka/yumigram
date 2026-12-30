@@ -9,6 +9,11 @@ root = Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolv
 src = root / 'TMessagesProj/src/main/java/org/telegram/ui'
 activity = (src/'YumiInterfaceSettingsActivity.java').read_text()
 strip = (src/'YumiorPreviewStrip.java').read_text()
+# Native fading overlay is visible for overflowing strips without consuming card height.
+assert 'setHorizontalScrollBarEnabled(true);' in strip
+assert 'setScrollbarFadingEnabled(true);' in strip
+assert 'setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);' in strip
+assert 'setHorizontalScrollBarEnabled(false);' not in strip
 assert 'createVariantPreview(previewContext, currentStyle, selectedStyle, previewHeight), LayoutHelper.WRAP_CONTENT)' in activity
 assert 'card.addView(sample, LayoutHelper.createLinear(-1, LayoutHelper.WRAP_CONTENT, 1f));' in activity
 assert 'LayoutHelper.createLinear(PREVIEW_CARD_WIDTH, LayoutHelper.WRAP_CONTENT)' in activity

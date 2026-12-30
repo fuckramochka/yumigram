@@ -23,6 +23,7 @@ python3 Tools/standard-tests/check_folder_recreation.py
 python3 Tools/standard-tests/check_pinned_return.py
 python3 Tools/chat-tests/check_link_preview_dismissal.py
 bash Tools/standard-tests/run_studio_swipe.sh
+python3 Tools/standard-tests/check_studio_page_scroll.py
 bash Tools/standard-tests/run_compact_sticker.sh
 sh Tools/artwork-tests/run.sh
 python3 Tools/check_badge_tap.py
@@ -50,6 +51,9 @@ python3 Tools/standard-tests/check_yumior_subpages.py .
 python3 Tools/standard-tests/check_yumior_selector.py .
 python3 Tools/standard-tests/check_yumior_header.py .
 python3 Tools/standard-tests/check_yumior_dashboard_layout.py .
+bash Tools/standard-tests/run_yumior_depth_orbit.sh
+python3 Tools/standard-tests/check_yumior_depth_stage.py
+python3 Tools/standard-tests/check_yumior_depth_orbit_session.py .
 python3 Tools/standard-tests/check_yumior_detail_accessibility.py .
 python3 Tools/standard-tests/check_yumior_native_dialogs.py .
 python3 Tools/standard-tests/check_yumior_forms.py .
@@ -75,6 +79,7 @@ python3 Tools/standard-tests/check_yumi_native_crash_ui.py
 python3 Tools/check_notification_service_restart.py
 python3 Tools/standard-tests/check_yumi_global_background_settings.py
 python3 Tools/standard-tests/check_push_delivery_completion.py
+python3 Tools/standard-tests/check_push_user_id.py
 python3 Tools/standard-tests/check_fcm_deleted_messages_recovery.py
 python3 Tools/standard-tests/check_keep_alive_admission.py
 # T21 native graphics ownership and memory-pressure checks.
@@ -225,6 +230,7 @@ bash Tools/svg-tests/run.sh
 bash Tools/updater-tests/run.sh
 PYTHONDONTWRITEBYTECODE=1 python3 Tools/test_yumpatch.py
 python3 Tools/check_yumi_localization.py
+python3 Tools/standard-tests/check_yumi_cloud_language.py
 sh Tools/glass-tests/run.sh
 python3 Tools/spaces-tests/run.py
 python3 Tools/standard-tests/check_standard_consumers.py

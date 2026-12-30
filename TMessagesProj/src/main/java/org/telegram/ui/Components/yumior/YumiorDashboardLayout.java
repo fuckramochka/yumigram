@@ -34,6 +34,12 @@ public final class YumiorDashboardLayout {
         return Math.min(Math.max(0, preferred), widthAfter(panelWidth, panelInsets));
     }
 
+    /** A translated trailing value may wrap, without consuming the setting title. */
+    public static int pinnedStateMaxWidth(int rowWidth, int leftPadding, int rightPadding, int gap) {
+        int content = widthAfter(rowWidth, leftPadding, rightPadding, gap);
+        return (int) ((long) content * 2 / 5);
+    }
+
     /** Recompute from fresh insets, not the previous padding: repeatable inset/layout callbacks. */
     public static int bottomPadding(int systemBottom, int overscan, int dockReserve) {
         long result = (long) Math.max(0, systemBottom) + Math.max(0, overscan) + Math.max(0, dockReserve);

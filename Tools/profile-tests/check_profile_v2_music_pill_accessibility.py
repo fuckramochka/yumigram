@@ -125,6 +125,7 @@ class Pill extends View {
  boolean profileV2=true,profileV2PillHovered;
  float currentHeight=21;
  RectF rect=new RectF(35,6,145,30);
+ void retireProfileV2PillGesture(){}
  METHODS
 }
 class Router {
@@ -229,3 +230,105 @@ with tempfile.TemporaryDirectory() as t:
     f=Path(t)/"PillAccessibilityCheck.java";f.write_text(harness)
     subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-d",t,str(f)],check=True)
     subprocess.run(["java","-cp",t,"PillAccessibilityCheck"],check=True)
+
+# Direct native touch branch source, including visibility and ownership teardown.
+touch_methods = '\n'.join(method(music,sig) for sig in (
+ 'private boolean hasVisibleProfileV2Pill()', 'private boolean isProfileScrubCurrent()', 'private void cancelProfileScrub()', 'private boolean commitProfileScrub()',
+ 'public boolean dispatchTouchEvent(MotionEvent event)', 'protected void onDetachedFromWindow()', 'private boolean isProfileV2PillTouchVisible()', 'private void retireProfileV2PillGesture()',
+ 'public void setAlpha(float alpha)', 'public void setVisibility(int visibility)', 'public void updatePosition(float y, float newHeight)', 'public void setProfileV2(boolean enabled)') if sig in music)
+touch_methods += '\n' + method(music,'private final Runnable longPressRunnable = () -> {') + ';'
+touch_fixture = r'''class PillHarness {
+ static final class MotionEvent {static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6;int action;float x,y;MotionEvent(int a,float x,float y){action=a;this.x=x;this.y=y;}int getActionMasked(){return action;}float getX(){return x;}float getY(){return y;}}
+ static final class RectF {float l,t,r,b;RectF(float l,float t,float r,float b){this.l=l;this.t=t;this.r=r;this.b=b;}boolean contains(float x,float y){return l<=x&&x<r&&t<=y&&y<b;}boolean isEmpty(){return l>=r||t>=b;}float width(){return r-l;}void setEmpty(){l=t=r=b=0;}}
+ static final class Utilities {static float clamp01(float f){return Math.max(0,Math.min(1,f));}}
+ static final class SystemClock {static long uptimeMillis(){return 1L;}}
+ static final class MessageObject {}
+ static final class MediaController {
+   static MediaController singleton=new MediaController();static MediaController getInstance(){return singleton;}MessageObject current;int generation=1,seeks;float fraction;boolean downloading;
+   MessageObject getPlayingMessageObject(){return current;}int getPlaybackGeneration(){return generation;}
+   boolean isPlayingMessage(MessageObject o){return o==current;}boolean isDownloadingCurrentMessage(){return downloading;}
+   boolean seekToProgress(MessageObject msg,float f){if(msg!=current)return false;seeks++;fraction=f;return true;}
+ }
+ static final class Parent {boolean locked;int releases;void requestDisallowInterceptTouchEvent(boolean d){locked=d;if(!d)releases++;}}
+ static class View {static final int VISIBLE=0;float alpha=1;boolean attached=true,shown=true,enabled=true,clickable=true,longClickable=true;int windowVisibility,clicks,longClicks;Parent parent=new Parent();Runnable pending;
+   float getAlpha(){return alpha;}boolean isAttachedToWindow(){return attached;}boolean isShown(){return shown;}int getWindowVisibility(){return windowVisibility;}boolean isEnabled(){return enabled;}boolean isClickable(){return clickable;}
+   void setAlpha(float a){alpha=a;} int visibility; void setVisibility(int v){visibility=v;shown=v==VISIBLE;} int getVisibility(){return visibility;} void setTranslationY(float y){}
+   Parent getParent(){return parent;}void postDelayed(Runnable r,long d){pending=r;}void removeCallbacks(Runnable r){if(pending==r)pending=null;}
+   boolean performClick(){clicks++;return true;} boolean performLongClick(){if(!longClickable)return false;longClicks++;return true;}
+   void runPending(){Runnable r=pending;pending=null;if(r!=null)r.run();}void invalidate(){}protected void onDetachedFromWindow(){attached=false;}
+ }
+ static class ButtonBounce {boolean pressed;void setPressed(boolean v){pressed=v;}boolean isPressed(){return pressed;}}
+ static class Pill extends View {
+   boolean profileV2=true,profileV2PillHovered,touchCaptured,scrubStarted,gestureMoved,longPressTriggered;float currentHeight=21,touchDownX,touchDownY,scrubStart,scrubFraction=-1,playbackProgress,playbackProgressAnchor;long playbackProgressAnchorTime;
+   MessageObject touchPlaybackMessage,profilePlaybackMessage;int touchPlaybackGeneration,touchSlop=8;
+   RectF rect=new RectF(0,0,100,30);ButtonBounce bounce=new ButtonBounce();float getProfilePlaybackProgress(){return playbackProgress;}
+   Pill trailingView; Object radialGradient,profileV2PlaybackDocument;boolean hasMusicDocument;CharSequence authorText,titleText;
+   int dp(float value){return (int)value;}void updateMusicText(){}void setText(CharSequence a,CharSequence b){}
+   METHODS
+   boolean event(int a,float x,float y){return dispatchTouchEvent(new MotionEvent(a,x,y));}boolean down(){return event(0,10,12);}boolean up(){return event(1,10,12);}
+ }
+ static int checks,failures;
+ static void check(boolean b,String msg){checks++;if(!b){failures++;System.out.println("FAIL:"+msg);}}
+ public static void main(String[] args){
+   Pill a=new Pill();check(a.down()&&a.up()&&a.clicks==1&&a.pending==null,"visible native click once");check(!a.touchCaptured&&!a.bounce.pressed,"native release cleared");
+   Pill b=new Pill();b.rect=new RectF(120,0,200,30);check(!b.down()&&b.clicks==0,"companion declines outside its capsule");check(b.event(0,140,10)&&b.event(1,140,10)&&b.clicks==1,"visible wallet-like companion click once");
+   for(int k=0;k<5;k++){
+    Pill x=new Pill(); switch(k){case 0:x.alpha=0;break;case 1:x.enabled=false;break;case 2:x.clickable=false;break;case 3:x.shown=false;break;case 4:x.windowVisibility=8;break;}
+    check(!x.down()&&!x.up()&&x.clicks==0&&x.pending==null,"ineligible DOWN must not consume "+k);
+   }
+   for(int k=0;k<5;k++){
+    Pill x=new Pill();check(x.down(),"valid start "+k);
+    switch(k){case 0:x.alpha=0;break;case 1:x.enabled=false;break;case 2:x.clickable=false;break;case 3:x.shown=false;break;case 4:x.windowVisibility=8;break;}
+    check(x.up()&&x.clicks==0&&!x.touchCaptured&&x.pending==null&&!x.bounce.pressed,"midgesture ineligible UP retires "+k);
+   }
+   Pill top=new Pill(),bottom=new Pill();top.alpha=0;
+   Pill chosen=top.down()?top:bottom.down()?bottom:null;
+   check(chosen==bottom&&chosen.up()&&bottom.clicks==1&&top.clicks==0,"transparent stale top sibling cannot swallow lower visible click");
+   Pill c=new Pill();c.down();c.alpha=0;c.runPending();check(c.longClicks==0&&!c.touchCaptured&&c.touchPlaybackMessage==null&&!c.bounce.pressed,"hidden long press retires capture");
+   Pill fade=new Pill();fade.down();fade.setAlpha(0);fade.setAlpha(1);check(!fade.up()&&fade.clicks==0&&!fade.bounce.pressed&&fade.pending==null,"hide then show cannot finish old tap");
+   check(fade.down()&&fade.up()&&fade.clicks==1,"fresh tap after fade remains native");
+   Pill height=new Pill();height.down();height.updatePosition(0,0);height.updatePosition(0,21);check(!height.up()&&height.clicks==0&&height.pending==null,"zero height then restore cannot finish old tap");
+   Pill gone=new Pill();gone.down();gone.setVisibility(8);gone.setVisibility(0);check(!gone.up()&&gone.clicks==0&&gone.pending==null,"gone then visible cannot finish old tap");
+   Pill mode=new Pill();mode.down();mode.setProfileV2(false);check(!mode.up()&&mode.clicks==0&&mode.pending==null,"leaving V2 retires old tap");
+   check(mode.down()&&mode.up()&&mode.clicks==1,"fresh legacy gesture after mode flip remains native");
+   Pill d=new Pill();d.down();d.onDetachedFromWindow();check(d.pending==null&&!d.touchCaptured&&!d.bounce.pressed,"detach retires pending and press");
+   d.attached=true;d.rect=new RectF(0,0,100,30);d.runPending();check(d.longClicks==0,"old callback not fired after reattach");
+   check(d.down()&&d.up()&&d.clicks==1,"reattached fresh click still works");
+   Pill e=new Pill();e.down();e.runPending();e.up();check(e.longClicks==1&&e.clicks==0,"visible longpress once, no tap");
+   Pill f=new Pill();f.down();f.event(3,10,12);check(f.clicks==0&&f.pending==null&&!f.touchCaptured,"native cancel unchanged");
+   Pill g=new Pill();g.profileV2=false;g.alpha=0;check(g.down()&&g.up()&&g.clicks==1,"legacy direct touch unchanged");
+   Pill scrub=new Pill();MediaController.singleton=new MediaController();MediaController.singleton.current=scrub.profilePlaybackMessage=new MessageObject();scrub.down();scrub.event(2,65,12);
+   check(scrub.scrubStarted&&scrub.parent.locked,"visible existing scrub starts");
+   scrub.event(1,65,12);check(MediaController.singleton.seeks==1&&!scrub.parent.locked&&scrub.clicks==0,"visible scrub commits once and releases");
+   Pill detached=new Pill();MediaController.singleton=new MediaController();MediaController.singleton.current=detached.profilePlaybackMessage=new MessageObject();detached.down();detached.event(2,65,12);
+   detached.onDetachedFromWindow();check(!detached.parent.locked&&!detached.scrubStarted&&detached.touchPlaybackMessage==null&&detached.scrubFraction<0&&MediaController.singleton.seeks==0,"detached scrub releases without seek");
+   Pill invisible=new Pill();MediaController.singleton=new MediaController();MediaController.singleton.current=invisible.profilePlaybackMessage=new MessageObject();invisible.down();invisible.event(2,65,12);
+   invisible.alpha=0;invisible.event(1,65,12);check(MediaController.singleton.seeks==0&&!invisible.parent.locked&&!invisible.scrubStarted,"invisible scrub retires without stale seek");
+   Pill hiddenScrub=new Pill();MediaController.singleton=new MediaController();MediaController.singleton.current=hiddenScrub.profilePlaybackMessage=new MessageObject();hiddenScrub.down();hiddenScrub.event(2,65,12);
+   hiddenScrub.setAlpha(0);hiddenScrub.setAlpha(1);check(!hiddenScrub.parent.locked&&!hiddenScrub.scrubStarted&&hiddenScrub.touchPlaybackMessage==null&&!hiddenScrub.up()&&MediaController.singleton.seeks==0,"transient hidden scrub retires immediately without seek");
+   Pill leader=new Pill(),trailer=new Pill();leader.trailingView=trailer;leader.down();trailer.down();leader.setAlpha(0);
+   check(!leader.touchCaptured&&!trailer.touchCaptured&&leader.pending==null&&trailer.pending==null,"propagated sibling retirement");
+   leader.setAlpha(1);check(!leader.up()&&!trailer.up()&&leader.clicks==0&&trailer.clicks==0,"no stale companion activation");
+   check(trailer.down()&&trailer.up()&&trailer.clicks==1,"fresh companion click");
+   Pill idle=new Pill();idle.parent.locked=true;idle.setAlpha(0);idle.updatePosition(10,0);idle.setVisibility(8);idle.setProfileV2(false);
+   check(idle.parent.locked&&idle.parent.releases==0,"idle setter doesn't release foreign parent lock");
+   Pill partial=new Pill();partial.down();partial.setAlpha(.3f);partial.updatePosition(10,12);
+   check(partial.up()&&partial.clicks==1,"partially visible animation does not retire click");
+   Pill edge=new Pill();edge.event(0,2,12);edge.event(2,-2,12);edge.runPending();check(edge.longClicks==0&&!edge.bounce.pressed,"sub-slop move outside pill cannot activate longpress");edge.event(1,-2,12);
+   check(edge.clicks==0&&edge.longClicks==0,"outside release no action");
+   Pill multi=new Pill();multi.down();multi.event(5,10,12);multi.runPending();multi.event(6,10,12);multi.up();check(multi.clicks==0&&multi.longClicks==0&&!multi.touchCaptured&&multi.pending==null&&!multi.bounce.pressed,"second pointer cancels pending gesture instead of an unintended click or longpress");
+   check(multi.down()&&multi.up()&&multi.clicks==1,"fresh tap after multi-touch");
+   Pill multiScrub=new Pill();MediaController.singleton=new MediaController();MediaController.singleton.current=multiScrub.profilePlaybackMessage=new MessageObject();multiScrub.down();multiScrub.event(2,65,12);
+   check(multiScrub.scrubStarted&&multiScrub.parent.locked,"single-pointer scrub acquires parent");
+   multiScrub.event(5,65,12);check(!multiScrub.parent.locked&&!multiScrub.scrubStarted&&multiScrub.touchPlaybackMessage==null&&multiScrub.scrubFraction<0&&!multiScrub.touchCaptured,"second pointer immediately releases scrub ownership");
+   multiScrub.event(6,65,12);multiScrub.event(2,90,12);multiScrub.event(1,90,12);check(MediaController.singleton.seeks==0&&multiScrub.clicks==0,"pointer switch does not commit stale seek");
+   Pill unexpectedPointerUp=new Pill();unexpectedPointerUp.down();unexpectedPointerUp.event(6,10,12);unexpectedPointerUp.up();check(unexpectedPointerUp.clicks==0&&unexpectedPointerUp.longClicks==0,"unexpected pointer-up also cancels capture");
+   Pill oldMulti=new Pill();oldMulti.profileV2=false;oldMulti.down();oldMulti.event(5,10,12);oldMulti.event(6,10,12);oldMulti.up();check(oldMulti.clicks==1,"legacy multi event unchanged");
+   if(failures>0)throw new AssertionError(failures+" failures");
+   System.out.println("PASS "+checks+" actual V2 direct touch and retirement checks");
+ }
+}'''.replace('METHODS',touch_methods)
+with tempfile.TemporaryDirectory() as t:
+    f=Path(t)/'PillHarness.java'; f.write_text(touch_fixture)
+    subprocess.run(['java','-m','jdk.compiler/com.sun.tools.javac.Main','-d',t,str(f)],check=True)
+    subprocess.run(['java','-cp',t,'PillHarness'],check=True)
