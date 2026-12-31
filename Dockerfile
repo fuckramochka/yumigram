@@ -26,6 +26,8 @@ ENV ANDROID_VERSION=36
 ENV ANDROID_BUILD_TOOLS_VERSION=36.0.0
 
 ENV ANDROID_NDK_VERSION=27.2.12479018
+# The pinned Media3 included build uses AGP 9.5.2 default NDK for its effect module.
+ENV ANDROID_MEDIA3_NDK_VERSION=28.2.13676358
 ENV ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}
 
 ENV PATH=${PATH}:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools
@@ -49,6 +51,7 @@ RUN sdkmanager \
     "platforms;android-${ANDROID_VERSION}" \
     "platform-tools" \
     "ndk;${ANDROID_NDK_VERSION}" \
+    "ndk;${ANDROID_MEDIA3_NDK_VERSION}" \
     "cmake;3.22.1"
 
 CMD mkdir -p /home/source/TMessagesProj/build/outputs/apk && \

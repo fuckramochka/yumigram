@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Actual source VoIPHelper permission gates + scoped V2 callback; zero Android permission/call I/O."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os,subprocess,tempfile
 root=Path(__file__).resolve().parents[2]
 ui=root/'TMessagesProj/src/main/java/org/telegram/ui'
-p=(ui/'ProfileActivity.java').read_text()
-h=(ui/'Components/voip/VoIPHelper.java').read_text()
+p=normalize_tl_fixture_names((ui/'ProfileActivity.java').read_text())
+h=normalize_tl_fixture_names((ui/'Components/voip/VoIPHelper.java').read_text())
 def extract(source,sig):
  a=source.index(sig);b=source.index('{',a)+1;d=1
  while d:

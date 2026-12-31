@@ -4,12 +4,13 @@
 This is not a signed-in device test. The source methods delegate to the existing
 gesture click listener; no actual private note or menu operation is performed.
 """
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parents[2]
 ui=root/"TMessagesProj/src/main/java/org/telegram/ui"
-p=(ui/"ProfileActivity.java").read_text()
-r=(ui/"Components/RecyclerListView.java").read_text()
+p=normalize_tl_fixture_names((ui/"ProfileActivity.java").read_text())
+r=normalize_tl_fixture_names((ui/"Components/RecyclerListView.java").read_text())
 def method(source,sig):
     start=source.index(sig);end=source.index("{",start)+1;depth=1
     while depth:

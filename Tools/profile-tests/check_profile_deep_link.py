@@ -130,7 +130,7 @@ def main():
     start = java.index(START)
     dispatch = java[start:java.index(END, start)].replace("org.telegram.messenger.yumigram.YumiConfig.", "YumiConfig.")
     media = (APP_JAVA / "Components/SharedMediaLayout.java").read_text()
-    assert re.search(r"main_tab instanceof TLRPC\.TL_profileTabPosts[^\n]+\n\s*this\.initialTab = TAB_STORIES;",
+    assert re.search(r"main_tab (?:instanceof TLRPC\.TL_profileTabPosts|== TLGen_ProfileTab\.profileTabPosts)[^\n]+\n\s*this\.initialTab = TAB_STORIES;",
                      media), "expected own profile Posts UI mapping"
     probe = (JAVA_PROBE.replace("@DISPATCH@", dispatch)
              .replace("@GIFTS@", tab_number(media, "TAB_GIFTS")).replace("@POSTS@", tab_number(media, "TAB_STORIES")))

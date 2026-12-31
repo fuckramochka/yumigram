@@ -29,6 +29,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -465,7 +466,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     }
                     userCell.setTag(uid);
                     if (uid > 0) {
-                        TLRPC.User user = getMessagesController().getUser(uid);
+                        TLGen_User user = getMessagesController().getUser(uid);
                         if (user != null) {
                             String number;
                             if (user.bot) {
@@ -479,7 +480,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                             StyleComponentFactory.applySettingsRowSurface(userCell, getResourceProvider());
                         }
                     } else {
-                        TLRPC.Chat chat = getMessagesController().getChat(-uid);
+                        TLGen_Chat chat = getMessagesController().getChat(-uid);
                         if (chat != null) {
                             String subtitle;
                             if (chat.participants_count != 0) {

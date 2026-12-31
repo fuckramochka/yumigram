@@ -5,6 +5,9 @@ Actual Java methods from the repository are extracted into an isolated synthetic
 harness. The fake connection manager records request types only; no live account,
 network, data, message, story view, or read receipt is accessed/emitted.
 """
+from tl_fixture_aliases import normalize_tl_fixture_names as _normalize_tl
+def normalize_tl_fixture_names(source):
+    return _normalize_tl(source).replace("TLGen_InputPeer_inputPeerChannel", "TLRPC.TL_inputPeerChannel").replace("TLMethod<?>", "TLObject")
 import os
 import subprocess
 import sys
@@ -13,9 +16,9 @@ from pathlib import Path
 
 root=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[2]
 src=root/'TMessagesProj/src/main/java/org/telegram'
-messages=(src/'messenger/MessagesController.java').read_text()
-stories=(src/'ui/Stories/StoriesController.java').read_text()
-engine=(src/'messenger/yumigram/ai/YumiAgentEngine.java').read_text()
+messages=normalize_tl_fixture_names((src/'messenger/MessagesController.java').read_text())
+stories=normalize_tl_fixture_names((src/'ui/Stories/StoriesController.java').read_text())
+engine=normalize_tl_fixture_names((src/'messenger/yumigram/ai/YumiAgentEngine.java').read_text())
 
 def method(text,sig):
     a=text.index(sig); b=text.index('{',a)+1; d=1
@@ -312,9 +315,9 @@ with tempfile.TemporaryDirectory() as d:
 # Ensure deleted feature doesn't resurrect via startup/account switching.
 for rel in ('messenger/MessagesController.java','ui/Stories/StoriesController.java','messenger/yumigram/ai/YumiAgentEngine.java',
             'ui/LaunchActivity.java','ui/ExternalActionActivity.java','messenger/AppStartReceiver.java','messenger/yumigram/style/UiStyleManager.java'):
-    data=(src/rel).read_text()
+    data=normalize_tl_fixture_names((src/rel).read_text())
     assert not any(x in data for x in ('YumiGhostController','YumiGhostTileService','YumiGhostRefreshReceiver')), rel
-start=(src/'messenger/AppStartReceiver.java').read_text()
+start=normalize_tl_fixture_names((src/'messenger/AppStartReceiver.java').read_text())
 for required in ('Intent.ACTION_BOOT_COMPLETED','YumiPlayerController.restoreSleepTimer(context)','SharedConfig.loadConfig()',
                  'SharedConfig.appLocked = true','ApplicationLoader.startPushService()'):
     assert required in start

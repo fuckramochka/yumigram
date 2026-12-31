@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Test actual V2 self-bio notification and DiffCallback logic with JVM stubs."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import subprocess
 import sys
@@ -7,7 +8,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2]
 relative = "TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java"
-source = (root / relative).read_text() if len(sys.argv) == 1 else subprocess.check_output(
+source = normalize_tl_fixture_names((root / relative).read_text()) if len(sys.argv) == 1 else subprocess.check_output(
     ["git", "show", f"{sys.argv[1]}:{relative}"], cwd=root, text=True
 )
 load = source.split("} else if (id == NotificationCenter.userInfoDidLoad) {", 1)[1].split(

@@ -39,6 +39,7 @@ import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.SerializedData
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_chatlists
+import org.telegram.tlgen.*;
 import java.io.File
 import java.util.concurrent.Executors
 import androidx.core.content.edit
@@ -163,21 +164,21 @@ class PluginCatalogController private constructor(private val account: Int) :
     private fun requestFolderRepositories() {
         postUpdate(ALL_REPOSITORIES)
 
-        val req = TL_chatlists.TL_chatlists_checkChatlistInvite()
+        val req = TLMethod_chatlists_checkChatlistInvite()
         req.slug = TRUSTED_FOLDER_SLUG
         ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
             AndroidUtilities.runOnUIThread {
-                val peers: List<TLRPC.Peer>
-                val chats: ArrayList<TLRPC.Chat>
-                val users: ArrayList<TLRPC.User>
+                val peers: List<TLGen_Peer>
+                val chats: ArrayList<TLGen_Chat>
+                val users: ArrayList<TLGen_User>
                 when (response) {
-                    is TL_chatlists.TL_chatlists_chatlistInvite -> {
+                    is TLGen_chatlists_ChatlistInvite_chatlistInvite -> {
                         peers = response.peers
                         chats = response.chats
                         users = response.users
                     }
 
-                    is TL_chatlists.TL_chatlists_chatlistInviteAlready -> {
+                    is TLGen_chatlists_ChatlistInvite_chatlistInviteAlready -> {
                         peers = response.already_peers + response.missing_peers
                         chats = response.chats
                         users = response.users
@@ -229,7 +230,7 @@ class PluginCatalogController private constructor(private val account: Int) :
         }
     }
 
-    fun addRepository(chat: TLRPC.Chat, callback: ((Boolean) -> Unit)? = null) {
+    fun addRepository(chat: TLGen_Chat, callback: ((Boolean) -> Unit)? = null) {
         if (!ChatObject.isChannel(chat)) {
             callback?.invoke(false)
             return
@@ -485,8 +486,8 @@ class PluginCatalogController private constructor(private val account: Int) :
 
     private fun resolveInputPeer(
         repository: PluginRepositoryEntity,
-        cachedChat: TLRPC.Chat?,
-        callback: (TLRPC.InputPeer?) -> Unit,
+        cachedChat: TLGen_Chat?,
+        callback: (TLGen_InputPeer?) -> Unit,
     ) {
         val chat = messagesController.getChat(repository.repositoryId) ?: cachedChat?.also {
             messagesController.putChat(it, true)
@@ -508,19 +509,19 @@ class PluginCatalogController private constructor(private val account: Int) :
 
     private fun loadHistoryPage(
         repositoryId: Long,
-        peer: TLRPC.InputPeer,
+        peer: TLGen_InputPeer,
         offsetId: Int,
         page: Int,
         collected: ArrayList<CatalogEntryEntity>,
     ) {
-        val req = TLRPC.TL_messages_search()
+        val req = TLMethod_messages_search()
         req.peer = peer
         req.q = ""
-        req.filter = TLRPC.TL_inputMessagesFilterDocument()
+        req.filter = TLGen_MessagesFilter_inputMessagesFilterDocument()
         req.offset_id = offsetId
         req.limit = PAGE_SIZE
         ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
-            if (response !is TLRPC.messages_Messages) {
+            if (response !is TLGen_messages_Messages) {
                 FileLog.e("PluginCatalog: history request failed for $repositoryId: ${error?.text}")
                 AndroidUtilities.runOnUIThread { finishSync(repositoryId, null) }
                 return@sendRequest

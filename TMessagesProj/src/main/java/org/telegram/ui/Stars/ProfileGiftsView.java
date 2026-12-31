@@ -37,6 +37,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -53,7 +54,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
-public class ProfileGiftsView extends View implements NotificationCenter.NotificationCenterDelegate {
+public class ProfileGiftsView extends ProfileGiftLayer implements NotificationCenter.NotificationCenterDelegate {
     private static final String PROFILE_GIFT_DROP_SHADER =
             "uniform float2 center;\n" +
             "uniform float uRadius;\n" +
@@ -360,8 +361,6 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         profileGiftDropShader = null;
     }
 
-    public float expandProgress, collapseProgress;
-    public boolean isOpening;
     private float previousExpandProgress;
     private boolean expandIsRising;
 
@@ -495,7 +494,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             return true;
         }
         if (dialogId < 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             return ChatObject.isChannelAndNotMegaGroup(chat);
         }
         return false;
@@ -666,7 +665,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             uniqueGift = gift;
             document = gift.getDocument();
             documentId = document == null ? 0 : document.id;
-            final TL_stars.starGiftAttributeBackdrop backdrop = findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class);
+            final TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class);
             color = backdrop.center_color | 0xFF000000;
             slug = gift.slug;
             initSparkles();
@@ -1270,10 +1269,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
         final TLRPC.EmojiStatus emojiStatus;
         if (dialogId > 0) {
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             emojiStatus = user == null ? null : user.emoji_status;
         } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             emojiStatus = chat == null ? null : chat.emoji_status;
         }
         if (emojiStatus instanceof TLRPC.TL_emojiStatusCollectible) {
@@ -1285,7 +1284,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 if (gifts.size() >= maxCount) {
                     break;
                 }
-                final TL_stars.SavedStarGift savedGift = list.gifts.get(i);
+                final TLGen_SavedStarGift savedGift = list.gifts.get(i);
                 if (!savedGift.unsaved && savedGift.pinned_to_top && savedGift.gift instanceof TL_stars.TL_starGiftUnique) {
                     final Gift gift = new Gift((TL_stars.TL_starGiftUnique) savedGift.gift);
                     if (!giftIds.contains(gift.id)) {

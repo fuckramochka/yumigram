@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Actual native story continuation and retired-owner a11y guards, synthetic callbacks only."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os,subprocess,tempfile,sys
 root=Path(__file__).resolve().parents[2]
 ui=root/'TMessagesProj/src/main/java/org/telegram/ui'
-story=Path(sys.argv[1]).read_text() if len(sys.argv)>1 else (ui/'Stories/StoriesUtilities.java').read_text()
-dialog=(ui/'Cells/DialogCell.java').read_text()
+story=normalize_tl_fixture_names(Path(sys.argv[1]).read_text()) if len(sys.argv)>1 else normalize_tl_fixture_names((ui/'Stories/StoriesUtilities.java').read_text())
+dialog=normalize_tl_fixture_names((ui/'Cells/DialogCell.java').read_text())
 def method(s,sig,default=''):
  a=s.find(sig)
  if a<0:return default

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Execute the actual user row allocation block on synthetic peers, then check existing type/diff/click ownership."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os, subprocess, tempfile
 root=Path(__file__).resolve().parents[2]
-s=(root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text()
+s=normalize_tl_fixture_names((root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text())
 start=s.index('if (!isBot && userInfo != null && userInfo.unofficial_security_risk)')
 end=s.index('if (isBot && userInfo != null && userInfo.starref_program',start)
 block=s[start:end]
@@ -26,6 +27,8 @@ class Check {
  static class User {long linked_community_id;boolean bot_has_main_app;}
  static class UserInfo {boolean unofficial_security_risk;int flags2;long personal_channel_id=42;String about;
     Object birthday,note,business_work_hours,business_location;}
+ static class TL_agent {static class settings {ArrayList<Object> keys=new ArrayList<>();}}
+ static class AgentController {TL_agent.settings settings;}
  static class Fetcher {boolean loaded;ArrayList<Object> messageObjects=new ArrayList<>();}
  static class TLRPC {static class Chat {boolean pub,left;}}
  static class ChatObject {
@@ -37,11 +40,14 @@ class Check {
  boolean isBot,v2,hasPhone,hasInfo;String username;
  Object actionsView=new Object();long userId=2;
  boolean isProfileV2User(){return v2;}
+ boolean isAgentBot(){return false;}
+ AgentController getAgentController(){return new AgentController();}
  Check getMessagesController(){return this;}
  Check getUserConfig(){return this;}
  long getClientUserId(){return 1;}
  TLRPC.Chat getChat(long id){if(id!=42)throw new AssertionError();return chat;}
  int rowCount=7;
+ int agentSetupRow=-1,agentProvidersStartRow=-1,agentProvidersEndRow=-1,agentAddProviderRow=-1,agentProvidersInfoRow=-1;
  int unofficialSecurityRiskRow=-1,unofficialSecurityRiskDividerRow=-1,channelRow=-1,channelDividerRow=-1,
  linkedCommunityRow=-1,linkedCommunityDividerRow=-1,infoStartRow=-1,phoneRow=-1,userInfoRow=-1,
  usernameRow=-1,birthdayRow=-1,noteRow=-1,bizHoursRow=-1,bizLocationRow=-1,notificationsRow=-1,botAppRow=-1,

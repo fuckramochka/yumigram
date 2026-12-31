@@ -30,7 +30,7 @@ fit = re.search(r"\bfinal boolean hasPill\s*=\s*([^;]+);", chat).group(0)
 assert "profileV2WalletAccount = currentAccount;" in block(source, "public boolean onFragmentCreate()")
 assert "profileV2WalletOwner = getUserConfig().getClientUserId();" in block(source, "public boolean onFragmentCreate()")
 assert "profileV2WalletOwner = 0;" in block(source, "public void onFragmentDestroy()")
-assert "balanceView.setBalance(userInfo.wallet_card.balance);" in source
+assert "balanceView.setBalance(userInfo.wallet_card.totalBalance());" in source
 assert "balanceView.setVisibility(hasBalance ? View.VISIBLE : View.GONE);" in source
 assert "musicView.setTrailingView(balanceView);" in source
 assert "avatarContainer2.addView(balanceView, LayoutHelper.createFrame(-1, -1));" in source

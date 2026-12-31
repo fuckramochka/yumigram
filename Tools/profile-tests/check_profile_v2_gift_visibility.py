@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Profile V2 gift visibility: actual viewing-account predicate, stale taps, live full-info changes."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os
 import re
@@ -11,7 +12,7 @@ root=Path(__file__).resolve().parents[2]
 def load(path):
     if len(sys.argv)>1:
         return subprocess.check_output(["git","show",f"{sys.argv[1]}:{path}"],cwd=root,text=True)
-    return (root/path).read_text()
+    return normalize_tl_fixture_names((root/path).read_text())
 profile=load("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java")
 user_object=load("TMessagesProj/src/main/java/org/telegram/messenger/UserObject.java")
 def method(s,marker,fallback=""):
@@ -202,7 +203,7 @@ if len(sys.argv)==1:
     assert "if (isProfileV2User() && getProfileV2GiftInfo() == null) return;" in profile
     controller=root/"TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java"
     if controller.exists():
-        mc=controller.read_text()
+        mc=normalize_tl_fixture_names(controller.read_text())
         assert "public TLRPC.UserFull getUserFull(long uid) {\n        return fullUsers.get(uid);" in mc
         pushed=mc.split("fullUsers.put(user.id, userFull);",1)[1]
         assert "getNotificationCenter().postNotificationName(NotificationCenter.userInfoDidLoad, user.id, userFull);" in pushed

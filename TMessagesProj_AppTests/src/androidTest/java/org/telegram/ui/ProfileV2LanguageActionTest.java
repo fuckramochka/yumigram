@@ -17,7 +17,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.ProfileActionsView;
 
 import java.lang.reflect.Method;
@@ -61,7 +61,7 @@ public class ProfileV2LanguageActionTest {
         try (AttachedInterfaceTestHost host = AttachedInterfaceTestHost.launch(instrumentation)) {
             for (boolean calls : new boolean[]{false, true}) {
                 FutureTask<Fixture> create = new FutureTask<>(() -> {
-                    TLRPC.TL_user other = synthetic(false);
+                    TLGen_User_user other = synthetic(false);
                     assertFalse(UserObject.isUserSelf(other));
                     Fixture retained = new Fixture(target, calls);
                     host.attach(retained.view);
@@ -139,8 +139,8 @@ public class ProfileV2LanguageActionTest {
         }
     }
 
-    private static TLRPC.TL_user synthetic(boolean self) {
-        TLRPC.TL_user user = new TLRPC.TL_user();
+    private static TLGen_User_user synthetic(boolean self) {
+        TLGen_User_user user = new TLGen_User_user();
         user.id = 987654321L;
         user.first_name = "Synthetic";
         user.last_name = "QA";

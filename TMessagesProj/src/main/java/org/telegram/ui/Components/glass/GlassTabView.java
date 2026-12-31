@@ -37,6 +37,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -74,7 +75,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean usePremiumCounter;
 
     private TabAnimation tabAnimation;
-    private TLRPC.TL_attachMenuBot tabAnimationBot;
+    private TLGen_AttachMenuBot tabAnimationBot;
 
     private final TextPaint defaultTextPaint;
     private final org.telegram.messenger.yumigram.style.IconTokens iconTokens;
@@ -335,13 +336,21 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean lastIsSelected;
     private int lastIconAnimationRaw;
     private long lastBotIconId;
+    /**
+     * The attach strip's tabs (views that are rebound and re-attached): a state set without an animation shows its
+     * final frame at once and never plays, also when the view is attached again.
+     */
+    private boolean iconJumpsWithoutAnimation;
+    /** The icon rests at the final frame of the selected state {@code restingSelected} (see showIconStateNow). */
+    private boolean iconAtRest;
+    private boolean restingSelected;
 
     private void checkPlayAnimation(boolean animated) {
         final boolean isSelected = isSelectedAnimator.getValue();
 
         if (tabAnimationBot !=  null) {
             boolean animatedIcon = true;
-            TLRPC.TL_attachMenuBotIcon icon = MediaDataController.getAnimatedAttachMenuBotIcon(tabAnimationBot, isSelected);
+            TLGen_AttachMenuBotIcon icon = MediaDataController.getAnimatedAttachMenuBotIcon(tabAnimationBot, isSelected);
             if (icon == null) {
                 icon = MediaDataController.getStaticAttachMenuBotIcon(tabAnimationBot);
                 animatedIcon = false;
@@ -374,6 +383,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             applyColors();
             return;
         }
+
+        if (!animated && iconJumpsWithoutAnimation) {
+            showIconStateNow(isSelected);
+            return;
+        }
+        iconAtRest = false;
 
         final int animationToSet = isSelected ?
             tabAnimation.iconToFilled : tabAnimation.iconToOutline;
@@ -456,6 +471,46 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
     }
 
+    /**
+     * The icon at the final frame of {@code selected}'s state, at once: a running animation stops, nothing plays (also
+     * not when the view is attached again). Only the state shown decides the frame, never what the view showed before.
+     */
+    private void showIconStateNow(boolean selected) {
+        final RLottieDrawable shown = imageView.getAnimatedDrawable();
+        if (iconAtRest && restingSelected == selected && shown != null && !shown.isRunning()) {
+            imageView.stopAnimation();
+            return;
+        }
+        final int res = selected ? tabAnimation.iconToFilled : tabAnimation.iconToOutline;
+        // a new drawable: no frame of an animation that ran on the old one can land after this
+        imageView.clearAnimationDrawable();
+        imageView.setAnimation(res, 24, 24);
+        imageView.stopAnimation();
+        final RLottieDrawable drawable = imageView.getAnimatedDrawable();
+        if (drawable != null) {
+            final int end = (int) (drawable.getFramesCount() * 0.99f);
+            final int frame;
+            if (tabAnimation.endFrameMid != -1) {
+                frame = selected ? tabAnimation.endFrameMid : 0;
+            } else if (tabAnimation.iconToFilled != tabAnimation.iconToOutline) {
+                // each file ends at its state
+                frame = end;
+            } else {
+                frame = selected ? end : 0;
+            }
+            drawable.setPlayInDirectionOfCustomEndFrame(false);
+            drawable.setCustomEndFrame(frame);
+            if (frame > 0) {
+                drawable.setCurrentFrame(frame, false);
+            }
+        }
+        lastIconAnimationRaw = res;
+        lastIsSelected = selected;
+        iconAtRest = true;
+        restingSelected = selected;
+        applyColors();
+    }
+
     public static GlassTabView createMainTab(Context context, Theme.ResourcesProvider resourcesProvider, TabAnimation tabAnimation, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
@@ -477,7 +532,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.configureAccessibilityLabel();
         tab.imageView.setVisibility(GONE);
 
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
         AvatarDrawable avatarDrawable = new AvatarDrawable(user);
 
         BackupImageView backupImageView = new BackupImageView(context);
@@ -504,7 +559,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void updateUserAvatar(int currentAccount) {
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
         AvatarDrawable avatarDrawable = new AvatarDrawable(user);
         backupImageView.setForUserOrChat(user, avatarDrawable);
     }
@@ -512,6 +567,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public static GlassTabView createAttachTab(Context context, Theme.ResourcesProvider resourcesProvider) {
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
+        tab.iconJumpsWithoutAnimation = true;
         tab.selfMeasure = true;
         tab.textView.setTextSize(org.telegram.messenger.yumigram.style.UiStyleManager.textSizeUnit(),
                 org.telegram.messenger.yumigram.style.UiStyleManager.scaledTextSize(11));
@@ -730,6 +786,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tabAnimationBot = null;
         lastIconAnimationRaw = 0;
         lastBotIconId = 0;
+        iconAtRest = false;
         imageView.clearAnimationDrawable();
         checkPlayAnimation(false);
     }
@@ -741,7 +798,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     private AvatarDrawable avatarDrawable;
 
-    public void setAttachBot(TLRPC.User user, TLRPC.TL_attachMenuBot bot, int currentAccount) {
+    public void setAttachBot(TLGen_User user, TLGen_AttachMenuBot bot, int currentAccount) {
         if (user == null || bot == null) {
             return;
         }
@@ -760,7 +817,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         invalidate();
     }
 
-    public void setAttachBotUser(TLRPC.User user, int currentAccount) {
+    public void setAttachBotUser(TLGen_User user, int currentAccount) {
         if (user == null) {
             return;
         }

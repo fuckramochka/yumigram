@@ -22,6 +22,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.TLObject;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.messenger.MediaController;
@@ -513,7 +514,7 @@ final class YumiActionDock {
         MessagesController controller = MessagesController.getInstance(account);
         int pinnedCount = 0;
         for (var dialog : controller.getDialogs(0)) {
-            if (!dialog.pinned || dialog instanceof org.telegram.tgnet.TLRPC.TL_dialogFolder) continue;
+            if (!dialog.pinned || dialog instanceof TLGen_Dialog_dialogFolder) continue;
             long id = dialog.id;
             if (id == 0 || DialogObject.isEncryptedDialog(id)) continue;
             TLObject peer = id > 0 ? controller.getUser(id) : controller.getChat(-id);

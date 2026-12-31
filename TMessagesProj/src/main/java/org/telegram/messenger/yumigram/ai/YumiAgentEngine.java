@@ -20,8 +20,8 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.SQLite.SQLiteCursor;
 import org.json.JSONObject;
-import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -318,7 +318,7 @@ public class YumiAgentEngine {
                         if (callback != null) callback.onUpdateProfile(action.optString("first_name"), action.optString("last_name"), action.optString("bio"));
                         return;
                     case "read_my_profile":
-                        TLRPC.User self = UserConfig.getInstance(requestAccount).getCurrentUser();
+                        TLGen_User self = UserConfig.getInstance(requestAccount).getCurrentUser();
                         if (self == null) {
                             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiProfileReadFailed));
                         } else if (callback != null) {
@@ -626,7 +626,7 @@ public class YumiAgentEngine {
             return;
         }
         MessagesController controller = MessagesController.getInstance(account);
-        TLRPC.User user = controller.getUser(userId);
+        TLGen_User user = controller.getUser(userId);
         if (user == null) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiProfileReadFailed));
             return;
@@ -694,11 +694,12 @@ public class YumiAgentEngine {
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
         if (!canApplyWrite(account, owner, callback)) return;
-        TL_account.updateProfile request = new TL_account.updateProfile();
-        if (!TextUtils.isEmpty(firstName)) { request.flags |= 1; request.first_name = firstName; }
-        if (!TextUtils.isEmpty(lastName)) { request.flags |= 2; request.last_name = lastName; }
-        if (!TextUtils.isEmpty(bio)) { request.flags |= 4; request.about = bio; }
-        if (request.flags == 0) {
+        TLMethod_account_updateProfile request = new TLMethod_account_updateProfile();
+        // The generated method sets the optional string flags from nullability.
+        if (!TextUtils.isEmpty(firstName)) request.first_name = firstName;
+        if (!TextUtils.isEmpty(lastName)) request.last_name = lastName;
+        if (!TextUtils.isEmpty(bio)) request.about = bio;
+        if (request.first_name == null && request.last_name == null && request.about == null) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiProfileNoChanges));
             return;
         }
@@ -707,8 +708,8 @@ public class YumiAgentEngine {
             if (!canReportSubmittedWrite(account, owner, callback)) return;
             if (error != null) callback.onError(YumiLocale.formatString("YumiAiProfileUpdateFailed", R.string.YumiAiProfileUpdateFailed, error.text));
             else {
-                if (response instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) response;
+                if (response instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) response;
                     MessagesController.getInstance(account).putUser(user, false);
                     UserConfig.getInstance(account).setCurrentUser(user);
                     UserConfig.getInstance(account).saveConfig(true);
@@ -776,13 +777,13 @@ public class YumiAgentEngine {
             return;
         }
         MessagesController controller = MessagesController.getInstance(account);
-        TLRPC.InputPeer fromPeer = controller.getInputPeer(sourceDialogId);
-        TLRPC.InputPeer toPeer = controller.getInputPeer(targetDialogId);
-        if (fromPeer == null || toPeer == null || fromPeer instanceof TLRPC.TL_inputPeerEmpty || toPeer instanceof TLRPC.TL_inputPeerEmpty) {
+        TLGen_InputPeer fromPeer = controller.getInputPeer(sourceDialogId);
+        TLGen_InputPeer toPeer = controller.getInputPeer(targetDialogId);
+        if (fromPeer == null || toPeer == null || fromPeer instanceof TLGen_InputPeer_inputPeerEmpty || toPeer instanceof TLGen_InputPeer_inputPeerEmpty) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiForwardPeersUnavailable));
             return;
         }
-        TLRPC.TL_messages_forwardMessages request = new TLRPC.TL_messages_forwardMessages();
+        TLMethod_messages_forwardMessages request = new TLMethod_messages_forwardMessages();
         request.from_peer = fromPeer;
         request.to_peer = toPeer;
         request.id.add(messageId);
@@ -794,11 +795,11 @@ public class YumiAgentEngine {
                 callback.onError(YumiLocale.formatString("YumiAiForwardTelegramFailed", R.string.YumiAiForwardTelegramFailed, error.text));
                 return;
             }
-            if (!(response instanceof TLRPC.Updates)) {
+            if (!(response instanceof TLGen_Updates)) {
                 callback.onError(YumiLocale.getString(R.string.YumiAiUnexpectedForwardResponse));
                 return;
             }
-            controller.processUpdates((TLRPC.Updates) response, false);
+            controller.processUpdates((TLGen_Updates) response, false);
             callback.onResponse(YumiLocale.getString(R.string.YumiAiMessageForwarded));
         }));
     }
@@ -856,31 +857,31 @@ public class YumiAgentEngine {
             return;
         }
         MessagesController controller = MessagesController.getInstance(account);
-        TLRPC.InputPeer peer = controller.getInputPeer(dialogId);
-        if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) {
+        TLGen_InputPeer peer = controller.getInputPeer(dialogId);
+        if (peer == null || peer instanceof TLGen_InputPeer_inputPeerEmpty) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiMessageChatUnavailable));
             return;
         }
-        TLRPC.TL_messages_getMessages check = new TLRPC.TL_messages_getMessages();
-        check.id.add(message.id);
-        TLRPC.Chat chat = org.telegram.messenger.DialogObject.isChatDialog(dialogId) ? controller.getChat(-dialogId) : null;
-        org.telegram.tgnet.TLObject checkRequest = check;
+        TLMethod_messages_getMessages check = new TLMethod_messages_getMessages();
+        check.id.add(MessagesController.getInputMessage(message.id));
+        TLGen_Chat chat = org.telegram.messenger.DialogObject.isChatDialog(dialogId) ? controller.getChat(-dialogId) : null;
+        org.telegram.tgnet.TLMethod<?> checkRequest = check;
         if (ChatObject.isChannel(chat)) {
-            TLRPC.TL_channels_getMessages channelCheck = new TLRPC.TL_channels_getMessages();
+            TLMethod_channels_getMessages channelCheck = new TLMethod_channels_getMessages();
             channelCheck.channel = controller.getInputChannel(chat);
-            channelCheck.id.add(message.id);
+            channelCheck.id.add(MessagesController.getInputMessage(message.id));
             checkRequest = channelCheck;
         }
-        final TLRPC.InputPeer targetPeer = peer;
+        final TLGen_InputPeer targetPeer = peer;
         ConnectionsManager.getInstance(account).sendRequest(checkRequest, (checkResponse, checkError) -> mainHandler.post(() -> {
             if (callback == null) return;
             if (!canReportSubmittedWrite(account, owner, callback)) return;
-            if (checkError != null || !(checkResponse instanceof TLRPC.messages_Messages)) {
+            if (checkError != null || !(checkResponse instanceof TLGen_messages_Messages)) {
                 callback.onError(YumiLocale.getString(R.string.YumiAiPinCheckFailed));
                 return;
             }
             TLRPC.Message current = null;
-            for (TLRPC.Message candidate : ((TLRPC.messages_Messages) checkResponse).messages) {
+            for (TLRPC.Message candidate : ((TLGen_messages_Messages) checkResponse).messages) {
                 if (candidate.id == message.id) { current = candidate; break; }
             }
             long currentDialogId = current == null ? 0 : current.dialog_id;
@@ -895,7 +896,7 @@ public class YumiAgentEngine {
                         : org.telegram.messenger.R.string.YumiAiMessageAlreadyPinned));
                 return;
             }
-            TLRPC.TL_messages_updatePinnedMessage request = new TLRPC.TL_messages_updatePinnedMessage();
+            TLMethod_messages_updatePinnedMessage request = new TLMethod_messages_updatePinnedMessage();
             request.peer = targetPeer;
             request.id = message.id;
             request.unpin = unpin;
@@ -906,11 +907,11 @@ public class YumiAgentEngine {
                     callback.onError(YumiLocale.formatString("YumiAiMessagePinTelegramFailed", R.string.YumiAiMessagePinTelegramFailed, error.text));
                     return;
                 }
-                if (!(response instanceof TLRPC.Updates)) {
+                if (!(response instanceof TLGen_Updates)) {
                     callback.onError(YumiLocale.getString(R.string.YumiAiUnexpectedPinResponse));
                     return;
                 }
-                controller.processUpdates((TLRPC.Updates) response, false);
+                controller.processUpdates((TLGen_Updates) response, false);
                 org.telegram.messenger.MessagesStorage storage = org.telegram.messenger.MessagesStorage.getInstance(account);
                 if (storage != null) {
                     ArrayList<Integer> ids = new ArrayList<>();
@@ -946,8 +947,8 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.formatString("YumiAiMessageTextTooLong", R.string.YumiAiMessageTextTooLong, maxLength));
             return;
         }
-        TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
-        if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) {
+        TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
+        if (peer == null || peer instanceof TLGen_InputPeer_inputPeerEmpty) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiReplyChatUnavailable));
             return;
         }
@@ -956,7 +957,7 @@ public class YumiAgentEngine {
         request.message = text;
         request.random_id = Utilities.random.nextLong();
         request.clear_draft = true;
-        TLRPC.TL_inputReplyToMessage inputReply = new TLRPC.TL_inputReplyToMessage();
+        TLGen_InputReplyTo_inputReplyToMessage inputReply = new TLGen_InputReplyTo_inputReplyToMessage();
         inputReply.reply_to_msg_id = replyToMessage.id;
         if (replyToMessage.reply_to != null && replyToMessage.reply_to.reply_to_top_id > 0) {
             inputReply.top_msg_id = replyToMessage.reply_to.reply_to_top_id;
@@ -972,11 +973,11 @@ public class YumiAgentEngine {
                 callback.onError(YumiLocale.formatString("YumiAiReplyTelegramFailed", R.string.YumiAiReplyTelegramFailed, error.text));
                 return;
             }
-            if (!(response instanceof TLRPC.Updates)) {
+            if (!(response instanceof TLGen_Updates)) {
                 callback.onError(YumiLocale.getString(R.string.YumiAiUnexpectedReplyResponse));
                 return;
             }
-            MessagesController.getInstance(account).processUpdates((TLRPC.Updates) response, false);
+            MessagesController.getInstance(account).processUpdates((TLGen_Updates) response, false);
             callback.onResponse(YumiLocale.getString(R.string.YumiAiReplySent));
         }));
     }
@@ -999,7 +1000,7 @@ public class YumiAgentEngine {
         if (TextUtils.isEmpty(query) || TextUtils.isEmpty(query.trim())) { if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiSearchQueryRequired)); return; }
         int account = UserConfig.selectedAccount;
         long owner = UserConfig.getInstance(account).getClientUserId();
-        TLRPC.Dialog dialog = TextUtils.isEmpty(chatName) ? null : findDialog(account, chatName);
+        TLGen_Dialog dialog = TextUtils.isEmpty(chatName) ? null : findDialog(account, chatName);
         if (!TextUtils.isEmpty(chatName) && dialog == null) {
             String normalizedChat = chatName.trim();
             if (normalizedChat.startsWith("@") && normalizedChat.length() > 1) {
@@ -1028,15 +1029,15 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiResearchPermissionChanged));
             return;
         }
-        TLRPC.TL_messages_search request = new TLRPC.TL_messages_search();
-        TLRPC.InputPeer peer = dialogId == 0 ? new TLRPC.TL_inputPeerEmpty() : MessagesController.getInstance(account).getInputPeer(dialogId);
-        if (peer == null || dialogId != 0 && peer instanceof TLRPC.TL_inputPeerEmpty) {
+        TLMethod_messages_search request = new TLMethod_messages_search();
+        TLGen_InputPeer peer = dialogId == 0 ? new TLGen_InputPeer_inputPeerEmpty() : MessagesController.getInstance(account).getInputPeer(dialogId);
+        if (peer == null || dialogId != 0 && peer instanceof TLGen_InputPeer_inputPeerEmpty) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiSearchPreparationFailed));
             return;
         }
         request.peer = peer;
         request.q = query;
-        request.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+        request.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
         request.offset_id = 0;
         request.add_offset = 0;
         request.limit = 20;
@@ -1048,8 +1049,8 @@ public class YumiAgentEngine {
             if (callback == null) return;
             if (!canReadHistory(account, owner)) { callback.onError(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiResearchPermissionChanged)); return; }
             if (error != null) { callback.onError(YumiLocale.formatString("YumiAiSearchFailed", R.string.YumiAiSearchFailed, error.text)); return; }
-            if (!(response instanceof TLRPC.messages_Messages)) { callback.onError(YumiLocale.getString(R.string.YumiAiUnexpectedSearchResponse)); return; }
-            TLRPC.messages_Messages result = (TLRPC.messages_Messages) response;
+            if (!(response instanceof TLGen_messages_Messages)) { callback.onError(YumiLocale.getString(R.string.YumiAiUnexpectedSearchResponse)); return; }
+            TLGen_messages_Messages result = (TLGen_messages_Messages) response;
             MessagesController controller = MessagesController.getInstance(account);
             controller.putUsers(result.users, false);
             controller.putChats(result.chats, false);
@@ -1081,30 +1082,30 @@ public class YumiAgentEngine {
             return;
         }
         MessagesController controller = MessagesController.getInstance(account);
-        TLRPC.InputPeer peer = controller.getInputPeer(dialogId);
-        if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) {
+        TLGen_InputPeer peer = controller.getInputPeer(dialogId);
+        if (peer == null || peer instanceof TLGen_InputPeer_inputPeerEmpty) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiMessageChatUnavailable));
             return;
         }
-        TLRPC.TL_messages_getMessages check = new TLRPC.TL_messages_getMessages();
-        check.id.add(message.id);
-        TLRPC.Chat chat = org.telegram.messenger.DialogObject.isChatDialog(dialogId) ? controller.getChat(-dialogId) : null;
-        org.telegram.tgnet.TLObject checkRequest = check;
+        TLMethod_messages_getMessages check = new TLMethod_messages_getMessages();
+        check.id.add(MessagesController.getInputMessage(message.id));
+        TLGen_Chat chat = org.telegram.messenger.DialogObject.isChatDialog(dialogId) ? controller.getChat(-dialogId) : null;
+        org.telegram.tgnet.TLMethod<?> checkRequest = check;
         if (ChatObject.isChannel(chat)) {
-            TLRPC.TL_channels_getMessages channelCheck = new TLRPC.TL_channels_getMessages();
+            TLMethod_channels_getMessages channelCheck = new TLMethod_channels_getMessages();
             channelCheck.channel = controller.getInputChannel(chat);
-            channelCheck.id.add(message.id);
+            channelCheck.id.add(MessagesController.getInputMessage(message.id));
             checkRequest = channelCheck;
         }
-        final TLRPC.InputPeer targetPeer = peer;
+        final TLGen_InputPeer targetPeer = peer;
         ConnectionsManager.getInstance(account).sendRequest(checkRequest, (checkResponse, checkError) -> mainHandler.post(() -> {
             if (callback == null || !canReportSubmittedWrite(account, owner, callback)) return;
-            if (checkError != null || !(checkResponse instanceof TLRPC.messages_Messages)) {
+            if (checkError != null || !(checkResponse instanceof TLGen_messages_Messages)) {
                 callback.onError(YumiLocale.getString(R.string.YumiAiReactionCheckFailed));
                 return;
             }
             TLRPC.Message current = null;
-            for (TLRPC.Message candidate : ((TLRPC.messages_Messages) checkResponse).messages) {
+            for (TLRPC.Message candidate : ((TLGen_messages_Messages) checkResponse).messages) {
                 if (candidate.id == message.id) { current = candidate; break; }
             }
             long currentDialogId = current == null ? 0 : current.dialog_id;
@@ -1113,7 +1114,7 @@ public class YumiAgentEngine {
                 callback.onError(YumiLocale.getString(R.string.YumiAiPreviewMessageChanged));
                 return;
             }
-            TLRPC.TL_messages_sendReaction request = new TLRPC.TL_messages_sendReaction();
+            TLMethod_messages_sendReaction request = new TLMethod_messages_sendReaction();
             request.peer = targetPeer;
             request.msg_id = message.id;
             int maxReactions = controller.getMaxUserReactionsCount();
@@ -1144,11 +1145,11 @@ public class YumiAgentEngine {
                     callback.onError(YumiLocale.formatString("YumiAiReactionFailed", R.string.YumiAiReactionFailed, error.text));
                     return;
                 }
-                if (!(response instanceof TLRPC.Updates)) {
+                if (!(response instanceof TLGen_Updates)) {
                     callback.onError(YumiLocale.getString(R.string.YumiAiUnexpectedReactionResponse));
                     return;
                 }
-                controller.processUpdates((TLRPC.Updates) response, false);
+                controller.processUpdates((TLGen_Updates) response, false);
                 callback.onResponse(YumiLocale.formatString("YumiAiReactionSent", R.string.YumiAiReactionSent, reaction));
             }));
         }));
@@ -1166,24 +1167,24 @@ public class YumiAgentEngine {
         long owner = UserConfig.getInstance(account).getClientUserId();
         if (!canApplyWrite(account, owner, callback)) return;
         MessagesController controller = MessagesController.getInstance(account);
-        TLRPC.TL_messages_getMessages check = new TLRPC.TL_messages_getMessages();
-        check.id.add(messageId);
-        TLRPC.Chat chat = org.telegram.messenger.DialogObject.isChatDialog(dialogId) ? controller.getChat(-dialogId) : null;
-        org.telegram.tgnet.TLObject checkRequest = check;
+        TLMethod_messages_getMessages check = new TLMethod_messages_getMessages();
+        check.id.add(MessagesController.getInputMessage(messageId));
+        TLGen_Chat chat = org.telegram.messenger.DialogObject.isChatDialog(dialogId) ? controller.getChat(-dialogId) : null;
+        org.telegram.tgnet.TLMethod<?> checkRequest = check;
         if (ChatObject.isChannel(chat)) {
-            TLRPC.TL_channels_getMessages channelCheck = new TLRPC.TL_channels_getMessages();
+            TLMethod_channels_getMessages channelCheck = new TLMethod_channels_getMessages();
             channelCheck.channel = controller.getInputChannel(chat);
-            channelCheck.id.add(messageId);
+            channelCheck.id.add(MessagesController.getInputMessage(messageId));
             checkRequest = channelCheck;
         }
         ConnectionsManager.getInstance(account).sendRequest(checkRequest, (response, error) -> mainHandler.post(() -> {
             if (callback == null || !canReportSubmittedWrite(account, owner, callback)) return;
-            if (error != null || !(response instanceof TLRPC.messages_Messages)) {
+            if (error != null || !(response instanceof TLGen_messages_Messages)) {
                 callback.onError(YumiLocale.getString(R.string.YumiAiDeleteCheckFailed));
                 return;
             }
             TLRPC.Message current = null;
-            for (TLRPC.Message candidate : ((TLRPC.messages_Messages) response).messages) {
+            for (TLRPC.Message candidate : ((TLGen_messages_Messages) response).messages) {
                 if (candidate.id == messageId) { current = candidate; break; }
             }
             long currentDialogId = current == null ? 0 : current.dialog_id;
@@ -1221,33 +1222,33 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiEditPreparationFailed));
             return;
         }
-        TLRPC.TL_messages_editMessage request = new TLRPC.TL_messages_editMessage();
+        TLMethod_messages_editMessage request = new TLMethod_messages_editMessage();
         MessagesController controller = MessagesController.getInstance(account);
         request.peer = controller.getInputPeer(dialogId);
-        if (request.peer == null || request.peer instanceof TLRPC.TL_inputPeerEmpty) {
+        if (request.peer == null || request.peer instanceof TLGen_InputPeer_inputPeerEmpty) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiMessageChatUnavailable));
             return;
         }
-        TLRPC.TL_messages_getMessages check = new TLRPC.TL_messages_getMessages();
-        check.id.add(messageId);
-        TLRPC.Chat chat = org.telegram.messenger.DialogObject.isChatDialog(dialogId) ? controller.getChat(-dialogId) : null;
-        org.telegram.tgnet.TLObject checkRequest = check;
+        TLMethod_messages_getMessages check = new TLMethod_messages_getMessages();
+        check.id.add(MessagesController.getInputMessage(messageId));
+        TLGen_Chat chat = org.telegram.messenger.DialogObject.isChatDialog(dialogId) ? controller.getChat(-dialogId) : null;
+        org.telegram.tgnet.TLMethod<?> checkRequest = check;
         if (ChatObject.isChannel(chat)) {
-            TLRPC.TL_channels_getMessages channelCheck = new TLRPC.TL_channels_getMessages();
+            TLMethod_channels_getMessages channelCheck = new TLMethod_channels_getMessages();
             channelCheck.channel = controller.getInputChannel(chat);
-            channelCheck.id.add(messageId);
+            channelCheck.id.add(MessagesController.getInputMessage(messageId));
             checkRequest = channelCheck;
         }
-        final TLRPC.InputPeer targetPeer = request.peer;
+        final TLGen_InputPeer targetPeer = request.peer;
         ConnectionsManager.getInstance(account).sendRequest(checkRequest, (checkResponse, checkError) -> mainHandler.post(() -> {
             if (callback == null) return;
             if (!canReportSubmittedWrite(account, owner, callback)) return;
-            if (checkError != null || !(checkResponse instanceof TLRPC.messages_Messages)) {
+            if (checkError != null || !(checkResponse instanceof TLGen_messages_Messages)) {
                 callback.onError(YumiLocale.getString(R.string.YumiAiEditCheckFailed));
                 return;
             }
             TLRPC.Message current = null;
-            for (TLRPC.Message candidate : ((TLRPC.messages_Messages) checkResponse).messages) {
+            for (TLRPC.Message candidate : ((TLGen_messages_Messages) checkResponse).messages) {
                 if (candidate.id == messageId) { current = candidate; break; }
             }
             long currentDialogId = current == null ? 0 : current.dialog_id;
@@ -1267,7 +1268,7 @@ public class YumiAgentEngine {
                 callback.onError(YumiLocale.formatString("YumiAiEditTelegramFailed", R.string.YumiAiEditTelegramFailed, error.text));
                 return;
             }
-            if (response instanceof TLRPC.Updates) MessagesController.getInstance(account).processUpdates((TLRPC.Updates) response, false);
+            if (response instanceof TLGen_Updates) MessagesController.getInstance(account).processUpdates((TLGen_Updates) response, false);
             callback.onResponse(YumiLocale.getString(R.string.YumiAiMessageEdited));
             }));
         }));
@@ -1286,21 +1287,21 @@ public class YumiAgentEngine {
         }
         long owner = UserConfig.getInstance(account).getClientUserId();
         if (!canApplyWrite(account, owner, callback)) return;
-        TLRPC.User currentUser = UserConfig.getInstance(account).getCurrentUser();
+        TLGen_User currentUser = UserConfig.getInstance(account).getCurrentUser();
         if (currentUser != null && !TextUtils.isEmpty(currentUser.username)
                 && currentUser.username.equalsIgnoreCase(normalized)) {
             if (callback != null) callback.onResponse(YumiLocale.getString(R.string.YumiAiUsernameAlreadySet));
             return;
         }
-        TL_account.updateUsername request = new TL_account.updateUsername();
+        TLMethod_account_updateUsername request = new TLMethod_account_updateUsername();
         request.username = normalized;
         ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> mainHandler.post(() -> {
             if (callback == null) return;
             if (!canReportSubmittedWrite(account, owner, callback)) return;
             if (error != null) callback.onError(YumiLocale.formatString("YumiAiUsernameTelegramRejected", R.string.YumiAiUsernameTelegramRejected, error.text));
             else {
-                if (response instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) response;
+                if (response instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) response;
                     MessagesController.getInstance(account).putUser(user, false);
                     UserConfig.getInstance(account).setCurrentUser(user);
                     UserConfig.getInstance(account).saveConfig(true);
@@ -1328,7 +1329,7 @@ public class YumiAgentEngine {
         }
         if (dialogId > 0) {
             MessagesController controller = MessagesController.getInstance(account);
-            TLRPC.User user = controller.getUser(dialogId);
+            TLGen_User user = controller.getUser(dialogId);
             if (user == null || !user.contact) {
                 if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiRenameSavedContactOnly));
                 return;
@@ -1338,7 +1339,7 @@ public class YumiAgentEngine {
                 if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiContactNameRequired));
                 return;
             }
-            TLRPC.TL_contacts_addContact request = new TLRPC.TL_contacts_addContact();
+            TLMethod_contacts_addContact request = new TLMethod_contacts_addContact();
             request.id = controller.getInputUser(dialogId);
             request.first_name = nameParts[0];
             request.last_name = nameParts.length > 1 ? nameParts[1] : "";
@@ -1350,15 +1351,15 @@ public class YumiAgentEngine {
                     callback.onError(YumiLocale.formatString("YumiAiRenameContactTelegramError", R.string.YumiAiRenameContactTelegramError, error.text));
                     return;
                 }
-                if (response instanceof TLRPC.Updates) controller.processUpdates((TLRPC.Updates) response, false);
-                TLRPC.User currentUser = controller.getUser(dialogId);
+                if (response instanceof TLGen_Updates) controller.processUpdates((TLGen_Updates) response, false);
+                TLGen_User currentUser = controller.getUser(dialogId);
                 if (currentUser != null) {
                     currentUser.first_name = request.first_name;
                     currentUser.last_name = request.last_name;
                     controller.putUser(currentUser, false);
                     MessagesStorage storage = MessagesStorage.getInstance(account);
                     if (storage != null) storage.putUsersAndChats(java.util.Collections.singletonList(currentUser), java.util.Collections.emptyList(), false, true);
-                    TLRPC.User renamedUser = currentUser;
+                    TLGen_User renamedUser = currentUser;
                     Utilities.phoneBookQueue.postRunnable(() -> org.telegram.messenger.ContactsController.getInstance(account).addContactToPhoneBook(renamedUser, true));
                     org.telegram.messenger.NotificationCenter.getInstance(account).postNotificationName(org.telegram.messenger.NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
                 }
@@ -1367,14 +1368,14 @@ public class YumiAgentEngine {
             return;
         }
         long chatId = -dialogId;
-        org.telegram.tgnet.TLObject request;
+        org.telegram.tgnet.TLMethod<?> request;
         if (ChatObject.isChannel(chatId, account)) {
-            TLRPC.TL_channels_editTitle edit = new TLRPC.TL_channels_editTitle();
+            TLMethod_channels_editTitle edit = new TLMethod_channels_editTitle();
             edit.channel = MessagesController.getInstance(account).getInputChannel(chatId);
             edit.title = newTitle;
             request = edit;
         } else {
-            TLRPC.TL_messages_editChatTitle edit = new TLRPC.TL_messages_editChatTitle();
+            TLMethod_messages_editChatTitle edit = new TLMethod_messages_editChatTitle();
             edit.chat_id = chatId;
             edit.title = newTitle;
             request = edit;
@@ -1384,7 +1385,7 @@ public class YumiAgentEngine {
             if (!canReportSubmittedWrite(account, owner, callback)) return;
             if (error != null) callback.onError(YumiLocale.formatString("YumiAiRenameChatTelegramError", R.string.YumiAiRenameChatTelegramError, error.text));
             else {
-                if (response instanceof TLRPC.Updates) MessagesController.getInstance(account).processUpdates((TLRPC.Updates) response, false);
+                if (response instanceof TLGen_Updates) MessagesController.getInstance(account).processUpdates((TLGen_Updates) response, false);
                 callback.onResponse(YumiLocale.getString(R.string.YumiAiChatRenamed));
             }
         }));
@@ -1408,15 +1409,15 @@ public class YumiAgentEngine {
         MessagesController controller = MessagesController.getInstance(account);
         if (dialogId < 0) {
             long chatId = -dialogId;
-            TLRPC.Chat chat = controller.getChat(chatId);
+            TLGen_Chat chat = controller.getChat(chatId);
             if (chat == null) { if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiChatUnavailable)); return; }
-            org.telegram.tgnet.TLObject request;
+            org.telegram.tgnet.TLMethod<?> request;
             if (ChatObject.isChannel(chat)) {
-                TLRPC.TL_channels_leaveChannel leave = new TLRPC.TL_channels_leaveChannel();
+                TLMethod_channels_leaveChannel leave = new TLMethod_channels_leaveChannel();
                 leave.channel = controller.getInputChannel(chatId);
                 request = leave;
             } else {
-                TLRPC.TL_messages_deleteChatUser leave = new TLRPC.TL_messages_deleteChatUser();
+                TLMethod_messages_deleteChatUser leave = new TLMethod_messages_deleteChatUser();
                 leave.chat_id = chatId;
                 leave.user_id = controller.getInputUser(UserConfig.getInstance(account).getClientUserId());
                 leave.revoke_history = false;
@@ -1425,7 +1426,7 @@ public class YumiAgentEngine {
             ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> mainHandler.post(() -> {
                 if (!canReportSubmittedWrite(account, owner, callback)) return;
                 if (error != null) { if (callback != null) callback.onError(YumiLocale.formatString("YumiAiLeaveChatTelegramError", R.string.YumiAiLeaveChatTelegramError, error.text)); return; }
-                if (response instanceof TLRPC.Updates) controller.processUpdates((TLRPC.Updates) response, false);
+                if (response instanceof TLGen_Updates) controller.processUpdates((TLGen_Updates) response, false);
                 controller.deleteDialog(dialogId, 3, false);
                 if (callback != null) callback.onResponse(YumiLocale.getString(R.string.YumiAiChatRemovedFromList));
             }));
@@ -1449,8 +1450,8 @@ public class YumiAgentEngine {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiClearHistoryUnsupported));
             return;
         }
-        TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
-        if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) {
+        TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
+        if (peer == null || peer instanceof TLGen_InputPeer_inputPeerEmpty) {
             if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiClearHistoryChatUnavailable));
             return;
         }
@@ -1497,7 +1498,7 @@ public class YumiAgentEngine {
             return;
         }
         MessagesController controller = MessagesController.getInstance(account);
-        TLRPC.TL_messages_deleteHistory request = new TLRPC.TL_messages_deleteHistory();
+        TLMethod_messages_deleteHistory request = new TLMethod_messages_deleteHistory();
         request.peer = controller.getInputPeer(dialogId);
         request.max_id = Integer.MAX_VALUE;
         request.just_clear = false;
@@ -1512,11 +1513,11 @@ public class YumiAgentEngine {
                 return;
             }
             if (error != null) { if (callback != null) callback.onError(YumiLocale.formatString("YumiAiDeleteHistoryTelegramError", R.string.YumiAiDeleteHistoryTelegramError, error.text)); return; }
-            if (!(response instanceof TLRPC.TL_messages_affectedHistory)) {
+            if (!(response instanceof TLGen_messages_AffectedHistory)) {
                 if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiDeleteHistoryUnexpectedResponse));
                 return;
             }
-            TLRPC.TL_messages_affectedHistory result = (TLRPC.TL_messages_affectedHistory) response;
+            TLGen_messages_AffectedHistory result = (TLGen_messages_AffectedHistory) response;
             controller.processNewDifferenceParams(-1, result.pts, -1, result.pts_count);
             if (result.offset > 0) {
                 deleteHistoryPage(dialogId, account, owner, callback, true);
@@ -1553,7 +1554,7 @@ public class YumiAgentEngine {
                 });
                 return;
             }
-            TLRPC.Chat targetChat = targetDialogId < 0
+            TLGen_Chat targetChat = targetDialogId < 0
                     ? MessagesController.getInstance(account).getChat(-targetDialogId) : null;
             if (targetChat != null && targetChat.noforwards) {
                 mainHandler.post(() -> {
@@ -1667,7 +1668,7 @@ public class YumiAgentEngine {
                 mainHandler.post(() -> { if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiSecretReplyUnsupported)); });
                 return;
             }
-            TLRPC.Chat targetChat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
+            TLGen_Chat targetChat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
             if (targetChat != null && targetChat.noforwards) {
                 mainHandler.post(() -> { if (callback != null) callback.onError(YumiLocale.getString(R.string.YumiAiChatAnalysisSharingBlocked)); });
                 return;
@@ -1731,16 +1732,16 @@ public class YumiAgentEngine {
         });
     }
 
-    public static TLRPC.Dialog findDialog(String query) {
+    public static TLGen_Dialog findDialog(String query) {
         return findDialog(UserConfig.selectedAccount, query);
     }
 
-    public static TLRPC.Dialog findDialog(int account, String query) {
+    public static TLGen_Dialog findDialog(int account, String query) {
         if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) return null;
         long id = findDialogIdByName(account, query);
         if (id == 0) return null;
-        ArrayList<TLRPC.Dialog> dialogs = MessagesController.getInstance(account).getAllDialogs();
-        if (dialogs != null) for (TLRPC.Dialog dialog : dialogs) if (dialog.id == id) return dialog;
+        ArrayList<TLGen_Dialog> dialogs = MessagesController.getInstance(account).getAllDialogs();
+        if (dialogs != null) for (TLGen_Dialog dialog : dialogs) if (dialog.id == id) return dialog;
         return null;
     }
 
@@ -1753,16 +1754,16 @@ public class YumiAgentEngine {
             if (q.isEmpty()) return 0;
         }
 
-        ArrayList<TLRPC.Dialog> dialogs = MessagesController.getInstance(account).getAllDialogs();
+        ArrayList<TLGen_Dialog> dialogs = MessagesController.getInstance(account).getAllDialogs();
         if (dialogs == null) return 0;
         long exactMatch = 0;
         boolean exactAmbiguous = false;
         long partialMatch = 0;
         boolean ambiguous = false;
-        for (TLRPC.Dialog d : dialogs) {
+        for (TLGen_Dialog d : dialogs) {
             long id = d.id;
             if (id > 0) {
-                TLRPC.User user = MessagesController.getInstance(account).getUser(id);
+                TLGen_User user = MessagesController.getInstance(account).getUser(id);
                 if (user != null) {
                     if (usernameQuery) {
                         if (user.username != null && q.equals(user.username.toLowerCase(Locale.ROOT))) {
@@ -1786,7 +1787,7 @@ public class YumiAgentEngine {
                     }
                 }
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-id);
+                TLGen_Chat chat = MessagesController.getInstance(account).getChat(-id);
                 if (usernameQuery) {
                     if (chat != null && chat.username != null && q.equals(chat.username.toLowerCase(Locale.ROOT))) {
                         if (exactMatch == 0) exactMatch = id;

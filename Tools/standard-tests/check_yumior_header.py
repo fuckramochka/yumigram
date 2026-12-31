@@ -115,6 +115,7 @@ public class SimpleActionBar {
  public int requests;
  public void requestLayout(){requests++;}
  private boolean occupyStatusBar=true;
+ public int statusBarInset=-1;
  public int measureRowTop(){occupyStatusBar=occupiesStatus;return getRowTop();}
  public int measuredBottom(){return measureRowTop()+ActionBar.getCurrentActionBarHeight()+extra;}
  public void setButtonsGlassColorProvider(BlurredBackgroundColorProvider p){buttons=p;}
@@ -269,6 +270,7 @@ public static void main(String[] args) {
  bar.occupiesStatus=false;ok(bar.measureRowTop()==0);
  YumiorHeaderContinuity.install(other,otherList,p);
  ok(other.measureRowTop()==24&&other.requests==0);
+ other.statusBarInset=12;ok(other.measureRowTop()==12);other.statusBarInset=-1;
  // Re-enable scoped geometry for additional checks below.
  bar.setBackground(null);YumiorHeaderContinuity.install(bar,list,p);
  bar.occupiesStatus=true;

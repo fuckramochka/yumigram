@@ -38,6 +38,7 @@ import org.telegram.messenger.MediaDataController
 import org.telegram.messenger.R
 import org.telegram.messenger.utils.ViewOutlineProviderImpl
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.LayoutHelper
@@ -253,7 +254,7 @@ class CatalogPluginCell(
         val mediaDataController = MediaDataController.getInstance(currentAccount)
         mediaDataController.setPlaceholderImageByIndex(iconView, setName, index, "100_100", resourcesProvider)
         val tag = iconView.tag
-        val inputStickerSet = TLRPC.TL_inputStickerSetShortName().apply { short_name = setName }
+        val inputStickerSet = TLGen_InputStickerSet_inputStickerSetShortName().apply { short_name = setName }
         mediaDataController.getStickerSet(inputStickerSet, 0, false) { set ->
             if (iconView.tag == tag && set?.documents?.getOrNull(index) == null) {
                 showPlaceholder()

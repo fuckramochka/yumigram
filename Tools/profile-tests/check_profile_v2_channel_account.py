@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Actual embedded channel account and current-cache guards; synthetic identities, no lookup I/O."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os,subprocess,tempfile,sys
 root=Path(__file__).resolve().parents[2]
 ui=root/'TMessagesProj/src/main/java/org/telegram/ui'
-p=(ui/'ProfileActivity.java').read_text()
-c=(ui/'Cells/ProfileChannelCell.java').read_text()
-d=(ui/'Cells/DialogCell.java').read_text()
-a=(ui/'Components/ChatAvatarContainer.java').read_text()
+p=normalize_tl_fixture_names((ui/'ProfileActivity.java').read_text())
+c=normalize_tl_fixture_names((ui/'Cells/ProfileChannelCell.java').read_text())
+d=normalize_tl_fixture_names((ui/'Cells/DialogCell.java').read_text())
+a=normalize_tl_fixture_names((ui/'Components/ChatAvatarContainer.java').read_text())
 if len(sys.argv)>1:
- c=Path(sys.argv[1]).read_text()
+ c=normalize_tl_fixture_names(Path(sys.argv[1]).read_text())
 def method(s,sig,default=''):
  i=s.find(sig)
  if i<0:return default

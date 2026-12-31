@@ -146,8 +146,30 @@ private long playbackPreparationGeneration;
 private final java.util.concurrent.atomic.AtomicInteger audioVisualizerEpoch = new java.util.concurrent.atomic.AtomicInteger();
 ''')
         methods.append(block(src,'private void resetAudioVisualizer(boolean notify)'))
+        if 'public interface AudioPcmListener' in src:
+            head += '\nprivate volatile AudioPcmListener audioPcmListener;\n'
+            methods.append(block(src,'public interface AudioPcmListener'))
+    test_source = tests
+    if not isbase and 'public interface AudioPcmListener' in src:
+        test_source = test_source.replace('System.out.println("Candidate: "+checks+" PASS");', '''
+        Harness ph = fresh(new Probe());
+        final int[] received = {0, 0};
+        ph.audioPcmListener = new AudioPcmListener() {
+            public void onPcmFlush(int sampleRate, int channels, int encoding) {
+                received[0]++; check(sampleRate == 48000 && channels == 1 && encoding == 2, "PCM format");
+            }
+            public void onPcm(ByteBuffer b) { received[1]++; b.position(b.limit()); }
+        };
+        VisualizerBufferSink ps = ph.new VisualizerBufferSink();
+        ps.flush(48000, 1, 2);
+        ByteBuffer pcm = pcm(2048, (short)500, 0);
+        int position = pcm.position();
+        ps.handleBuffer(pcm);
+        check(received[0] == 1 && received[1] == 1, "PCM listener receives format and data");
+        check(pcm.position() == position, "PCM listener cannot consume visualizer input");
+        System.out.println("Candidate: "+checks+" PASS");''')
     with tempfile.TemporaryDirectory() as d:
-        f=Path(d)/'Harness.java';f.write_text(head+'\n'.join(methods)+tests)
+        f=Path(d)/'Harness.java';f.write_text(head+'\n'.join(methods)+test_source)
         subprocess.run([javac,'--release','17','-d',d,str(f),str(fft_source)],check=True)
         subprocess.run([java,'-cp',d,'Harness'],check=True)
 # Compile exact candidate methods against verified official API36 Handler/Looper
@@ -164,6 +186,9 @@ if sdk.is_file():
     field_end=candidate.index('private void resetAudioVisualizer',field_start)
     apihead=apihead.replace('private AudioVisualizerDelegate audioVisualizerDelegate;', 'private long playbackPreparationGeneration;\n'+candidate[field_start:field_end])
     methods=[block(candidate,x) for x in ('public interface AudioVisualizerDelegate','public void releasePlayer(boolean async)','public void pause()','public void setAudioVisualizerDelegate(','private class VisualizerBufferSink','private void resetAudioVisualizer(boolean notify)')]
+    if 'public interface AudioPcmListener' in candidate:
+        apihead += '\nprivate volatile AudioPcmListener audioPcmListener;\n'
+        methods.append(block(candidate,'public interface AudioPcmListener'))
     with tempfile.TemporaryDirectory() as d:
         f=Path(d)/'Harness.java';f.write_text(apihead+'\n'.join(methods)+'\n}')
         subprocess.run([javac,'--release','17','-classpath',str(sdk),'-d',d,str(f),str(fft_source)],check=True)

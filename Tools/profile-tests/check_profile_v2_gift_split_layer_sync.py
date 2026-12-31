@@ -35,12 +35,16 @@ methods="\n".join(method(g,x) for x in (
     "protected void dispatchDraw("))
 has_scope="public void setProfileV2SplitLayerParent(" in g
 if has_scope:
-    assert "if (isProfileV2User() && allowGiftOrbits) {\n            giftsView.setProfileV2SplitLayerParent(avatarContainer2);\n        }" in p
+    assert "if (isProfileV2User() && allowGiftOrbits) {\n                giftsView.setProfileV2SplitLayerParent(avatarContainer2);\n            }" in p
     create=p.index("giftsView = new ProfileGiftsView(")
-    gate_start=p.index("final boolean allowGiftOrbits =",create)
-    gate_end=p.index("bindProfileMusicGroove();",gate_start)
-    gate=p[gate_start:gate_end]
-    assert create<gate_start<p.index("giftsView.setProfileV2SplitLayerParent(avatarContainer2);",create)<p.index("avatarContainer2.addView(giftsView,",create)
+    gate_start=p.rindex("final boolean allowGiftOrbits =",0,create)
+    gate_end=p.index("bindProfileMusicGroove();",create)
+    # Fixture already owns its view. Extract the actual gate and custom
+    # configuration without constructing an Android instance.
+    gate=p[gate_start:p.index(";",gate_start)+1]+p[p.index("if (isProfileV2User() && allowGiftOrbits)",create):gate_end]
+    gate=gate.replace("ProfileGiftLayer boundGifts","ProfileGiftsView boundGifts")
+    assert gate_start<create<p.index("giftsView.setProfileV2SplitLayerParent(avatarContainer2);",create)<p.index("avatarContainer2.addView(giftsView,",create)
+    assert "if (allowGiftOrbits) {" in p[gate_start:create]
     selector=Path(sys.argv[3]) if len(sys.argv)>3 else root/"TMessagesProj/src/main/java/org/telegram/messenger/yumigram/style/ProfileLayoutSelector.java"
     allow=method(selector.read_text(),"public static boolean allowGiftOrbits(")
     v2_predicate=method(p,"private boolean isProfileV2User()")

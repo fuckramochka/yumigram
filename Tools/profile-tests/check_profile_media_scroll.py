@@ -67,7 +67,8 @@ assert "storyAlbumForStartup = isProfileV2User() && !profileV2StoriesEntry ? -1 
 media = (root / "TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java").read_text()
 assert "initialTab == TAB_STORIES && parent instanceof ProfileActivity" in media
 assert "((ProfileActivity) parent).isExplicitProfileV2StoriesEntry();" in media
-assert media.index("if (explicitV2Stories || initialTab == TAB_GIFTS") < media.index("main_tab instanceof TLRPC.TL_profileTabPosts")
+posts_guard = "main_tab == TLGen_ProfileTab.profileTabPosts" if "main_tab == TLGen_ProfileTab.profileTabPosts" in media else "main_tab instanceof TLRPC.TL_profileTabPosts"
+assert media.index("if (explicitV2Stories || initialTab == TAB_GIFTS") < media.index(posts_guard)
 launch = (root / "TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java").read_text()
 assert 'args.putInt("open_story_album_id", storyAlbumId);' in launch
 

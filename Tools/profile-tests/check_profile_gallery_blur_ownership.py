@@ -66,7 +66,8 @@ public class GalleryOwnership {
    View getItemViewAt(int index){return index>=0&&index<children.length?children[index]:null;}
    void removeOnPageChangeListener(Object listener){}
  }
- static class SizeNotifierFrameLayout {interface IViewWithInvalidateCallback {void listenInvalidate(Runnable callback);}}
+ static interface IViewWithInvalidateCallback {void listenInvalidate(Runnable callback);}
+ static class SizeNotifierFrameLayout {interface IViewWithInvalidateCallback extends GalleryOwnership.IViewWithInvalidateCallback {}}
  static class Utilities {
    static Runnable duringBlur;static boolean fail;
    static void stackBlurBitmap(Bitmap b,int radius){
@@ -90,7 +91,7 @@ public class GalleryOwnership {
  boolean usingRenderNode,loopInvalidate,sizeChanged,needNewFrame;
  Paint[] paints={new Paint(),new Paint()};ProfileGalleryView view=new ProfileGalleryView();int size=96,currentPosition=0,offset=0,frameWidth,frameHeight;
  RenderNode blurNode;Object listener=new Object();Runnable invalidateTask=()->{};
- SizeNotifierFrameLayout.IViewWithInvalidateCallback[] listeners=new SizeNotifierFrameLayout.IViewWithInvalidateCallback[3];
+ IViewWithInvalidateCallback[] listeners=new IViewWithInvalidateCallback[3];
  int invalidations;boolean shaderFailure;void postInvalidateOnAnimation(){invalidations++;}
  Shader createFrameShader(Bitmap bitmap){bitmap.alive();if(shaderFailure)throw new IllegalStateException("failed shader creation");return new Shader(bitmap);}
  void applyShader(Bitmap bitmap,int index){if(index>=2)return;paints[index].setShader(createFrameShader(bitmap));}

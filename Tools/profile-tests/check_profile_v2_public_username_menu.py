@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Actual own username copy/edit and More callback code in synthetic public alias harness."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os,subprocess,tempfile,sys
 root=Path(__file__).resolve().parents[2]
-p=Path(sys.argv[1]).read_text() if len(sys.argv)>1 else (root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text()
+p=normalize_tl_fixture_names(Path(sys.argv[1]).read_text()) if len(sys.argv)>1 else normalize_tl_fixture_names((root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text())
 def method(sig,default=''):
  a=p.find(sig)
  if a<0:return default

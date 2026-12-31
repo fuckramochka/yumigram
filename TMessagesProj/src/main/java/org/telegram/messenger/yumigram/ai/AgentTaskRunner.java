@@ -12,6 +12,7 @@ import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashSet;
@@ -163,7 +164,7 @@ public final class AgentTaskRunner {
         }
         long scope = 0;
         if (!TextUtils.isEmpty(chat)) {
-            TLRPC.Dialog target = YumiAgentEngine.findDialog(account, chat);
+            TLGen_Dialog target = YumiAgentEngine.findDialog(account, chat);
             if (target == null && chat.trim().startsWith("@") && chat.trim().length() > 1) {
                 String username = chat.trim().substring(1);
                 final int fromTimestamp = from, untilTimestamp = until;
@@ -225,20 +226,20 @@ public final class AgentTaskRunner {
 
     private void sendSearchRequest(String query, long scope, int from, int until) {
         if (stage != Stage.SEARCH || !allowed()) { cancel(); return; }
-        TLObject request;
+        org.telegram.tgnet.TLMethod<?> request;
         if (scope == 0) {
-            TLRPC.TL_messages_searchGlobal search = new TLRPC.TL_messages_searchGlobal();
-            search.offset_peer = new TLRPC.TL_inputPeerEmpty();
+            TLMethod_messages_searchGlobal search = new TLMethod_messages_searchGlobal();
+            search.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
             search.q = query;
             search.limit = 40;
             search.min_date = from;
             search.max_date = until;
-            search.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            search.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
             request = search;
         } else {
-            TLRPC.TL_messages_search search = new TLRPC.TL_messages_search();
+            TLMethod_messages_search search = new TLMethod_messages_search();
             search.peer = MessagesController.getInstance(account).getInputPeer(scope);
-            if (search.peer == null || search.peer instanceof TLRPC.TL_inputPeerEmpty) {
+            if (search.peer == null || search.peer instanceof TLGen_InputPeer_inputPeerEmpty) {
                 finish(YumiLocale.getString(org.telegram.messenger.R.string.YumiAiChatUnavailable), new ArrayList<>(), false);
                 return;
             }
@@ -246,7 +247,7 @@ public final class AgentTaskRunner {
             search.limit = 40;
             search.min_date = from;
             search.max_date = until;
-            search.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            search.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
             request = search;
         }
         final long expected = scope;
@@ -257,12 +258,12 @@ public final class AgentTaskRunner {
                     if (stage != Stage.SEARCH) return;
                     requestId = 0;
                     if (!allowed()) { cancel(); return; }
-                    if (error != null || !(response instanceof TLRPC.messages_Messages)) {
+                    if (error != null || !(response instanceof TLGen_messages_Messages)) {
                         org.telegram.messenger.FileLog.e("Yumi research message search failed");
                         failSearch();
                         return;
                     }
-                    TLRPC.messages_Messages result = (TLRPC.messages_Messages) response;
+                    TLGen_messages_Messages result = (TLGen_messages_Messages) response;
                     MessagesController controller = MessagesController.getInstance(account);
                     controller.putUsers(result.users, false);
                     controller.putChats(result.chats, false);

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Actual V2 call action refresh and click guards, synthetic users only (no calls)."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os,re,subprocess,tempfile
 root=Path(__file__).resolve().parents[2]
-p=(root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text()
+p=normalize_tl_fixture_names((root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text())
 def method(sig):
  i=p.index(sig); j=p.index('{',i)+1;d=1
  while d:

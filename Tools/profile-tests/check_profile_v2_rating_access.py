@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Exact V2 rating eligibility, visibility and native touch policy (host, not Android UI)."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import subprocess, tempfile
 root=Path(__file__).resolve().parents[2]
-p=(root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text()
+p=normalize_tl_fixture_names((root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text())
 def method(signature):
     i=p.index(signature); start=p.index('{',i); j=start+1; depth=1
     while depth:

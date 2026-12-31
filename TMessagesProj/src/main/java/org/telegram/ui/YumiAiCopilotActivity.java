@@ -55,6 +55,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.ai.AgentTaskRunner;
 import org.telegram.messenger.yumigram.settings.YumiSettingsRegistry;
@@ -1269,10 +1270,10 @@ public class YumiAiCopilotActivity extends BaseFragment {
     private String getDialogDisplayName(int account, long dialogId, String fallback) {
         try {
             if (dialogId > 0) {
-                TLRPC.User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(dialogId);
+                TLGen_User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(dialogId);
                 if (user != null) return org.telegram.messenger.UserObject.getUserName(user);
             } else if (dialogId < 0) {
-                TLRPC.Chat chat = org.telegram.messenger.MessagesController.getInstance(account).getChat(-dialogId);
+                TLGen_Chat chat = org.telegram.messenger.MessagesController.getInstance(account).getChat(-dialogId);
                 if (chat != null && !TextUtils.isEmpty(chat.title)) return chat.title;
             }
         } catch (Exception e) {
@@ -1488,7 +1489,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiFileRecipientMissing));
                         return;
                     }
-                    TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, normalizedRecipient);
+                    TLGen_Dialog target = YumiAgentEngine.findDialog(requestAccount, normalizedRecipient);
                     if (target != null) {
                         startSendFilePicker(normalizedRecipient, caption, target.id, thinkingEntry, thinkingPos);
                         return;
@@ -1537,7 +1538,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     int targetAccount = requestAccount;
-                    TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, normalizedUser);
+                    TLGen_Dialog target = YumiAgentEngine.findDialog(requestAccount, normalizedUser);
                     String displayName = target != null && target.id > 0
                             ? getDialogDisplayName(targetAccount, target.id, normalizedUser)
                             : normalizedUser;
@@ -1583,7 +1584,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     isAgentWorking = false;
-                    TLRPC.Dialog dialog = YumiAgentEngine.findDialog(requestAccount, chatName);
+                    TLGen_Dialog dialog = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (dialog == null) {
                         String normalizedName = chatName == null ? "" : chatName.trim();
                         if (normalizedName.isEmpty()) {
@@ -1651,7 +1652,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSpecifyProfile));
                         return;
                     }
-                    TLRPC.Dialog dialog = YumiAgentEngine.findDialog(requestAccount, normalizedName);
+                    TLGen_Dialog dialog = YumiAgentEngine.findDialog(requestAccount, normalizedName);
                     if (dialog != null) {
                         openProfile(dialog.id, normalizedName, thinkingEntry, thinkingPos);
                         return;
@@ -2003,7 +2004,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     int account = requestAccount;
-                    TLRPC.Dialog dialog = YumiAgentEngine.findDialog(requestAccount, targetName);
+                    TLGen_Dialog dialog = YumiAgentEngine.findDialog(requestAccount, targetName);
                     Runnable confirmCall = () -> {
                         if (requestGeneration != agentRequestGeneration
                                 || !conversationIdentityCurrent(account, requestOwner) || !YumiConfig.isAiEnabled()
@@ -2011,7 +2012,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                             completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCallNotStarted));
                             return;
                         }
-                        TLRPC.User user = dialog == null ? null : org.telegram.messenger.MessagesController.getInstance(account).getUser(dialog.id);
+                        TLGen_User user = dialog == null ? null : org.telegram.messenger.MessagesController.getInstance(account).getUser(dialog.id);
                         if (user == null && targetName.startsWith("@")) {
                             org.telegram.messenger.MessagesController.getInstance(account).getUserNameResolver().resolve(targetName.substring(1), resolvedDialogId -> {
                                 if (requestGeneration != agentRequestGeneration
@@ -2049,12 +2050,12 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCallNotStarted));
                     return;
                 }
-                TLRPC.User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(userId);
+                TLGen_User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(userId);
                 if (user == null) {
                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiCallUserUnavailable));
                     return;
                 }
-                TLRPC.UserFull userFull = org.telegram.messenger.MessagesController.getInstance(account).getUserFull(userId);
+                TLGen_UserFull userFull = org.telegram.messenger.MessagesController.getInstance(account).getUserFull(userId);
                 completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiCallStarting", R.string.YumiAiCallStarting, targetName));
                 org.telegram.ui.Components.voip.VoIPHelper.startCall(user, video, userFull != null && userFull.video_calls_available,
                         getParentActivity(), userFull, org.telegram.messenger.AccountInstance.getInstance(account));
@@ -2069,14 +2070,14 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     isAgentWorking = false;
-                    TLRPC.Dialog dialog = YumiAgentEngine.findDialog(requestAccount, chatName);
+                    TLGen_Dialog dialog = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (dialog == null || dialog.id == 0 || org.telegram.messenger.DialogObject.isEncryptedDialog(dialog.id) || TextUtils.isEmpty(newTitle)) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiRenameChatInvalid));
                         return;
                     }
                     int account = requestAccount;
                     if (dialog.id > 0) {
-                        TLRPC.User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(dialog.id);
+                        TLGen_User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(dialog.id);
                         if (user == null || !user.contact) {
                             completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiRenameContactOnly));
                             return;
@@ -2340,7 +2341,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                 long dialogId = message.dialog_id;
                                 if (dialogId == 0 && message.peer_id != null) dialogId = org.telegram.messenger.DialogObject.getPeerDialogId(message.peer_id);
                                 if (dialogId == 0 && !TextUtils.isEmpty(chat)) {
-                                    TLRPC.Dialog target = YumiAgentEngine.findDialog(account, chat);
+                                    TLGen_Dialog target = YumiAgentEngine.findDialog(account, chat);
                                     if (target != null) dialogId = target.id;
                                 }
                                 Bundle args = new Bundle();
@@ -2389,7 +2390,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                 long dialogId = message.dialog_id;
                                 if (dialogId == 0 && message.peer_id != null) dialogId = org.telegram.messenger.DialogObject.getPeerDialogId(message.peer_id);
                                 if (dialogId == 0 && !TextUtils.isEmpty(chat)) {
-                                    TLRPC.Dialog target = YumiAgentEngine.findDialog(account, chat);
+                                    TLGen_Dialog target = YumiAgentEngine.findDialog(account, chat);
                                     if (target != null) dialogId = target.id;
                                 }
                                 if (dialogId == 0) {
@@ -2444,7 +2445,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiNoMessagesFound));
                         return;
                     }
-                    TLRPC.Dialog localTarget = YumiAgentEngine.findDialog(account, recipient);
+                    TLGen_Dialog localTarget = YumiAgentEngine.findDialog(account, recipient);
                     if (localTarget != null) {
                         showForwardMessagePicker(account, requestOwner, sourceChat, recipient, getDialogDisplayName(account, localTarget.id, recipient), localTarget.id, results, thinkingEntry, thinkingPos);
                         return;
@@ -2547,7 +2548,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                 long dialogId = message.dialog_id;
                                 if (dialogId == 0 && message.peer_id != null) dialogId = org.telegram.messenger.DialogObject.getPeerDialogId(message.peer_id);
                                 if (dialogId == 0 && !TextUtils.isEmpty(chat)) {
-                                    TLRPC.Dialog target = YumiAgentEngine.findDialog(account, chat);
+                                    TLGen_Dialog target = YumiAgentEngine.findDialog(account, chat);
                                     if (target != null) dialogId = target.id;
                                 }
                                 if (dialogId == 0) {
@@ -2614,7 +2615,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     isAgentWorking = false;
-                    TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
+                    TLGen_Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) { completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName)); return; }
                     int account = requestAccount;
                     boolean currentlyMuted = org.telegram.messenger.MessagesController.getInstance(account).isDialogMuted(target.id, 0);
@@ -2671,7 +2672,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     isAgentWorking = false;
-                    TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
+                    TLGen_Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) { completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName)); return; }
                     boolean desiredPinned = !target.pinned;
                     String action = desiredPinned ? YumiLocale.getString(R.string.PinToTop) : YumiLocale.getString(R.string.UnpinFromTop);
@@ -2687,7 +2688,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     return;
                                 }
                                 org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
-                                TLRPC.Dialog current = controller.getDialog(target.id);
+                                TLGen_Dialog current = controller.getDialog(target.id);
                                 if (current == null) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiPinChangeFailed));
                                     return;
@@ -2714,7 +2715,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     isAgentWorking = false;
-                    TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
+                    TLGen_Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName));
                         return;
@@ -2733,7 +2734,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     return;
                                 }
                                 org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
-                                TLRPC.Dialog current = controller.getDialog(target.id);
+                                TLGen_Dialog current = controller.getDialog(target.id);
                                 if (current == null) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiChatReadStateNotChanged));
                                     return;
@@ -2762,7 +2763,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     isAgentWorking = false;
-                    TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
+                    TLGen_Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName));
                         return;
@@ -2787,7 +2788,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiChatReadStateNotChanged));
                                     return;
                                 }
-                                TLRPC.Dialog current = org.telegram.messenger.MessagesController.getInstance(account).getDialog(target.id);
+                                TLGen_Dialog current = org.telegram.messenger.MessagesController.getInstance(account).getDialog(target.id);
                                 if (current == null || current.top_message <= 0) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiNoMessageToMarkRead));
                                     return;
@@ -2809,7 +2810,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     isAgentWorking = false;
-                    TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
+                    TLGen_Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName));
                         return;
@@ -2825,7 +2826,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                                     return;
                                 }
                                 org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
-                                TLRPC.Dialog current = controller.getDialog(target.id);
+                                TLGen_Dialog current = controller.getDialog(target.id);
                                 if (current == null) {
                                     completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiChatUnreadStateNotChanged));
                                     return;
@@ -2982,7 +2983,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         return;
                     }
                     isAgentWorking = false;
-                    TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
+                    TLGen_Dialog target = YumiAgentEngine.findDialog(requestAccount, chatName);
                     if (target == null) { completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, chatName)); return; }
                     int account = requestAccount;
                     String effect = YumiLocale.getString(target.id < 0
@@ -3024,7 +3025,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.getString(R.string.YumiAiSpecifyHistoryChat));
                         return;
                     }
-                    TLRPC.Dialog target = YumiAgentEngine.findDialog(requestAccount, normalizedChat);
+                    TLGen_Dialog target = YumiAgentEngine.findDialog(requestAccount, normalizedChat);
                     if (target == null) {
                         completeThinkingEntry(thinkingEntry, thinkingPos, YumiLocale.formatString("YumiAiChatNotFound", R.string.YumiAiChatNotFound, flattenConfirmationText(normalizedChat)));
                         return;
@@ -3086,11 +3087,11 @@ public class YumiAiCopilotActivity extends BaseFragment {
         long dialogId = message.dialog_id;
         if (dialogId == 0 && message.peer_id != null) dialogId = org.telegram.messenger.DialogObject.getPeerDialogId(message.peer_id);
         if (dialogId > 0) {
-            TLRPC.User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(dialogId);
+            TLGen_User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(dialogId);
             return user == null ? YumiLocale.getString(R.string.YumiAiPersonalChat) : org.telegram.messenger.UserObject.getUserName(user);
         }
         if (dialogId < 0) {
-            TLRPC.Chat chat = org.telegram.messenger.MessagesController.getInstance(account).getChat(-dialogId);
+            TLGen_Chat chat = org.telegram.messenger.MessagesController.getInstance(account).getChat(-dialogId);
             return chat == null ? YumiLocale.getString(R.string.YumiAiGroupOrChannel) : chat.title;
         }
         return YumiLocale.getString(R.string.YumiAiGenericChat);
@@ -3141,7 +3142,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     long resolvedSourceDialogId = message.dialog_id;
                     if (resolvedSourceDialogId == 0 && message.peer_id != null) resolvedSourceDialogId = org.telegram.messenger.DialogObject.getPeerDialogId(message.peer_id);
                     if (resolvedSourceDialogId == 0 && !TextUtils.isEmpty(sourceChat)) {
-                        TLRPC.Dialog source = YumiAgentEngine.findDialog(account, sourceChat);
+                        TLGen_Dialog source = YumiAgentEngine.findDialog(account, sourceChat);
                         if (source != null) resolvedSourceDialogId = source.id;
                     }
                     if (resolvedSourceDialogId == 0) {
@@ -3224,7 +3225,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     long dialogId = message.dialog_id;
                     if (dialogId == 0 && message.peer_id != null) dialogId = org.telegram.messenger.DialogObject.getPeerDialogId(message.peer_id);
                     if (dialogId == 0 && !TextUtils.isEmpty(chat)) {
-                        TLRPC.Dialog target = YumiAgentEngine.findDialog(account, chat);
+                        TLGen_Dialog target = YumiAgentEngine.findDialog(account, chat);
                         if (target != null) dialogId = target.id;
                     }
                     if (dialogId == 0 || org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId)) {
@@ -3299,7 +3300,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     long dialogId = message.dialog_id;
                     if (dialogId == 0 && message.peer_id != null) dialogId = org.telegram.messenger.DialogObject.getPeerDialogId(message.peer_id);
                     if (dialogId == 0 && !TextUtils.isEmpty(chat)) {
-                        TLRPC.Dialog target = YumiAgentEngine.findDialog(account, chat);
+                        TLGen_Dialog target = YumiAgentEngine.findDialog(account, chat);
                         if (target != null) dialogId = target.id;
                     }
                     if (dialogId == 0) {
@@ -3390,7 +3391,7 @@ public class YumiAiCopilotActivity extends BaseFragment {
                     long dialogId = message.dialog_id;
                     if (dialogId == 0 && message.peer_id != null) dialogId = org.telegram.messenger.DialogObject.getPeerDialogId(message.peer_id);
                     if (dialogId == 0 && !TextUtils.isEmpty(chat)) {
-                        TLRPC.Dialog target = YumiAgentEngine.findDialog(account, chat);
+                        TLGen_Dialog target = YumiAgentEngine.findDialog(account, chat);
                         if (target != null) dialogId = target.id;
                     }
                     if (dialogId == 0) {

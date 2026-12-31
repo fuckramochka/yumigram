@@ -10,6 +10,8 @@ relative = "TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java"
 source = (root / relative).read_text() if len(sys.argv) == 1 else subprocess.check_output(
     ["git", "show", f"{sys.argv[1]}:{relative}"], cwd=root, text=True
 )
+# Generated Telegram user class retains the same fixture fields.
+source = source.replace("TLGen_User", "TLRPC.User")
 # Profile row predicate: baseline has an inline expression; fixed source extracts it.
 marker = "    private boolean shouldShowAddToContactsRow(TLRPC.User user)"
 if marker in source:

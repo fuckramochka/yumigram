@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise source-bound V2 bot action visibility and stale-click routing, never real sends."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os
 import re
@@ -12,7 +13,7 @@ root=Path(__file__).resolve().parents[2]
 def load(path):
     if len(sys.argv)>1:
         return subprocess.check_output(["git","show",f"{sys.argv[1]}:{path}"],cwd=root,text=True)
-    return (root/path).read_text()
+    return normalize_tl_fixture_names((root/path).read_text())
 src="TMessagesProj/src/main/java/org/telegram/ui/"
 profile=load(src+"ProfileActivity.java")
 view=load(src+"Components/ProfileActionsView.java")

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise actual Profile V2 name-mask, resume, and diff-content branches."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import subprocess
 import sys
@@ -7,10 +8,10 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2]
 relative = "TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java"
-source = (root / relative).read_text() if len(sys.argv) == 1 else subprocess.check_output(
+source = normalize_tl_fixture_names((root / relative).read_text()) if len(sys.argv) == 1 else subprocess.check_output(
     ["git", "show", f"{sys.argv[1]}:{relative}"], cwd=root, text=True
 )
-edit = (root / "TMessagesProj/src/main/java/org/telegram/ui/ChangeUsernameActivity.java").read_text()
+edit = normalize_tl_fixture_names((root / "TMessagesProj/src/main/java/org/telegram/ui/ChangeUsernameActivity.java").read_text())
 request = edit.split("final TL_account.updateUsername req", 1)[1]
 assert request.index("UPDATE_MASK_NAME") < request.index("sendRequest(req"), "Name mask precedes asynchronous success"
 assert request.index("putUsers(users, false)") < request.index("finishFragment();")

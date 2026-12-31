@@ -32,7 +32,7 @@ import org.telegram.ui.Components.yumior.YumiorControls;
 import org.telegram.ui.Components.yumior.YumiorFormControls;
 import org.telegram.ui.Components.yumior.YumiorStyle;
 import org.telegram.ui.Components.yumior.YumiorTokens;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 
 public final class UserBadgeSpan extends ReplacementSpan {
@@ -462,7 +462,7 @@ public final class UserBadgeSpan extends ReplacementSpan {
         mark = new YumiBadgeDrawable(this.badge);
     }
 
-    public static CharSequence append(View host, CharSequence name, TLRPC.User user) {
+    public static CharSequence append(View host, CharSequence name, TLGen_User user) {
         return append(host, name, user == null ? 0 : user.id, null, 0);
     }
 

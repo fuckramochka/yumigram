@@ -10,7 +10,7 @@ assert "final int x = (getMeasuredWidth() - dp(24)) / 2;" in star
 assert "canvas.scale(visibility, visibility, 0, dp(12));" in star
 assert "getProfileV2RatingLead()" in p and "badgeLead(dp(24), dp(4), ratingView.getVisibilityFactor())" in p
 assert "ratingView.setTranslationY(isProfileV2User()" in p
-assert "getProfileV2RatingTranslationY(translationY) : translationY - dp(5)" in p
+assert "getProfileV2RatingTranslationY(translationY) : translationY - dp(7)" in p
 assert "return ProfileV2StatusGeometry.ratingXOffset(ratingParams.leftMargin, width, statusParams.leftMargin," in p
 assert "return ProfileV2StatusGeometry.ratingYTranslation(onlineTranslationY, statusParams.topMargin," in p
 assert "return onlineX + (getProfileV2RatingLead() + Math.max(0f, customPhotoOffset * expanded)) * .5f;" in p

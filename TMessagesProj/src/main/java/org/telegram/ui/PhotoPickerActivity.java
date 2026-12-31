@@ -73,6 +73,7 @@ import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -104,6 +105,7 @@ import org.telegram.ui.Components.StickerEmptyView;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HashMap;
+import java.util.List;
 
 public class PhotoPickerActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
@@ -858,9 +860,9 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                 }
                 return;
             }
-            ArrayList<Object> arrayList;
+            List<Object> arrayList;
             if (selectedAlbum != null) {
-                arrayList = (ArrayList) selectedAlbum.photos;
+                arrayList = selectedAlbum.photosForViewer();
             } else {
                 arrayList = (ArrayList) searchResult;
             }
@@ -1111,8 +1113,8 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                 if (chatActivity == null || maxSelectedPhotos == 1) {
                     return false;
                 }
-                TLRPC.Chat chat = chatActivity.getCurrentChat();
-                TLRPC.User user = chatActivity.getCurrentUser();
+                TLGen_Chat chat = chatActivity.getCurrentChat();
+                TLGen_User user = chatActivity.getCurrentUser();
 
                 if (sendPopupLayout == null) {
                     sendPopupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity());
@@ -1653,11 +1655,11 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             return;
         }
         searchingUser = true;
-        TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+        TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
         req.username = gif ? MessagesController.getInstance(currentAccount).gifSearchBot : MessagesController.getInstance(currentAccount).imageSearchBot;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_contacts_resolvedPeer) {
-                TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
+            if (response instanceof TLGen_contacts_ResolvedPeer) {
+                TLGen_contacts_ResolvedPeer res = (TLGen_contacts_ResolvedPeer) response;
                 MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                 MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                 MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, true, true);
@@ -1668,7 +1670,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             if (!isCurrentImageSearch(str)) {
                 return;
             }
-            if (response instanceof TLRPC.TL_contacts_resolvedPeer) {
+            if (response instanceof TLGen_contacts_ResolvedPeer) {
                 searchImages(gif, str, "", false);
             } else {
                 finishUnresolvedImageSearch(str);
@@ -1700,7 +1702,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         searching = true;
 
         TLObject object = MessagesController.getInstance(currentAccount).getUserOrChat(gif ? MessagesController.getInstance(currentAccount).gifSearchBot : MessagesController.getInstance(currentAccount).imageSearchBot);
-        if (!(object instanceof TLRPC.User)) {
+        if (!(object instanceof TLGen_User)) {
             // Only unresolved searches own the pending resolver continuation.
             lastSearchToken++;
             if (searchUser) {
@@ -1713,9 +1715,9 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             return;
         }
         lastSearchImageString = null;
-        TLRPC.User user = (TLRPC.User) object;
+        TLGen_User user = (TLGen_User) object;
 
-        TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
+        TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
         req.query = query == null ? "" : query;
         req.bot = MessagesController.getInstance(currentAccount).getInputUser(user);
         req.offset = offset;
@@ -1723,12 +1725,12 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         if (chatActivity != null) {
             long dialogId = chatActivity.getDialogId();
             if (DialogObject.isEncryptedDialog(dialogId)) {
-                req.peer = new TLRPC.TL_inputPeerEmpty();
+                req.peer = new TLGen_InputPeer_inputPeerEmpty();
             } else {
                 req.peer = getMessagesController().getInputPeer(dialogId);
             }
         } else {
-            req.peer = new TLRPC.TL_inputPeerEmpty();
+            req.peer = new TLGen_InputPeer_inputPeerEmpty();
         }
 
         final int token = ++lastSearchToken;
@@ -1742,11 +1744,11 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             boolean hadLoadingRow = oldCount > 0 && !imageSearchEndReached;
             if (response != null) {
 
-                TLRPC.messages_BotResults res = (TLRPC.messages_BotResults) response;
+                TLGen_messages_BotResults res = (TLGen_messages_BotResults) response;
                 nextImagesSearchOffset = res.next_offset;
 
                 for (int a = 0, count = res.results.size(); a < count; a++) {
-                    TLRPC.BotInlineResult result = res.results.get(a);
+                    TLGen_BotInlineResult result = res.results.get(a);
                     if (!gif && !"photo".equals(result.type) || gif && !"gif".equals(result.type)) {
                         continue;
                     }
@@ -1911,7 +1913,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
 
                         private void checkSlowMode() {
                             if (allowOrder && chatActivity != null) {
-                                TLRPC.Chat chat = chatActivity.getCurrentChat();
+                                TLGen_Chat chat = chatActivity.getCurrentChat();
                                 if (chat != null && !ChatObject.hasAdminRights(chat) && chat.slowmode_enabled) {
                                     if (alertOnlyOnce != 2) {
                                         AlertsCreator.showSimpleAlert(PhotoPickerActivity.this, LocaleController.getString(R.string.Slowmode), LocaleController.getString(R.string.SlowmodeSelectSendError));
@@ -1994,6 +1996,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                 case 0: {
                     PhotoAttachPhotoCell cell = (PhotoAttachPhotoCell) holder.itemView;
                     cell.setItemSize(itemSize);
+                    cell.setUnderColor(Theme.getColor(dialogBackgroundKey));
 
                     BackupImageView imageView = cell.getImageView();
                     cell.setTag(position);

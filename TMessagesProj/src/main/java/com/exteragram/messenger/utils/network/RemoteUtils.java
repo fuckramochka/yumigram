@@ -8,6 +8,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -23,14 +24,14 @@ public final class RemoteUtils {
     }
 
     public static void searchMessages(int account, int limit, String query,
-                                      TLRPC.MessagesFilter filter,
-                                      Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback,
+                                      TLGen_MessagesFilter filter,
+                                      Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback,
                                       int timeoutMillis) {
         if (callback == null) {
             return;
         }
         AccountInstance accountInstance = AccountInstance.getInstance(account);
-        TLRPC.TL_messages_search request = new TLRPC.TL_messages_search();
+        TLMethod_messages_search request = new TLMethod_messages_search();
         request.q = query;
         request.offset_id = 0;
         request.limit = limit;
@@ -60,10 +61,10 @@ public final class RemoteUtils {
                     return;
                 }
                 AndroidUtilities.cancelRunOnUIThread(timeoutCheck.get());
-                if (error != null || !(response instanceof TLRPC.messages_Messages)) {
+                if (error != null || !(response instanceof TLGen_messages_Messages)) {
                     callback.run(null, error);
                 } else {
-                    callback.run((TLRPC.messages_Messages) response, null);
+                    callback.run((TLGen_messages_Messages) response, null);
                 }
             }));
         };
@@ -82,7 +83,7 @@ public final class RemoteUtils {
         });
 
         AndroidUtilities.runOnUIThread(() -> {
-            TLRPC.InputPeer cached = MessagesController.getInstance(account).getInputPeer(-CHANNEL_ID);
+            TLGen_InputPeer cached = MessagesController.getInstance(account).getInputPeer(-CHANNEL_ID);
             if (cached != null && cached.access_hash != 0L) {
                 request.peer = cached;
                 send.run();
@@ -99,7 +100,7 @@ public final class RemoteUtils {
                     }
                     return;
                 }
-                TLRPC.TL_inputPeerChannel peer = new TLRPC.TL_inputPeerChannel();
+                TLGen_InputPeer_inputPeerChannel peer = new TLGen_InputPeer_inputPeerChannel();
                 peer.channel_id = chat.id;
                 peer.access_hash = chat.access_hash;
                 request.peer = peer;

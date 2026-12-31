@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Host regression using production row observer and repo's actual adapter notification dispatch."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import subprocess
 import sys
@@ -7,10 +8,10 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2]
 profile_path = Path("TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java")
-profile = (root / profile_path).read_text() if len(sys.argv) == 1 else subprocess.check_output(
+profile = normalize_tl_fixture_names((root / profile_path).read_text()) if len(sys.argv) == 1 else subprocess.check_output(
     ["git", "show", f"{sys.argv[1]}:{profile_path}"], cwd=root, text=True
 )
-rv = (root / "TMessagesProj/src/main/java/androidx/recyclerview/widget/RecyclerView.java").read_text()
+rv = normalize_tl_fixture_names((root / "TMessagesProj/src/main/java/androidx/recyclerview/widget/RecyclerView.java").read_text())
 observer = root / "TMessagesProj/src/main/java/org/telegram/ui/ProfileV2RowMeasurementObserver.java"
 assert "registerAdapterDataObserver(profileV2MeasurementObserver);" in profile, "V2 row changes must invalidate separate measurement cache"
 assert "unregisterAdapterDataObserver(profileV2MeasurementObserver);" in profile

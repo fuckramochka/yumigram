@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Actual V2 action refresh + canonical native mute predicate, no account I/O."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os,subprocess,tempfile,sys
 root=Path(__file__).resolve().parents[2]
-p=Path(sys.argv[1]).read_text() if len(sys.argv)>1 else (root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text()
-controller=(root/'TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java').read_text()
+p=normalize_tl_fixture_names(Path(sys.argv[1]).read_text()) if len(sys.argv)>1 else normalize_tl_fixture_names((root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text())
+controller=normalize_tl_fixture_names((root/'TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java').read_text())
 def method(source,sig,default=None):
  a=source.find(sig)
  if a<0 and default is not None:return default

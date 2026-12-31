@@ -64,6 +64,9 @@ class TL_stars {
  static class starGiftAttributeModel {TLRPC.Document document=new TLRPC.Document();}
  static class starGiftAttributePattern {TLRPC.Document document=new TLRPC.Document();}
 }
+class TLGen_StarGiftAttribute_starGiftAttributeBackdrop extends TL_stars.starGiftAttributeBackdrop {}
+class TLGen_StarGiftAttribute_starGiftAttributeModel extends TL_stars.starGiftAttributeModel {}
+class TLGen_StarGiftAttribute_starGiftAttributePattern extends TL_stars.starGiftAttributePattern {}
 class AnimatedEmojiDrawable {
  static class SwapAnimatedEmojiDrawable {
   Integer account;
@@ -132,9 +135,9 @@ class GiftDrawableAccountCheck {
  static void check(boolean ok,String label){checks++;if(!ok)throw new AssertionError(label);}
  static TL_stars.TL_starGiftUnique unique(){
    TL_stars.TL_starGiftUnique g=new TL_stars.TL_starGiftUnique();
-   g.attributes.add(new TL_stars.starGiftAttributeBackdrop());
-   g.attributes.add(new TL_stars.starGiftAttributeModel());
-   g.attributes.add(new TL_stars.starGiftAttributePattern());
+   g.attributes.add(new TLGen_StarGiftAttribute_starGiftAttributeBackdrop());
+   g.attributes.add(new TLGen_StarGiftAttribute_starGiftAttributeModel());
+   g.attributes.add(new TLGen_StarGiftAttribute_starGiftAttributePattern());
    return g;
  }
  static void account(StarGiftSheet.StarGiftDrawableIcon d,int slot,boolean attached,String context){

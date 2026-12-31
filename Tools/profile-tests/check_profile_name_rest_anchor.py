@@ -68,8 +68,13 @@ class NameRestCheck {
     }
     static class MotionEvent {
         static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_CANCEL=3;
-        final int action;
+        int action;
         MotionEvent(int action){this.action=action;}
+        static MotionEvent obtain(MotionEvent ev){return new MotionEvent(ev.action);}
+        void setAction(int a){action=a;}
+        void recycle(){}
+        float getX(){return 0;}
+        float getY(){return 0;}
         int getActionMasked(){return action;}
     }
     static class Frame extends View {
@@ -88,6 +93,14 @@ class NameRestCheck {
         boolean dispatchFastScrollEvent(MotionEvent ev){return true;}
         boolean checkPinchToZoom(MotionEvent ev){return pinch;}
     }
+    static class TelegramProfileGiftsView {
+        boolean spins, spinning;
+        boolean isSpinning(){return spinning;}
+        boolean onSpinTouchEvent(MotionEvent ev,float x,float y){if (!spins)return false;spinning=ev.action!=MotionEvent.ACTION_UP&&ev.action!=MotionEvent.ACTION_CANCEL;return true;}
+    }
+    TelegramProfileGiftsView giftsView;
+    float[] giftsOffset = {0,0};
+    void getGiftsViewOffset(float[] out){}
     Pinch pinchToZoomHelper=new Pinch();
     SharedMedia sharedMediaLayout=new SharedMedia();
     class RootView extends Frame {
@@ -238,6 +251,14 @@ class NameRestCheck {
                 "overlay DOWN locks");
         check(view.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL))&&!t.profileV2NameRestTouchActive,
                 "overlay early return CANCEL unlock");
+        t.pinchToZoomHelper.overlay=false;
+        t.giftsView=new TelegramProfileGiftsView();
+        t.giftsView.spins=true;
+        check(view.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN))&&t.profileV2NameRestTouchActive,
+                "native orbit DOWN locks metadata anchor");
+        check(view.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL))&&!t.profileV2NameRestTouchActive,
+                "native orbit CANCEL unlocks metadata anchor");
+        t.giftsView=null;
         t.fragmentView=new View();
         view.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN));
         check(!t.profileV2NameRestTouchActive,"stale root cannot lock");

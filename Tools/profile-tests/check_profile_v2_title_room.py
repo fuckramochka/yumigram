@@ -84,6 +84,7 @@ class TitleRoomCheck {
         boolean back=true,profileV2TitleRoomEnabled=true;
         float profileV2TitleDockCenter=Float.NaN;
         int width=320,titleMinSideInset,layoutRequests;
+        final int[] sideChildrenInsets = {0,0};
         float currentPillLeft=212;
         float doneCurrent,doneTarget;
         SimpleTextView fallbackTitle=new SimpleTextView();
@@ -97,7 +98,7 @@ class TitleRoomCheck {
         final TitleLayout titleLayout=new TitleLayout();
         BAR_METHODS
         class TitleLayout {
-            int shifts,resets,sideInset=120;
+            int shifts,resets,leftInset=120,rightInset=120;
             int getWidth(){return width;}
             SimpleTextView view=new SimpleTextView();
             TITLE_APPLY

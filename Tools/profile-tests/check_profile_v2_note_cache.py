@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real DiffUtil and RecyclerView range-update bodies; synthetic note identities only."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os
 import re
@@ -8,10 +9,10 @@ import sys
 import tempfile
 root=Path(__file__).resolve().parents[2]
 relative="TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java"
-profile=(root/relative).read_text() if len(sys.argv)==1 else subprocess.check_output(
+profile=normalize_tl_fixture_names((root/relative).read_text()) if len(sys.argv)==1 else subprocess.check_output(
     ["git","show",f"{sys.argv[1]}:{relative}"],cwd=root,text=True)
 rvdir=root/"TMessagesProj/src/main/java/androidx/recyclerview/widget"
-rv=(rvdir/"RecyclerView.java").read_text()
+rv=normalize_tl_fixture_names((rvdir/"RecyclerView.java").read_text())
 def method(s,marker,fallback=""):
     i=s.find(marker)
     if i<0:return fallback
@@ -186,9 +187,9 @@ if len(sys.argv)==1:
     assert "new java.lang.ref.WeakReference<>(note)" in profile
     edit=root/"TMessagesProj/src/main/java/org/telegram/ui/Cells/EditTextCell.java"
     if edit.exists():
-        assert "final TLRPC.TL_textWithEntities text = new TLRPC.TL_textWithEntities();" in edit.read_text()
+        assert "final TLRPC.TL_textWithEntities text = new TLRPC.TL_textWithEntities();" in normalize_tl_fixture_names(edit.read_text())
     contact=root/"TMessagesProj/src/main/java/org/telegram/ui/ContactAddActivity.java"
     if contact.exists():
-        s=contact.read_text()
+        s=normalize_tl_fixture_names(contact.read_text())
         assert "userInfo.note = note;" in s and "postNotificationName(NotificationCenter.userInfoDidLoad, userInfo.id, userInfo);" in s
     print("PASS: existing edit/cache notification and page-local weak note identity wiring")

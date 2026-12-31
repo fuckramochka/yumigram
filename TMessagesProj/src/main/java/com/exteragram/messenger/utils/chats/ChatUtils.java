@@ -5,6 +5,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.Utilities;
 
 import java.io.File;
@@ -30,7 +31,7 @@ public final class ChatUtils {
         return new ChatUtils(account);
     }
 
-    public void resolveChannel(String username, Utilities.Callback<TLRPC.Chat> callback) {
+    public void resolveChannel(String username, Utilities.Callback<TLGen_Chat> callback) {
         MessagesController controller = MessagesController.getInstance(account);
         controller.getUserNameResolver().resolve(username, peerId -> {
             if (peerId == null || peerId == Long.MAX_VALUE || peerId >= 0) {

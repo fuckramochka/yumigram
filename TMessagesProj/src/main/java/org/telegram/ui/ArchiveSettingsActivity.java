@@ -22,6 +22,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.style.StyleComponentFactory;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -44,7 +45,7 @@ public class ArchiveSettingsActivity extends BaseFragment implements Notificatio
     private ListAdapter adapter;
 
     private boolean changed = false;
-    private TLRPC.GlobalPrivacySettings settings;
+    private TLGen_GlobalPrivacySettings settings;
     
     private int shiftDp = -3;
 
@@ -127,7 +128,7 @@ public class ArchiveSettingsActivity extends BaseFragment implements Notificatio
         getContactsController().loadGlobalPrivacySetting();
         settings = getContactsController().getGlobalPrivacySettings();
         if (settings == null) {
-            settings = new TLRPC.TL_globalPrivacySettings();
+            settings = new TLGen_GlobalPrivacySettings_globalPrivacySettings();
         }
         updateItems(false);
 
@@ -272,7 +273,7 @@ public class ArchiveSettingsActivity extends BaseFragment implements Notificatio
         super.onFragmentDestroy();
 
         if (changed) {
-            TL_account.setGlobalPrivacySettings req = new TL_account.setGlobalPrivacySettings();
+            TLMethod_account_setGlobalPrivacySettings req = new TLMethod_account_setGlobalPrivacySettings();
             req.settings = settings;
             getConnectionsManager().sendRequest(req, (response, error) -> {});
             changed = false;
@@ -284,7 +285,7 @@ public class ArchiveSettingsActivity extends BaseFragment implements Notificatio
         if (id == NotificationCenter.privacyRulesUpdated) {
             settings = getContactsController().getGlobalPrivacySettings();
             if (settings == null) {
-                settings = new TLRPC.TL_globalPrivacySettings();
+                settings = new TLGen_GlobalPrivacySettings_globalPrivacySettings();
             }
             if (listView != null) {
                 for (int i = 0; i < listView.getChildCount(); ++i) {

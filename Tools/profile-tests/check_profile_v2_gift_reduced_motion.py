@@ -40,7 +40,7 @@ assert 'staticProfileV2Motion ? 0f : musicClub' in draw
 assert 'staticProfileV2Motion ? 1f : bounce.getScale(0.1f)' in draw
 assert '!staticProfileV2Motion && (dragging || this == pressedGift)' in draw
 profile=(ui/'ProfileActivity.java').read_text()
-assert 'if (isProfileV2User() && allowGiftOrbits) {\n            giftsView.setProfileV2SplitLayerParent(avatarContainer2);' in profile
+assert 'if (isProfileV2User() && allowGiftOrbits) {\n                giftsView.setProfileV2SplitLayerParent(avatarContainer2);' in profile
 
 harness=r'''
 class ReducedGiftCheck {

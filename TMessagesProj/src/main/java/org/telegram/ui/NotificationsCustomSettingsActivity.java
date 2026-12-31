@@ -67,6 +67,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -185,7 +186,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
     }
 
     private static boolean isTop5Peer(int currentAccount, long did) {
-        ArrayList<TLRPC.TL_topPeer> topPeers = new ArrayList<>(MediaDataController.getInstance(currentAccount).hints);
+        ArrayList<TLGen_TopPeer> topPeers = new ArrayList<>(MediaDataController.getInstance(currentAccount).hints);
         Collections.sort(topPeers, Comparator.comparingDouble(a -> a.rating));
         int index = -1;
         for (int i = 0; i < topPeers.size(); ++i) {
@@ -480,11 +481,11 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     newException = false;
                 } else {
                     long did;
-                    if (object instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) object;
+                    if (object instanceof TLGen_User) {
+                        TLGen_User user = (TLGen_User) object;
                         did = user.id;
                     } else {
-                        TLRPC.Chat chat = (TLRPC.Chat) object;
+                        TLGen_Chat chat = (TLGen_Chat) object;
                         did = -chat.id;
                     }
                     if (exceptionsDict.containsKey(did)) {
@@ -495,11 +496,11 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                         exception = new NotificationsSettingsActivity.NotificationException();
                         exception.story = true;
                         exception.did = did;
-                        if (object instanceof TLRPC.User) {
-                            TLRPC.User user = (TLRPC.User) object;
+                        if (object instanceof TLGen_User) {
+                            TLGen_User user = (TLGen_User) object;
                             exception.did = user.id;
                         } else {
-                            TLRPC.Chat chat = (TLRPC.Chat) object;
+                            TLGen_Chat chat = (TLGen_Chat) object;
                             exception.did = -chat.id;
                         }
                     }
@@ -537,11 +538,11 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                         newException = false;
                     } else {
                         long did;
-                        if (object instanceof TLRPC.User) {
-                            TLRPC.User user = (TLRPC.User) object;
+                        if (object instanceof TLGen_User) {
+                            TLGen_User user = (TLGen_User) object;
                             did = user.id;
                         } else {
-                            TLRPC.Chat chat = (TLRPC.Chat) object;
+                            TLGen_Chat chat = (TLGen_Chat) object;
                             did = -chat.id;
                         }
                         if (exceptionsDict.containsKey(did)) {
@@ -551,11 +552,11 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                             newException = true;
                             exception = new NotificationsSettingsActivity.NotificationException();
                             exception.did = did;
-                            if (object instanceof TLRPC.User) {
-                                TLRPC.User user = (TLRPC.User) object;
+                            if (object instanceof TLGen_User) {
+                                TLGen_User user = (TLGen_User) object;
                                 exception.did = user.id;
                             } else {
-                                TLRPC.Chat chat = (TLRPC.Chat) object;
+                                TLGen_Chat chat = (TLGen_Chat) object;
                                 exception.did = -chat.id;
                             }
                         }
@@ -761,9 +762,9 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                             editor.remove("notify2_" + exception.did).remove("custom_" + exception.did);
                         }
                         getMessagesStorage().setDialogFlags(exception.did, 0);
-                        TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(exception.did);
+                        TLGen_Dialog dialog = getMessagesController().dialogs_dict.get(exception.did);
                         if (dialog != null) {
-                            dialog.notify_settings = new TLRPC.TL_peerNotifySettings();
+                            dialog.notify_settings = new TLGen_PeerNotifySettings_peerNotifySettings();
                         }
                     }
                     editor.commit();
@@ -1111,7 +1112,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
     }
 
     private void loadExceptions() {
-        final ArrayList<TLRPC.TL_topPeer> topPeers;
+        final ArrayList<TLGen_TopPeer> topPeers;
         if (currentType == TYPE_STORIES) {
             MediaDataController.getInstance(currentAccount).loadHints(true);
             topPeers = new ArrayList<>(MediaDataController.getInstance(currentAccount).hints);
@@ -1130,8 +1131,8 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
             ArrayList<Long> chatsToLoad = new ArrayList<>();
             ArrayList<Integer> encryptedChatsToLoad = new ArrayList<>();
 
-            ArrayList<TLRPC.User> users = new ArrayList<>();
-            ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+            ArrayList<TLGen_User> users = new ArrayList<>();
+            ArrayList<TLGen_Chat> chats = new ArrayList<>();
             ArrayList<TLRPC.EncryptedChat> encryptedChats = new ArrayList<>();
             long selfId = getUserConfig().clientUserId;
 
@@ -1162,7 +1163,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                                 encryptedChatsToLoad.add(encryptedChatId);
                                 waitingForLoadExceptions.put(did, exception);
                             } else {
-                                TLRPC.User user = getMessagesController().getUser(encryptedChat.user_id);
+                                TLGen_User user = getMessagesController().getUser(encryptedChat.user_id);
                                 if (user == null) {
                                     usersToLoad.add(encryptedChat.user_id);
                                     waitingForLoadExceptions.put(encryptedChat.user_id, exception);
@@ -1172,7 +1173,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                             }
                             usersResult.add(exception);
                         } else if (DialogObject.isUserDialog(did)) {
-                            TLRPC.User user = getMessagesController().getUser(did);
+                            TLGen_User user = getMessagesController().getUser(did);
                             if (user == null) {
                                 usersToLoad.add(did);
                                 waitingForLoadExceptions.put(did, exception);
@@ -1181,7 +1182,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                             }
                             usersResult.add(exception);
                         } else {
-                            TLRPC.Chat chat = getMessagesController().getChat(-did);
+                            TLGen_Chat chat = getMessagesController().getChat(-did);
                             if (chat == null) {
                                 chatsToLoad.add(-did);
                                 waitingForLoadExceptions.put(did, exception);
@@ -1211,7 +1212,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                             exception.story = true;
                             exception.notify = ((Boolean) entry.getValue()) ? 0 : Integer.MAX_VALUE;
                             if (DialogObject.isUserDialog(did)) {
-                                TLRPC.User user = getMessagesController().getUser(did);
+                                TLGen_User user = getMessagesController().getUser(did);
                                 if (user == null) {
                                     usersToLoad.add(did);
                                     waitingForLoadExceptions.put(did, exception);
@@ -1228,7 +1229,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
             if (topPeers != null) {
                 Collections.sort(topPeers, Comparator.comparingDouble(a -> a.rating));
                 for (int i = Math.max(0, topPeers.size() - 6); i < topPeers.size(); ++i) {
-                    TLRPC.TL_topPeer topPeer = topPeers.get(i);
+                    TLGen_TopPeer topPeer = topPeers.get(i);
                     final long did = DialogObject.getPeerDialogId(topPeer.peer);
                     if (!customStories.contains(did)) {
                         NotificationsSettingsActivity.NotificationException exception = new NotificationsSettingsActivity.NotificationException();
@@ -1237,7 +1238,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                         exception.notify = 0;
                         exception.auto = true;
                         if (DialogObject.isUserDialog(did)) {
-                            TLRPC.User user = getMessagesController().getUser(did);
+                            TLGen_User user = getMessagesController().getUser(did);
                             if (user == null) {
                                 usersToLoad.add(did);
                                 waitingForLoadExceptions.put(did, exception);
@@ -1265,7 +1266,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     FileLog.e(e);
                 }
                 for (int a = 0, size = chats.size(); a < size; a++) {
-                    TLRPC.Chat chat = chats.get(a);
+                    TLGen_Chat chat = chats.get(a);
                     if (chat.left || chat.kicked || chat.migrated_to != null) {
                         continue;
                     }
@@ -1281,7 +1282,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                     }
                 }
                 for (int a = 0, size = users.size(); a < size; a++) {
-                    TLRPC.User user = users.get(a);
+                    TLGen_User user = users.get(a);
                     if (user.deleted) {
                         continue;
                     }
@@ -1726,14 +1727,14 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                         if (DialogObject.isEncryptedDialog(exception.did)) {
                             TLRPC.EncryptedChat encryptedChat = getMessagesController().getEncryptedChat(DialogObject.getEncryptedChatId(exception.did));
                             if (encryptedChat != null) {
-                                TLRPC.User user = getMessagesController().getUser(encryptedChat.user_id);
+                                TLGen_User user = getMessagesController().getUser(encryptedChat.user_id);
                                 if (user != null) {
                                     names[0] = ContactsController.formatName(user.first_name, user.last_name);
                                     names[1] = UserObject.getPublicUsername(user);
                                 }
                             }
                         } else if (DialogObject.isUserDialog(exception.did)) {
-                            TLRPC.User user = getMessagesController().getUser(exception.did);
+                            TLGen_User user = getMessagesController().getUser(exception.did);
                             if (user == null || user.deleted) {
                                 continue;
                             }
@@ -1741,7 +1742,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
                             names[1] = UserObject.getPublicUsername(user);
                             object = user;
                         } else {
-                            TLRPC.Chat chat = getMessagesController().getChat(-exception.did);
+                            TLGen_Chat chat = getMessagesController().getChat(-exception.did);
                             if (chat != null) {
                                 if (chat.left || chat.kicked || chat.migrated_to != null) {
                                     continue;

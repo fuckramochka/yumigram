@@ -5,6 +5,7 @@ import org.telegram.messenger.TranslateController
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 
 /** Locale and translation helpers for the plugin UI's optional server-side translations. */
 object TranslatorUtils {
@@ -26,14 +27,14 @@ object TranslatorUtils {
             callback.onFailed()
             return
         }
-        val req = TLRPC.TL_messages_translateText().apply {
+        val req = TLMethod_messages_translateText().apply {
             flags = flags or 2
             this.text.add(TLRPC.TL_textWithEntities().apply { this.text = sourceText })
             to_lang = toLanguage.trim().let { if (it == "nb") "no" else it }
         }
         ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req) { response, _ ->
             AndroidUtilities.runOnUIThread {
-                val translated = (response as? TLRPC.TL_messages_translateResult)
+                val translated = (response as? TLGen_messages_TranslatedText)
                     ?.result?.firstOrNull()?.text
                 if (translated.isNullOrBlank()) {
                     callback.onFailed()

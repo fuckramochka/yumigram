@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Exact saved-music list constructor/owner/load methods; fake request/UI queues only."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import subprocess, tempfile, sys
 root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
-source = (root / 'TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java').read_text()
+source = normalize_tl_fixture_names((root / 'TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java').read_text())
 source = source.split('public static class SavedMusicList {', 1)[1].split('private SavedMusicIds savedMusicIds;',1)[0]
 def method(marker):
     i=source.index(marker); j=source.index('{',i)+1; d=1

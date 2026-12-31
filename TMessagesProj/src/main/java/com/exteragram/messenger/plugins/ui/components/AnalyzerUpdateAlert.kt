@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 
 internal class AnalyzerUpdateAlert(
     activity: Activity,
@@ -26,7 +27,7 @@ internal class AnalyzerUpdateAlert(
     analyzerVersion: String,
     updateDocument: TLRPC.Document,
     private val onConfirm: () -> Unit,
-) : PluginUpdateAlert(activity, TLRPC.TL_help_appUpdate().apply {
+) : PluginUpdateAlert(activity, TLGen_help_AppUpdate_appUpdate().apply {
     version = analyzerVersion
     document = updateDocument
     text = getString(R.string.PluginAnalyzerUpdateInfo)

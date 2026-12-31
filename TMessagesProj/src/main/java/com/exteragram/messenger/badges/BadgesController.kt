@@ -1,6 +1,7 @@
 package com.exteragram.messenger.badges
 
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 
 /** Trusted plugin repository markers retained from the SDK's source channel. */
 object BadgesController {
@@ -20,5 +21,5 @@ object BadgesController {
     fun isExtera(id: Long): Boolean = false
 
     @JvmStatic
-    fun getBadge(chat: TLRPC.Chat?): BadgeDTO? = chat?.takeIf { isTrusted(it.id) }?.let { TRUSTED_BADGE }
+    fun getBadge(chat: TLGen_Chat?): BadgeDTO? = chat?.takeIf { isTrusted(it.id) }?.let { TRUSTED_BADGE }
 }

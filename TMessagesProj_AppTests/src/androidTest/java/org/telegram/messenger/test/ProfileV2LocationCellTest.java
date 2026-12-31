@@ -14,7 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.telegram.messenger.LocaleController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Business.ProfileLocationCell;
 
 @RunWith(AndroidJUnit4.class)
@@ -37,9 +37,9 @@ public class ProfileV2LocationCellTest {
                 final String text = "Synthetic Street address for layout testing, apartment 123, "
                         + "sample town with a deliberately long name";
                 for (boolean emptyPoint : new boolean[]{false, true}) {
-                    TLRPC.TL_businessLocation location = new TLRPC.TL_businessLocation();
+                    TLGen_BusinessLocation location = new TLGen_BusinessLocation();
                     location.address = text;
-                    if (emptyPoint) location.geo_point = new TLRPC.TL_geoPointEmpty();
+                    if (emptyPoint) location.geo_point = new TLGen_GeoPoint_geoPointEmpty();
                     // No valid coordinate is ever provided; no map request is needed.
                     cell.set(location, true);
                     for (boolean rtl : new boolean[]{false, true, false}) {
@@ -63,7 +63,7 @@ public class ProfileV2LocationCellTest {
                 layout(cell, 288);
                 assertEquals("", ((TextView) cell.getChildAt(1)).getText().toString());
                 final ProfileLocationCell legacy = new ProfileLocationCell(cell.getContext(), null);
-                TLRPC.TL_businessLocation noMap = new TLRPC.TL_businessLocation();
+                TLGen_BusinessLocation noMap = new TLGen_BusinessLocation();
                 noMap.address = text;
                 legacy.set(noMap, true);
                 layout(legacy, 288);

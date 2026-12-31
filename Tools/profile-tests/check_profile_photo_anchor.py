@@ -5,16 +5,17 @@ The outer LaunchActivity content is deliberately hidden by PhotoViewer at opacit
 the current profile's local geometry remains available for the closing zoom.
 This is a host regression rather than an Android rendering test.
 """
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[2]
 ui = root / "TMessagesProj/src/main/java/org/telegram/ui"
-profile = (ui / "ProfileActivity.java").read_text()
-gallery = (ui / "Components/ProfileGalleryView.java").read_text()
-viewer = (ui / "PhotoViewer.java").read_text()
-launch = (ui / "LaunchActivity.java").read_text()
+profile = normalize_tl_fixture_names((ui / "ProfileActivity.java").read_text())
+gallery = normalize_tl_fixture_names((ui / "Components/ProfileGalleryView.java").read_text())
+viewer = normalize_tl_fixture_names((ui / "PhotoViewer.java").read_text())
+launch = normalize_tl_fixture_names((ui / "LaunchActivity.java").read_text())
 
 
 def extract(source, signature):

@@ -26,6 +26,7 @@ import org.telegram.messenger.yumigram.style.InterfaceStyle;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CircularProgressDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -44,7 +45,7 @@ public class PollAttachedMediaLink extends PollAttachedMedia implements Drawable
     private final CircularProgressDrawable progressDrawable = new CircularProgressDrawable();
     private final int cornerRadiusDp;
     private View attachedTo;
-    private TLRPC.WebPage webPage;
+    private TLGen_WebPage webPage;
 
     private final BoolAnimator animatorProgress = new BoolAnimator(0, this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
     private final BoolAnimator animatorHasImage = new BoolAnimator(0, this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
@@ -65,12 +66,12 @@ public class PollAttachedMediaLink extends PollAttachedMedia implements Drawable
         progressDrawable.size = dp(15);
     }
 
-    public TLRPC.WebPage getWebPage() {
+    public TLGen_WebPage getWebPage() {
         return webPage;
     }
 
-    public void setWebPage(TLRPC.WebPage webPage, boolean progress, boolean animated) {
-        final boolean progressToSet = progress || webPage instanceof TLRPC.TL_webPagePending;
+    public void setWebPage(TLGen_WebPage webPage, boolean progress, boolean animated) {
+        final boolean progressToSet = progress || webPage instanceof TLGen_WebPage_webPagePending;
         animatorProgress.setValue(progressToSet, animated);
 
         this.webPage = webPage;

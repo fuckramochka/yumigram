@@ -24,13 +24,14 @@ import com.exteragram.messenger.updater.UpdateAppAlertDialog
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.AndroidUtilities.dp
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.StickerImageView
 
 abstract class PluginUpdateAlert protected constructor(
     activity: Activity,
-    update: TLRPC.TL_help_appUpdate,
+    update: TLGen_help_AppUpdate_appUpdate,
     account: Int,
 ) : UpdateAppAlertDialog(activity, update, account) {
 

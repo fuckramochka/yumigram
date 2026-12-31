@@ -56,6 +56,7 @@ import org.telegram.messenger.SendMessagesHelper
 import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.Bulletin
 import org.telegram.ui.Components.BulletinFactory
@@ -693,7 +694,7 @@ class PluginsController private constructor() : PluginsHooks {
     fun addEventHook(pluginId: String?, hookName: String, matchSubstring: Boolean, priority: Int) {
         addHook(
             pluginId,
-            EventHookRecord(pluginId, hookName, matchSubstring, priority),
+            EventHookRecord(pluginId, if (matchSubstring) hookName else YumiProtocolHookNames.legacyName(hookName), matchSubstring, priority),
             "Added event hook '$hookName' for plugin $pluginId"
         )
     }
@@ -732,7 +733,7 @@ class PluginsController private constructor() : PluginsHooks {
 
     fun removeEventHook(pluginId: String?, hookName: String) {
         removeHook(pluginId, { record ->
-            record is EventHookRecord && record.getHookName() == hookName
+            record is EventHookRecord && (record.getHookName() == hookName || record.getHookName() == YumiProtocolHookNames.legacyName(hookName))
         }, "Removed event hook(s) matching name '$hookName' for plugin $pluginId")
     }
 
@@ -1133,8 +1134,9 @@ class PluginsController private constructor() : PluginsHooks {
         account: Int,
         request: TLObject
     ): TLObject? {
-        return executeGenericHook(requestName, request) { engine, obj, pluginId ->
-            engine.executePreRequestHook(requestName, account, obj, pluginId)
+        val legacyHookName = YumiProtocolHookNames.legacyName(requestName)
+        return executeGenericHook(legacyHookName, request) { engine, obj, pluginId ->
+            engine.executePreRequestHook(legacyHookName, account, obj, pluginId)
         }
     }
 
@@ -1144,31 +1146,34 @@ class PluginsController private constructor() : PluginsHooks {
         response: TLObject?,
         error: TLRPC.TL_error?,
     ): PluginsHooks.PostRequestResult {
+        val legacyHookName = YumiProtocolHookNames.legacyName(requestName)
         return executeGenericHook(
-            requestName,
+            legacyHookName,
             PluginsHooks.PostRequestResult(response, error)
         ) { engine, obj, pluginId ->
-            engine.executePostRequestHook(requestName, account, obj?.response, obj?.error, pluginId)
+            engine.executePostRequestHook(legacyHookName, account, obj?.response, obj?.error, pluginId)
         } ?: PluginsHooks.PostRequestResult(response, error)
     }
 
     override fun executeUpdateHook(
         updateName: String,
         account: Int,
-        update: TLRPC.Update
-    ): TLRPC.Update? {
-        return executeGenericHook(updateName, update) { engine, obj, pluginId ->
-            engine.executeUpdateHook(updateName, account, obj, pluginId)
+        update: TLGen_Update
+    ): TLGen_Update? {
+        val legacyHookName = YumiProtocolHookNames.legacyName(updateName)
+        return executeGenericHook(legacyHookName, update) { engine, obj, pluginId ->
+            engine.executeUpdateHook(legacyHookName, account, obj, pluginId)
         }
     }
 
     override fun executeUpdatesHook(
         containerName: String,
         account: Int,
-        updates: TLRPC.Updates
-    ): TLRPC.Updates? {
-        return executeGenericHook(containerName, updates) { engine, obj, pluginId ->
-            engine.executeUpdatesHook(containerName, account, obj, pluginId)
+        updates: TLGen_Updates
+    ): TLGen_Updates? {
+        val legacyHookName = YumiProtocolHookNames.legacyName(containerName)
+        return executeGenericHook(legacyHookName, updates) { engine, obj, pluginId ->
+            engine.executeUpdatesHook(legacyHookName, account, obj, pluginId)
         }
     }
 
@@ -1241,16 +1246,16 @@ class PluginsController private constructor() : PluginsHooks {
         fun executeUpdateHook(
             updateName: String,
             account: Int,
-            update: TLRPC.Update?,
+            update: TLGen_Update?,
             pluginId: String
-        ): HookResult<TLRPC.Update>
+        ): HookResult<TLGen_Update>
 
         fun executeUpdatesHook(
             containerName: String,
             account: Int,
-            updates: TLRPC.Updates?,
+            updates: TLGen_Updates?,
             pluginId: String
-        ): HookResult<TLRPC.Updates>
+        ): HookResult<TLGen_Updates>
 
         fun executeSendMessageHook(
             account: Int,

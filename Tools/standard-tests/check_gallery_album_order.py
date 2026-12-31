@@ -26,6 +26,10 @@ def method(text, sig):
 
 chat = (prefix / "ui/Components/ChatAttachAlertPhotoLayout.java").read_text()
 stories = (prefix / "ui/Stories/recorder/GalleryListView.java").read_text()
+if "final List<GalleryAlbum> albums;" in chat:
+    subprocess.run([sys.executable, str(Path(__file__).with_name("check_gallery_album_order_v135.py")), str(root)], check=True)
+    sys.exit(0)
+
 chat_method = method(chat, "private void updateAlbumsDropDown()")
 story_method = method(stories, "private void updateAlbumsDropDown()")
 assert "selectedAlbumEntry = dropDownAlbums.get(id - 10);" in chat

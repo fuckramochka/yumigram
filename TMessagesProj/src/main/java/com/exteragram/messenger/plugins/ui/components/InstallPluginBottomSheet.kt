@@ -73,6 +73,7 @@ import org.telegram.messenger.Utilities
 import org.telegram.messenger.browser.Browser
 import org.telegram.messenger.utils.ViewOutlineProviderImpl
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
@@ -1321,7 +1322,7 @@ class InstallPluginBottomSheet(
         val name = plugin.getName()
 
         if (plugin.getPack() != null && plugin.getIndex() >= 0) {
-            val inputStickerSet = TLRPC.TL_inputStickerSetShortName().apply {
+            val inputStickerSet = TLGen_InputStickerSet_inputStickerSetShortName().apply {
                 short_name = plugin.getPack()
             }
 

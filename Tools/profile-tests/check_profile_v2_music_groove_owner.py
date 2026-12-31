@@ -24,7 +24,7 @@ methods="\n".join(method(p,sig) for sig in (
 ))
 assert "retireProfileMusicGroove();" in method(p,"public void clearViews()")
 assert "retireProfileMusicGroove();" in method(p,"public void onFragmentDestroy()")
-assert p.index("retireProfileMusicGroove();\n        giftsView = new ProfileGiftsView") < p.index("bindProfileMusicGroove();")
+assert p.rindex("retireProfileMusicGroove();", 0, p.index("giftsView = new ProfileGiftsView")) < p.index("giftsView = new ProfileGiftsView") < p.index("bindProfileMusicGroove();")
 assert "giftsView.setMusicGrooveListener(this::setProfileV2MusicNight)" not in p
 
 # Verified original source still delivers groove on animator updates; listener
@@ -40,7 +40,7 @@ class GrooveOwnerCheck {
     static class Utilities {static float clamp01(float x){return Math.min(1,Math.max(0,x));}}
     static class View {int invalidations;void invalidate(){invalidations++;}}
     static class TopView extends View {boolean hasColorById=true;}
-    static class ProfileGiftsView extends View {
+    static class ProfileGiftLayer extends View {
        MusicGrooveListener musicGrooveListener;
        float musicNight,reportedMusicGroove=-1,visibleGroove;
        float getVisibleMusicGroove(){return visibleGroove;}
@@ -50,19 +50,19 @@ class GrooveOwnerCheck {
     }
     private float profileV2MusicNight;
     private int profileMusicGrooveGeneration;
-    ProfileGiftsView giftsView;
+    ProfileGiftLayer giftsView;
     TopView topView=new TopView();
     View listView=new View(),fragmentView=new View();
     int currentAccount=0;long peer=10;
     long getDialogId(){return peer;}
 """ + methods + r"""
-    void create() {retireProfileMusicGroove();giftsView=new ProfileGiftsView();bindProfileMusicGroove();}
+    void create() {retireProfileMusicGroove();giftsView=new ProfileGiftLayer();bindProfileMusicGroove();}
     static void check(boolean x,String why){if(!x)throw new AssertionError(why);}
     static void near(float a,float b,String why){check(Math.abs(a-b)<.00001f,why);}
     public static void main(String[] args){
        GrooveOwnerCheck c=new GrooveOwnerCheck();
        c.create();
-       ProfileGiftsView old=c.giftsView;
+       ProfileGiftLayer old=c.giftsView;
        old.deliver(.8f);
        near(c.profileV2MusicNight,.8f,"initial color groove");
        MusicGrooveListener stale=old.musicGrooveListener;
@@ -75,7 +75,7 @@ class GrooveOwnerCheck {
        near(c.profileV2MusicNight,0,"queued old callback before rebuild");
        check(c.listView.invalidations==frames,"old callbacks cannot cause palette repaint");
        c.create();
-       ProfileGiftsView fresh=c.giftsView;
+       ProfileGiftLayer fresh=c.giftsView;
        fresh.deliver(.2f);
        stale.onMusicGrooveChanged(.95f);
        old.deliver(.98f);

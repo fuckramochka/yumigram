@@ -32,6 +32,7 @@ import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.DispatchQueue
 import org.telegram.messenger.FileLog
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -177,7 +178,7 @@ object PluginAnalyzer {
     }
 
     internal fun selectUpdate(
-        response: TLRPC.messages_Messages,
+        response: TLGen_messages_Messages,
         callback: (kotlin.Result<AnalyzerUpdater.Candidate?>) -> Unit,
     ) {
         queue.postRunnable {

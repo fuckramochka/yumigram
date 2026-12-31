@@ -4,6 +4,7 @@
 Synthetic parent listeners/posted queue and synthetic model/pattern only;
 no Android account, media requests, native app or real drawable loading.
 """
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os, re, subprocess, sys, tempfile
 root=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[2]
@@ -12,7 +13,7 @@ override=Path(sys.argv[2]).resolve() if len(sys.argv)>2 and sys.argv[2]!='-' els
 mode=sys.argv[3] if len(sys.argv)>3 else 'all'
 def read(rel):
  path=java/rel
- return (override/path.name if override else path).read_text()
+ return normalize_tl_fixture_names((override/path.name if override else path).read_text())
 compat=read('Components/CompatDrawable.java')
 sheet=read('Stars/StarGiftSheet.java')
 profile=read('Stars/ProfileGiftsView.java')

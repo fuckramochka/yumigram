@@ -15,6 +15,7 @@ import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.tiktok.TikTokMedia;
 import org.telegram.messenger.yumigram.tiktok.TikTokMediaCache;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.PhotoViewer;
 
@@ -76,7 +77,7 @@ public final class TikTokViewerBridge {
                                                                    long dialogId) {
         ArrayList<MessageObject> result = new ArrayList<>();
         long peerDid = dialogId != 0 ? dialogId : UserConfig.getInstance(account).getClientUserId();
-        TLRPC.Peer peer = MessagesController.getInstance(account).getPeer(peerDid);
+        TLGen_Peer peer = MessagesController.getInstance(account).getPeer(peerDid);
         String caption = downloaded.meta.formattedCaption();
         int now = (int) (System.currentTimeMillis() / 1000L);
 

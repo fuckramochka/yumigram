@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Execute actual no-map/empty-map predicate and V2 reservation; verify profile bind and legacy."""
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import subprocess, tempfile, os
 root=Path(__file__).resolve().parents[2]
-cell=(root/'TMessagesProj/src/main/java/org/telegram/ui/Business/ProfileLocationCell.java').read_text()
-page=(root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text()
+cell=normalize_tl_fixture_names((root/'TMessagesProj/src/main/java/org/telegram/ui/Business/ProfileLocationCell.java').read_text())
+page=normalize_tl_fixture_names((root/'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java').read_text())
 def method(sig):
  i=cell.index(sig);j=cell.index('{',i)+1;n=1
  while n:

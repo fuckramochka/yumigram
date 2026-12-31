@@ -6,11 +6,12 @@ after their actual early guard to isolate owner retirement (the normal code
 is separately run by gift_identity and gift_gesture_lifecycle fixtures).
 No native app, user data, actual media or actual sheet opens.
 """
+from tl_fixture_aliases import normalize_tl_fixture_names
 from pathlib import Path
 import os, subprocess, sys, tempfile
 root=Path(__file__).resolve().parents[2]
 path=root/'TMessagesProj/src/main/java/org/telegram/ui/Stars/ProfileGiftsView.java'
-p=Path(sys.argv[1]).read_text() if len(sys.argv)>1 else path.read_text()
+p=normalize_tl_fixture_names(Path(sys.argv[1]).read_text()) if len(sys.argv)>1 else normalize_tl_fixture_names(path.read_text())
 mode=sys.argv[2] if len(sys.argv)>2 else 'all'
 def method(sig):
  a=p.find(sig)
