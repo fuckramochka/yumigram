@@ -145,6 +145,16 @@ if [[ -n ${PCM_NDK_ROOT:-} ]]; then
     ndk=$(realpath "$PCM_NDK_ROOT")
     grep -Eq '^Pkg.Revision = 27.2.12479018$' "$ndk/source.properties"
     bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+    # A scoped ELF uses synthetic JNI lifecycle entry points as the existing
+    # strong archive reference; the real app provides its own JNI_OnLoad.
+    cat > "$tmp/android-anchor.c" <<'C'
+#include <jni.h>
+extern int yumi_pcm_test_anchor(void);
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
+    (void)vm; (void)reserved; return yumi_pcm_test_anchor() == 1 ? JNI_VERSION_1_6 : JNI_ERR;
+}
+JNIEXPORT void JNICALL JNI_OnUnload(JavaVM* vm, void* reserved) { (void)vm; (void)reserved; }
+C
     for pair in 'aarch64-linux-android:aarch64-linux-android' 'armv7-linux-androideabi:armv7a-linux-androideabi' 'i686-linux-android:i686-linux-android' 'x86_64-linux-android:x86_64-linux-android'; do
         target=${pair%:*}; triple=${pair#*:}; clang="$bin/$triple"21-clang; dir="$tmp/ndk-$target"; mkdir -p "$dir"
         CARGO_TARGET_DIR="$tmp/ndk-target" "$cargo" build --offline --locked --release --target "$target" --manifest-path "$tmp/present/bundle/Cargo.toml"
@@ -153,7 +163,8 @@ if [[ -n ${PCM_NDK_ROOT:-} ]]; then
         "$bin/llvm-nm" --extern-only --defined-only "$dir/aggregate.o" > "$dir/prelinked-symbols.txt"
         grep -Eq ' T yumi_core_pcm_convert_v1$' "$dir/prelinked-symbols.txt"
         "$bin/llvm-ar" rcD "$dir/present.a" "$dir/aggregate.o"
-        for name in anchor absent mismatch; do "$clang" -fPIC -O3 -Wall -Wextra -Werror -c "$tmp/$name.c" -o "$dir/$name.o"; done
+        "$clang" -fPIC -O3 -Wall -Wextra -Werror -c "$tmp/android-anchor.c" -o "$dir/anchor.o"
+        for name in absent mismatch; do "$clang" -fPIC -O3 -Wall -Wextra -Werror -c "$tmp/$name.c" -o "$dir/$name.o"; done
         for mode in absent mismatch; do "$bin/llvm-ar" rcD "$dir/$mode.a" "$dir/$mode.o"; done
         "$clang" -std=c11 -fPIC -O3 -Wall -Wextra -Werror -flto=full -ffast-math -fvisibility=hidden -ffunction-sections -fdata-sections \
             -c "$candidate/$jni/yumi-core/bridge/pcm_conversion_jni.c" -o "$dir/jni.o"
