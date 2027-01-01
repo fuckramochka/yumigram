@@ -7186,6 +7186,14 @@ public class MediaDataController extends BaseController {
             return runs;
         }
 
+        // Preserve Java's validated entity classification and URL object
+        // identities; only the bounded segment composition is optional Rust.
+        if (BuildConfig.YUMI_CORE_QA_EXPERIMENT && entityRuns.size() >= TextStyleRustBridge.MIN_ENTITIES) {
+            ArrayList<TextStyleSpan.TextStyleRun> candidate = TextStyleRustBridge.tryProject(entityRuns, text.length());
+            if (candidate != null) {
+                return candidate;
+            }
+        }
         Arrays.sort(boundaries, 0, boundariesCount);
         for (int boundaryIndex = 0; boundaryIndex < boundariesCount;) {
             final int segmentStart = boundaries[boundaryIndex];
