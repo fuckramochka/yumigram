@@ -5,6 +5,7 @@ import android.media.MediaExtractor;
 import android.media.MediaFormat;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.FileLog;
 import org.telegram.ui.Dictation.DictationAsr;
 import org.telegram.ui.Dictation.DictationLid;
@@ -1594,6 +1595,7 @@ public class StoryCaptions {
         private long firstUs = -1;
         private final long startMs;
         private double pos;
+        private final CaptionPcmNative nativePcm = BuildConfig.YUMI_CORE_QA_EXPERIMENT ? new CaptionPcmNative() : null;
         private boolean inputDone, outputDone, closed;
         private float[] pending = new float[0];
         private int pendingPos, pendingLen;
@@ -1700,26 +1702,36 @@ public class StoryCaptions {
                         final ShortBuffer samples = buffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
                         final int ch = Math.max(1, channels);
                         final int frames = samples.remaining() / ch;
-                        final double step = rate / 16000.0;
-                        while (pos < frames) {
-                            // a box filter over what one output sample covers: no aliasing
-                            final int i0 = (int) pos, i1 = Math.max(i0 + 1, Math.min(frames, (int) (pos + step)));
-                            int sum = 0;
-                            for (int i = i0; i < i1; i++) {
-                                for (int c = 0; c < ch; c++) sum += samples.get(i * ch + c);
-                            }
-                            final float sample = sum / (float) ((i1 - i0) * ch) / 32768f;
-                            if (count < len) {
-                                out[off + count++] = sample;
-                            } else {
-                                if (pendingLen == pending.length) {
-                                    pending = Arrays.copyOf(pending, Math.max(2048, pending.length * 2));
+                        final int nativeWritten = nativePcm == null || pendingPos != 0 ? -1 :
+                            nativePcm.tryConvert(samples, rate, ch, pos, out, off + count, len - count, pending, pendingLen);
+                        if (nativeWritten >= 0) {
+                            final int take = Math.min(len - count, nativeWritten);
+                            count += take;
+                            pendingLen += nativeWritten - take;
+                            pending = nativePcm.takePending();
+                            pos = nativePcm.position();
+                        } else {
+                            final double step = rate / 16000.0;
+                            while (pos < frames) {
+                                // a box filter over what one output sample covers: no aliasing
+                                final int i0 = (int) pos, i1 = Math.max(i0 + 1, Math.min(frames, (int) (pos + step)));
+                                int sum = 0;
+                                for (int i = i0; i < i1; i++) {
+                                    for (int c = 0; c < ch; c++) sum += samples.get(i * ch + c);
                                 }
-                                pending[pendingLen++] = sample;
+                                final float sample = sum / (float) ((i1 - i0) * ch) / 32768f;
+                                if (count < len) {
+                                    out[off + count++] = sample;
+                                } else {
+                                    if (pendingLen == pending.length) {
+                                        pending = Arrays.copyOf(pending, Math.max(2048, pending.length * 2));
+                                    }
+                                    pending[pendingLen++] = sample;
+                                }
+                                pos += step;
                             }
-                            pos += step;
+                            pos -= frames;
                         }
-                        pos -= frames;
                     }
                     codec.releaseOutputBuffer(index, false);
                 }
