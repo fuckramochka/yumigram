@@ -177,6 +177,41 @@ public final class LrcRustDifferentialTest {
         return buf.array();
     }
 
+    private static byte[] compactRanges(String text, int... ranges) {
+        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+        ByteBuffer b = ByteBuffer.allocate(8 + 4 + utf8.length + 4
+                + ranges.length / 2 * 16 + 4 + 16).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(0x3243524c).putInt(1).putInt(utf8.length).put(utf8).putInt(ranges.length / 2);
+        for (int i = 0; i < ranges.length; i += 2) {
+            b.putLong(250).putInt(ranges[i]).putInt(ranges[i + 1]);
+        }
+        b.putInt(1).putLong(1000).putLong(0);
+        return b.array();
+    }
+
+    private static void checkCompactRanges() {
+        var valid = LrcParser.decodeRustWire(compactRanges("😀 ab", 0, 2, 3, 5));
+        require(valid != null && valid.size() == 1 && valid.get(0).words.size() == 2,
+                "LRC2 valid scalar range");
+        require(valid.get(0).words.get(0).text.equals("😀")
+                && valid.get(0).words.get(1).text.equals("ab"), "LRC2 reconstructs word text");
+        rejectWire(compactRanges("😀 ab", 1, 2), "LRC2 start splits surrogate");
+        rejectWire(compactRanges("😀 ab", 0, 1), "LRC2 end splits surrogate");
+        rejectWire(compactRanges("😀 ab", 2, 3), "LRC2 whitespace-only segment");
+        rejectWire(compactRanges("😀 ab", -1, 2), "LRC2 negative start");
+        rejectWire(compactRanges("😀 ab", 3, 6), "LRC2 over-bound end");
+        rejectWire(compactRanges("😀 ab", 3, 3), "LRC2 empty range");
+        rejectWire(compactRanges("😀 ab", 0, 5, 3, 5), "LRC2 overlapping ranges");
+        byte[] bad = compactRanges("😀 ab", 0, 2, 3, 5);
+        // Offset 12 is the start of row UTF-8 text.
+        bad[12] = (byte)0xff;
+        rejectWire(bad, "LRC2 invalid UTF-8 row");
+        bad = compactRanges("😀 ab", 0, 2);
+        // 8-byte header + 4-byte length + 7 UTF-8 bytes + 4-byte count.
+        ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putLong(23, Long.MIN_VALUE);
+        rejectWire(bad, "LRC2 invalid time");
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length != 1 && args.length != 3) throw new IllegalArgumentException(
                 "usage: ... LrcRustDifferentialTest /path/to/oracle [/path/to/host-jni.so present|absent]");
@@ -234,6 +269,7 @@ public final class LrcRustDifferentialTest {
             ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putInt(4, Integer.MAX_VALUE);
             rejectWire(bad, "bad group count");
         }
+        checkCompactRanges();
         int[] calls = {0};
         LrcParser.NativeLrc shouldNotRun = bytes -> { calls[0]++; throw new AssertionError("ineligible native called"); };
         for (String input : new String[] {null, "[00:01]x\ud800", "[00:01]\udc00", "x".repeat(MAX_INPUT + 1),

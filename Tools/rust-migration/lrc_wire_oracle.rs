@@ -1,5 +1,5 @@
 // Standalone adapter for an actual Java-vs-Rust differential, no Android/JNI.
-// Input/output framing is big endian; payload itself is little-endian LRC1.
+// Input/output framing is big endian; payload itself is little-endian LRC2.
 #[allow(dead_code)]
 #[path = "../../TMessagesProj/jni/yumi-core/src/lrc.rs"]
 mod lrc;

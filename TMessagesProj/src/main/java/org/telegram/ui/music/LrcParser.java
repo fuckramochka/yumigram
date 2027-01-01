@@ -3,6 +3,7 @@ package org.telegram.ui.music;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -61,7 +62,8 @@ public final class LrcParser {
     private static final int MAX_RUST_LRC_INPUT_BYTES = 256 * 1024;
     private static final int MAX_RUST_LRC_OUTPUT_BYTES = 4 * 1024 * 1024;
     private static final int MAX_LRC_LINES = 5000;
-    private static final int LRC_WIRE_MAGIC = 0x3143524c;
+    private static final int LRC1_WIRE_MAGIC = 0x3143524c;
+    private static final int LRC2_WIRE_MAGIC = 0x3243524c;
     private static final long MAX_TIMESTAMP_MS = 599_999_999L;
     private static final long MAX_OFFSET_MS = 99_999_999L;
 
@@ -115,21 +117,32 @@ public final class LrcParser {
         return bytes.length <= MAX_RUST_LRC_INPUT_BYTES ? bytes : null;
     }
 
-    private static String readWireText(ByteBuffer buf) throws CharacterCodingException {
+    private static String readWireText(ByteBuffer buf, CharsetDecoder decoder) throws CharacterCodingException {
         int length = buf.getInt();
         if (length < 0 || length > MAX_RUST_LRC_INPUT_BYTES || length > buf.remaining()) {
-            throw new IllegalArgumentException("invalid LRC1 text length");
+            throw new IllegalArgumentException("invalid LRC text length");
         }
         ByteBuffer text = buf.slice();
         text.limit(length);
         buf.position(buf.position() + length);
-        return StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(text).toString();
+        return decoder.decode(text).toString();
+    }
+
+    private static boolean scalarBoundary(String text, int index) {
+        // Strict UTF-8 decoding already guarantees well-formed UTF-16. A
+        // boundary on a low surrogate would split a supplementary character.
+        return index == 0 || index == text.length() || !Character.isLowSurrogate(text.charAt(index));
+    }
+
+    private static boolean hasNonTrim(String text, int start, int end) {
+        for (int i = start; i < end; i++) {
+            if (text.charAt(i) > 0x20) return true;
+        }
+        return false;
     }
 
     /**
+     * Accept LRC1 on old native archives and LRC2's compact UTF-16 ranges.
      * Reject any malformed or oversized native response atomically. Line cue
      * groups retain the same mutable shared ArrayList<Word> as Java's parser,
      * including aliasing when cue timestamps sort into different positions.
@@ -138,16 +151,21 @@ public final class LrcParser {
         if (bytes == null || bytes.length < 8 || bytes.length > MAX_RUST_LRC_OUTPUT_BYTES) return null;
         try {
             ByteBuffer buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-            if (buf.getInt() != LRC_WIRE_MAGIC) return null;
+            int magic = buf.getInt();
+            if (magic != LRC1_WIRE_MAGIC && magic != LRC2_WIRE_MAGIC) return null;
+            boolean compact = magic == LRC2_WIRE_MAGIC;
             int groups = buf.getInt();
             if (groups < 0 || groups > MAX_LRC_LINES) return null;
             ArrayList<Line> lines = new ArrayList<>(groups);
+            CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT);
             for (int row = 0; row < groups; row++) {
-                String text = readWireText(buf);
+                String text = readWireText(buf, decoder);
                 if (text.isEmpty() || !text.equals(text.trim())) return null;
                 int wordCount = buf.getInt();
                 if (wordCount < -1 || wordCount == 0 || wordCount > text.length()
-                        || wordCount > buf.remaining() / 20) return null;
+                        || wordCount > buf.remaining() / (compact ? 16 : 20)) return null;
                 ArrayList<Word> words = null;
                 if (wordCount > 0) {
                     words = new ArrayList<>(wordCount);
@@ -156,11 +174,20 @@ public final class LrcParser {
                         long time = buf.getLong();
                         int start = buf.getInt();
                         int end = buf.getInt();
-                        String wordText = readWireText(buf);
                         if (time < -MAX_OFFSET_MS || time > MAX_TIMESTAMP_MS + MAX_OFFSET_MS
                                 || start < previousEnd || end <= start || end > text.length()
-                                || wordText.length() != end - start || !text.regionMatches(start, wordText, 0, end - start)
-                                || wordText.trim().isEmpty()) return null;
+                                || !scalarBoundary(text, start) || !scalarBoundary(text, end)
+                                || !hasNonTrim(text, start, end)) return null;
+                        String wordText;
+                        if (compact) {
+                            // Native already built the clean row; no second UTF-8
+                            // segment or decoder/CharBuffer is needed per word.
+                            wordText = text.substring(start, end);
+                        } else {
+                            wordText = readWireText(buf, decoder);
+                            if (wordText.length() != end - start
+                                    || !text.regionMatches(start, wordText, 0, end - start)) return null;
+                        }
                         words.add(new Word(time, wordText, start, end));
                         previousEnd = end;
                     }

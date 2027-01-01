@@ -72,7 +72,7 @@ build as an ordinary release without the device acceptance gate.
   old library APIs, so optional weak references resolve when included. The app
   JNI export script hides Rust/C internals, exposing only existing Java_* and
   lifecycle entry points. Two exact R8 keeps retain the new static JNI names.
-- LRC: bounded UTF-8 input at most 256 KiB, output at most 4 MiB, LRC1
+- LRC: bounded UTF-8 input at most 256 KiB, output at most 4 MiB, LRC2 (LRC1 from previous archives; decoder accepts both)
   little-endian record wire; one Rust allocation transferred to C JNI, copied
   into Java-owned bytes, and freed exactly once via the matching Rust allocator
   with the returned length. Java owns the strict decoder, including repeated
@@ -119,3 +119,7 @@ Android C/C++ links, R8/Gradle application, decoder runtime or signed APK.
 The local workspace has no complete pinned NDK/submodule/Android build and
 no physical Android measurement. Do not mark release acceptance from this
 host proof or use it as device-latency evidence.
+
+The LRC2 schema, exact R1/R2 compatibility matrix and paired host receipt are
+in [D08 R2](d08-lrc-r2-receipt.md). Require instrumented argument
+`-e yumiRustLrcWire 2` for a new archive, in addition to `-e yumiRustLrc present`.

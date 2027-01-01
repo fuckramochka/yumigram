@@ -56,7 +56,12 @@ public class LrcRustInstrumentedTest {
             assertEquals('L', wire[0]);
             assertEquals('R', wire[1]);
             assertEquals('C', wire[2]);
-            assertEquals('1', wire[3]);
+            assertTrue("LRC1 or LRC2 wire version", wire[3] == '1' || wire[3] == '2');
+            String expectedWire = InstrumentationRegistry.getArguments().getString("yumiRustLrcWire");
+            if (expectedWire != null) {
+                assertTrue("Expected wire must be 1 or 2", expectedWire.equals("1") || expectedWire.equals("2"));
+                assertEquals(expectedWire.charAt(0), wire[3]);
+            }
             assertNull(nativeParse.invoke(null, (Object)new byte[] {(byte)0xff}));
             assertNull(nativeParse.invoke(null, (Object)new byte[256 * 1024 + 1]));
         } else {

@@ -29,7 +29,7 @@ extern "C" {
  * library filename. Missing symbol is tested before invocation. */
 uint32_t yumi_core_abi_version(void) YUMI_CORE_OPTIONAL;
 
-/* UTF-8 input, LRC1 little-endian binary output. 0 = success; other
+/* UTF-8 input, versioned LRC2 little-endian binary output (older archives LRC1). 0 = success; other
  * values mean fallback. On failure, valid out/out_len slots are set NULL/0. Success
  * returns an owned Rust allocation, released exactly once by free_bytes
  * with the exact returned length. No allocator crosses the JNI boundary. */

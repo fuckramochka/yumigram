@@ -142,7 +142,7 @@ int main(void) {
     size_t len = 0;
     for (int i = 0; i < 1000; ++i) {
         assert(yumi_core_lrc_parse_v1(input, sizeof(input) - 1, &out, &len) == 0);
-        assert(out && len >= 8 && len <= YUMI_CORE_LRC_OUTPUT_MAX && !memcmp(out, "LRC1", 4));
+        assert(out && len >= 8 && len <= YUMI_CORE_LRC_OUTPUT_MAX && !memcmp(out, "LRC2", 4));
         yumi_core_free_bytes_v1(out, len);
     }
     assert(yumi_core_lrc_parse_v1(NULL, 0, &out, &len) == 0);
