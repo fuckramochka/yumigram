@@ -51,6 +51,24 @@ with tempfile.TemporaryDirectory(prefix="yumi-jni-prototypes-") as raw:
             for h in sorted(headers):cmd+=["-include",str(d/"headers"/h)]
             run(cmd+[str(d/PREFIX/path)]);count+=1
         print("PASS",abi,len(sources),"JNI C sources",flush=True)
+    # A linked old archive / wrong ABI must return fallback without invoking
+    # a missing capability or touching caller-owned arrays and direct buffers.
+    run([javac,"-source","17","-target","17","-cp",str(d/"classes"),"-d",str(d/"classes"),str(HERE/"AllBridgeFallbackTest.java")])
+    abi_symbols=[line.split()[1] for line in get(PREFIX+"yumi-core/include/yumi_core_exports.txt").splitlines()
+                 if line.strip() and not line.startswith("#")]
+    for mode in ("absent","old-v1","bad-abi"):
+        stub=d/(mode+".c")
+        code="#include <stdint.h>\n#include <stdlib.h>\n"
+        if mode!="absent":code+="uint32_t yumi_core_abi_version(void){return "+("1" if mode=="old-v1" else "2")+";}\n"
+        if mode=="bad-abi":
+            code+="\n".join("void "+sym+"(void){abort();}" for sym in abi_symbols if sym!="yumi_core_abi_version")
+        stub.write_text(code)
+        so=d/(mode+".so")
+        run(["cc","-shared","-fPIC","-O2","-Wl,--no-undefined","-I",str(hostheaders),"-I",str(hostheaders/"linux"),
+             *[str(d/PREFIX/path) for path in sources],str(stub),"-o",str(so)])
+        args=["java","-Xcheck:jni","-cp",str(d/"classes"),"AllBridgeFallbackTest",str(so)]
+        if any("CaptionPcmNative" in c for c in classes):args.append("caption")
+        run(args)
     # Negative control: mutate one JNI prototype in temp C source while leaving
     # its Java declaration/header intact; must reject a type mismatch.
     path=next(p for p,hs in sources.items() if any("DialogSortRustBridge" in h for h in hs))

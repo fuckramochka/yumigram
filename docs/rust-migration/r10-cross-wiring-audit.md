@@ -11,6 +11,8 @@
 - Negative control modifies one DialogSort bridge parameter from `jboolean` to `jint` in a temporary source; compile rejects conflicting types.
 - Explicit Gradle selector `yumiCoreExperiment == "true"`, BuildConfig flag, off-default CMake option, QA-to-CMake mapping, minSdk24, JNI keep rules and broad plugin keep policy checked. The existing owner methods use API24-or-earlier Java APIs in the inspected hot paths (e.g. BooleanSupplier, Float.isFinite, ArrayList.sort), but this is source review, not complete lint/Android runtime proof.
 - No JNI descriptor mismatch found in this committed snapshot.
+- Rerun against committed R9 `03dd0fe` includes 16 declarations /14 classes /13 C units, all 65 host + four ABI syntax checks pass.
+- Integrated host `-Xcheck:jni` capability-rejection smoke fixture links all 13 real C translation units together against three aggregate models: absent ABI, compatible v1 without optional kernels, incompatible ABI with every advertised kernel implemented as an abort tripwire. All 16 genuine JNI entries return the expected null/false/-1 (95 assertions per mode), all input/output arrays and direct PCM buffers remain unchanged, none of the incompatible abort functions is invoked. This explicitly includes ID3, round inset, sticker, voice sort, and both caption PCM entries; it proves C rejection boundary behavior, not app-level Java fallback or ART.
 
 ## Cross-module fallback concern: style interval coverage
 
