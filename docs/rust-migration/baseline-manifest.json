@@ -1,0 +1,826 @@
+{
+  "schema": "yumigram-source-artifact-baseline-v1",
+  "captured_at": "2027-01-01T19:07:58.143946+00:00",
+  "source_scope": "Selective source checkout; no full app build, device or recursive submodule checkout.",
+  "repository": "https://github.com/fuckramochka/yumigram.git",
+  "optimization_base": {
+    "commit": "95edd4fe34b30ccc1e70583fba4dc9f607b48f76",
+    "tree": "8f667b61b644baed56f3db9f63cd84883d585549",
+    "direct_gitlinks": [
+      {
+        "path": "TMessagesProj/jni/mtproto-engine",
+        "expected_sha": "078496fc16bb32c0a3270b6f9832ff7442c8a572",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/td",
+        "expected_sha": "022d60202e446ad1287b9fb68e687c8a0760788b",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/tgcalls",
+        "expected_sha": "ae05179aa96988d19241faa865105ed56ffae488",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/absl",
+        "expected_sha": "d9b93ccc244c39cb02fc9a3413dbeeed0ac95e70",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/boringssl",
+        "expected_sha": "3dc4b63808921e914a3fb1fa61869abc3938781b",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/dav1d",
+        "expected_sha": "6c7bee685677fd997a431302be4fea8ea4017606",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/ffmpeg",
+        "expected_sha": "97bfcd7fe358ea076d7a52b2dcd623df140bcfb6",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/libprisma",
+        "expected_sha": "4ecbce04572bfdb8245d353416b997ddb4447960",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/libsrtp",
+        "expected_sha": "cd5d177bf1fde755ddb4c7f0d9ff7693f8b49e5e",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/libvpx",
+        "expected_sha": "6df3ec34557879fff673706f4a1d9fbd0f3a6f0e",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/libyuv",
+        "expected_sha": "1e2e3a35993609da1d89ac170b907719d555f4b3",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/openh264",
+        "expected_sha": "1bca62311e447fd9c39fc93de2c4b96cd5ce971c",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/sframe",
+        "expected_sha": "6a37f061f4eda0c6594c91ecf99b5ff498c8c124",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/sqlite",
+        "expected_sha": "57520227c95396ce39ba6ecaac8d475b78dd3964",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/wamr",
+        "expected_sha": "25bd7eb63e828e4bd242cc9b38d260b4b31c6605",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/xiph/ogg",
+        "expected_sha": "be05b13e98b048f0b5a0f5fa8ce514d56db5f822",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/xiph/opus",
+        "expected_sha": "22244de5a79bd1d6d623c32e72bf1954b56235be",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/xiph/opusfile",
+        "expected_sha": "a55c164e9891a9326188b7d4d216ec9a88373739",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/tinyasr",
+        "expected_sha": "e20edf8ddb7e5b29e5565ad5bbf35b15285e59f0",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/tlottie",
+        "expected_sha": "59164037c284f877c75b9b791d2cdd098b4352a9",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/twidget/nova-safe",
+        "expected_sha": "a0d05eaabffd719627c9e7304604d60af04acb32",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/twidget/twidget",
+        "expected_sha": "fc24c4ebaf8cbdf4ffb4efa9b5ef2fbe504c11f4",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/twidget/widget-sandbox",
+        "expected_sha": "e4601ae1873e5421d46eb4020124241531460adf",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/voip/webrtc",
+        "expected_sha": "f52456fd658c01de0551d23a44ebfffe0f35c128",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/wallet-engine",
+        "expected_sha": "5c65e47cb8d68727c20d89382d0bc51292486b9a",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/lib/jlatexmath",
+        "expected_sha": "7f5bf74af829081093b01155dbdd85acd2ee7c90",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj_Modules/jlatexmath",
+        "expected_sha": "7f5bf74af829081093b01155dbdd85acd2ee7c90",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj_Modules/media",
+        "expected_sha": "393837e1b6f2591d0fa943c176fefeb5952955ad",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "exteraGram",
+        "expected_sha": "b4d852f48f2734a0bee1a74a0939be621612262a",
+        "checkout": "NOT_INITIALIZED"
+      }
+    ],
+    "submodule_recursive_status": "NOT VERIFIED; direct gitlinks recorded only; selective checkout"
+  },
+  "t32_baseline": {
+    "commit": "c350160e9194215f36eabc895b7c34a916b4791c",
+    "tree": "fe844f9a3d520a5a073f98ded5bfcce105487af9",
+    "direct_gitlinks": [
+      {
+        "path": "TMessagesProj/jni/mtproto-engine",
+        "expected_sha": "078496fc16bb32c0a3270b6f9832ff7442c8a572",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/td",
+        "expected_sha": "022d60202e446ad1287b9fb68e687c8a0760788b",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/tgcalls",
+        "expected_sha": "ae05179aa96988d19241faa865105ed56ffae488",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/absl",
+        "expected_sha": "d9b93ccc244c39cb02fc9a3413dbeeed0ac95e70",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/boringssl",
+        "expected_sha": "3dc4b63808921e914a3fb1fa61869abc3938781b",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/dav1d",
+        "expected_sha": "6c7bee685677fd997a431302be4fea8ea4017606",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/ffmpeg",
+        "expected_sha": "97bfcd7fe358ea076d7a52b2dcd623df140bcfb6",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/libprisma",
+        "expected_sha": "4ecbce04572bfdb8245d353416b997ddb4447960",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/libsrtp",
+        "expected_sha": "cd5d177bf1fde755ddb4c7f0d9ff7693f8b49e5e",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/libvpx",
+        "expected_sha": "6df3ec34557879fff673706f4a1d9fbd0f3a6f0e",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/libyuv",
+        "expected_sha": "1e2e3a35993609da1d89ac170b907719d555f4b3",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/openh264",
+        "expected_sha": "1bca62311e447fd9c39fc93de2c4b96cd5ce971c",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/sframe",
+        "expected_sha": "6a37f061f4eda0c6594c91ecf99b5ff498c8c124",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/sqlite",
+        "expected_sha": "57520227c95396ce39ba6ecaac8d475b78dd3964",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/wamr",
+        "expected_sha": "25bd7eb63e828e4bd242cc9b38d260b4b31c6605",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/xiph/ogg",
+        "expected_sha": "be05b13e98b048f0b5a0f5fa8ce514d56db5f822",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/xiph/opus",
+        "expected_sha": "22244de5a79bd1d6d623c32e72bf1954b56235be",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/third_party/xiph/opusfile",
+        "expected_sha": "a55c164e9891a9326188b7d4d216ec9a88373739",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/tinyasr",
+        "expected_sha": "e20edf8ddb7e5b29e5565ad5bbf35b15285e59f0",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/tlottie",
+        "expected_sha": "59164037c284f877c75b9b791d2cdd098b4352a9",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/twidget/nova-safe",
+        "expected_sha": "a0d05eaabffd719627c9e7304604d60af04acb32",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/twidget/twidget",
+        "expected_sha": "fc24c4ebaf8cbdf4ffb4efa9b5ef2fbe504c11f4",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/twidget/widget-sandbox",
+        "expected_sha": "e4601ae1873e5421d46eb4020124241531460adf",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/voip/webrtc",
+        "expected_sha": "f52456fd658c01de0551d23a44ebfffe0f35c128",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/jni/wallet-engine",
+        "expected_sha": "5c65e47cb8d68727c20d89382d0bc51292486b9a",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj/lib/jlatexmath",
+        "expected_sha": "7f5bf74af829081093b01155dbdd85acd2ee7c90",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj_Modules/jlatexmath",
+        "expected_sha": "7f5bf74af829081093b01155dbdd85acd2ee7c90",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "TMessagesProj_Modules/media",
+        "expected_sha": "393837e1b6f2591d0fa943c176fefeb5952955ad",
+        "checkout": "NOT_INITIALIZED"
+      },
+      {
+        "path": "exteraGram",
+        "expected_sha": "b4d852f48f2734a0bee1a74a0939be621612262a",
+        "checkout": "NOT_INITIALIZED"
+      }
+    ],
+    "submodule_recursive_status": "NOT VERIFIED; direct gitlinks recorded only; selective checkout"
+  },
+  "t32_apk": {
+    "filename": "Yumigram-T32-13.5.0-arm64-v8a.apk",
+    "size_bytes": 89739313,
+    "sha256": "2c251317f8fe14153a31538e051c8f10cad31e23fea857ebaa7aa70f80c8ee5f",
+    "package": "me.yumigram.app.web",
+    "version_name": "13.5.0",
+    "version_code": 74949,
+    "target_sdk": 36,
+    "abi": "arm64-v8a",
+    "signer_sha256": "a08d7dc323ddf71ef3201944397e0d3cce7d40847263e11f328b68bbe19229ab",
+    "verified_scheme": "v2",
+    "native_libraries": [
+      {
+        "path": "lib/arm64-v8a/libc++_shared.so",
+        "size_bytes": 1292904,
+        "sha256": "4397241b4bd20a8e579bfb41d21107857e12985f6a01ca0c2a5f83380d1270b4",
+        "machine": "AArch64",
+        "build_id": "b04675a35ad96f8a9dcaa073e3bd31d4536f00ad",
+        "needed": [
+          "libc.so",
+          "libm.so",
+          "libdl.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libchaquopy_java.so",
+        "size_bytes": 189848,
+        "sha256": "d1f78dee883d3e1ddfef1b0b2e1a361813aa4df0635543bb3644e61bfcf323a6",
+        "machine": "AArch64",
+        "build_id": "9a21d7bdd5a558f327373c43d7dbbc34bc68425b",
+        "needed": [
+          "libpython3.11.so",
+          "liblog.so",
+          "libm.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libcrypto_chaquopy.so",
+        "size_bytes": 3784,
+        "sha256": "766c1744b32da624ca78d3996806b43631f28222576ba80bb5688e5c3041f0be",
+        "machine": "AArch64",
+        "build_id": "96f3ce6e50adc8358b5b400fc631065e4f5c024b",
+        "needed": [
+          "libm.so",
+          "libcrypto_python.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libcrypto_python.so",
+        "size_bytes": 4544368,
+        "sha256": "e13734377377603cda9c2ea6d6171fc4d639d8a0768050a8a22cdaa3b40f0ece",
+        "machine": "AArch64",
+        "build_id": "38a4e6084dca632546537db84d4b78580823557a",
+        "needed": [
+          "libm.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libdatastore_shared_counter.so",
+        "size_bytes": 7112,
+        "sha256": "d3e48717c9aa147e0ab21063ba0e8e0211cabf8bf40b222640829519edbf58e1",
+        "machine": "AArch64",
+        "build_id": "17db37bd6770ac00dd2d1d2828839fd23a7959a3",
+        "needed": [
+          "libm.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libextera_analyzer.so",
+        "size_bytes": 6357000,
+        "sha256": "ed60cddd795f329e4d4c14e57a64897339773f539cf1ea4ae1b371d6be5070f2",
+        "machine": "AArch64",
+        "build_id": "NOT RECORDED",
+        "needed": [
+          "libz.so",
+          "libdl.so",
+          "libm.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libextera_analyzer_loader.so",
+        "size_bytes": 6424,
+        "sha256": "d89c45990feff1a84850669edd60c55a50063b6d193da291dfc7aa0ccd49cbef",
+        "machine": "AArch64",
+        "build_id": "7a1046a968a8793ab20211b69e2c21e11e3abe7f",
+        "needed": [
+          "libdl.so",
+          "libm.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          4096,
+          4096
+        ],
+        "elf_load_alignment_16k": false,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libexterahook.so",
+        "size_bytes": 504800,
+        "sha256": "9926f70688a767bc684910b733a3df7f4479ae90bb1c2be615c69909c4a2a88d",
+        "machine": "AArch64",
+        "build_id": "NOT RECORDED",
+        "needed": [
+          "libshadowhook.so",
+          "libc++_shared.so",
+          "liblog.so",
+          "libz.so",
+          "libm.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libggml-base.so",
+        "size_bytes": 672816,
+        "sha256": "6fdaa940c697551fdc57f97f3500780577b7b3970c817acda45d34691f3aacd7",
+        "machine": "AArch64",
+        "build_id": "733f2b05e742044af4d9db81bf1befd2223be167",
+        "needed": [
+          "libm.so",
+          "libdl.so",
+          "libc++_shared.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libggml-cpu.so",
+        "size_bytes": 718384,
+        "sha256": "3cea945dd36f07e24b5a8ed01de1e2e985ef530a3e4a91b59bb7412289d8961e",
+        "machine": "AArch64",
+        "build_id": "3aead18eb49b3d73099d8eca92edcc64babdadcb",
+        "needed": [
+          "libggml-base.so",
+          "libm.so",
+          "libc++_shared.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libggml.so",
+        "size_bytes": 58576,
+        "sha256": "e15535d2adb4b34de6d1df701bd2765b01c30164402ac7b4b47b56c49e302b65",
+        "machine": "AArch64",
+        "build_id": "16fe913449fe9cfbb34489c253890e2fef128f54",
+        "needed": [
+          "libggml-cpu.so",
+          "libggml-base.so",
+          "libm.so",
+          "libc++_shared.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/liblanguage_id_l2c_jni.so",
+        "size_bytes": 1019552,
+        "sha256": "b93e65a48200df45dbbfc82e17560ae689b1b462ab4ecdce5fd2c093802e1a94",
+        "machine": "AArch64",
+        "build_id": "4e1cbc7b2a12b63992ad6bcaaa139a2b",
+        "needed": [
+          "libandroid.so",
+          "libdl.so",
+          "libm.so",
+          "liblog.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libllama.so",
+        "size_bytes": 2756984,
+        "sha256": "3d5997d85444f46b6659ab1db9967212ac7221ecbbe7323bbfb64fdcdcff7993",
+        "machine": "AArch64",
+        "build_id": "46acd0bf211dd19dda669f047715bbb4f9c01679",
+        "needed": [
+          "libggml.so",
+          "libggml-cpu.so",
+          "libggml-base.so",
+          "libm.so",
+          "libc++_shared.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libllama_jni.so",
+        "size_bytes": 43840,
+        "sha256": "4d139d2d95569d8d9336c9687f70eb4b5b8d2daf23ca4cfa7ce5a75721c8de20",
+        "machine": "AArch64",
+        "build_id": "f9be0d1a2130ae6cf4f0b34a3232da1ee75bb7bc",
+        "needed": [
+          "libllama.so",
+          "liblog.so",
+          "libggml.so",
+          "libggml-cpu.so",
+          "libggml-base.so",
+          "libm.so",
+          "libc++_shared.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libpython3.11.so",
+        "size_bytes": 5389368,
+        "sha256": "a9d83e93b8295ada813e45a8de93dae48606cec2bd578a9d469424e0d5261a9f",
+        "machine": "AArch64",
+        "build_id": "23d76adae2b8579d1e12d2130f41d8ee3a759f75",
+        "needed": [
+          "libm.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libpython3.so",
+        "size_bytes": 3768,
+        "sha256": "2b5f8b50d1d6007fa34fe37f02f002520db55681c7af2f8811e76b0762b18caf",
+        "machine": "AArch64",
+        "build_id": "69e589a45085a003cd7b976e7c94b8779ffdca42",
+        "needed": [
+          "libm.so",
+          "libpython3.11.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libshadowhook.so",
+        "size_bytes": 108824,
+        "sha256": "3c569da8f654c7b3faf8349d4bb1b52f8cea372bf5a528a94e982a04584321b3",
+        "machine": "AArch64",
+        "build_id": "e5903ab32291ead0dcd607d3847c4a7cee697816",
+        "needed": [
+          "liblog.so",
+          "libm.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libshadowhook_nothing.so",
+        "size_bytes": 1368,
+        "sha256": "37a75c6ebecb422ac32f562a18fb8c11215e0a0652634379694cee6f81ca358f",
+        "machine": "AArch64",
+        "build_id": "NOT RECORDED",
+        "needed": [],
+        "load_alignments": [
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libsqlite3_chaquopy.so",
+        "size_bytes": 3784,
+        "sha256": "1e348dceef9c46754e6be14f2a58e6d34441afb03974b36fa0710f8ee50ebf2d",
+        "machine": "AArch64",
+        "build_id": "dd0823cde3e0e31b505a31d3c968d5167c17f55a",
+        "needed": [
+          "libm.so",
+          "libsqlite3_python.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libsqlite3_python.so",
+        "size_bytes": 1217120,
+        "sha256": "e8c9c26012244a175013d17188a65300abedb946bd959b5b59fc19b63dfb92b9",
+        "machine": "AArch64",
+        "build_id": "77641687ff77493e08c7fd5891aa7b5886e01e5f",
+        "needed": [
+          "libm.so",
+          "libz.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libssl_chaquopy.so",
+        "size_bytes": 3768,
+        "sha256": "024d7a7696e789443642645df35929994aa8a4a3cb4d46b2fe7415d64f9a2282",
+        "machine": "AArch64",
+        "build_id": "866a418e57aec0677df457b06794e126195a3465",
+        "needed": [
+          "libm.so",
+          "libssl_python.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libssl_python.so",
+        "size_bytes": 963112,
+        "sha256": "c54e3be0d21c43d908b0891d8c8775785f4045c168d21105b7284f8895383944",
+        "machine": "AArch64",
+        "build_id": "e38198532ba0bc9064839e459378b7f7352b49c6",
+        "needed": [
+          "libm.so",
+          "libcrypto_python.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libtmessages.49.so",
+        "size_bytes": 25111776,
+        "sha256": "4aeab219029697501f203a144f802c926be7a475ed418b42bfe10fac3d79cf6b",
+        "machine": "AArch64",
+        "build_id": "6c173dd02f1dde357abe2fb27fb7f312e5834d5d",
+        "needed": [
+          "libjnigraphics.so",
+          "liblog.so",
+          "libz.so",
+          "libGLESv2.so",
+          "libEGL.so",
+          "libandroid.so",
+          "libOpenSLES.so",
+          "libm.so",
+          "libdl.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      },
+      {
+        "path": "lib/arm64-v8a/libtwidget.so",
+        "size_bytes": 11463616,
+        "sha256": "4a478d04e83840c15dee6036ca5a89e5530ceb23ccae49ed85286ab80039cf71",
+        "machine": "AArch64",
+        "build_id": "fae92e770f7b3875fae41dbb09694eaa487ad581",
+        "needed": [
+          "libm.so",
+          "libandroid.so",
+          "liblog.so",
+          "libdl.so",
+          "libjnigraphics.so",
+          "libc.so"
+        ],
+        "load_alignments": [
+          16384,
+          16384,
+          16384
+        ],
+        "elf_load_alignment_16k": true,
+        "zip_compression": 8
+      }
+    ],
+    "ci_run": "53116465856",
+    "ci_provenance": "Prior verified delivery; exact historical runner/tool inputs NOT RECONSTRUCTED"
+  },
+  "host": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "git": "git version 2.56.1",
+    "apk_verification": "apksigner verify --verbose --print-certs; aapt2 dump badging; ELF readelf -hW -nW -lW -dW on retained exact APK"
+  },
+  "limits": [
+    "Not a full baseline closure or feature/device acceptance.",
+    "ZIP entry alignment and device 16 KB compatibility not inferred from ELF load alignment.",
+    "No signing key material read."
+  ]
+}

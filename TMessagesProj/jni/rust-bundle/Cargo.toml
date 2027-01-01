@@ -22,6 +22,8 @@ mtproto-ffi = { path = "../mtproto-engine/crates/mtproto-ffi" }
 twidget_client = { path = "../twidget/client" }
 # Code highlighting (prisma_*); prohibit-unsafe keeps regress off its unsafe code.
 libprisma = { path = "../third_party/libprisma/rust", default-features = false, features = ["std", "prohibit-unsafe", "c-api"] }
+# Bounded, versioned optional kernels; Android remains on existing Java/C unless explicitly enabled.
+yumi-core = { path = "../yumi-core" }
 
 [profile.release]
 opt-level = 3

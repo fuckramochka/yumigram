@@ -1,6 +1,6 @@
 # D05 — music worker offload lifecycle QA
 
-Status: test plan only. D04 has not been implemented; C04 has no device trace. This plan does not establish that offload is needed or faster. Run only after D04 exists and C04 supplies a measured baseline.
+Status: D04 default-off source candidate and scoped synthetic host checks now exist; see [implementation receipt](d04-music-worker-implementation.md). C04 has no device trace. This plan does not establish that offload is needed or faster; runtime gate remains pending.
 
 ## Existing host coverage
 
@@ -34,4 +34,4 @@ For each async test, assert state both before and after draining worker and UI q
 3. Build the relevant Android test variant and run rotation/close/account-switch instrumentation on a disposable fixture account. Record APK SHA, device/API, account fixture IDs (synthetic labels only), and test output; never record real account data.
 4. Compare output with Java oracle on empty, seeded, Unicode, duplicate, malformed and stale-generation inputs. A timing result is separate from correctness and must use C01's release-like protocol.
 
-No results are claimed here. C04 device trace, D04 implementation, Android instrumentation and Java 17 host execution remain outstanding.
+The linked implementation receipt records scoped Java host checks. C04 device trace, Android instrumentation, paired A/B and release-like build/smoke evidence remain outstanding.

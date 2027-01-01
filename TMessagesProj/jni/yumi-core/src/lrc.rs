@@ -1,5 +1,6 @@
 //! Pure synced-lyrics parser port of `org.telegram.ui.music.LrcParser`.
-//! Indices are UTF-16 code units, matching Android `String` APIs. Not wired to JNI.
+//! Indices are UTF-16 code units, matching Android `String` APIs.
+//! LRC1 wire encoding retains row identity for the guarded native bridge.
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Word { pub ms: i64, unclamped_ms: i64, pub text: String, pub start_index: usize, pub end_index: usize }
@@ -37,28 +38,70 @@ pub fn active_word_end_index(line: Option<&Line>, ms: i64) -> isize {
     end as isize
 }
 
-fn jtrim(s: &str) -> &str { s.trim_matches(|c: char| (c as u32) <= 0x20) }
-fn jsplit_lines(s: &str) -> impl Iterator<Item=&str> { s.split(|c| c=='\r'||c=='\n') }
+const MAX_CUES: usize = 5000;
+const MAX_WIRE_INPUT: usize = 256 * 1024;
+const MAX_WIRE_OUTPUT: usize = 4 * 1024 * 1024;
+const WIRE_MAGIC: u32 = 0x3143524c; // LRC1, little endian
+
+fn jtrim(s: &str) -> &str {
+    s.trim_matches(|c: char| (c as u32) <= 0x20)
+}
+
 fn digits(b: &[u8], mut i: usize, min: usize, max: usize) -> Option<(usize, u64)> {
-    let start=i; let mut n=0u64; while i<b.len() && b[i].is_ascii_digit() && i-start<max { n=n*10+(b[i]-b'0') as u64; i+=1; }
-    if i-start<min { None } else { Some((i,n)) }
-}
-fn stamp(b:&[u8], i:usize, close:u8)->Option<(usize,i64)> {
-    if *b.get(i)? != if close==b']' { b'[' } else { b'<' } { return None; }
-    let (j,m)=digits(b,i+1,1,4)?; if *b.get(j)?!=b':' { return None; }
-    let (mut k,sec)=digits(b,j+1,2,2)?; if sec>59 { return None; }
-    let mut frac=0u64;
-    if b.get(k).is_some_and(|x| *x==b'.'||*x==b':') { let start=k+1; let (z,v)=digits(b,start,1,3)?; k=z; let count=k-start; frac=v*10u64.pow((3-count) as u32);
+    let start = i;
+    let mut n = 0u64;
+    while i < b.len() && b[i].is_ascii_digit() && i - start < max {
+        n = n * 10 + (b[i] - b'0') as u64;
+        i += 1;
     }
-    if *b.get(k)?!=close { return None; }
-    Some((k+1,(m as i64)*60000+(sec as i64)*1000+frac as i64))
+    (i - start >= min).then_some((i, n))
 }
-fn all_stamps(s:&str, close:u8)->Vec<(usize,usize,i64)> { let b=s.as_bytes(); let mut out=Vec::new(); let mut i=0; while i<b.len(){ if let Some((e,t))=stamp(b,i,close){out.push((i,e,t));i=e}else{i+=1}} out }
-fn utf16_len(s:&str)->usize { s.encode_utf16().count() }
-fn utf16_slice(s:&str, start:usize, end:usize)->String {
-    // Walk the string once. Recomputing `utf16_len(&s[..i])` for every scalar
-    // rescanned every prefix and made cue-heavy lines quadratic in their text
-    // length. Keep the same scalar-overlap behavior as the previous helper.
+
+fn stamp(b: &[u8], i: usize, close: u8) -> Option<(usize, i64)> {
+    if *b.get(i)? != if close == b']' { b'[' } else { b'<' } {
+        return None;
+    }
+    let (j, m) = digits(b, i + 1, 1, 4)?;
+    if *b.get(j)? != b':' {
+        return None;
+    }
+    let (mut k, sec) = digits(b, j + 1, 2, 2)?;
+    if sec > 59 {
+        return None;
+    }
+    let mut frac = 0u64;
+    if b.get(k).is_some_and(|x| *x == b'.' || *x == b':') {
+        let start = k + 1;
+        let (z, v) = digits(b, start, 1, 3)?;
+        k = z;
+        frac = v * 10u64.pow((3 - (k - start)) as u32);
+    }
+    if *b.get(k)? != close {
+        return None;
+    }
+    Some((k + 1, m as i64 * 60_000 + sec as i64 * 1000 + frac as i64))
+}
+
+fn all_stamps(s: &str, close: u8) -> Vec<(usize, usize, i64)> {
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if let Some((e, t)) = stamp(b, i, close) {
+            out.push((i, e, t));
+            i = e;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+fn utf16_len(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+fn utf16_slice(s: &str, start: usize, end: usize) -> String {
     let mut unit = 0usize;
     let mut out = String::new();
     for c in s.chars() {
@@ -66,35 +109,232 @@ fn utf16_slice(s:&str, start:usize, end:usize)->String {
         if next > start && unit < end {
             out.push(c);
         }
+        if next >= end {
+            break;
+        }
         unit = next;
     }
     out
 }
-fn java_trim_owned(s:&str)->String { jtrim(s).to_owned() }
-fn offset(input:&str)->i64 {
-    let low=input.to_ascii_lowercase(); let b=low.as_bytes(); let mut i=0;
-    while i+8<b.len(){ if b[i..].starts_with(b"[offset:"){ let mut k=i+8; let mut sign=1i64; if k<b.len() && (b[k]==b'+'||b[k]==b'-'){if b[k]==b'-'{sign=-1};k+=1;} if let Some((z,n))=digits(b,k,1,8){if b.get(z)==Some(&b']'){return sign*n as i64;}} } i+=1; } 0
+
+fn offset(input: &str) -> i64 {
+    let b = input.as_bytes();
+    let mut i = 0;
+    while i + 8 < b.len() {
+        if b[i..i + 8].eq_ignore_ascii_case(b"[offset:") {
+            let mut k = i + 8;
+            let mut sign = 1i64;
+            if k < b.len() && (b[k] == b'+' || b[k] == b'-') {
+                if b[k] == b'-' {
+                    sign = -1;
+                }
+                k += 1;
+            }
+            if let Some((z, n)) = digits(b, k, 1, 8) {
+                if b.get(z) == Some(&b']') {
+                    return sign * n as i64;
+                }
+            }
+        }
+        i += 1;
+    }
+    0
+}
+
+#[derive(Debug)]
+struct Row {
+    text: String,
+    words: Option<Vec<Word>>,
+    // Preserve one row per repeated cue list. Its text/words are shared by Java.
+    cues: Vec<(i64, i64)>,
+}
+
+fn append_segment(
+    output: &mut String,
+    units: &mut usize,
+    words: &mut Vec<Word>,
+    segment: &str,
+    pending: Option<i64>,
+    shift: i64,
+) {
+    let start = *units;
+    *units += utf16_len(segment);
+    output.push_str(segment);
+    if let Some(time) = pending.filter(|_| !jtrim(segment).is_empty()) {
+        words.push(Word {
+            ms: (time - shift).max(0),
+            unclamped_ms: time - shift,
+            text: segment.to_owned(),
+            start_index: start,
+            end_index: *units,
+        });
+    }
+}
+
+fn parse_rows(input: &str) -> Option<Vec<Row>> {
+    let shift = offset(input);
+    let mut out = Vec::new();
+    let mut cue_count = 0usize;
+    for row in input.split(['\r', '\n']) {
+        let cues = all_stamps(row, b']');
+        if cues.is_empty() {
+            continue;
+        }
+        let mut raw = String::new();
+        let mut pos = 0;
+        for (a, b, _) in &cues {
+            raw.push_str(&row[pos..*a]);
+            pos = *b;
+        }
+        raw.push_str(&row[pos..]);
+        let raw = jtrim(&raw);
+        if raw.is_empty() {
+            continue;
+        }
+        let tags = all_stamps(raw, b'>');
+        let (text, words) = if tags.is_empty() {
+            (raw.to_owned(), None)
+        } else {
+            let mut sb = String::with_capacity(raw.len());
+            let mut units = 0usize;
+            let mut last = 0;
+            let mut pending = None;
+            let mut words = Vec::new();
+            for (a, b, t) in tags {
+                if a > last {
+                    append_segment(
+                        &mut sb, &mut units, &mut words, &raw[last..a], pending, shift,
+                    );
+                }
+                pending = Some(t);
+                last = b;
+            }
+            if last < raw.len() {
+                append_segment(
+                    &mut sb, &mut units, &mut words, &raw[last..], pending, shift,
+                );
+            }
+
+            let trimmed = jtrim(&sb);
+            if trimmed.is_empty() {
+                continue;
+            }
+            let leading_bytes = sb.len() - sb.trim_start_matches(|c: char| c as u32 <= 0x20).len();
+            let leading = utf16_len(&sb[..leading_bytes]);
+            let trimmed_units = utf16_len(trimmed);
+            if leading > 0 || trimmed_units != units {
+                words.retain_mut(|w| {
+                    // Clipping only touches this segment, never rescans a growing
+                    // line for every word. Boundaries are UTF-16 scalar aligned.
+                    let start = w.start_index.max(leading);
+                    let end = w.end_index.min(leading + trimmed_units);
+                    if end <= start {
+                        return false;
+                    }
+                    if start != w.start_index || end != w.end_index {
+                        w.text = utf16_slice(
+                            &w.text, start - w.start_index, end - w.start_index,
+                        );
+                    }
+                    w.start_index = start - leading;
+                    w.end_index = end - leading;
+                    true
+                });
+            }
+            (trimmed.to_owned(), (!words.is_empty()).then_some(words))
+        };
+
+        cue_count = cue_count.checked_add(cues.len())?;
+        if cue_count > MAX_CUES {
+            // Java discards every line when adding the 5001st valid cue.
+            return None;
+        }
+        let first = cues[0].2;
+        out.push(Row {
+            text,
+            words,
+            cues: cues.into_iter().map(|(_, _, t)| ((t - shift).max(0), t - first)).collect(),
+        });
+    }
+    Some(out)
 }
 
 pub fn parse(input: Option<&str>) -> Vec<Line> {
-    let Some(input)=input else{return Vec::new()}; let shift=offset(input); let mut out=Vec::new();
-    for row in jsplit_lines(input) {
-        let cues=all_stamps(row,b']'); if cues.is_empty(){continue;}
-        let mut raw=String::new(); let mut pos=0; for (a,b,_) in &cues { raw.push_str(&row[pos..*a]);pos=*b; } raw.push_str(&row[pos..]);
-        let raw=java_trim_owned(&raw); if raw.is_empty(){continue;}
-        let tags=all_stamps(&raw,b'>'); let mut parsed_words:Option<Vec<Word>>=None; let mut clean=raw.clone();
-        if !tags.is_empty(){ let mut sb=String::new();let mut last=0;let mut pending:Option<i64>=None;let mut words=Vec::new();
-            for (a,b,t) in &tags { if *a>last { let seg=&raw[last..*a];let start=utf16_len(&sb);sb.push_str(seg); if let Some(tm)=pending {if !jtrim(seg).is_empty(){words.push(Word{ms:(tm-shift).max(0),unclamped_ms:tm-shift,text:seg.to_owned(),start_index:start,end_index:utf16_len(&sb)});}} } pending=Some(*t);last=*b; }
-            if last<raw.len(){let tail=&raw[last..];let start=utf16_len(&sb);sb.push_str(tail);if let Some(tm)=pending{if !jtrim(tail).is_empty(){words.push(Word{ms:(tm-shift).max(0),unclamped_ms:tm-shift,text:tail.to_owned(),start_index:start,end_index:utf16_len(&sb)});}}}
-            let trimmed=java_trim_owned(&sb); if trimmed.is_empty(){continue;} let leading=utf16_len(&sb[..sb.len()-sb.trim_start_matches(|c:char|(c as u32)<=0x20).len()]);
-            if leading>0||utf16_len(&trimmed)!=utf16_len(&sb){let mut shifted=Vec::new();for w in words{let s=w.start_index.saturating_sub(leading);let e=w.end_index.saturating_sub(leading).min(utf16_len(&trimmed));if e>s { shifted.push(Word{ms:w.ms,unclamped_ms:w.unclamped_ms,text:utf16_slice(&trimmed,s,e),start_index:s,end_index:e});}}words=shifted;}
-            clean=trimmed;if !words.is_empty(){parsed_words=Some(words);}
+    let Some(rows) = input.and_then(parse_rows) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for row in rows {
+        for (ms, repeat_offset_ms) in row.cues {
+            out.push(Line {
+                ms,
+                text: row.text.clone(),
+                words: row.words.clone(),
+                repeat_offset_ms,
+            });
         }
-        let first=cues[0].2;
-        for (_,_,t) in cues {if out.len()>=5000{return Vec::new();}out.push(Line{ms:(t-shift).max(0),text:clean.clone(),words:parsed_words.clone(),repeat_offset_ms:t-first});}
     }
-    // Java stable sort by clamped line time.
-    out.sort_by_key(|l|l.ms);out
+    out.sort_by_key(|l| l.ms);
+    out
+}
+
+struct Wire {
+    bytes: Vec<u8>,
+    max: usize,
+}
+
+impl Wire {
+    fn push(&mut self, x: &[u8]) -> Option<()> {
+        if self.bytes.len().checked_add(x.len())? > self.max {
+            return None;
+        }
+        self.bytes.extend_from_slice(x);
+        Some(())
+    }
+
+    fn u32(&mut self, n: u32) -> Option<()> { self.push(&n.to_le_bytes()) }
+    fn i64(&mut self, n: i64) -> Option<()> { self.push(&n.to_le_bytes()) }
+    fn count(&mut self, n: usize) -> Option<()> { self.u32(u32::try_from(n).ok()?) }
+    fn text(&mut self, s: &str) -> Option<()> {
+        self.count(s.len())?;
+        self.push(s.as_bytes())
+    }
+}
+
+/// Serialize one bounded immutable parse batch to the LRC1 wire protocol.
+/// Input must be valid UTF-8; Java retains legacy for unpaired UTF-16 surrogates.
+/// Line groups preserve Java's shared word-list identity on repeated cues.
+/// Integers are little endian; UTF-8 strings use an unsigned byte length.
+/// The caller receives no partial output on input/output rejection.
+pub fn parse_wire(input: &[u8], max_output: usize) -> Option<Vec<u8>> {
+    if input.len() > MAX_WIRE_INPUT {
+        return None;
+    }
+    let input = std::str::from_utf8(input).ok()?;
+    let rows = parse_rows(input).unwrap_or_default();
+    let mut wire = Wire { bytes: Vec::new(), max: max_output.min(MAX_WIRE_OUTPUT) };
+    wire.u32(WIRE_MAGIC)?;
+    wire.count(rows.len())?;
+    for row in rows {
+        wire.text(&row.text)?;
+        if let Some(words) = row.words {
+            wire.count(words.len())?;
+            for word in words {
+                wire.i64(word.unclamped_ms)?;
+                wire.count(word.start_index)?;
+                wire.count(word.end_index)?;
+                wire.text(&word.text)?;
+            }
+        } else {
+            wire.u32(u32::MAX)?; // Java null list
+        }
+        wire.count(row.cues.len())?;
+        for (ms, repeat) in row.cues {
+            wire.i64(ms)?;
+            wire.i64(repeat)?;
+        }
+    }
+    Some(wire.bytes)
 }
 
 /// Return the last line whose clamped timestamp is at or before `ms`, or -1
@@ -122,6 +362,23 @@ pub fn active(lines: &[Line], ms: i64) -> isize {
   assert_eq!(parse(Some("[offset:+200]\n[00:00.1]a"))[0].ms,0);
   let v=parse(Some("[00:10][01:10]<00:10>Hear <00:10.8>me"));assert_eq!(v[1].word_time_ms(0),70000);assert_eq!(v[1].word_time_ms(1),70800);
   assert_eq!(parse(Some("[00:12]first\n[00:12]second")).iter().map(|l|l.text.as_str()).collect::<Vec<_>>(),vec!["first","second"]);
+ }
+ #[test] fn wire_bounds_and_atomic_rejection() {
+     assert_eq!(parse_wire(b"", 8).unwrap(), b"LRC1\0\0\0\0");
+     assert!(parse_wire(b"", 7).is_none());
+     assert!(parse_wire(&[0xff], MAX_WIRE_OUTPUT).is_none());
+     assert!(parse_wire(&vec![0; MAX_WIRE_INPUT + 1], MAX_WIRE_OUTPUT).is_none());
+     let text = "[00:00][01:00]<00:00>🌙 <00:01>é";
+     let complete = parse_wire(text.as_bytes(), MAX_WIRE_OUTPUT).unwrap();
+     assert_eq!(parse_wire(text.as_bytes(), complete.len()).unwrap(), complete);
+     assert!(parse_wire(text.as_bytes(), complete.len() - 1).is_none());
+     assert_eq!(u32::from_le_bytes(complete[4..8].try_into().unwrap()), 1);
+     // Repeat groups are not duplicated even with a near-maximum cue count.
+     let repeated = format!("{}<00:00>{}", "[00:00]".repeat(MAX_CUES), "X".repeat(100_000));
+     let wire = parse_wire(repeated.as_bytes(), MAX_WIRE_OUTPUT).unwrap();
+     assert!(wire.len() < 300_000);
+     let overflow = format!("{}x", "[00:00]".repeat(MAX_CUES + 1));
+     assert_eq!(parse_wire(overflow.as_bytes(), MAX_WIRE_OUTPUT).unwrap(), b"LRC1\0\0\0\0");
  }
  #[test] fn utf16_indices_and_fraction_padding(){let v=parse(Some("[00:01.2]<00:01.2>😀x <00:02.34>é"));let w=v[0].words.as_ref().unwrap();assert_eq!(w[0].ms,1200);assert_eq!((w[0].start_index,w[0].end_index),(0,4));assert_eq!(w[1].ms,2340);assert_eq!((w[1].start_index,w[1].end_index),(4,5));}
 }

@@ -1,5 +1,10 @@
 package org.telegram.ui.music;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -53,7 +58,134 @@ public final class LrcParser {
         }
     }
 
+    private static final int MAX_RUST_LRC_INPUT_BYTES = 256 * 1024;
+    private static final int MAX_RUST_LRC_OUTPUT_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_LRC_LINES = 5000;
+    private static final int LRC_WIRE_MAGIC = 0x3143524c;
+    private static final long MAX_TIMESTAMP_MS = 599_999_999L;
+    private static final long MAX_OFFSET_MS = 99_999_999L;
+
+    private static native byte[] nativeParseLrc(byte[] utf8);
+
+    interface NativeLrc {
+        byte[] parse(byte[] utf8);
+    }
+
     public static ArrayList<Line> parse(String input) {
+        return parse(input, false);
+    }
+
+    /**
+     * Explicit per-invocation candidate selection, never persisted or global.
+     * Android owners pass their opt-in QA build flag; default callers retain
+     * Java. Full on-device parity and performance gates are still required
+     * before changing shipping defaults.
+     */
+    public static ArrayList<Line> parse(String input, boolean useRust) {
+        if (!useRust) return parseLegacy(input);
+        return parseWithBackend(input, LrcParser::nativeParseLrc);
+    }
+
+    /** Package-private injectable pure backend boundary; no JNI in host tests. */
+    static ArrayList<Line> parseWithBackend(String input, NativeLrc backend) {
+        byte[] utf8 = eligibleUtf8(input);
+        if (utf8 != null) {
+            try {
+                byte[] candidate = backend.parse(utf8);
+                ArrayList<Line> lines = decodeRustWire(candidate);
+                if (lines != null) return lines;
+            } catch (UnsatisfiedLinkError unavailable) {
+                // Older Android prebuilt: the complete Java route remains.
+            }
+        }
+        return parseLegacy(input);
+    }
+
+    private static byte[] eligibleUtf8(String input) {
+        if (input == null || input.length() > MAX_RUST_LRC_INPUT_BYTES) return null;
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (Character.isHighSurrogate(c)) {
+                if (++i == input.length() || !Character.isLowSurrogate(input.charAt(i))) return null;
+            } else if (Character.isLowSurrogate(c)) {
+                return null;
+            }
+        }
+        byte[] bytes = input.getBytes(StandardCharsets.UTF_8);
+        return bytes.length <= MAX_RUST_LRC_INPUT_BYTES ? bytes : null;
+    }
+
+    private static String readWireText(ByteBuffer buf) throws CharacterCodingException {
+        int length = buf.getInt();
+        if (length < 0 || length > MAX_RUST_LRC_INPUT_BYTES || length > buf.remaining()) {
+            throw new IllegalArgumentException("invalid LRC1 text length");
+        }
+        ByteBuffer text = buf.slice();
+        text.limit(length);
+        buf.position(buf.position() + length);
+        return StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(text).toString();
+    }
+
+    /**
+     * Reject any malformed or oversized native response atomically. Line cue
+     * groups retain the same mutable shared ArrayList<Word> as Java's parser,
+     * including aliasing when cue timestamps sort into different positions.
+     */
+    static ArrayList<Line> decodeRustWire(byte[] bytes) {
+        if (bytes == null || bytes.length < 8 || bytes.length > MAX_RUST_LRC_OUTPUT_BYTES) return null;
+        try {
+            ByteBuffer buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+            if (buf.getInt() != LRC_WIRE_MAGIC) return null;
+            int groups = buf.getInt();
+            if (groups < 0 || groups > MAX_LRC_LINES) return null;
+            ArrayList<Line> lines = new ArrayList<>(groups);
+            for (int row = 0; row < groups; row++) {
+                String text = readWireText(buf);
+                if (text.isEmpty() || !text.equals(text.trim())) return null;
+                int wordCount = buf.getInt();
+                if (wordCount < -1 || wordCount == 0 || wordCount > text.length()
+                        || wordCount > buf.remaining() / 20) return null;
+                ArrayList<Word> words = null;
+                if (wordCount > 0) {
+                    words = new ArrayList<>(wordCount);
+                    int previousEnd = 0;
+                    for (int w = 0; w < wordCount; w++) {
+                        long time = buf.getLong();
+                        int start = buf.getInt();
+                        int end = buf.getInt();
+                        String wordText = readWireText(buf);
+                        if (time < -MAX_OFFSET_MS || time > MAX_TIMESTAMP_MS + MAX_OFFSET_MS
+                                || start < previousEnd || end <= start || end > text.length()
+                                || wordText.length() != end - start || !text.regionMatches(start, wordText, 0, end - start)
+                                || wordText.trim().isEmpty()) return null;
+                        words.add(new Word(time, wordText, start, end));
+                        previousEnd = end;
+                    }
+                }
+                int cueCount = buf.getInt();
+                if (cueCount < 1 || cueCount > MAX_LRC_LINES - lines.size()
+                        || cueCount > buf.remaining() / 16) return null;
+                for (int c = 0; c < cueCount; c++) {
+                    long ms = buf.getLong();
+                    long repeat = buf.getLong();
+                    if (ms < 0 || ms > MAX_TIMESTAMP_MS + MAX_OFFSET_MS
+                            || repeat < -MAX_TIMESTAMP_MS || repeat > MAX_TIMESTAMP_MS
+                            || (c == 0 && repeat != 0)) return null;
+                    lines.add(new Line(ms, text, words, repeat));
+                }
+            }
+            if (buf.hasRemaining()) return null;
+            Collections.sort(lines, (a, b) -> Long.compare(a.ms, b.ms));
+            return lines;
+        } catch (IllegalArgumentException | java.nio.BufferUnderflowException | CharacterCodingException badWire) {
+            return null;
+        }
+    }
+
+    static ArrayList<Line> parseLegacy(String input) {
         ArrayList<Line> result = new ArrayList<>();
         if (input == null) return result;
         Matcher offset = OFFSET.matcher(input);

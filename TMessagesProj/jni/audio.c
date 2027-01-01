@@ -10,6 +10,9 @@
 #include "c_utils.h"
 #include "libavformat/avformat.h"
 #include "libavcodec/avcodec.h"
+#if defined(YUMI_CORE_WAVEFORM_EXPERIMENT) && YUMI_CORE_WAVEFORM_EXPERIMENT
+#include "yumi-core/include/yumi_waveform.h"
+#endif
 
 typedef struct {
     int version;
@@ -560,14 +563,30 @@ JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNI
         const uint32_t resultSamples = 100;
         int32_t sampleRate = MAX(1, (int32_t) (totalSamples / resultSamples));
 
-        uint16_t *samples = calloc(resultSamples, sizeof(uint16_t));
+        // Legacy remains the default. Only a deliberately experimental
+        // build with an exact available bridge may select Rust for this call.
+        int useRust = 0;
+#if defined(YUMI_CORE_WAVEFORM_EXPERIMENT) && YUMI_CORE_WAVEFORM_EXPERIMENT
+        useRust = yumi_core_abi_version && yumi_core_waveform_accumulate_v1
+                && yumi_core_waveform_pack_v1 && yumi_core_abi_version() == 1;
+        YumiWaveformState rustState = {0};
+#endif
+        uint16_t *samples = useRust ? NULL : calloc(resultSamples, sizeof(uint16_t));
 
         size_t bufferSize = 1024 * 128;
-        if (sampleBuffer == NULL) {
-            sampleBuffer = malloc(bufferSize);
+        // The Rust experiment never borrows the shared legacy decoder buffer.
+        // Each call owns its PCM input for the synchronous batch operation.
+        int16_t *decodeBuffer;
+        if (useRust) {
+            decodeBuffer = malloc(bufferSize);
+        } else {
+            if (sampleBuffer == NULL) {
+                sampleBuffer = malloc(bufferSize);
+            }
+            decodeBuffer = sampleBuffer;
         }
 
-        if (samples != NULL && sampleBuffer != NULL) {
+        if ((useRust || samples != NULL) && decodeBuffer != NULL) {
             uint64_t sampleIndex = 0;
             uint16_t peakSample = 0;
 
@@ -575,7 +594,7 @@ JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNI
             int decodeFailed = 0;
 
             while (1) {
-                int readSamples = op_read(opusFile, sampleBuffer, bufferSize / 2, NULL);
+                int readSamples = op_read(opusFile, decodeBuffer, bufferSize / 2, NULL);
                 if (readSamples < 0) {
                     LOGE("getWaveform: op_read failed: %d", readSamples);
                     decodeFailed = 1;
@@ -584,8 +603,20 @@ JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNI
                 if (readSamples == 0) {
                     break;
                 }
+#if defined(YUMI_CORE_WAVEFORM_EXPERIMENT) && YUMI_CORE_WAVEFORM_EXPERIMENT
+                if (useRust) {
+                    if (yumi_core_waveform_accumulate_v1(&rustState, (uint32_t) sampleRate,
+                            decodeBuffer, (size_t) readSamples) != 0) {
+                        // An invalid internal state cannot publish a partial waveform.
+                        // Don't switch implementations or replay an Opus decode.
+                        decodeFailed = 1;
+                        break;
+                    }
+                    continue;
+                }
+#endif
                 for (int32_t i = 0; i < readSamples; i++) {
-                    uint16_t sample = (uint16_t) abs(sampleBuffer[i]);
+                    uint16_t sample = (uint16_t) abs(decodeBuffer[i]);
                     if (sample > peakSample) {
                         peakSample = sample;
                     }
@@ -598,7 +629,28 @@ JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNI
                 }
             }
 
-            if (!decodeFailed) {
+#if defined(YUMI_CORE_WAVEFORM_EXPERIMENT) && YUMI_CORE_WAVEFORM_EXPERIMENT
+            if (useRust && !decodeFailed) {
+                // Keep the legacy float normalization on the C side:
+                // -ffast-math may round at different points than Rust.
+                int64_t sumSamples = 0;
+                for (int32_t i = 0; i < resultSamples; i++) {
+                    sumSamples += rustState.peaks[i];
+                }
+                uint16_t peak = (uint16_t) (sumSamples * 1.8f / resultSamples);
+                if (peak < 2500) {
+                    peak = 2500;
+                }
+                uint8_t packed[63];
+                if (yumi_core_waveform_pack_v1(&rustState, peak, packed) == 0) {
+                    result = (*env)->NewByteArray(env, sizeof(packed));
+                    if (result) {
+                        (*env)->SetByteArrayRegion(env, result, 0, sizeof(packed), (jbyte *) packed);
+                    }
+                }
+            }
+#endif
+            if (!useRust && !decodeFailed) {
                 int64_t sumSamples = 0;
                 for (int32_t i = 0; i < resultSamples; i++) {
                     sumSamples += samples[i];
@@ -634,6 +686,9 @@ JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNI
             }
         }
 
+        if (useRust) {
+            free(decodeBuffer);
+        }
         free(samples);
         op_free(opusFile);
     }

@@ -27,6 +27,13 @@
 -keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.* {
     native <methods>;
 }
+# Optional Rust music/LRC kernels: exact Java_* exports, version checked in JNI.
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.ui.music.LrcParser {
+    private static native byte[] nativeParseLrc(byte[]);
+}
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.ui.music.MusicLibraryFilter {
+    private static native int[] projectNative(char[], int[], int[], boolean[], char[], int, int);
+}
 # gifvideo.cpp: FindClass + GetMethodID, called from the native reader.
 -keep class org.telegram.messenger.AnimatedFileDrawableStream {
     int read(int, int);

@@ -209,7 +209,7 @@ public final class ArtworkManager {
                         encodeCover(resolver, uri, out);
                     } else {
                         String lrc = LyricsRepository.read(open(resolver, uri));
-                        if (LrcParser.parse(lrc).isEmpty()) throw new IOException("Invalid synced lyrics");
+                        if (LrcParser.parse(lrc, BuildConfig.YUMI_CORE_QA_EXPERIMENT).isEmpty()) throw new IOException("Invalid synced lyrics");
                         out.write(lrc.getBytes(StandardCharsets.UTF_8));
                     }
                 }, (temp, target) -> {

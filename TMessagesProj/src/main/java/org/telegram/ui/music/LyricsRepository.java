@@ -115,11 +115,11 @@ final class LyricsRepository {
 
     private LyricsData resolve(MusicLibraryController lib, MessageObject m, String embedded, String album, long requestCacheEpoch) {
         String key = cacheKey(lib, m);
-        ArrayList<LrcParser.Line> lines = LrcParser.parse(embedded);
+        ArrayList<LrcParser.Line> lines = LrcParser.parse(embedded, BuildConfig.YUMI_CORE_QA_EXPERIMENT);
         File own = file(lib, m, ".lrc");
         try {
             if (own.exists()) {
-                ArrayList<LrcParser.Line> imported = LrcParser.parse(read(new FileInputStream(own)));
+                ArrayList<LrcParser.Line> imported = LrcParser.parse(read(new FileInputStream(own)), BuildConfig.YUMI_CORE_QA_EXPERIMENT);
                 if (!imported.isEmpty()) lines = imported;
             }
         } catch (IOException ignored) {}
@@ -155,7 +155,7 @@ final class LyricsRepository {
                     }
                 }
                 if (result != null) {
-                    lines = LrcParser.parse(result.optString("syncedLyrics", ""));
+                    lines = LrcParser.parse(result.optString("syncedLyrics", ""), BuildConfig.YUMI_CORE_QA_EXPERIMENT);
                     if (TextUtils.isEmpty(plain) && !result.isNull("plainLyrics")) {
                         plain = result.optString("plainLyrics", "");
                     }

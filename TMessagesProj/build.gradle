@@ -165,6 +165,9 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
 
+// Explicit, isolated qualification build only; ordinary builds stay on legacy owners.
+def yumiCoreQaExperiment = project.findProperty("yumiCoreExperiment") == "true"
+
 android {
     compileSdk 36
     buildToolsVersion '36.0.0'
@@ -210,6 +213,7 @@ android {
         buildConfigField "int", "BUILD_VERSION", (Integer.parseInt(APP_VERSION_CODE) * 10).toString()
         buildConfigField "int", "EXTERA_ANALYZER_APP_VERSION_CODE", Integer.parseInt(APP_VERSION_CODE).toString()
         buildConfigField "boolean", "IS_PM_BUILD", "false"
+        buildConfigField "boolean", "YUMI_CORE_QA_EXPERIMENT", yumiCoreQaExperiment.toString()
         buildConfigField "String", "FLAVOR_minApi", "\"stable\""
 
         python {
@@ -238,7 +242,8 @@ android {
             cmake {
                 version '3.22.1'
                 arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23',
-                        '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
+                        '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache',
+                        "-DYUMI_CORE_WAVEFORM_EXPERIMENT=${yumiCoreQaExperiment ? 'ON' : 'OFF'}"
                 targets 'tmessages.49', 'twidget', 'extera_analyzer_loader'
             }
         }

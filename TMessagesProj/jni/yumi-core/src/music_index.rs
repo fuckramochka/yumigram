@@ -1,6 +1,8 @@
-//! Isolated music-library projection candidate based on `MusicLibraryFilter`.
-//! Not linked into the Android app. Java `Locale.ROOT` Unicode behavior must
-//! still be checked with a shared cross-language oracle before integration.
+//! Music-library projection kernels based on `MusicLibraryFilter`.
+//! The original scalar-string prototype remains an isolated approximation.
+//! The v1 batched UTF-16 path accepts normalization and ordering from Java,
+//! avoiding Unicode table/version differences and preserving String.contains
+//! semantics. Android selection remains explicitly QA-gated.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -139,5 +141,176 @@ mod tests {
         let sorted = snapshot(src, ALBUMS);
         assert_eq!(sorted.iter().map(|x| x.value).collect::<Vec<_>>(), vec![9,4,4]);
         assert_eq!(project(&sorted, ALBUMS, Some("Same"), "").len(), 3);
+    }
+}
+
+/// Exact projection over Java-owned, already-normalized UTF-16 snapshots.
+///
+/// Java preserves its own Locale.ROOT lowercasing, null-to-empty conversion,
+/// stable category sorting and exact group equality. Group IDs are assigned by
+/// Java and are in 0..row_count; -1 denotes no selected group. Non-group tabs
+/// ignore group IDs. For output, each pair stores a row's original position and
+/// zero (song), or the position of the group's first matching row and its count.
+/// No Java object, account state or mutable callback crosses this boundary.
+/// `None` rejects the invocation before writing any result.
+pub fn project_utf16_v1(
+    text: &[u16],
+    offsets: &[i32],
+    groups: &[i32],
+    downloaded: &[u8],
+    query: &[u16],
+    category: i32,
+    selected_group: i32,
+    out: &mut [i32],
+) -> Option<usize> {
+    const MAX_ROWS: usize = 100_000;
+    const MAX_TEXT: usize = 4 * 1024 * 1024;
+    const MAX_QUERY: usize = 16 * 1024;
+    let n = groups.len();
+    if n > MAX_ROWS
+        || text.len() > MAX_TEXT
+        || query.len() > MAX_QUERY
+        || offsets.len() != n + 1
+        || downloaded.len() != n
+        || out.len() < 2 * n
+        || offsets.first() != Some(&0)
+        || offsets.last().copied() != Some(text.len() as i32)
+        || offsets.windows(2).any(|pair| pair[0] > pair[1])
+        || groups.iter().any(|&group| group < 0 || group as usize >= n)
+        || downloaded.iter().any(|&flag| flag > 1)
+        || selected_group < -1
+        || (selected_group >= 0 && selected_group as usize >= n)
+    {
+        return None;
+    }
+
+    // Linear substring search in Java code units, including isolated
+    // surrogates; decoding to Unicode scalars would change String.contains.
+    let mut prefix = vec![0usize; query.len()];
+    for i in 1..query.len() {
+        let mut j = prefix[i - 1];
+        while j != 0 && query[j] != query[i] {
+            j = prefix[j - 1];
+        }
+        if query[j] == query[i] {
+            j += 1;
+        }
+        prefix[i] = j;
+    }
+    let contains = |s: &[u16]| {
+        if query.is_empty() {
+            return true;
+        }
+        let mut j = 0;
+        for &unit in s {
+            while j != 0 && query[j] != unit {
+                j = prefix[j - 1];
+            }
+            if query[j] == unit {
+                j += 1;
+            }
+            if j == query.len() {
+                return true;
+            }
+        }
+        false
+    };
+
+    let grouped = category == ARTISTS || category == ALBUMS;
+    let aggregate = grouped && selected_group == -1;
+    let mut first_positions = if aggregate { vec![usize::MAX; n] } else { Vec::new() };
+    let mut len = 0;
+    for i in 0..n {
+        if !contains(&text[offsets[i] as usize..offsets[i + 1] as usize]) {
+            continue;
+        }
+        if grouped {
+            let group = groups[i];
+            if aggregate {
+                let pos = &mut first_positions[group as usize];
+                if *pos == usize::MAX {
+                    *pos = len;
+                    out[len] = i as i32;
+                    out[len + 1] = 1;
+                    len += 2;
+                } else {
+                    out[*pos + 1] += 1;
+                }
+                continue;
+            }
+            if group != selected_group {
+                continue;
+            }
+        }
+        if category == DOWNLOADS && downloaded[i] == 0 {
+            continue;
+        }
+        out[len] = i as i32;
+        out[len + 1] = 0;
+        len += 2;
+    }
+    Some(len)
+}
+
+#[cfg(test)]
+mod utf16_tests {
+    use super::*;
+
+    fn projected(
+        entries: &[&[u16]],
+        groups: &[i32],
+        flags: &[u8],
+        q: &[u16],
+        category: i32,
+        group: i32,
+    ) -> Vec<i32> {
+        let mut text = Vec::new();
+        let mut offsets = vec![0];
+        for entry in entries {
+            text.extend_from_slice(entry);
+            offsets.push(text.len() as i32);
+        }
+        let mut result = vec![-999; 2 * groups.len()];
+        let n = project_utf16_v1(&text, &offsets, groups, flags, q, category, group, &mut result).unwrap();
+        result.truncate(n);
+        result
+    }
+
+    #[test]
+    fn exact_codeunit_matching_aggregation_and_input_order() {
+        // Two matching rows have the same exact group. A different group with
+        // the same display ordering remains distinct; isolated surrogate
+        // matching has Java String.contains semantics.
+        let a = [0x61, 0xd83d, 0xde42, 0x62];
+        let b = [0x61, 0xd83d];
+        let c = [0x62, 0xde42];
+        let entries = [&a[..], &b[..], &c[..], &a[..]];
+        let groups = [0, 0, 1, 1];
+        let flags = [1, 0, 1, 0];
+        assert_eq!(projected(&entries, &groups, &flags, &[0xd83d], ARTISTS, -1), vec![0, 2, 3, 1]);
+        assert_eq!(projected(&entries, &groups, &flags, &[0xde42], ARTISTS, 1), vec![2, 0, 3, 0]);
+        assert_eq!(projected(&entries, &groups, &flags, &[], DOWNLOADS, -1), vec![0, 0, 2, 0]);
+        assert_eq!(projected(&entries, &groups, &flags, &[0x61], ALL, -1), vec![0, 0, 1, 0, 3, 0]);
+        assert_eq!(projected(&[], &[], &[], &[], ALBUMS, -1), vec![]);
+    }
+
+    #[test]
+    fn validation_never_writes_short_or_malformed_output() {
+        let mut out = [123; 4];
+        assert_eq!(project_utf16_v1(&[0], &[0, 1, 0], &[0, 1], &[1, 1], &[], ALL, -1, &mut out), None);
+        assert_eq!(project_utf16_v1(&[0], &[0, 1], &[1], &[1], &[], ALL, -1, &mut out), None);
+        assert_eq!(project_utf16_v1(&[0], &[0, 1], &[0], &[2], &[], ALL, -1, &mut out), None);
+        assert_eq!(project_utf16_v1(&[0], &[0, 1], &[0], &[1], &[], ALL, -1, &mut out[..1]), None);
+        assert_eq!(out, [123; 4]);
+    }
+
+    #[test]
+    fn overlapping_prefixes_do_not_skip_matches() {
+        let a = vec![0x61; 10000];
+        let mut pattern = vec![0x61; 100];
+        pattern.push(0x62);
+        let mut b = a.clone();
+        b.push(0x62);
+        assert_eq!(projected(&[&a, &b], &[0, 1], &[1, 1], &pattern, ALL, -1), vec![1, 0]);
     }
 }

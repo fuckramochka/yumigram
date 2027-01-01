@@ -78,7 +78,7 @@ public final class MusicLibraryController {
                 && !MessagesController.getInstance(m.currentAccount).isPeerNoForwards(m.getDialogId());
     }
 
-    private static synchronized boolean isCurrent(MusicLibraryController library) {
+    static synchronized boolean isCurrent(MusicLibraryController library) {
         int account = library.account;
         return account >= 0 && account < INSTANCES.length
                 && MusicLibraryOwner.isCurrent(library.user, UserConfig.getInstance(account).getClientUserId(),

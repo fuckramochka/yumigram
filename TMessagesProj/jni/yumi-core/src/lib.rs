@@ -1,4 +1,5 @@
-//! Isolated pure orbit geometry candidate. Not linked into the Android app.
+//! Pure computation kernels for optional ABI v1 integration in tgrust.
+//! Geometry and range arithmetic remain unselected candidates.
 pub mod lrc;
 pub mod geometry;
 pub mod waveform;

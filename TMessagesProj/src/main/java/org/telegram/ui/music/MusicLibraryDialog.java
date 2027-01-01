@@ -8,6 +8,7 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Looper;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
@@ -21,15 +22,21 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MusicQueueOrder;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.PlayPauseDrawable;
 import java.util.*;
+import java.lang.ref.WeakReference;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.ui.music.MusicUI.*;
 
@@ -39,6 +46,18 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
     private List<MusicLibraryFilter.Entry<MessageObject>> indexedSongs = Collections.emptyList();
     private final ArrayList<MusicLibraryFilter.Row<MessageObject>> visibleRows = new ArrayList<>();
     private final MusicLibraryFilter.Loads loads = new MusicLibraryFilter.Loads();
+    // Candidate is deliberately default-off until the paired real-device gate passes.
+    private final boolean useProjectionWorker;
+    private final boolean useRustProjection;
+    private final MusicLibraryProjection.Gate projectionGate = new MusicLibraryProjection.Gate();
+    private ExecutorService projectionExecutor;
+    private MusicLibraryProjection.Worker projectionWorker;
+    // UI-owned references only; worker receives the parallel immutable value corpus.
+    private List<MessageObject> projectionSongs = Collections.emptyList();
+    private MusicLibraryProjection.Corpus projectionCorpus;
+    private long loadSequence;
+    private int selectedAccountAtStart;
+    private boolean projectionPending;
     private final boolean dark;
     private final boolean animate;
     private final int ink;
@@ -72,6 +91,10 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
         super(a, Theme.isCurrentThemeDark() ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         activity = a;
         lib = MusicLibraryController.getInstance(account);
+        useProjectionWorker = BuildConfig.YUMI_CORE_QA_EXPERIMENT
+                && lib.prefs.getBoolean("rust_music_projection_worker", true);
+        useRustProjection = useProjectionWorker && BuildConfig.YUMI_CORE_QA_EXPERIMENT
+                && lib.prefs.getBoolean("rust_music_projection_native", true);
         animate = lib.prefs.getBoolean("animate", true);
         int themePref = lib.prefs.getInt("theme", 0);
         dark = themePref == 0 ? Theme.isCurrentThemeDark() : themePref == 1;
@@ -168,9 +191,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                clearSearch.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
-                body.removeCallbacks(filterRunnable);
-                body.postDelayed(filterRunnable, 110);
+                scheduleFilter(s);
             }
             public void afterTextChanged(Editable e) {}
         });
@@ -342,19 +363,44 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
     @Override protected void onStart() {
         super.onStart();
         loads.start();
-        load(list);
+        projectionGate.start();
+        selectedAccountAtStart = UserConfig.selectedAccount;
+        loadSequence = loads.next();
+        if (useProjectionWorker) {
+            projectionExecutor = Executors.newSingleThreadExecutor();
+            WeakReference<MusicLibraryDialog> reference = new WeakReference<>(this);
+            projectionWorker = new MusicLibraryProjection.Worker(projectionExecutor,
+                    AndroidUtilities::runOnUIThread, result -> deliverProjection(reference, result));
+        }
         NotificationCenter nc = NotificationCenter.getInstance(lib.account);
+        if (useProjectionWorker) {
+            NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.activeAccountChanged);
+            nc.addObserver(this, NotificationCenter.appDidLogout);
+        }
         nc.addObserver(this, NotificationCenter.messagePlayingDidStart);
         nc.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
         nc.addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
         nc.addObserver(this, NotificationCenter.messagePlayingDidReset);
+        load(list);
         updateNowPlayingBar();
     }
 
     @Override protected void onStop() {
         loads.stop();
+        projectionGate.stop();
+        projectionPending = false;
+        if (projectionWorker != null) projectionWorker.close();
+        if (projectionExecutor != null) projectionExecutor.shutdownNow();
+        projectionWorker = null;
+        projectionExecutor = null;
+        projectionCorpus = null;
+        projectionSongs = Collections.emptyList();
         filterHost.removeCallbacks(filterRunnable);
         NotificationCenter nc = NotificationCenter.getInstance(lib.account);
+        if (useProjectionWorker) {
+            NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.activeAccountChanged);
+            nc.removeObserver(this, NotificationCenter.appDidLogout);
+        }
         nc.removeObserver(this, NotificationCenter.messagePlayingDidStart);
         nc.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
         nc.removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
@@ -363,6 +409,13 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
     }
 
     @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (useProjectionWorker && (id == NotificationCenter.activeAccountChanged || id == NotificationCenter.appDidLogout)) {
+            // An account switch away and back must not resurrect an old request.
+            projectionGate.invalidate();
+            dismiss();
+            return;
+        }
+        if (!ownerActive()) return;
         if (id == NotificationCenter.messagePlayingProgressDidChanged) {
             MessageObject now = MediaController.getInstance().getPlayingMessageObject();
             if (now != null) updateMiniProgress(now.audioProgress);
@@ -399,6 +452,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
     }
 
     private void playVisible(boolean shuffle) {
+        if (useProjectionWorker && (projectionPending || !ownerActive())) return;
         ArrayList<MessageObject> tracks = new ArrayList<>();
         for (MusicLibraryFilter.Row<MessageObject> row : visibleRows) {
             if (row.song != null) tracks.add(row.song);
@@ -425,55 +479,153 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
         }
     }
 
+    private boolean ownerActive() {
+        return loads.accepts(loadSequence) && (!useProjectionWorker ||
+                selectedAccountAtStart == UserConfig.selectedAccount && MusicLibraryController.isCurrent(lib));
+    }
+
     private void load(String name) {
+        if (!ownerActive()) return;
         filterHost.removeCallbacks(filterRunnable);
         group = null;
         list = name;
         category = MusicLibraryFilter.categoryFor(category, name);
         selectTabVisual(MusicLibraryFilter.selectedTab(category, name));
         heading.setText("‹  " + (name != null && name.startsWith("list/") ? name.substring(5) : "Yumi Music"));
-        long sequence = loads.next();
+        final long sequence = loadSequence = loads.next();
+        projectionGate.beginLoad(sequence);
         empty.setText(tr("Завантаження…", "Загрузка…", "Loading…"));
         indexedSongs = Collections.emptyList();
-        filter();
-        lib.load(name, result -> {
-            if (!loads.accepts(sequence)) return;
-            empty.setText(tr(
-                    "Немає треків. Увімкніть пісню в чаті або додайте її через меню повідомлення.",
-                    "Нет треков. Включите песню в чате или добавьте её через меню сообщения.",
-                    "No songs yet. Play a track in chat or add one from the message menu."));
+        projectionCorpus = null;
+        projectionSongs = Collections.emptyList();
+        projectionPending = false;
+        // The loading state clears the old rows immediately even on the worker path.
+        applyRows(new ArrayList<>());
+        WeakReference<MusicLibraryDialog> reference = new WeakReference<>(this);
+        lib.load(name, result -> deliverLoad(reference, sequence, result));
+    }
+
+    private static void deliverLoad(WeakReference<MusicLibraryDialog> reference, long sequence,
+                                    ArrayList<MessageObject> result) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            AndroidUtilities.runOnUIThread(() -> deliverLoad(reference, sequence, result));
+            return;
+        }
+        MusicLibraryDialog dialog = reference.get();
+        if (dialog != null) dialog.onLoaded(sequence, result);
+    }
+
+    private void onLoaded(long sequence, ArrayList<MessageObject> result) {
+        if (!ownerActive() || !loads.accepts(sequence)) return;
+        if (useProjectionWorker) {
+            ArrayList<MessageObject> songs = new ArrayList<>(result);
+            ArrayList<MusicLibraryProjection.Metadata> metadata = new ArrayList<>(songs.size());
+            for (int i = 0; i < songs.size(); i++) {
+                MessageObject song = songs.get(i);
+                // Metadata, locale and preference access all stay on the UI owner.
+                metadata.add(new MusicLibraryProjection.Metadata(i, song.getMusicTitle(), song.getMusicAuthor(),
+                        category == MusicLibraryFilter.ALBUMS ? album(song) : ""));
+            }
+            projectionSongs = songs;
+            projectionCorpus = new MusicLibraryProjection.Corpus(category, metadata);
+        } else {
+            showLoadedEmptyMessage();
             indexedSongs = MusicLibraryFilter.snapshot(result, category,
                     MessageObject::getMusicTitle, MessageObject::getMusicAuthor, this::album);
-            filterHost.removeCallbacks(filterRunnable);
-            filter();
-        });
+        }
+        filterHost.removeCallbacks(filterRunnable);
+        filter();
+    }
+
+    private void showLoadedEmptyMessage() {
+        empty.setText(tr(
+                "Немає треків. Увімкніть пісню в чаті або додайте її через меню повідомлення.",
+                "Нет треков. Включите песню в чате или добавьте её через меню сообщения.",
+                "No songs yet. Play a track in chat or add one from the message menu."));
     }
 
     private String album(MessageObject m) {
         return lib.prefs.getString("album/" + MusicLibraryController.key(m), tr("Без альбому", "Без альбома", "Unknown album"));
     }
 
-    private void filter() {
-        if (adapter == null) return;
-        ArrayList<MusicLibraryFilter.Row<MessageObject>> next = MusicLibraryFilter.project(
-                indexedSongs, category, group, search.getText().toString(), song -> song.mediaExists);
-        ArrayList<MusicLibraryFilter.Row<MessageObject>> old = new ArrayList<>(visibleRows);
-        visibleRows.clear();
-        visibleRows.addAll(next);
+    private void scheduleFilter(CharSequence value) {
+        clearSearch.setVisibility(value.length() > 0 ? View.VISIBLE : View.GONE);
+        if (useProjectionWorker) {
+            projectionGate.invalidate();
+            if (projectionCorpus != null) projectionPending = true;
+        }
+        filterHost.removeCallbacks(filterRunnable);
+        filterHost.postDelayed(filterRunnable, 110);
+    }
 
+    private void filter() {
+        if (adapter == null || !ownerActive()) return;
+        if (!useProjectionWorker) {
+            applyRows(MusicLibraryFilter.projectLegacy(indexedSongs, category, group,
+                    search.getText().toString(), song -> song.mediaExists));
+            return;
+        }
+        if (projectionCorpus == null) {
+            // Still loading; the newest query will be read when the load delivers.
+            return;
+        }
+        boolean[] downloaded = new boolean[projectionSongs.size()];
+        for (int i = 0; i < downloaded.length; i++) downloaded[i] = projectionSongs.get(i).mediaExists;
+        MusicLibraryProjection.Request request = new MusicLibraryProjection.Request(lib.account, lib.user,
+                loadSequence, projectionGate.next(), projectionCorpus, group, search.getText().toString(), downloaded,
+                useRustProjection);
+        projectionPending = true;
+        if (projectionWorker == null || !projectionWorker.submit(request)) {
+            acceptProjection(new MusicLibraryProjection.Result(request, Collections.emptyList(),
+                    new java.util.concurrent.RejectedExecutionException("Music projection unavailable")));
+        }
+    }
+
+    private static void deliverProjection(WeakReference<MusicLibraryDialog> reference, MusicLibraryProjection.Result result) {
+        MusicLibraryDialog dialog = reference.get();
+        if (dialog != null) dialog.acceptProjection(result);
+    }
+
+    private void acceptProjection(MusicLibraryProjection.Result result) {
+        MusicLibraryProjection.Request request = result.request();
+        if (!ownerActive() || request.account != lib.account || request.user != lib.user
+                || request.corpus != projectionCorpus || !projectionGate.accepts(request.load, request.revision)) return;
+        if (result.failure() != null) {
+            // The fallback uses the original immutable values, not a newer query or another account.
+            result = MusicLibraryProjection.synchronous(request);
+        }
+        ArrayList<MusicLibraryFilter.Row<MessageObject>> rows = new ArrayList<>(result.rows().size());
+        for (MusicLibraryFilter.Row<MusicLibraryProjection.Metadata> row : result.rows()) {
+            if (row.song == null) {
+                rows.add(new MusicLibraryFilter.Row<>(row.groupName, row.groupCount));
+            } else {
+                MessageObject song = projectionSongs.get(row.song.sourceIndex());
+                rows.add(new MusicLibraryFilter.Row<>(new MusicLibraryFilter.Entry<>(song, row.title,
+                        row.author, "", ""), row.downloaded));
+            }
+        }
+        showLoadedEmptyMessage();
+        projectionPending = false;
+        applyRows(rows);
+    }
+
+    private void applyRows(ArrayList<MusicLibraryFilter.Row<MessageObject>> next) {
+        ArrayList<MusicLibraryFilter.Row<MessageObject>> old = new ArrayList<>(visibleRows);
         DiffUtil.DiffResult diff = DiffUtil.calculateDiff(new DiffUtil.Callback() {
             @Override public int getOldListSize() { return old.size(); }
-            @Override public int getNewListSize() { return visibleRows.size(); }
+            @Override public int getNewListSize() { return next.size(); }
             @Override public boolean areItemsTheSame(int o, int n) {
-                MusicLibraryFilter.Row<MessageObject> a = old.get(o), b = visibleRows.get(n);
+                MusicLibraryFilter.Row<MessageObject> a = old.get(o), b = next.get(n);
                 if (a.song != null && b.song != null) return a.song.currentAccount == b.song.currentAccount && a.song.getId() == b.song.getId() && a.song.getDialogId() == b.song.getDialogId();
                 return a.song == null && b.song == null && TextUtils.equals(a.groupName, b.groupName);
             }
             @Override public boolean areContentsTheSame(int o, int n) {
-                MusicLibraryFilter.Row<MessageObject> a = old.get(o), b = visibleRows.get(n);
+                MusicLibraryFilter.Row<MessageObject> a = old.get(o), b = next.get(n);
                 return a.sameContents(b);
             }
         }, false);
+        visibleRows.clear();
+        visibleRows.addAll(next);
         diff.dispatchUpdatesTo(adapter);
 
         boolean hasPlayable = !visibleRows.isEmpty() && visibleRows.get(0).song != null;
@@ -488,6 +640,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
     }
 
     private void onRowClick(int position) {
+        if (useProjectionWorker && (projectionPending || !ownerActive())) return;
         if (position < 0 || position >= visibleRows.size()) return;
         MusicLibraryFilter.Row<MessageObject> item = visibleRows.get(position);
         if (item.song == null) {
@@ -504,6 +657,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
     }
 
     private void onRowLongClick(int position) {
+        if (useProjectionWorker && (projectionPending || !ownerActive())) return;
         if (position < 0 || position >= visibleRows.size()) return;
         MusicLibraryFilter.Row<MessageObject> item = visibleRows.get(position);
         if (item.song == null) return;

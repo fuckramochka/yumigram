@@ -12,47 +12,126 @@ const BITS_PER_BUCKET: usize = 5;
 /// a minimum stride of one, sampling at global indices divisible by the stride,
 /// and zero-filled buckets when fewer than 100 samples are emitted.
 pub fn waveform_from_pcm(pcm: &[i16], total_samples: u64) -> [u8; 63] {
-    let stride = (total_samples / BUCKETS as u64).max(1);
-    let mut peaks = [0_u16; BUCKETS];
-    let mut current_peak = 0_u16;
-    let mut bucket = 0_usize;
-
-    for (index, &sample) in pcm.iter().enumerate() {
-        // C's abs(sampleBuffer[i]) promotes int16_t to int before abs(), so
-        // -32768 becomes the representable positive magnitude 32768.
-        let magnitude = i32::from(sample).unsigned_abs() as u16;
-        current_peak = current_peak.max(magnitude);
-        if (index as u64) % stride == 0 {
-            if bucket < BUCKETS {
-                peaks[bucket] = current_peak;
-                bucket += 1;
-            }
-            current_peak = 0;
-        }
-    }
-
-    // Preserve C's float scaling/conversion behavior for the baseline contract.
-    let sum: i64 = peaks.iter().map(|&v| i64::from(v)).sum();
-    let mut normalization_peak = ((sum as f32 * 1.8_f32) / BUCKETS as f32) as u16;
-    normalization_peak = normalization_peak.max(2500);
-
-    let mut packed = [0_u8; 63];
-    for (index, &sample) in peaks.iter().enumerate() {
-        let clamped = sample.min(normalization_peak);
-        let value = (u32::from(clamped) * 31 / u32::from(normalization_peak)).min(31);
-        let bit_offset = index * BITS_PER_BUCKET;
-        let byte_index = bit_offset / 8;
-        let shift = bit_offset % 8;
-        let bits = (value as u16) << shift;
-        packed[byte_index] |= bits as u8;
-        // The C destination is allocated with four zero padding bytes, and the
-        // returned 63-byte range keeps the high bits of the last complete value.
-        if byte_index + 1 < packed.len() {
-            packed[byte_index + 1] |= (bits >> 8) as u8;
-        }
-    }
-    packed
+    let stride = ((total_samples / BUCKETS as u64) as i32).max(1) as u32;
+    let mut state = WaveformState::default();
+    state.accumulate(stride, pcm);
+    state.pack()
 }
+
+/// C-compatible caller-owned streaming state. 216 bytes on Android ABIs.
+/// No heap allocation, decoder ownership, or callback crosses the ABI.
+#[repr(C)]
+pub struct WaveformState {
+    sample_index: u64,
+    bucket: u32,
+    peak: u16,
+    peaks: [u16; BUCKETS],
+    reserved: u16,
+}
+
+impl Default for WaveformState {
+    fn default() -> Self {
+        Self { sample_index: 0, bucket: 0, peak: 0, peaks: [0; BUCKETS], reserved: 0 }
+    }
+}
+
+impl WaveformState {
+    fn accumulate(&mut self, stride: u32, mut pcm: &[i16]) {
+        let stride = u64::from(stride);
+        // Batch each interval through the next legacy modulo boundary (inclusive).
+        // This removes division from the inner PCM loop without changing which
+        // samples contribute to a bucket, even when decoder chunks split a bucket.
+        while !pcm.is_empty() {
+            let phase = self.sample_index % stride;
+            let to_boundary = if phase == 0 { 0 } else { stride - phase };
+            let mut length = pcm.len().min((to_boundary + 1) as usize);
+            // C's unsigned sampleIndex wraps at UINT64_MAX; split there as well.
+            if let Some(until_wrap) = (u64::MAX - self.sample_index).checked_add(1) {
+                length = length.min(until_wrap.min(usize::MAX as u64) as usize);
+            }
+            let (head, tail) = pcm.split_at(length);
+            for &sample in head {
+                self.peak = self.peak.max(i32::from(sample).unsigned_abs() as u16);
+            }
+            if length as u64 == to_boundary + 1 {
+                if self.bucket < BUCKETS as u32 {
+                    self.peaks[self.bucket as usize] = self.peak;
+                    self.bucket += 1;
+                }
+                self.peak = 0;
+            }
+            self.sample_index = self.sample_index.wrapping_add(length as u64);
+            pcm = tail;
+        }
+    }
+
+    // Isolated fixture convenience. Production retains C normalization:
+    // Android CMake uses -ffast-math, which may round at different points
+    // from Rust's strict float arithmetic for some valid sums.
+    pub fn pack(&self) -> [u8; 63] {
+        let sum: i64 = self.peaks.iter().map(|&v| i64::from(v)).sum();
+        let peak = ((sum as f32 * 1.8_f32) / BUCKETS as f32) as u16;
+        self.pack_with_peak(peak.max(2500))
+    }
+
+    fn pack_with_peak(&self, normalization_peak: u16) -> [u8; 63] {
+        let mut packed = [0_u8; 63];
+        for (index, &sample) in self.peaks.iter().enumerate() {
+            let clamped = sample.min(normalization_peak);
+            let value = (u32::from(clamped) * 31 / u32::from(normalization_peak)).min(31);
+            let bit_offset = index * BITS_PER_BUCKET;
+            let byte_index = bit_offset / 8;
+            let shift = bit_offset % 8;
+            let bits = (value as u16) << shift;
+            packed[byte_index] |= bits as u8;
+            // C's padded allocation returns exactly these same 63 bytes.
+            if byte_index + 1 < packed.len() {
+                packed[byte_index + 1] |= (bits >> 8) as u8;
+            }
+        }
+        packed
+    }
+}
+
+
+// The caller must provide live, aligned, non-overlapping pointers to a
+// zero-initialized (then updated) state and exactly count readable i16s.
+// Check all caller-controlled lengths before dereferencing input.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yumi_core_waveform_accumulate_v1(
+    state: *mut WaveformState, stride: u32, pcm: *const i16, count: usize,
+) -> i32 {
+    if state.is_null() || !state.is_aligned() || stride == 0 || count > 65536
+        || (count != 0 && (pcm.is_null() || !pcm.is_aligned())) {
+        return -1;
+    }
+    let state = unsafe { &mut *state };
+    if state.bucket > BUCKETS as u32 || state.reserved != 0 {
+        return -1;
+    }
+    let samples = if count == 0 { &[] } else { unsafe { std::slice::from_raw_parts(pcm, count) } };
+    state.accumulate(stride, samples);
+    0
+}
+
+// Same state ownership as accumulate; output points to 63 writable bytes,
+// disjoint from the state. Publish only the fully packed result.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yumi_core_waveform_pack_v1(
+    state: *const WaveformState, normalization_peak: u16, out63: *mut u8,
+) -> i32 {
+    if state.is_null() || !state.is_aligned() || normalization_peak < 2500 || out63.is_null() {
+        return -1;
+    }
+    let state = unsafe { &*state };
+    if state.bucket > BUCKETS as u32 || state.reserved != 0 {
+        return -1;
+    }
+    let packed = state.pack_with_peak(normalization_peak);
+    unsafe { std::ptr::copy_nonoverlapping(packed.as_ptr(), out63, packed.len()) };
+    0
+}
+
 
 #[cfg(test)]
 mod tests {

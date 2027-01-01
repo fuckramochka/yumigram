@@ -14,7 +14,7 @@ pub struct SearchHit {
 #[derive(Clone, Debug)]
 struct Entry {
     text: String,
-    folded: String,
+    folded: Vec<u16>,
     touched: u64,
 }
 
@@ -29,6 +29,9 @@ pub struct AccountSearchIndex {
     accounts: HashMap<(i32, u64), HashMap<i64, Entry>>,
     active_generations: HashMap<i32, u64>,
     deactivated_accounts: HashSet<i32>,
+    // Never forget the latest incarnation when a slot is deactivated: a
+    // delayed activation after logout must not resurrect its old rows.
+    retired_generations: HashMap<i32, u64>,
 }
 
 impl AccountSearchIndex {
@@ -39,6 +42,7 @@ impl AccountSearchIndex {
             accounts: HashMap::new(),
             active_generations: HashMap::new(),
             deactivated_accounts: HashSet::new(),
+            retired_generations: HashMap::new(),
         }
     }
 
@@ -47,9 +51,11 @@ impl AccountSearchIndex {
     /// a delayed activation for an older generation is rejected.
     pub fn activate_generation(&mut self, account: i32, generation: u64) -> bool {
         // Generation zero is reserved for the initial legacy-compatible owner.
-        // Once the slot has been explicitly deactivated, rebinding must supply
-        // a fresh nonzero generation so delayed legacy calls cannot reactivate it.
-        if self.deactivated_accounts.contains(&account) && generation == 0 {
+        // Once the slot is deactivated, rebinding must supply a strictly newer
+        // generation so no delayed activation (legacy or nonzero) can revive it.
+        if self.deactivated_accounts.contains(&account)
+            && generation <= self.retired_generations.get(&account).copied().unwrap_or(0)
+        {
             return false;
         }
         if let Some(&current) = self.active_generations.get(&account) {
@@ -70,7 +76,8 @@ impl AccountSearchIndex {
 
     /// Invalidates an account slot and all of its indexed rows.
     pub fn deactivate_account(&mut self, account: i32) {
-        self.active_generations.remove(&account);
+        let retired = self.active_generations.remove(&account).unwrap_or(0);
+        self.retired_generations.entry(account).and_modify(|old| *old = (*old).max(retired)).or_insert(retired);
         self.accounts.retain(|(entry_account, _), _| *entry_account != account);
         self.deactivated_accounts.insert(account);
     }
@@ -121,6 +128,21 @@ impl AccountSearchIndex {
         stable_id: i64,
         text: impl Into<String>,
     ) {
+        let text = text.into();
+        let folded = text.to_lowercase().encode_utf16().collect();
+        self.upsert_folded_for_generation(account, generation, stable_id, text, folded);
+    }
+
+    /// Use pre-normalized Java code units when an app oracle defines folding.
+    /// This prototype does not choose an app's ranking or normalization.
+    pub fn upsert_folded_for_generation(
+        &mut self,
+        account: i32,
+        generation: u64,
+        stable_id: i64,
+        text: impl Into<String>,
+        folded: Vec<u16>,
+    ) {
         if self.active_generations.get(&account) != Some(&generation) {
             return;
         }
@@ -130,18 +152,14 @@ impl AccountSearchIndex {
         let touched = self.next_tick();
         let text = text.into();
         let account_entries = self.accounts.entry((account, generation)).or_default();
-        account_entries.insert(stable_id, Entry {
-            folded: text.to_lowercase(),
-            text,
-            touched,
-        });
+        account_entries.insert(stable_id, Entry { folded, text, touched });
         while account_entries.len() > self.capacity_per_account {
             // A search refreshes all hits with one clock value, so multiple
             // entries can be equally old. HashMap iteration order is random;
             // use source identity as the stable tie-breaker for eviction.
             if let Some((&victim, _)) = account_entries
                 .iter()
-                .min_by_key(|(&stable_id, entry)| (entry.touched, stable_id))
+                .min_by_key(|(stable_id, entry)| (entry.touched, **stable_id))
             {
                 account_entries.remove(&victim);
             } else {
@@ -162,15 +180,25 @@ impl AccountSearchIndex {
         generation: u64,
         query: &str,
     ) -> Vec<SearchHit> {
+        let folded_query: Vec<u16> = query.trim().to_lowercase().encode_utf16().collect();
+        self.search_folded_for_generation(account, generation, &folded_query)
+    }
+
+    /// Exact substring matching over caller-normalized UTF-16 code units.
+    pub fn search_folded_for_generation(
+        &mut self,
+        account: i32,
+        generation: u64,
+        folded_query: &[u16],
+    ) -> Vec<SearchHit> {
         if self.active_generations.get(&account) != Some(&generation) {
             return Vec::new();
         }
         let touched = self.next_tick();
-        let folded_query = query.trim().to_lowercase();
         let Some(entries) = self.accounts.get_mut(&(account, generation)) else { return Vec::new() };
         let mut hits = Vec::new();
         for (&stable_id, entry) in entries.iter_mut() {
-            if entry.folded.contains(&folded_query) {
+            if folded_query.is_empty() || entry.folded.windows(folded_query.len()).any(|window| window == folded_query) {
                 entry.touched = touched;
                 hits.push(SearchHit { stable_id, text: entry.text.clone() });
             }
@@ -264,5 +292,75 @@ mod tests {
         index.clear_account(0);
         assert_eq!(index.len_for(0), 0);
         assert_eq!(index.search(1, "beta")[0].stable_id, 2);
+    }
+}
+
+#[cfg(test)]
+mod generation_tests {
+    use super::*;
+
+    #[test]
+    fn deactivation_preserves_generation_high_water_mark() {
+        let mut index = AccountSearchIndex::new(4);
+        assert!(index.activate_generation(2, 15));
+        index.upsert_for_generation(2, 15, 91, "retired owner");
+        index.deactivate_account(2);
+        assert!(!index.activate_generation(2, 0));
+        assert!(!index.activate_generation(2, 14));
+        assert!(!index.activate_generation(2, 15));
+        index.upsert_for_generation(2, 15, 92, "delayed owner");
+        assert_eq!(index.len_for(2), 0);
+        assert!(index.activate_generation(2, 16));
+        assert!(index.activate_generation(2, 16)); // current activation is idempotent
+        assert!(!index.activate_generation(2, 15));
+        index.upsert_for_generation(2, 15, 92, "delayed owner");
+        index.upsert_for_generation(2, 16, 93, "new owner");
+        assert!(index.search_for_generation(2, 15, "").is_empty());
+        assert_eq!(index.search_for_generation(2, 16, "")[0].stable_id, 93);
+        index.deactivate_account(2);
+        index.deactivate_account(2);
+        assert!(!index.activate_generation(2, 15));
+        assert!(!index.activate_generation(2, 16));
+        assert!(index.activate_generation(2, 17));
+    }
+
+    #[test]
+    fn generation_switch_and_legacy_mutations_cannot_cross_accounts() {
+        let mut index = AccountSearchIndex::new(4);
+        index.upsert(1, 7, "first");
+        index.upsert(2, 7, "second");
+        assert!(index.activate_generation(1, 3));
+        index.upsert(1, 8, "legacy");
+        index.upsert_for_generation(1, 0, 9, "late");
+        index.upsert_for_generation(1, 3, 7, "replacement");
+        assert!(!index.remove(1, 7));
+        assert!(!index.remove_for_generation(1, 0, 7));
+        index.clear_generation(1, 0);
+        assert_eq!(index.search_for_generation(1, 3, "replacement")[0].stable_id, 7);
+        assert!(index.search_for_generation(1, 0, "").is_empty());
+        assert_eq!(index.search(2, "")[0].text, "second");
+    }
+
+    #[test]
+    fn caller_folded_utf16_is_not_relowercased_and_preserves_code_units() {
+        let mut index = AccountSearchIndex::new(3);
+        assert!(index.activate_generation(1, 1));
+        index.upsert_folded_for_generation(1, 1, 9, "display", vec![0x0130, 0xD83D, 0xDE42]);
+        index.upsert_folded_for_generation(1, 1, -2, "other", vec![0xD83D]);
+        assert_eq!(index.search_folded_for_generation(1, 1, &[0xD83D]).iter().map(|h|h.stable_id).collect::<Vec<_>>(), vec![-2,9]);
+        assert!(index.search_folded_for_generation(1, 1, &[0x69]).is_empty());
+        assert_eq!(index.search_folded_for_generation(1, 1, &[0xDE42])[0].stable_id, 9);
+        assert!(index.search_folded_for_generation(1, 0, &[]).is_empty());
+    }
+
+    #[test]
+    fn clock_wrap_and_equal_age_eviction_are_deterministic() {
+        let mut index = AccountSearchIndex::new(2);
+        index.upsert(1, 4, "one");
+        index.upsert(1, -2, "two");
+        index.search(1, ""); // same age; lowest stable ID evicted
+        index.tick = u64::MAX;
+        index.upsert(1, 99, "three");
+        assert_eq!(index.search(1, "").iter().map(|h|h.stable_id).collect::<Vec<_>>(), vec![4,99]);
     }
 }

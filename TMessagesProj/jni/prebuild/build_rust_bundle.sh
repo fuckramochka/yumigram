@@ -20,7 +20,7 @@ jni_dir=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 profile=release
 
 for source in tlottie tinyasr wallet-engine gram-wallet mtproto-engine/crates/mtproto-ffi twidget/client \
-    twidget/twidget/rust/crates/filters twidget/widget-sandbox/packages/rust/crates/gesture third_party/libprisma/rust; do
+    twidget/twidget/rust/crates/filters twidget/widget-sandbox/packages/rust/crates/gesture third_party/libprisma/rust yumi-core; do
   if [ ! -f "$jni_dir/$source/Cargo.toml" ]; then
     echo "error: $source not found in $jni_dir (git submodule update --init)" >&2
     exit 1
@@ -70,7 +70,8 @@ export CARGO_TARGET_DIR="$target_dir"
 objcopy="$NDK_TOOLCHAIN/bin/llvm-objcopy"
 lld="$NDK_TOOLCHAIN/bin/ld.lld"
 ar="$NDK_TOOLCHAIN/bin/llvm-ar"
-for tool in "$objcopy" "$lld" "$ar"; do
+nm="$NDK_TOOLCHAIN/bin/llvm-nm"
+for tool in "$objcopy" "$lld" "$ar" "$nm"; do
   if [ ! -x "$tool" ]; then
     echo "error: $(basename "$tool") not found at $tool (set ANDROID_NDK_HOME)" >&2
     exit 1
@@ -166,11 +167,22 @@ for abi in $ABIS; do
     --keep-global-symbol='mt_*' \
     --keep-global-symbol='twc_*' \
     --keep-global-symbol='prisma_*' \
+    --keep-global-symbol='yumi_core_*' \
     --keep-global-symbol='uniffi_*' \
     --keep-global-symbol='UNIFFI_*' \
     --keep-global-symbol='ffi_wallet_*' \
     --keep-global-symbol='ffi_gram_*' \
     "$prelinked"
+  # Do not mark/release a new archive as ABI v1 if localization, LTO or
+  # integration dropped one optional kernel. Keep that ABI's old archive untouched on failure.
+  exported_symbols=$("$nm" --extern-only --defined-only "$prelinked")
+  for symbol in abi_version lrc_parse_v1 free_bytes_v1 music_project_utf16_v1 \
+      waveform_accumulate_v1 waveform_pack_v1; do
+    if ! grep -Eq " T yumi_core_${symbol}$" <<< "$exported_symbols"; then
+      echo "error: missing Yumi ABI v1 export yumi_core_$symbol in $prelinked" >&2
+      exit 1
+    fi
+  done
   # The precompiled standard library brings its unwind tables in its bitcode whatever the flag above says: drop
   # the section itself (nothing in the object refers to it).
   if [ "${RUST_UNWIND_TABLES:-yes}" = no ]; then
@@ -207,10 +219,11 @@ source_commit() {
 }
 sources="rustc=$("$RUSTC" --version | cut -d' ' -f2)"
 for source in tlottie tinyasr wallet-engine mtproto-engine twidget/twidget twidget/widget-sandbox \
-    third_party/libprisma; do
+    third_party/libprisma yumi-core; do
   name=${source#twidget/}
   sources="$sources ${name#third_party/}=$(source_commit "$source")"
 done
+sources="$sources yumi-core-abi=1"
 record="$INCLUDE_DIR/RUST_BUNDLE_COMMITS"
 mkdir -p "$INCLUDE_DIR"
 touch "$record"
