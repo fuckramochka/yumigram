@@ -67,6 +67,14 @@ CMD mkdir -p /home/source/TMessagesProj/build/outputs/apk && \
     else \
         gradle :TMessagesProj_AppStandalone:assembleAfatStandalone --build-cache --stacktrace; \
     fi && \
+    if [ "$ORG_GRADLE_PROJECT_yumiCoreExperiment" = true ]; then \
+        bash Tools/rust-migration/verify_rust_qa_apk.sh /home/gradle \
+            /home/source/TMessagesProj/build/outputs/apk/yumigram-rust-qa-build-receipt.txt \
+            /home/source/TMessagesProj/build/outputs/apk/yumigram-rust-qa-source-receipt.txt && \
+        qa_apk="$(find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk')" && \
+        qa_name="$(dirname "$qa_apk")/Yumigram-rust-qa-arm64-v8a.apk" && \
+        if [ "$qa_apk" != "$qa_name" ]; then mv -- "$qa_apk" "$qa_name"; fi; \
+    fi && \
     chmod -R a+rX /home/gradle/.gradle /home/gradle/.ccache /home/gradle/TMessagesProj/.cxx && \
     cp -R /home/gradle/TMessagesProj_AppStandalone/build/outputs/apk/. /home/source/TMessagesProj/build/outputs/apk && \
     (cp -R /home/gradle/TMessagesProj_AppStandalone/build/outputs/mapping/. /home/source/TMessagesProj/build/outputs/mapping/TMessagesProj_AppStandalone 2>/dev/null || true)

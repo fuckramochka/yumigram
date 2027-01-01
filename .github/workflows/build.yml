@@ -6,6 +6,7 @@ on:
       - yumigram
       - master
       - codex/yumigram-2-full
+      - optimization
     tags:
       - 'v*'
   pull_request:
@@ -21,6 +22,7 @@ on:
         default: apk
         options:
           - apk
+          - rust-qa-apk
           - plugin-test
           - sdk
           - sdk-test
@@ -31,16 +33,20 @@ permissions:
 # Keep only the newest build for each ref. This avoids spending runner time on
 # commits that have already been superseded while a previous APK is compiling.
 concurrency:
-  group: yumigram-build-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: yumigram-build-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/optimization' && !contains(github.event.head_commit.message || '', '[rust-qa-apk]') && !contains(github.event.head_commit.message || '', '[apk]') && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   changes:
+    # Only explicit head-commit markers request an optimization APK. Markers
+    # on other branches are ignored; ordinary optimization commits skip all jobs.
+    if: github.event_name != 'push' || github.ref != 'refs/heads/optimization' || contains(github.event.head_commit.message || '', '[rust-qa-apk]') || contains(github.event.head_commit.message || '', '[apk]')
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       sdk_only: ${{ steps.paths.outputs.sdk_only }}
+      target: ${{ steps.paths.outputs.target }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,10 +57,21 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           TARGET: ${{ inputs.target }}
+          REF: ${{ github.ref }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -o pipefail
           sdk_only=false
-          if [[ "$EVENT" == workflow_dispatch && ( "$TARGET" == sdk || "$TARGET" == sdk-test ) ]]; then
+          if [[ "$EVENT" == push && "$REF" == refs/heads/optimization ]]; then
+            if [[ "$HEAD_MESSAGE" == *'[rust-qa-apk]'* ]]; then
+              TARGET=rust-qa-apk
+            elif [[ "$HEAD_MESSAGE" == *'[apk]'* ]]; then
+              TARGET=apk
+            else
+              echo "Missing explicit optimization build marker" >&2
+              exit 1
+            fi
+          elif [[ "$EVENT" == workflow_dispatch && ( "$TARGET" == sdk || "$TARGET" == sdk-test ) ]]; then
             sdk_only=true
           elif [[ "$EVENT" != workflow_dispatch && "$REF_TYPE" != tag ]] &&
               git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
@@ -67,6 +84,7 @@ jobs:
             fi
           fi
           echo "sdk_only=$sdk_only" >> "$GITHUB_OUTPUT"
+          echo "target=${TARGET:-apk}" >> "$GITHUB_OUTPUT"
 
   plugin-sdk:
     needs: changes
@@ -81,7 +99,7 @@ jobs:
           python-version: '3.11'
       - name: Check and package Python SDK
         env:
-          SDK_CHANNEL: ${{ inputs.target == 'sdk-test' && 'beta' || 'stable' }}
+          SDK_CHANNEL: ${{ needs.changes.outputs.target == 'sdk-test' && 'beta' || 'stable' }}
         run: |
           python -m pip install requests packaging Pillow PyYAML beautifulsoup4 lxml debugpy
           python -m unittest discover -s plugins-pysdk/tests
@@ -100,7 +118,7 @@ jobs:
     if: needs.changes.outputs.sdk_only != 'true'
     name: Build Yumigram APK
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: ${{ needs.changes.outputs.target == 'rust-qa-apk' && 150 || 90 }}
     permissions:
       contents: read
 
@@ -110,8 +128,50 @@ jobs:
         with:
           submodules: recursive
 
+      # Explicitly opt in to a source-built ARM64 Rust bundle. Ordinary APKs
+      # continue using the committed prebuilds and existing Java/C owners.
+      - name: Rebuild and qualify the ARM64 Rust bundle
+        if: needs.changes.outputs.target == 'rust-qa-apk' && github.ref_type == 'branch'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          ndk_version=27.2.12479018
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/$ndk_version"
+          if [[ ! -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang" ]]; then
+            sdkmanager "ndk;$ndk_version"
+          fi
+          [[ "$(sed -n 's/^Pkg.Revision = //p' "$ANDROID_NDK_HOME/source.properties")" == "$ndk_version" ]]
+          channel="$(sed -n 's/^channel = "\([^"]*\)"$/\1/p' TMessagesProj/jni/rust-bundle/rust-toolchain.toml)"
+          [[ "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android
+          archive="$PWD/TMessagesProj/jni/prebuild/lib/arm64-v8a/libtgrust.a"
+          work="$(mktemp -d "$RUNNER_TEMP/yumigram-rust-qa.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          cp "$archive" "$work/baseline.a"
+          export CARGO_TARGET_DIR="$work/target"
+          ABIS=arm64-v8a API=21 bash TMessagesProj/jni/prebuild/build_rust_bundle.sh
+          bash Tools/rust-migration/check_android_full_bundle.sh arm64-v8a "$work/baseline.a" "$archive" "$work/qualification"
+          {
+            printf 'source_commit=%s\n' "$GITHUB_SHA"
+            printf 'rust_toolchain=%s\n' "$channel"
+            printf 'ndk=%s\n' "$ndk_version"
+            printf 'abi=arm64-v8a\n'
+            printf 'archive_sha256=%s\n' "$(sha256sum "$archive" | cut -d' ' -f1)"
+            cat "$work/qualification/symbol-parity.txt"
+          } > "$RUNNER_TEMP/yumigram-rust-qa-source-receipt.txt"
+          mkdir -p TMessagesProj/build/outputs/apk
+          cp "$RUNNER_TEMP/yumigram-rust-qa-source-receipt.txt" TMessagesProj/build/outputs/apk/
+
+      - name: Guard Rust QA target scope
+        if: needs.changes.outputs.target == 'rust-qa-apk' && github.ref_type != 'branch'
+        run: |
+          echo "Rust QA APKs can only be built from a branch; never from a release tag." >&2
+          exit 1
+
       - name: Verify release tag version
-        if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test'
+        if: startsWith(github.ref, 'refs/tags/v') && needs.changes.outputs.target != 'plugin-test' && needs.changes.outputs.target != 'rust-qa-apk'
         run: |
           version="$(sed -n 's/^YUMI_VERSION=//p' gradle.properties | head -n 1)"
           expected_tag="v${version}"
@@ -127,8 +187,8 @@ jobs:
             ${{ runner.temp }}/yumigram-cache/gradle
             ${{ runner.temp }}/yumigram-cache/ccache
             ${{ runner.temp }}/yumigram-cache/cxx
-          key: yumigram-build-${{ inputs.target == 'plugin-test' && 'plugin-test-' || '' }}${{ hashFiles('**/*.gradle', '**/CMakeLists.txt', 'gradle.properties', 'Dockerfile', 'Tools/download_analyzer.py', 'Tools/analyzer/analyzer.zip') }}
-          restore-keys: yumigram-build-${{ inputs.target == 'plugin-test' && 'plugin-test-' || '' }}
+          key: yumigram-build-${{ needs.changes.outputs.target == 'rust-qa-apk' && 'rust-qa-' || needs.changes.outputs.target == 'plugin-test' && 'plugin-test-' || '' }}${{ hashFiles('**/*.gradle', '**/CMakeLists.txt', 'gradle.properties', 'Dockerfile', 'Tools/download_analyzer.py', 'Tools/analyzer/analyzer.zip') }}${{ needs.changes.outputs.target == 'rust-qa-apk' && format('-{0}', hashFiles('TMessagesProj/jni/prebuild/lib/arm64-v8a/libtgrust.a')) || '' }}
+          restore-keys: yumigram-build-${{ needs.changes.outputs.target == 'rust-qa-apk' && 'rust-qa-' || needs.changes.outputs.target == 'plugin-test' && 'plugin-test-' || '' }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -145,7 +205,8 @@ jobs:
 
       - name: Build Yumigram with Docker
         env:
-          YUMIGRAM_PLUGIN_TEST: ${{ inputs.target == 'plugin-test' && 'true' || 'false' }}
+          YUMIGRAM_PLUGIN_TEST: ${{ needs.changes.outputs.target == 'plugin-test' && 'true' || 'false' }}
+          ORG_GRADLE_PROJECT_yumiCoreExperiment: ${{ needs.changes.outputs.target == 'rust-qa-apk' && 'true' || 'false' }}
         run: |
           set -o pipefail
           mkdir -p "${{ runner.temp }}/yumigram-cache/gradle" \
@@ -154,6 +215,7 @@ jobs:
           chmod -R 777 "${{ runner.temp }}/yumigram-cache"
           docker run --rm \
             -e YUMIGRAM_PLUGIN_TEST \
+            -e ORG_GRADLE_PROJECT_yumiCoreExperiment \
             -e GH_TOKEN="${{ secrets.GITHUB_TOKEN }}" \
             -e GITHUB_TOKEN="${{ secrets.GITHUB_TOKEN }}" \
             -e EXTERA_ANALYZER_DIR=/home/gradle/Tools/analyzer \
@@ -206,7 +268,7 @@ jobs:
           PY
 
       - name: Generate APK checksums
-        if: inputs.target != 'plugin-test'
+        if: needs.changes.outputs.target != 'plugin-test'
         run: |
           set -euo pipefail
           apk_root="TMessagesProj/build/outputs/apk"
@@ -225,7 +287,7 @@ jobs:
           done
 
       - name: Generate stable release changelog
-        if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test'
+        if: startsWith(github.ref, 'refs/tags/v') && needs.changes.outputs.target != 'plugin-test' && needs.changes.outputs.target != 'rust-qa-apk'
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
@@ -250,7 +312,7 @@ jobs:
           fi
 
       - name: Upload release changelog
-        if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test'
+        if: startsWith(github.ref, 'refs/tags/v') && needs.changes.outputs.target != 'plugin-test' && needs.changes.outputs.target != 'rust-qa-apk'
         uses: actions/upload-artifact@v4
         with:
           name: yumigram-release-notes
@@ -260,16 +322,17 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.target == 'plugin-test' && 'Yumigram-plugin-test-arm64-v8a' || 'Yumigram-arm64-v8a' }}
+          name: ${{ needs.changes.outputs.target == 'rust-qa-apk' && 'Yumigram-rust-qa-arm64-v8a' || needs.changes.outputs.target == 'plugin-test' && 'Yumigram-plugin-test-arm64-v8a' || 'Yumigram-arm64-v8a' }}
           path: |
             TMessagesProj/build/outputs/apk/**/*.apk
             TMessagesProj/build/outputs/apk/**/*.apk.sha256
+            TMessagesProj/build/outputs/apk/**/*-receipt.txt
           if-no-files-found: error
 
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test'
+    if: startsWith(github.ref, 'refs/tags/v') && inputs.target != 'plugin-test' && inputs.target != 'rust-qa-apk'
     runs-on: ubuntu-latest
     permissions:
       contents: write
