@@ -65,6 +65,9 @@
 -keepclasseswithmembers,includedescriptorclasses class org.telegram.ui.Stories.recorder.CaptionPcmNative {
     native <methods>;
 }
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.ui.Components.voip.AvatarI420Kernel {
+    native <methods>;
+}
 # gifvideo.cpp: FindClass + GetMethodID, called from the native reader.
 -keep class org.telegram.messenger.AnimatedFileDrawableStream {
     int read(int, int);

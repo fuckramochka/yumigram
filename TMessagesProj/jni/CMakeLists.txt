@@ -216,6 +216,7 @@ add_library(${NATIVE_LIB} SHARED
         yumi-core/bridge/sticker_boundary_jni.c
         yumi-core/bridge/voice_triplet_sort_jni.c
         yumi-core/bridge/caption_pcm_jni.c
+        yumi-core/bridge/avatar_i420_jni.c
 )
 
 # Opt-in for measured qualification; old archives with no ABI v1 symbols keep the legacy C path.

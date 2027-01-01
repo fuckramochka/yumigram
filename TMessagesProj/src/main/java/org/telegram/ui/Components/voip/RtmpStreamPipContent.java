@@ -17,6 +17,7 @@ import androidx.annotation.Nullable;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildVars;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageLocation;
@@ -618,17 +619,8 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             final JavaI420Buffer buffer = JavaI420Buffer.allocate(w, h);
             final ByteBuffer y = buffer.getDataY(), u = buffer.getDataU(), v = buffer.getDataV();
             final int strideY = buffer.getStrideY(), strideU = buffer.getStrideU(), strideV = buffer.getStrideV();
-            for (int row = 0; row < h; row++) {
-                for (int col = 0; col < w; col++) {
-                    final int c = argb[row * w + col];
-                    final int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
-                    y.put(row * strideY + col, (byte) (((66 * r + 129 * g + 25 * b + 128) >> 8) + 16));
-                    if ((row & 1) == 0 && (col & 1) == 0) {
-                        u.put((row >> 1) * strideU + (col >> 1), (byte) (((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128));
-                        v.put((row >> 1) * strideV + (col >> 1), (byte) (((112 * r - 94 * g - 18 * b + 128) >> 8) + 128));
-                    }
-                }
-            }
+            AvatarI420Kernel.convert(argb, w, h, y, u, v, strideY, strideU, strideV,
+                    BuildConfig.YUMI_CORE_QA_EXPERIMENT);
             return buffer;
         }
     }
