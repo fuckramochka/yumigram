@@ -4054,6 +4054,24 @@ public class AndroidUtilities {
         }
     }
 
+    /** Locale.US/ENGLISH integer width 2: minus sign counts toward width. */
+    private static void appendDurationNumber(StringBuilder out, int value, boolean padded) {
+        if (padded && value >= 0 && value < 10) out.append('0');
+        out.append(value);
+    }
+
+    private static void appendDurationParts(StringBuilder out, int h, int m, int s,
+                                            boolean showHours, boolean padMinutes) {
+        if (showHours) {
+            out.append(h).append(':');
+            appendDurationNumber(out, m, true);
+        } else {
+            appendDurationNumber(out, m, padMinutes);
+        }
+        out.append(':');
+        appendDurationNumber(out, s, true);
+    }
+
     public static String formatShortDuration(int duration) {
         return formatDuration(duration, false);
     }
@@ -4062,15 +4080,14 @@ public class AndroidUtilities {
         int h = duration / 3600;
         int m = duration / 60 % 60;
         int s = duration % 60;
-        String str = "";
-        if (h > 0) {
-            str += String.format(Locale.US, "%dh", h);
-        }
+        StringBuilder out = new StringBuilder(16);
+        if (h > 0) out.append(h).append('h');
         if (m > 0) {
-            str += String.format(Locale.US, h > 0 ? "%02dm" : "%dm", m);
+            appendDurationNumber(out, m, h > 0);
+            out.append('m');
         }
-        str += String.format(Locale.US, h > 0 || m > 0 ? "%02ds" : "%ds", s);
-        return str;
+        appendDurationNumber(out, s, h > 0 || m > 0);
+        return out.append('s').toString();
     }
 
     public static String formatLongDuration(int duration) {
@@ -4080,44 +4097,46 @@ public class AndroidUtilities {
     public static String formatDuration(int duration, boolean isLong) {
         return formatDuration(duration, isLong, false);
     }
+
     public static String formatDuration(int duration, boolean isLong, boolean noSecondsIfHours) {
         int h = duration / 3600;
         int m = duration / 60 % 60;
         int s = duration % 60;
-        if (h == 0) {
-            if (isLong) {
-                return String.format(Locale.US, "%02d:%02d", m, s);
-            } else {
-                return String.format(Locale.US, "%d:%02d", m, s);
-            }
+        StringBuilder out = new StringBuilder(16);
+        if (h != 0 && noSecondsIfHours) {
+            out.append(h).append(':');
+            appendDurationNumber(out, m, true);
         } else {
-            if (noSecondsIfHours) {
-                return String.format(Locale.US, "%d:%02d", h, m);
-            } else {
-                return String.format(Locale.US, "%d:%02d:%02d", h, m, s);
-            }
+            appendDurationParts(out, h, m, s, h != 0, isLong);
         }
+        return out.toString();
     }
 
     public static String formatFullDuration(int duration) {
         int h = duration / 3600;
         int m = duration / 60 % 60;
         int s = duration % 60;
+        StringBuilder out = new StringBuilder(16);
         if (duration < 0) {
-            return String.format(Locale.US, "-%02d:%02d:%02d", Math.abs(h), Math.abs(m), Math.abs(s));
-        } else {
-            return String.format(Locale.US, "%02d:%02d:%02d", h, m, s);
+            out.append('-');
+            h = Math.abs(h);
+            m = Math.abs(m);
+            s = Math.abs(s);
         }
+        appendDurationNumber(out, h, true);
+        out.append(':');
+        appendDurationNumber(out, m, true);
+        out.append(':');
+        appendDurationNumber(out, s, true);
+        return out.toString();
     }
 
     public static String formatDurationNoHours(int duration, boolean isLong) {
         int m = duration / 60;
         int s = duration % 60;
-        if (isLong) {
-            return String.format(Locale.US, "%02d:%02d", m, s);
-        } else {
-            return String.format(Locale.US, "%d:%02d", m, s);
-        }
+        StringBuilder out = new StringBuilder(16);
+        appendDurationParts(out, 0, m, s, false, isLong);
+        return out.toString();
     }
 
     public static String formatShortDuration(int progress, int duration) {
@@ -4132,78 +4151,48 @@ public class AndroidUtilities {
         int h = duration / 3600;
         int m = duration / 60 % 60;
         int s = duration % 60;
-
         int ph = progress / 3600;
         int pm = progress / 60 % 60;
         int ps = progress % 60;
-
+        StringBuilder out = new StringBuilder(32);
         if (duration == 0) {
-            if (ph == 0) {
-                if (isLong) {
-                    return String.format(Locale.US, "%02d:%02d / -:--", pm, ps);
-                } else {
-                    return String.format(Locale.US, "%d:%02d / -:--", pm, ps);
-                }
-            } else {
-                return String.format(Locale.US, "%d:%02d:%02d / -:--", ph, pm, ps);
-            }
-        } else {
-            if (ph == 0 && h == 0) {
-                if (isLong) {
-                    return String.format(Locale.US, "%02d:%02d / %02d:%02d", pm, ps, m, s);
-                } else {
-                    return String.format(Locale.US, "%d:%02d / %d:%02d", pm, ps, m, s);
-                }
-            } else {
-                return String.format(Locale.US, "%d:%02d:%02d / %d:%02d:%02d", ph, pm, ps, h, m, s);
-            }
+            appendDurationParts(out, ph, pm, ps, ph != 0, isLong);
+            return out.append(" / -:--").toString();
         }
+        // The paired duration format shows the hour field on both sides if
+        // either has hours. This differs intentionally from video duration.
+        boolean showHours = ph != 0 || h != 0;
+        appendDurationParts(out, ph, pm, ps, showHours, isLong);
+        out.append(" / ");
+        appendDurationParts(out, h, m, s, showHours, isLong);
+        return out.toString();
     }
 
     public static String formatVideoDuration(int progress, int duration) {
         int h = duration / 3600;
         int m = duration / 60 % 60;
         int s = duration % 60;
-
         int ph = progress / 3600;
         int pm = progress / 60 % 60;
         int ps = progress % 60;
-
-        if (ph == 0 && h == 0) {
-            return String.format(Locale.US, "%02d:%02d / %02d:%02d", pm, ps, m, s);
-        } else {
-            if (h == 0) {
-                return String.format(Locale.US, "%d:%02d:%02d / %02d:%02d", ph, pm, ps, m, s);
-            } else if (ph == 0) {
-                return String.format(Locale.US, "%02d:%02d / %d:%02d:%02d", pm, ps, h, m, s);
-            } else {
-                return String.format(Locale.US, "%d:%02d:%02d / %d:%02d:%02d", ph, pm, ps, h, m, s);
-            }
-        }
+        StringBuilder out = new StringBuilder(32);
+        appendDurationParts(out, ph, pm, ps, ph != 0, true);
+        out.append(" / ");
+        appendDurationParts(out, h, m, s, h != 0, true);
+        return out.toString();
     }
 
     public static String formatCount(int count) {
-        if (count < 1000) return Integer.toString(count);
-
-        ArrayList<String> strings = new ArrayList<>();
-        while (count != 0) {
-            int mod = count % 1000;
-            count /= 1000;
-            if (count > 0) {
-                strings.add(String.format(Locale.ENGLISH, "%03d", mod));
-            } else {
-                strings.add(Integer.toString(mod));
-            }
+        String digits = Integer.toString(count);
+        if (count < 1000) return digits;
+        int first = digits.length() % 3;
+        if (first == 0) first = 3;
+        StringBuilder out = new StringBuilder(digits.length() + (digits.length() - 1) / 3);
+        out.append(digits, 0, first);
+        for (int i = first; i < digits.length(); i += 3) {
+            out.append(',').append(digits, i, i + 3);
         }
-        StringBuilder stringBuilder = new StringBuilder();
-        for (int i = strings.size() - 1; i >= 0; i--) {
-            stringBuilder.append(strings.get(i));
-            if (i != 0) {
-                stringBuilder.append(",");
-            }
-        }
-
-        return stringBuilder.toString();
+        return out.toString();
     }
 
     public static final String[] numbersSignatureArray = {"", "K", "M", "B", "T", "P"};
