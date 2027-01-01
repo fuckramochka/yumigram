@@ -18,6 +18,7 @@
 #include "yumi-core/include/yumi_image_invert.h"
 #include "yumi-core/include/yumi_image_cdt.h"
 #include "yumi-core/include/yumi_image_average.h"
+#include "yumi-core/include/yumi_image_alpha.h"
 
 extern "C" {
 
@@ -2596,7 +2597,7 @@ Java_org_telegram_messenger_Utilities_extractAlpha(
         jobject srcBitmap,
         jobject dstBitmap)
 {
-    if (__builtin_expect(env->IsSameObject(srcBitmap, dstBitmap), 0)) {
+    if (__builtin_expect(!srcBitmap || !dstBitmap || env->IsSameObject(srcBitmap, dstBitmap), 0)) {
         return JNI_FALSE;
     }
 
@@ -2617,9 +2618,18 @@ Java_org_telegram_messenger_Utilities_extractAlpha(
             srcInfo.height != dstInfo.height                  ||
             srcInfo.width  == 0                               ||
             srcInfo.height == 0                               ||
-            srcInfo.stride < srcInfo.width * 4u               ||
+            srcInfo.stride < static_cast<uint64_t>(srcInfo.width) * 4               ||
             dstInfo.stride < dstInfo.width,
             0)) {
+        return JNI_FALSE;
+    }
+
+    const uint64_t pixelCount = static_cast<uint64_t>(srcInfo.width) * srcInfo.height;
+    const uint64_t srcSpan = (static_cast<uint64_t>(srcInfo.height) - 1) * srcInfo.stride
+                             + static_cast<uint64_t>(srcInfo.width) * 4;
+    const uint64_t dstSpan = (static_cast<uint64_t>(dstInfo.height) - 1) * dstInfo.stride + dstInfo.width;
+    if (pixelCount > UINT32_MAX || srcSpan > SIZE_MAX || dstSpan > SIZE_MAX ||
+        (srcInfo.stride % alignof(uint32_t)) != 0) {
         return JNI_FALSE;
     }
 
@@ -2631,6 +2641,10 @@ Java_org_telegram_messenger_Utilities_extractAlpha(
             0)) {
         return JNI_FALSE;
     }
+    if (!srcPixels) {
+        AndroidBitmap_unlockPixels(env, srcBitmap);
+        return JNI_FALSE;
+    }
     if (__builtin_expect(
             AndroidBitmap_lockPixels(env, dstBitmap, &dstPixels) != ANDROID_BITMAP_RESULT_SUCCESS,
             0)) {
@@ -2638,6 +2652,27 @@ Java_org_telegram_messenger_Utilities_extractAlpha(
         return JNI_FALSE;
     }
 
+    const uintptr_t srcAddr = reinterpret_cast<uintptr_t>(srcPixels);
+    const uintptr_t dstAddr = reinterpret_cast<uintptr_t>(dstPixels);
+    if (!dstPixels || srcAddr % alignof(uint32_t) ||
+        srcSpan > UINTPTR_MAX - srcAddr || dstSpan > UINTPTR_MAX - dstAddr ||
+        (srcAddr < dstAddr + dstSpan && dstAddr < srcAddr + srcSpan)) {
+        AndroidBitmap_unlockPixels(env, dstBitmap);
+        AndroidBitmap_unlockPixels(env, srcBitmap);
+        return JNI_FALSE;
+    }
+
+#if defined(YUMI_CORE_IMAGE_ALPHA_EXPERIMENT) && YUMI_CORE_IMAGE_ALPHA_EXPERIMENT
+    bool usedRust = false;
+    if (pixelCount >= 256 && pixelCount <= (1u << 24) && yumi_core_abi_version &&
+        yumi_core_extract_alpha_v1 && yumi_core_abi_version() == 1) {
+        usedRust = yumi_core_extract_alpha_v1(
+                static_cast<const uint8_t *>(srcPixels), static_cast<size_t>(srcSpan),
+                static_cast<uint8_t *>(dstPixels), static_cast<size_t>(dstSpan),
+                srcInfo.width, srcInfo.height, srcInfo.stride, dstInfo.stride) == 0;
+    }
+    if (!usedRust) {
+#endif
     // Contiguous when neither bitmap has row padding. The two formats have
     // different bytes-per-pixel, so each has its own "no padding" test.
     if (srcInfo.stride == srcInfo.width * 4u && dstInfo.stride == dstInfo.width) {
@@ -2652,6 +2687,10 @@ Java_org_telegram_messenger_Utilities_extractAlpha(
                 srcInfo.width, srcInfo.height,
                 srcInfo.stride, dstInfo.stride);
     }
+
+#if defined(YUMI_CORE_IMAGE_ALPHA_EXPERIMENT) && YUMI_CORE_IMAGE_ALPHA_EXPERIMENT
+    }
+#endif
 
     AndroidBitmap_unlockPixels(env, dstBitmap);
     AndroidBitmap_unlockPixels(env, srcBitmap);

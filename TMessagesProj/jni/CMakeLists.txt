@@ -221,7 +221,8 @@ if(YUMI_CORE_WAVEFORM_EXPERIMENT)
             YUMI_CORE_WAVEFORM_EXPERIMENT=1
             YUMI_CORE_IMAGE_INVERT_EXPERIMENT=1
             YUMI_CORE_IMAGE_CDT_EXPERIMENT=1
-            YUMI_CORE_IMAGE_AVERAGE_EXPERIMENT=1)
+            YUMI_CORE_IMAGE_AVERAGE_EXPERIMENT=1
+            YUMI_CORE_IMAGE_ALPHA_EXPERIMENT=1)
 endif()
 
 # HTML widgets are libtwidget.so, apart from the client library: the isolated engine process loads only it

@@ -18,3 +18,4 @@ round-inset-v1 yumi_core_round_inset_project_v1
 svg-path-v1 yumi_core_svg_path_v1
 image-average-v1 yumi_core_rgba_region_sums_v1
 dialog-sort-v1 yumi_core_dialog_sort_v1
+image-alpha-v1 yumi_core_extract_alpha_v1
