@@ -80,3 +80,47 @@ A repeat production build using the matching source/raw archive marker did
 not invalidate the two packages, completed Cargo in 0.50s, and produced
 byte-identical final archive output. This confirms the cache shortcut
 preserves the already-qualified archive when both digests match.
+
+The inverse cache-integrity regression also passed. In the disposable Cargo
+target cache only, controlled test bytes were appended to the raw aggregate,
+its original mtime restored, and the unchanged source/raw marker left in
+place. The production script detected the raw archive hash mismatch, removed
+and rebuilt the two local packages in 1m07s, and restored byte-identical raw
+archive, marker, and normalized output. The independently qualified original
+archive was not modified.
+
+A separate warm ARM64 build from the earlier cached aggregate workspace,
+after explicit source-receipt invalidation, also passed both full gates with
+the same exact R3 input contents. Its final archive was 13,704,686 bytes,
+SHA-256 `9c4d030363db2bbc402a80f060467c5b511ce9a3a6ec0b18a85d50346a1c641c`.
+The independent and reused-workspace archive bytes differ; neither contains
+the known local workspace-root string, and both satisfy the exact export and
+link contracts. Same-workspace deterministic repeat is verified; byte-for-byte
+reproducibility across different workspaces is **not** established.
+An ELF section-level comparison shows this is not solely archive metadata:
+the warm object's total `.text*` bytes were 3,442,316 versus 3,444,504
+in the independent object, with relocation/string-table differences too.
+No functional equivalence beyond the performed ABI and link checks is
+inferred from these bytes.
+
+## Exact R3 all-architecture result
+
+The four warm full aggregates rebuilt the local kernel and aggregate packages
+against the previously verified dependency cache. All four generated
+provenance records contain the same exact R3 source digest
+`a1cf9f1519bf310d26db66e25815636f3cefc18591c8752dbce7a754e42f5e24`.
+Each target passed both the original 654-name/type + 10-function gate and
+the R2 660-name/type + 4-function gate. Across the four architectures,
+16 actual old/candidate JNI links passed (63 total PT_LOAD segments, all
+16 KiB aligned), with nine intended JNI entries in each shared fixture.
+
+| ABI | Warm aggregate bytes | SHA-256 |
+|---|---:|---|
+| arm64-v8a | 13,704,686 | `9c4d030363db2bbc402a80f060467c5b511ce9a3a6ec0b18a85d50346a1c641c` |
+| armeabi-v7a | 11,603,258 | `7d5b3cd357f3b0ee5f91e322778c5d3e6da8f93b962aa1e44bab0c13fb3573c2` |
+| x86 | 11,546,670 | `6b7fa07595debeaac881982c49decf0b30dc6dbc1ab8d3026e15ae2ba8dde368` |
+| x86_64 | 13,812,286 | `1c9718d3e62a73553b7b3f8ae77e304c26cbb0a4fd8ed0e255ea1e56244d5a06` |
+
+All immutable R3 source manifest entries rechecked after the builds. The
+original tracked prebuilt archives remain unchanged; new binaries are native
+qualification evidence rather than committed distribution artifacts.
