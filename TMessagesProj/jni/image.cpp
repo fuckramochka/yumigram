@@ -19,6 +19,7 @@
 #include "yumi-core/include/yumi_image_cdt.h"
 #include "yumi-core/include/yumi_image_average.h"
 #include "yumi-core/include/yumi_image_alpha.h"
+#include "yumi-core/include/yumi_image_alpha_invert.h"
 
 extern "C" {
 
@@ -2025,7 +2026,7 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
         jobject outputBitmap,
         jint    intensity)
 {
-    if (__builtin_expect(env->IsSameObject(inputBitmap, outputBitmap), 0)) {
+    if (__builtin_expect(!inputBitmap || !outputBitmap || env->IsSameObject(inputBitmap, outputBitmap), 0)) {
         return JNI_FALSE;
     }
 
@@ -2056,9 +2057,19 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
             inInfo.height  != outInfo.height                  ||
             inInfo.width   == 0                               ||
             inInfo.height  == 0                               ||
-            inInfo.stride  < inInfo.width * inBpp             ||
-            outInfo.stride < outInfo.width * outBpp,
+            inInfo.stride  < static_cast<uint64_t>(inInfo.width) * inBpp             ||
+            outInfo.stride < static_cast<uint64_t>(outInfo.width) * outBpp,
             0)) {
+        return JNI_FALSE;
+    }
+
+    const uint64_t pixelCount = static_cast<uint64_t>(inInfo.width) * inInfo.height;
+    const uint64_t inSpan = (static_cast<uint64_t>(inInfo.height) - 1) * inInfo.stride +
+                            static_cast<uint64_t>(inInfo.width) * inBpp;
+    const uint64_t outSpan = (static_cast<uint64_t>(outInfo.height) - 1) * outInfo.stride +
+                             static_cast<uint64_t>(outInfo.width) * outBpp;
+    if (inSpan > UINT32_MAX || outSpan > UINT32_MAX || inSpan > SIZE_MAX || outSpan > SIZE_MAX ||
+        (outIsRgba && outInfo.stride % alignof(uint32_t))) {
         return JNI_FALSE;
     }
 
@@ -2070,6 +2081,10 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
             0)) {
         return JNI_FALSE;
     }
+    if (!inPixels) {
+        AndroidBitmap_unlockPixels(env, inputBitmap);
+        return JNI_FALSE;
+    }
     if (__builtin_expect(
             AndroidBitmap_lockPixels(env, outputBitmap, &outPixels) != ANDROID_BITMAP_RESULT_SUCCESS,
             0)) {
@@ -2077,6 +2092,28 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
         return JNI_FALSE;
     }
 
+    const uintptr_t inAddr = reinterpret_cast<uintptr_t>(inPixels);
+    const uintptr_t outAddr = reinterpret_cast<uintptr_t>(outPixels);
+    if (!outPixels || (outIsRgba && outAddr % alignof(uint32_t)) ||
+        inSpan > UINTPTR_MAX - inAddr || outSpan > UINTPTR_MAX - outAddr ||
+        (inAddr < outAddr + outSpan && outAddr < inAddr + inSpan)) {
+        AndroidBitmap_unlockPixels(env, outputBitmap);
+        AndroidBitmap_unlockPixels(env, inputBitmap);
+        return JNI_FALSE;
+    }
+
+#if defined(YUMI_CORE_IMAGE_ALPHA_INVERT_EXPERIMENT) && YUMI_CORE_IMAGE_ALPHA_INVERT_EXPERIMENT
+    bool usedRust = false;
+    if (intensity >= 0 && intensity <= 255 && pixelCount >= 256 && pixelCount <= (1u << 24) &&
+        yumi_core_abi_version && yumi_core_alpha_invert_v1 && yumi_core_abi_version() == 1) {
+        usedRust = yumi_core_alpha_invert_v1(
+                static_cast<const uint8_t *>(inPixels), static_cast<size_t>(inSpan),
+                static_cast<uint8_t *>(outPixels), static_cast<size_t>(outSpan),
+                inInfo.width, inInfo.height, inInfo.stride, outInfo.stride,
+                inBpp, outBpp, static_cast<uint32_t>(intensity)) == 0;
+    }
+    if (!usedRust) {
+#endif
     // 1 KB LUT of packed output pixels — built per call because it depends on `intensity`.
     uint32_t lut[256];
     build_intensity_lut(lut, intensity);
@@ -2104,6 +2141,10 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
     } else {
         process_alpha8(src, dst, w, h, si, so, lut);
     }
+
+#if defined(YUMI_CORE_IMAGE_ALPHA_INVERT_EXPERIMENT) && YUMI_CORE_IMAGE_ALPHA_INVERT_EXPERIMENT
+    }
+#endif
 
     AndroidBitmap_unlockPixels(env, outputBitmap);
     AndroidBitmap_unlockPixels(env, inputBitmap);

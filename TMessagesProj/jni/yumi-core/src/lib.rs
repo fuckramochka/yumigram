@@ -19,3 +19,4 @@ pub mod dialog_sort;
 pub mod image_alpha;
 pub mod id3_unsync;
 pub mod sticker_boundary;
+pub mod image_alpha_invert;
