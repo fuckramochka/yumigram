@@ -6474,8 +6474,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         final int[] px = new int[w * h];
         bmp.getPixels(px, 0, w, 0, 0, w, h);
         final int step = Math.max(1, Math.round(AndroidUtilities.density * 0.75f));
-        int cand = 0;
-        for (int yy = 0; yy < h; yy += step) for (int xx = 0; xx < w; xx += step) if ((px[yy * w + xx] >>> 24) > 24) cand++;
+        final VoiceDustQuantiles.Result quantiles = VoiceDustQuantiles.analyze(px, w, h, step);
+        final int cand = quantiles.count();
         if (cand == 0) {
             bmp.recycle();
             return null;
@@ -6485,15 +6485,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         final float[] mix = {-0.24f, -0.17f, -0.11f, -0.06f, -0.02f, 0.03f, 0.08f, 0.13f};
         final int[] pal = new int[8];
         for (int i = 0; i < 8; i++) pal[i] = mix[i] < 0 ? ColorUtils.blendARGB(base, 0xFF000000, -mix[i]) : ColorUtils.blendARGB(base, 0xFFFFFFFF, mix[i]);
-        final int[] sorted = new int[cand];
-        int n0 = 0;
-        for (int yy = 0; yy < h; yy += step) for (int xx = 0; xx < w; xx += step) {
-            final int col = px[yy * w + xx];
-            if ((col >>> 24) > 24) sorted[n0++] = vtLum(col);
-        }
-        java.util.Arrays.sort(sorted);
-        final int[] edge = new int[8];
-        for (int i = 0; i < 8; i++) edge[i] = sorted[Math.min(cand - 1, (i + 1) * cand / 8)];
+        final int[] edge = quantiles.edges();
         if (vtDust == null) vtDust = new Stardust(2400);
         vtDust.clear();
         vtDust.setDark(false); // no additive halo: plain accent grains in both themes
