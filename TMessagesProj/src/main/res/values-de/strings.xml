@@ -2427,6 +2427,11 @@ Bildunterschrift: %4$s</string>
     <string name="Save">Speichern</string>
     <string name="AddNotes">Notiz hinzufügen...</string>
     <string name="AddNotesInfo">Notizen sind nur für dich sichtbar.</string>
+    <string name="YumiPatchChooserTitle">Yumigram: Patch installieren</string>
+    <string name="YumiPatchPickerUnavailable">Keine Dateiauswahl verfügbar. Lade die .yumpatch-Datei herunter und öffne sie mit Yumigram.</string>
+    <string name="YumiPatchCannotOpen">Die Datei konnte nicht gelesen werden. Lade sie auf dein Gerät herunter und versuche es erneut.</string>
+    <string name="YumiPatchWrongBase">Der Patch ist für eine andere APK bestimmt. Installiere die genaue Basisversion oder verwende die vollständige APK.</string>
+    <string name="YumiPatchWrongFormat">Dies ist kein unterstützter Yumigram-Patch. Lade die ursprüngliche .yumpatch-Datei herunter.</string>
     <string name="YumiPatchTitle">Patch installieren</string>
     <string name="YumiPatchConfirm">Wähle einen Yumigram-Patch für die exakt installierte APK aus. Die App prüft und rekonstruiert ein signiertes Update. Android fragt vor der Installation nach.</string>
     <string name="YumiPatchVerify">Patch prüfen</string>

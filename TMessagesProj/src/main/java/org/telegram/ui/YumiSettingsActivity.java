@@ -480,7 +480,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
         routeSectionStart = items.size();
         if (!searching) addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates");
-        if (matches("update release notes version versions history changelog download install stable apk developer builds token github actions automatic auto check automatically background scheduled проверка обновлений автоматическая проверка обновлений автоматически фоновая автоматична перевірка оновлень оновлення", R.string.YumiMenuUpdate))
+        if (matches("patch yumpatch патч патчі патчи update release notes version versions history changelog download install stable apk developer builds token github actions automatic auto check automatically background scheduled проверка обновлений автоматическая проверка обновлений автоматически фоновая автоматична перевірка оновлень оновлення", R.string.YumiMenuUpdate))
             // Home already shows the installed version on the release card.
             // Keep the value in search, where that card is not present.
             items.add(UItem.asButton(ID_MENU_UPDATE, R.drawable.yumior_tide_update, getString(R.string.YumiMenuUpdate),

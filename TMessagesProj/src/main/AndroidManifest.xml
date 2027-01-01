@@ -371,12 +371,25 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" android:mimeType="application/vnd.yumigram.patch" />
             </intent-filter>
-            <!-- Generic MIME from file managers: match only the explicit patch extension. -->
-            <intent-filter>
+            <!-- SAF/MediaStore providers commonly expose opaque content URIs
+                 and label unknown extensions as octet-stream. The name is not
+                 part of the URI; a path filter cannot resolve those files.
+                 Explicit user confirmation and YUMPAT01 validation still gate
+                 every import. Do not register for arbitrary MIME types. -->
+            <intent-filter android:label="@string/YumiPatchChooserTitle">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" android:host="*" android:pathPattern=".*\\.yumpatch"
-                    android:mimeType="application/octet-stream" />
+                <data android:scheme="content" android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/x-yumpatch" />
+                <data android:mimeType="application/yumpatch" />
+            </intent-filter>
+            <intent-filter android:label="@string/YumiPatchChooserTitle">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.yumigram.patch" />
+                <data android:mimeType="application/x-yumpatch" />
+                <data android:mimeType="application/yumpatch" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
         <activity

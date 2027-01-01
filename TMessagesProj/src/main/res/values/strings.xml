@@ -13303,6 +13303,11 @@ Caption: %4$s</string>
     <string name="YumiDownloadDetails">Download speed and ETA</string>
     <string name="YumiDownloadDetailsSpeed">%1$s/s</string>
     <string name="YumiDownloadDetailsSpeedEta">%1$s · %2$s left</string>
+    <string name="YumiPatchChooserTitle">Yumigram: Install patch</string>
+    <string name="YumiPatchPickerUnavailable">No file picker is available. Download the .yumpatch file and open it with Yumigram.</string>
+    <string name="YumiPatchCannotOpen">Could not read the selected file. Download it to your device and try again.</string>
+    <string name="YumiPatchWrongBase">This patch is for a different installed APK. Install the exact base version, or use the full APK update.</string>
+    <string name="YumiPatchWrongFormat">This is not a supported Yumigram patch. Download the original .yumpatch file.</string>
     <string name="YumiPatchTitle">Install patch</string>
     <string name="YumiPatchConfirm">Select a Yumigram patch created for this exact installed APK. The app will verify and reconstruct a signed update. Android will ask before installing.</string>
     <string name="YumiPatchVerify">Verify patch</string>

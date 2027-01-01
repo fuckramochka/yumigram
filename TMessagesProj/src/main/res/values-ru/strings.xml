@@ -1345,6 +1345,11 @@
     <string name="Save">Сохранить</string>
     <string name="AddNotes">Добавить заметку...</string>
     <string name="AddNotesInfo">Заметки видны только вам.</string>
+    <string name="YumiPatchChooserTitle">Yumigram: Установить патч</string>
+    <string name="YumiPatchPickerUnavailable">Выбор файлов недоступен. Загрузите файл .yumpatch и откройте его через Yumigram.</string>
+    <string name="YumiPatchCannotOpen">Не удалось прочитать файл. Загрузите его на устройство и повторите попытку.</string>
+    <string name="YumiPatchWrongBase">Патч предназначен для другого APK. Установите точную базовую версию или обновитесь полным APK.</string>
+    <string name="YumiPatchWrongFormat">Это не поддерживаемый патч Yumigram. Загрузите исходный файл .yumpatch.</string>
     <string name="YumiPatchTitle">Установить патч</string>
     <string name="YumiPatchConfirm">Выберите патч Yumigram, созданный именно для установленного APK. Приложение проверит и восстановит подписанное обновление. Android запросит подтверждение установки.</string>
     <string name="YumiPatchVerify">Проверить патч</string>

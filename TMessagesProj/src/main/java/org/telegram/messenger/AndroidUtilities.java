@@ -4331,6 +4331,7 @@ public class AndroidUtilities {
             f = FileLoader.getInstance(UserConfig.selectedAccount).getPathToMessage(message.messageOwner);
         }
         if (f != null && f.exists()) {
+            if (openOrdinaryYumiPatch(message, f, activity)) return;
             if (parentFragment != null && f.getName().toLowerCase().endsWith("attheme")) {
                 Theme.ThemeInfo themeInfo = Theme.applyThemeFile(f, message.getDocumentName(), null, true);
                 if (themeInfo != null) {
@@ -4463,8 +4464,20 @@ public class AndroidUtilities {
         if (f == null || !f.exists()) {
             f = FileLoader.getInstance(message.currentAccount).getPathToMessage(message.messageOwner);
         }
+        if (!restrict && openOrdinaryYumiPatch(message, f, activity)) return true;
         String mimeType = message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT ? message.getMimeType() : null;
         return openForView(f, message.getFileName(), mimeType, activity, resourcesProvider, restrict);
+    }
+
+    private static boolean openOrdinaryYumiPatch(MessageObject message, File file, Activity activity) {
+        if (message == null || message.messageOwner == null) return false;
+        String name = message.getDocumentName();
+        if (name == null || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".yumpatch")) return false;
+        if (message.isSecretMedia() || message.messageOwner instanceof TLRPC.TL_message_secret
+                || message.messageOwner.noforwards
+                || MessagesController.getInstance(message.currentAccount).isPeerNoForwards(message.getDialogId())) return false;
+        return org.telegram.messenger.yumigram.update.YumiPatchImportActivity.openDownloadedPatch(
+                activity, file, name);
     }
 
     public static boolean openForView(TLRPC.Document document, boolean forceCache, Activity activity) {

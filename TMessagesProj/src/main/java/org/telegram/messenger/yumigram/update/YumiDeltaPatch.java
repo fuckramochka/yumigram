@@ -38,6 +38,14 @@ public final class YumiDeltaPatch {
     private YumiDeltaPatch() {
     }
 
+    static final class BaseMismatchException extends IOException {
+        BaseMismatchException() { super("Delta base APK does not match"); }
+    }
+
+    static final class UnsupportedFormatException extends IOException {
+        UnsupportedFormatException() { super("Unsupported delta patch format"); }
+    }
+
     /** Digest-verified staging bytes, still requiring Android's ordinary APK checks. */
     public static final class Result {
         public final File stagedFile;
@@ -98,7 +106,7 @@ public final class YumiDeltaPatch {
         File staging = null;
         try (RandomAccessFile base = new RandomAccessFile(installedBase, "r")) {
             if (!matches(base, header.baseSize, header.baseHash, buffer, cancelled)) {
-                throw new IOException("Delta base APK does not match");
+                throw new BaseMismatchException();
             }
             checkCancelled(cancelled);
             // The name and directory come exclusively from the app, never the untrusted header.
@@ -145,7 +153,7 @@ public final class YumiDeltaPatch {
         byte[] magic = new byte[MAGIC.length];
         header.get(magic);
         if (!Arrays.equals(magic, MAGIC) || header.getInt() != VERSION) {
-            throw new IOException("Unsupported delta patch format");
+            throw new UnsupportedFormatException();
         }
         // A negative Java long/int means an unsigned value above the signed range.
         long baseSize = header.getLong();

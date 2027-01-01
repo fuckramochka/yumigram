@@ -78,6 +78,8 @@ public class YumiUpdateActivity extends YumiSettingsPage {
 
     static int searchItemIdForQuery(String query) {
         if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
+                "patch yumpatch патч патча патчі патчи встановити патч установить патч")) return ID_OPEN_PATCH;
+        if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
                 "developer developers builds build actions workflow github actions token разработчик разработчики сборки сборка токен")) return ID_ACTIONS;
         if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
                 "history version versions releases changelog release notes история версий история релизов версии журнал изменений історія версій історія релізів")) return ID_RELEASE_HISTORY;
@@ -584,6 +586,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 verifying ? null : downloadProgress != null ? downloadProgress : pausedInfo,
                 downloadPaused ? pausedPercent : lastRenderedProgress);
         items.add(UItem.asCustom(hero));
+        items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));
         if (!TextUtils.isEmpty(otherDownloadInfo)) items.add(UItem.asShadow(otherDownloadInfo));
         if (otherPausedAsset != null) {
             items.add(withUpdateTicket(UItem.asButton(ID_CANCEL_OTHER_DOWNLOAD, R.drawable.msg_cancel,
@@ -665,7 +668,6 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 .setChecked(YumiConfig.isAutoCheckUpdatesEnabled())
                 .setValue(YumiLocale.getString(R.string.YumiUpdateAutoCheckInfo)));
         items.add(UItem.asButton(ID_RELEASE_HISTORY, R.drawable.msg_recent, YumiLocale.getString(R.string.YumiUpdateHistory)));
-        items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));
 
         items.add(UItem.asButton(ID_ACTIONS, R.drawable.msg_download_settings, YumiLocale.getString(R.string.YumiActionsTitle)));
     }
@@ -694,6 +696,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     }
 
     private void fillActions(ArrayList<UItem> items) {
+        items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));
         items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiActionsInfo)));
         String tokenState = TextUtils.isEmpty(YumiDevUpdateManager.getToken()) ? YumiLocale.getString(R.string.YumiActionsToken) : YumiLocale.getString(R.string.YumiActionsConfigured);
         items.add(UItem.asButton(ID_DEV_TOKEN, R.drawable.msg_download_settings, tokenState));

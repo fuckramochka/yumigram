@@ -109,6 +109,10 @@ public final class DeltaPatchTest {
 
         // Header parser accepts only exact magic/version/sizes/digests/opcount.
         reject(base, flip(patch, 0), staging, "wrong magic");
+        rejectTyped(base, flip(patch, 0), staging, YumiDeltaPatch.UnsupportedFormatException.class);
+        rejectTyped(base, putInt(patch, 8, 2), staging, YumiDeltaPatch.UnsupportedFormatException.class);
+        rejectTyped(base, flip(patch, 28), staging, YumiDeltaPatch.BaseMismatchException.class);
+        rejectTyped(base, putLong(patch, 12, baseBytes.length - 1L), staging, YumiDeltaPatch.BaseMismatchException.class);
         reject(base, putInt(patch, 8, 2), staging, "unknown version");
         reject(base, putLong(patch, 12, 0), staging, "zero base size");
         reject(base, putLong(patch, 12, -1), staging, "unsigned base overflow");
@@ -273,6 +277,16 @@ public final class DeltaPatchTest {
 
         check(Arrays.equals(Files.readAllBytes(basePath), baseBytes), "all tests leave installed base unchanged");
         check(empty(staging), "all attempts cleaned");
+    }
+
+    private static void rejectTyped(File base, byte[] patch, File staging, Class<? extends IOException> kind) throws Exception {
+        try {
+            apply(base, patch, staging);
+            throw new AssertionError("Expected " + kind.getSimpleName());
+        } catch (IOException e) {
+            check(kind.isInstance(e), "distinct actionable failure: " + kind.getSimpleName());
+            check(empty(staging), "typed failure does not publish output");
+        }
     }
 
     private interface IoTask {

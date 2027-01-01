@@ -9,11 +9,16 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.widget.ProgressBar;
+import android.widget.Toast;
+
+import androidx.core.content.FileProvider;
 
 import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 
+import java.io.File;
 import java.io.InputStream;
+import java.util.Locale;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -29,11 +34,32 @@ public final class YumiPatchImportActivity extends Activity {
     private AlertDialog dialog;
     private YumiPatchImporter.Ready ready;
     private boolean handedOff;
+    private boolean awaitingPicker;
+    private static final String PICK_PENDING = "yumi.patch.pick_pending";
 
     public static void openPicker(Activity activity) {
         if (activity != null && !activity.isFinishing()) {
             activity.startActivity(new Intent(activity, YumiPatchImportActivity.class));
         }
+    }
+
+    /** A normal downloaded Telegram document can enter the same verified importer
+     * directly. No MIME guessed by Android and no file sent outside this app. */
+    public static boolean openDownloadedPatch(Activity activity, File file, String name) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                || file == null || !file.isFile() || name == null
+                || !name.toLowerCase(Locale.ROOT).endsWith(".yumpatch")) return false;
+        try {
+            Uri source = FileProvider.getUriForFile(activity, activity.getPackageName() + ".provider", file);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setClass(activity, YumiPatchImportActivity.class);
+            intent.setDataAndType(source, MIME);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            activity.startActivity(intent);
+        } catch (RuntimeException ignored) {
+            Toast.makeText(activity, R.string.YumiPatchCannotOpen, Toast.LENGTH_SHORT).show();
+        }
+        return true;
     }
 
     private String text(int id) {
@@ -43,29 +69,68 @@ public final class YumiPatchImportActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        // Never restart an import automatically after Android destroys/recreates this UI.
-        if (state != null) { finish(); return; }
+        // Android may reclaim the process while DocumentsUI is open.
+        // Restore only the outstanding user picker, never a started import.
+        if (state != null) {
+            awaitingPicker = state.getBoolean(PICK_PENDING, false);
+            if (!awaitingPicker) finish();
+            return;
+        }
         Intent incoming = getIntent();
         if (incoming != null && Intent.ACTION_VIEW.equals(incoming.getAction())) {
             showConfirmation(incoming.getData());
+        } else if (incoming != null && Intent.ACTION_SEND.equals(incoming.getAction())) {
+            Uri source = null;
+            try {
+                Object stream = incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (stream instanceof Uri) source = (Uri) stream;
+                if (source == null && incoming.getClipData() != null && incoming.getClipData().getItemCount() == 1)
+                    source = incoming.getClipData().getItemAt(0).getUri();
+            } catch (RuntimeException ignored) {}
+            showConfirmation(source);
         } else {
-            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            picker.setType("*/*");
-            picker.addCategory(Intent.CATEGORY_OPENABLE);
-            try { startActivityForResult(picker, PICK); }
-            catch (Exception e) { failure(); }
+            launchPicker();
         }
+    }
+
+    private void launchPicker() {
+        awaitingPicker = true;
+        try {
+            startActivityForResult(pickerIntent(Intent.ACTION_OPEN_DOCUMENT), PICK);
+        } catch (RuntimeException unavailable) {
+            try {
+                startActivityForResult(pickerIntent(Intent.ACTION_GET_CONTENT), PICK);
+            } catch (RuntimeException alsoUnavailable) {
+                awaitingPicker = false;
+                failure(R.string.YumiPatchPickerUnavailable);
+            }
+        }
+    }
+
+    private static Intent pickerIntent(String action) {
+        // Unknown extensions must remain selectable regardless of provider MIME.
+        return new Intent(action).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean(PICK_PENDING, awaitingPicker);
+        super.onSaveInstanceState(state);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK) return;
+        if (request != PICK || !awaitingPicker) return;
+        awaitingPicker = false;
         if (result != RESULT_OK || data == null) { finish(); return; }
-        showConfirmation(data.getData());
+        Uri source = data.getData();
+        if (source == null && data.getClipData() != null && data.getClipData().getItemCount() == 1)
+            source = data.getClipData().getItemAt(0).getUri();
+        showConfirmation(source);
     }
 
     private void showConfirmation(Uri source) {
-        if (source == null || !"content".equals(source.getScheme())) { failure(); return; }
+        if (source == null || !"content".equals(source.getScheme())) { failure(R.string.YumiPatchCannotOpen); return; }
         show(new AlertDialog.Builder(this).setTitle(text(R.string.YumiPatchTitle))
                 .setMessage(text(R.string.YumiPatchConfirm))
                 .setPositiveButton(text(R.string.YumiPatchVerify), (d, w) -> importPatch(source))
@@ -85,6 +150,7 @@ public final class YumiPatchImportActivity extends Activity {
         Context app = getApplicationContext();
         Thread worker = new Thread(() -> {
             YumiPatchImporter.Ready result = null;
+            int failureCode = R.string.YumiPatchFailed;
             try (AssetFileDescriptor descriptor = app.getContentResolver().openAssetFileDescriptor(source, "r", signal)) {
                 if (descriptor == null) throw new IOException("Missing patch");
                 try (InputStream input = descriptor.createInputStream()) {
@@ -94,7 +160,11 @@ public final class YumiPatchImportActivity extends Activity {
                 } finally {
                     activeStream = null;
                 }
-            } catch (Exception ignored) {
+            } catch (Exception error) {
+                if (error instanceof YumiDeltaPatch.BaseMismatchException) failureCode = R.string.YumiPatchWrongBase;
+                else if (error instanceof YumiDeltaPatch.UnsupportedFormatException) failureCode = R.string.YumiPatchWrongFormat;
+                else if (error instanceof SecurityException || error instanceof java.io.FileNotFoundException)
+                    failureCode = R.string.YumiPatchCannotOpen;
                 // Never expose provider-controlled names, URIs, or error text.
                 if (result != null) result.apk.delete();
                 result = null;
@@ -103,12 +173,13 @@ public final class YumiPatchImportActivity extends Activity {
                 WORKING.set(false);
             }
             YumiPatchImporter.Ready completed = result;
+            final int errorMessage = failureCode;
             runOnUiThread(() -> {
                 if (cancelled.get() || isFinishing() || isDestroyed()) {
                     if (completed != null) completed.apk.delete();
                     return;
                 }
-                if (completed == null) { failure(); return; }
+                if (completed == null) { failure(errorMessage); return; }
                 ready = completed;
                 showReady(false);
             });
@@ -168,9 +239,13 @@ public final class YumiPatchImportActivity extends Activity {
     }
 
     private void failure() {
+        failure(R.string.YumiPatchFailed);
+    }
+
+    private void failure(int message) {
         if (isFinishing() || isDestroyed()) return;
         show(new AlertDialog.Builder(this).setTitle(text(R.string.YumiPatchTitle))
-                .setMessage(text(R.string.YumiPatchFailed))
+                .setMessage(text(message))
                 .setPositiveButton(android.R.string.ok, (d, w) -> finish())
                 .setOnCancelListener(d -> finish()));
     }
