@@ -128,42 +128,6 @@ jobs:
         with:
           submodules: recursive
 
-      # Explicitly opt in to a source-built ARM64 Rust bundle. Ordinary APKs
-      # continue using the committed prebuilds and existing Java/C owners.
-      - name: Rebuild and qualify the ARM64 Rust bundle
-        if: needs.changes.outputs.target == 'rust-qa-apk' && github.ref_type == 'branch'
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          ndk_version=27.2.12479018
-          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/$ndk_version"
-          if [[ ! -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang" ]]; then
-            sdkmanager "ndk;$ndk_version"
-          fi
-          [[ "$(sed -n 's/^Pkg.Revision = //p' "$ANDROID_NDK_HOME/source.properties")" == "$ndk_version" ]]
-          channel="$(sed -n 's/^channel = "\([^"]*\)"$/\1/p' TMessagesProj/jni/rust-bundle/rust-toolchain.toml)"
-          [[ "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android
-          archive="$PWD/TMessagesProj/jni/prebuild/lib/arm64-v8a/libtgrust.a"
-          work="$(mktemp -d "$RUNNER_TEMP/yumigram-rust-qa.XXXXXX")"
-          trap 'rm -rf -- "$work"' EXIT
-          cp "$archive" "$work/baseline.a"
-          export CARGO_TARGET_DIR="$work/target"
-          ABIS=arm64-v8a API=21 bash TMessagesProj/jni/prebuild/build_rust_bundle.sh
-          bash Tools/rust-migration/check_android_full_bundle.sh arm64-v8a "$work/baseline.a" "$archive" "$work/qualification"
-          {
-            printf 'source_commit=%s\n' "$GITHUB_SHA"
-            printf 'rust_toolchain=%s\n' "$channel"
-            printf 'ndk=%s\n' "$ndk_version"
-            printf 'abi=arm64-v8a\n'
-            printf 'archive_sha256=%s\n' "$(sha256sum "$archive" | cut -d' ' -f1)"
-            cat "$work/qualification/symbol-parity.txt"
-          } > "$RUNNER_TEMP/yumigram-rust-qa-source-receipt.txt"
-          mkdir -p TMessagesProj/build/outputs/apk
-          cp "$RUNNER_TEMP/yumigram-rust-qa-source-receipt.txt" TMessagesProj/build/outputs/apk/
-
       - name: Guard Rust QA target scope
         if: needs.changes.outputs.target == 'rust-qa-apk' && github.ref_type != 'branch'
         run: |
@@ -180,16 +144,6 @@ jobs:
             exit 1
           fi
 
-      - name: Cache native and Gradle outputs
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ runner.temp }}/yumigram-cache/gradle
-            ${{ runner.temp }}/yumigram-cache/ccache
-            ${{ runner.temp }}/yumigram-cache/cxx
-          key: yumigram-build-${{ needs.changes.outputs.target == 'rust-qa-apk' && 'rust-qa-' || needs.changes.outputs.target == 'plugin-test' && 'plugin-test-' || '' }}${{ hashFiles('**/*.gradle', '**/CMakeLists.txt', 'gradle.properties', 'Dockerfile', 'Tools/download_analyzer.py', 'Tools/analyzer/analyzer.zip') }}${{ needs.changes.outputs.target == 'rust-qa-apk' && format('-{0}', hashFiles('TMessagesProj/jni/prebuild/lib/arm64-v8a/libtgrust.a')) || '' }}
-          restore-keys: yumigram-build-${{ needs.changes.outputs.target == 'rust-qa-apk' && 'rust-qa-' || needs.changes.outputs.target == 'plugin-test' && 'plugin-test-' || '' }}
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -202,6 +156,32 @@ jobs:
           load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Explicitly opt in to rebuilding against the same Android NDK used by
+      # Gradle, not host SDK/rustup utilities absent on some runners.
+      - name: Rebuild and qualify the ARM64 Rust bundle
+        if: needs.changes.outputs.target == 'rust-qa-apk' && github.ref_type == 'branch'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/yumigram-rust-qa.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          docker run --rm --user 0:0 \
+            -e GITHUB_SHA -e QA_UID="$(id -u)" -e QA_GID="$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/home/source" -v "$work:/qa" \
+            -w /home/source yumigram-builder \
+            bash Tools/rust-migration/run_rust_qa_in_builder.sh /qa \
+            2>&1 | tee "$RUNNER_TEMP/yumigram-rust-qa-build.log"
+
+      - name: Cache native and Gradle outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/yumigram-cache/gradle
+            ${{ runner.temp }}/yumigram-cache/ccache
+            ${{ runner.temp }}/yumigram-cache/cxx
+          key: yumigram-build-${{ needs.changes.outputs.target == 'rust-qa-apk' && 'rust-qa-' || needs.changes.outputs.target == 'plugin-test' && 'plugin-test-' || '' }}${{ hashFiles('**/*.gradle', '**/CMakeLists.txt', 'gradle.properties', 'Dockerfile', 'Tools/download_analyzer.py', 'Tools/analyzer/analyzer.zip') }}${{ needs.changes.outputs.target == 'rust-qa-apk' && format('-{0}', hashFiles('TMessagesProj/jni/prebuild/lib/arm64-v8a/libtgrust.a')) || '' }}
+          restore-keys: yumigram-build-${{ needs.changes.outputs.target == 'rust-qa-apk' && 'rust-qa-' || needs.changes.outputs.target == 'plugin-test' && 'plugin-test-' || '' }}
 
       - name: Build Yumigram with Docker
         env:
@@ -230,7 +210,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: yumigram-build-log
-          path: ${{ runner.temp }}/yumigram-build.log
+          path: |
+            ${{ runner.temp }}/yumigram-build.log
+            ${{ runner.temp }}/yumigram-rust-qa-build.log
           if-no-files-found: ignore
 
       - name: Find & list generated APK

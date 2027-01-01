@@ -71,6 +71,12 @@ def route_tests():
         ok(marker in workflow["concurrency"]["group"], f"concurrency guard {marker}")
     ok("github.run_id" in workflow["concurrency"]["group"], "unmarked pushes isolated")
     ok("rust-qa-apk" in workflow["jobs"]["release"]["if"], "QA excluded from release")
+    build_steps=workflow["jobs"]["build"]["steps"]
+    names=[step.get("name") for step in build_steps]
+    qa=next(step for step in build_steps if step.get("name")=="Rebuild and qualify the ARM64 Rust bundle")
+    ok(names.index("Build and cache the Android builder image") < names.index(qa["name"]) < names.index("Cache native and Gradle outputs"), "exact NDK image available before rebuild and archive-sensitive cache")
+    ok("yumigram-builder" in qa["run"] and "run_rust_qa_in_builder.sh" in qa["run"], "QA uses existing Android builder")
+    ok("sdkmanager" not in qa["run"] and "rustup" not in qa["run"], "no host SDK or rustup requirement")
 
 
 def apk_guard_tests(base):
