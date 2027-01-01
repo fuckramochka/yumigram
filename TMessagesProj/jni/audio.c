@@ -547,9 +547,10 @@ static inline void set_bits(uint8_t *bytes, int32_t bitOffset, int32_t value) {
     bytes[1] |= (uint8_t) (bits >> 8);
 }
 
-int16_t *sampleBuffer = NULL;
-
 JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNIEnv *env, jclass class, jstring path) {
+    if (path == NULL) {
+        return NULL;
+    }
     const char *pathStr = (*env)->GetStringUTFChars(env, path, 0);
     if (pathStr == NULL) {
         return NULL;
@@ -574,17 +575,11 @@ JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNI
         uint16_t *samples = useRust ? NULL : calloc(resultSamples, sizeof(uint16_t));
 
         size_t bufferSize = 1024 * 128;
-        // The Rust experiment never borrows the shared legacy decoder buffer.
-        // Each call owns its PCM input for the synchronous batch operation.
-        int16_t *decodeBuffer;
-        if (useRust) {
-            decodeBuffer = malloc(bufferSize);
-        } else {
-            if (sampleBuffer == NULL) {
-                sampleBuffer = malloc(bufferSize);
-            }
-            decodeBuffer = sampleBuffer;
-        }
+        // This JNI entry is invoked both from globalQueue and UI callers.
+        // A shared decoder buffer can be overwritten between op_read and
+        // aggregation by another invocation. Both backends own their PCM
+        // allocation for this call, released on every decode exit.
+        int16_t *decodeBuffer = malloc(bufferSize);
 
         if ((useRust || samples != NULL) && decodeBuffer != NULL) {
             uint64_t sampleIndex = 0;
@@ -686,9 +681,7 @@ JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNI
             }
         }
 
-        if (useRust) {
-            free(decodeBuffer);
-        }
+        free(decodeBuffer);
         free(samples);
         op_free(opusFile);
     }

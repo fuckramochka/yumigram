@@ -35,13 +35,80 @@ impl Default for WaveformState {
     }
 }
 
+// Signed min/max then two scalar absolute values avoid the multi-instruction
+// unsigned max/abs fallback on baseline x86 SSE2. ARM's NEON reduction is
+// already efficient, so keep its native vectorizable abs/unsigned-max loop.
+#[inline]
+fn reduce_peak(seed: u16, samples: &[i16]) -> u16 {
+    if seed >= 32768 {
+        return seed;
+    }
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        let mut lo = 0_i16;
+        let mut hi = 0_i16;
+        for &sample in samples {
+            lo = lo.min(sample);
+            hi = hi.max(sample);
+        }
+        seed.max(i32::from(lo).unsigned_abs() as u16).max(hi as u16)
+    }
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    {
+        let mut peak = seed;
+        for &sample in samples {
+            peak = peak.max(i32::from(sample).unsigned_abs() as u16);
+        }
+        peak
+    }
+}
+
 impl WaveformState {
     fn accumulate(&mut self, stride: u32, mut pcm: &[i16]) {
-        let stride = u64::from(stride);
-        // Batch each interval through the next legacy modulo boundary (inclusive).
-        // This removes division from the inner PCM loop without changing which
-        // samples contribute to a bucket, even when decoder chunks split a bucket.
+        let stride64 = u64::from(stride);
+        if pcm.is_empty() {
+            return;
+        }
+        if let Some(end) = self.sample_index.checked_add(pcm.len() as u64) {
+            // Real decoder streams cannot wrap a u64 index. Run the ordinary
+            // non-wrapping path using at most one initial modulo operation and
+            // fixed-stride contiguous subsequent buckets.
+            if self.bucket == BUCKETS as u32 {
+                self.finish_full(stride64, pcm);
+                return;
+            }
+            let phase = self.sample_index % stride64;
+            let first = if phase == 0 { 1 } else { stride64 - phase + 1 } as usize;
+            if pcm.len() < first {
+                self.peak = reduce_peak(self.peak, pcm);
+            } else {
+                self.peaks[self.bucket as usize] = reduce_peak(self.peak, &pcm[..first]);
+                self.bucket += 1;
+                let tail = &pcm[first..];
+                let stride = stride as usize;
+                let complete = (tail.len() / stride).min(BUCKETS - self.bucket as usize);
+                let consumed = complete * stride;
+                for (dst, samples) in self.peaks[self.bucket as usize..self.bucket as usize + complete]
+                    .iter_mut().zip(tail[..consumed].chunks_exact(stride)) {
+                    *dst = reduce_peak(0, samples);
+                }
+                self.bucket += complete as u32;
+                // A completed boundary reset the peak. Only the last partial
+                // interval matters even if more than 100 boundaries followed.
+                let trailing = tail.len() % stride;
+                self.peak = reduce_peak(0, &tail[tail.len() - trailing..]);
+            }
+            self.sample_index = end;
+            return;
+        }
+        // Rare u64 wrapping state admitted by the C ABI. Keep the exact
+        // modulo-boundary path and split intervals at the wrap.
+        let stride = stride64;
         while !pcm.is_empty() {
+            if self.bucket == BUCKETS as u32 {
+                self.finish_full(stride, pcm);
+                return;
+            }
             let phase = self.sample_index % stride;
             let to_boundary = if phase == 0 { 0 } else { stride - phase };
             let mut length = pcm.len().min((to_boundary + 1) as usize);
@@ -50,19 +117,31 @@ impl WaveformState {
                 length = length.min(until_wrap.min(usize::MAX as u64) as usize);
             }
             let (head, tail) = pcm.split_at(length);
-            for &sample in head {
-                self.peak = self.peak.max(i32::from(sample).unsigned_abs() as u16);
-            }
+            self.peak = reduce_peak(self.peak, head);
             if length as u64 == to_boundary + 1 {
-                if self.bucket < BUCKETS as u32 {
-                    self.peaks[self.bucket as usize] = self.peak;
-                    self.bucket += 1;
-                }
+                self.peaks[self.bucket as usize] = self.peak;
+                self.bucket += 1;
                 self.peak = 0;
             }
             self.sample_index = self.sample_index.wrapping_add(length as u64);
             pcm = tail;
         }
+    }
+
+    #[inline]
+    fn finish_full(&mut self, stride: u64, pcm: &[i16]) {
+        // Once all buckets are published, only the last partial interval can
+        // affect observable state. The last sample's wrapped index modulo
+        // stride is its distance from the latest boundary. A boundary in this
+        // chunk resets the peak even across u64 wrap, otherwise carry it.
+        let end = self.sample_index.wrapping_add(pcm.len() as u64);
+        let trailing = end.wrapping_sub(1) % stride;
+        if trailing < pcm.len() as u64 {
+            self.peak = reduce_peak(0, &pcm[pcm.len() - trailing as usize..]);
+        } else {
+            self.peak = reduce_peak(self.peak, pcm);
+        }
+        self.sample_index = end;
     }
 
     // Isolated fixture convenience. Production retains C normalization:

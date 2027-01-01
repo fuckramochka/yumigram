@@ -93,7 +93,6 @@ static JNIEnv env=&iface;
 extern jbyteArray baseline_waveform(JNIEnv*,jclass,jstring);
 extern jbyteArray candidate_waveform(JNIEnv*,jclass,jstring);
 extern int16_t* baseline_buffer;
-extern int16_t* candidate_buffer;
 #ifdef TEST_NEW_ARCHIVE
 // The archive's real waveform exports are linked with whole-archive on the host.
 // The version endpoint is stubbed to exercise version incompatibility.
@@ -101,10 +100,9 @@ uint32_t yumi_core_abi_version(void) { return testVersion; }
 #endif
 static unsigned tested;
 static void compare(int expectRust) {
-    // With EXPT off/missing version, candidate uses legacy static buffer. Reset
-    // both here so simulated allocation errors remain comparable.
+    // Old baseline keeps a static buffer. Reset it before each fixture.
+    // Candidate owns a fresh decode buffer in all backends, including fallback.
     free(baseline_buffer); baseline_buffer=NULL;
-    free(candidate_buffer); candidate_buffer=NULL;
     regionCalls=allocCalls=0;
     jbyteArray a=baseline_waveform(&env,NULL,"fixture");
     unsigned oldRegions=regionCalls;
@@ -114,10 +112,8 @@ static void compare(int expectRust) {
     assert(oldRegions==regionCalls);
     if(a) assert(memcmp(a,b,63)==0);
     if(!openFail && !allocFail && expectRust) {
-        assert(candidate_buffer==NULL); // experimental branch owns temporary PCM
         assert(allocCalls==1);
     }
-    if(!openFail && !allocFail && !expectRust) assert(candidate_buffer!=NULL);
     free(a);free(b);tested++;
 }
 int main(void) {
@@ -185,7 +181,7 @@ int main(void) {
     assert(state.sample_index==2 && state.bucket==2 &&
            state.peaks[0]==2 && state.peaks[1]==3 && state.peak==4);
 #endif
-    free(baseline_buffer);free(candidate_buffer);
+    free(baseline_buffer);
     printf("PASS %u exact baseline/current JNI waveform fixture calls (synthetic PCM/JNI; Rust=%d)\n",tested,fresh);
 }
 '''
