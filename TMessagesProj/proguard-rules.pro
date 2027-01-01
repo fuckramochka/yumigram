@@ -53,6 +53,9 @@
 -keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.yumigram.media.StaticSvgPathNative {
     private static native int[] nativeRead(java.lang.String);
 }
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.audioinfo.mp3.Id3Unsynchronization {
+    private static native int nativeCompact(byte[]);
+}
 # gifvideo.cpp: FindClass + GetMethodID, called from the native reader.
 -keep class org.telegram.messenger.AnimatedFileDrawableStream {
     int read(int, int);

@@ -138,15 +138,7 @@ public class ID3v2TagHeader {
 		}
 		if (version < 4 && unsynchronization) {
 			byte[] bytes = new ID3v2DataInput(input).readFully(totalTagSize - headerSize);
-			boolean ff = false;
-			byte ffByte = (byte) 0xFF;
-			int len = 0;
-			for (byte b : bytes) {
-				if (!ff || b != 0) {
-					bytes[len++] = b;
-				}
-				ff = (b == ffByte);
-			}
+			int len = Id3Unsynchronization.compact(bytes);
 			return new ID3v2TagBody(new ByteArrayInputStream(bytes, 0, len), headerSize, len, this);
 		} else {
 			return new ID3v2TagBody(input, headerSize, totalTagSize - headerSize - footerSize, this);

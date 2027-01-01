@@ -212,6 +212,7 @@ add_library(${NATIVE_LIB} SHARED
         yumi-core/bridge/round_inset_jni.c
         yumi-core/bridge/svg_path_jni.c
         yumi-core/bridge/yumi_dialog_sort_jni.c
+        yumi-core/bridge/id3_unsync_jni.c
 )
 
 # Opt-in for measured qualification; old archives with no ABI v1 symbols keep the legacy C path.

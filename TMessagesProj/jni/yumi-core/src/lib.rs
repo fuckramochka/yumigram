@@ -17,3 +17,4 @@ pub mod svg_path;
 pub mod image_average;
 pub mod dialog_sort;
 pub mod image_alpha;
+pub mod id3_unsync;
