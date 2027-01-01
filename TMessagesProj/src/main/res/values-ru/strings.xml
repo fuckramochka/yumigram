@@ -892,6 +892,7 @@
     <string name="YumiEventSleepTimerCancelled">Таймер сна отменён</string>
     <string name="YumiEventSleepTimerFinished">Таймер сна завершён</string>
     <string name="YumiEventSleepTimerFailed">Не удалось сохранить таймер сна</string>
+    <string name="YumiExternalSettingsFailed">Не удалось открыть этот экран плагина. Обновите или отключите плагин.</string>
     <string name="YumiEventPluginError">Ошибка плагина</string>
     <string name="YumiEventMediaExported">Одноразовое медиа сохранено</string>
     <string name="YumiEventMediaExportFailed">Не удалось сохранить одноразовое медиа</string>

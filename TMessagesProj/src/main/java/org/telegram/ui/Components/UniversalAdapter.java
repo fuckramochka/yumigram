@@ -196,6 +196,15 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     private final ArrayList<Section> whiteSections = new ArrayList<>();
     private final ArrayList<Section> reorderSections = new ArrayList<>();
     private Section currentWhiteSection, currentReorderSection;
+    void replaceWithExternalSettingsError(ArrayList<UItem> rows, CharSequence text) {
+        rows.clear();
+        currentWhiteSection = currentReorderSection = null;
+        whiteSections.clear();
+        reorderSections.clear();
+        itemsOffset = 0;
+        rows.add(UItem.asShadow(text));
+    }
+
     public void whiteSectionStart() {
         currentWhiteSection = new Section();
         currentWhiteSection.start = itemsOffset + items.size();
@@ -1420,7 +1429,16 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         switchCell.hideCollapseArrow();
                     } else {
                         switchCell.setCollapseArrow(item.animatedText.toString(), item.collapsed, () -> {
-                            item.clickCallback.onClick(switchCell);
+                            final View.OnClickListener callback = item.clickCallback;
+                            if (callback != null && !ExternalSettingsCallbackGuard.invoke(callback,
+                                    () -> callback.onClick(switchCell))) {
+                                org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                                        org.telegram.messenger.yumigram.YumiDiagnostics.Event.PLUGIN_ERROR);
+                                org.telegram.messenger.FileLog.e("External settings child action could not be used");
+                                android.widget.Toast.makeText(switchCell.getContext(),
+                                        LocaleController.getString(R.string.YumiEventPluginError),
+                                        android.widget.Toast.LENGTH_SHORT).show();
+                            }
                         });
                     }
                 }

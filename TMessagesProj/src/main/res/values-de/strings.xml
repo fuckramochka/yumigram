@@ -1983,6 +1983,7 @@
     <string name="YumiEventSleepTimerCancelled">Einschlaftimer abgebrochen</string>
     <string name="YumiEventSleepTimerFinished">Einschlaftimer abgelaufen</string>
     <string name="YumiEventSleepTimerFailed">Einschlaftimer konnte nicht gespeichert werden</string>
+    <string name="YumiExternalSettingsFailed">Diese Plugin-Seite konnte nicht verwendet werden. Aktualisiere oder deaktiviere das Plugin.</string>
     <string name="YumiEventPluginError">Plugin-Fehler</string>
     <string name="YumiEventMediaExportDenied">Export von Einmalmedien durch Richtlinie verweigert</string>
     <string name="YumiArchivePhotos">Fotos</string>

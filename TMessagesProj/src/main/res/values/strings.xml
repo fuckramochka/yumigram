@@ -12879,6 +12879,7 @@
     <string name="YumiEventSleepTimerCancelled">Sleep timer cancelled</string>
     <string name="YumiEventSleepTimerFinished">Sleep timer finished</string>
     <string name="YumiEventSleepTimerFailed">Sleep timer could not be saved</string>
+    <string name="YumiExternalSettingsFailed">This plugin screen could not be used. Update or disable the plugin.</string>
     <string name="YumiEventPluginError">Plugin error</string>
     <string name="YumiEventMediaExported">View-once media saved</string>
     <string name="YumiEventMediaExportFailed">View-once media export failed</string>

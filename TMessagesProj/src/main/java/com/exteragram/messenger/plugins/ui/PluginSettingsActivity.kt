@@ -144,15 +144,18 @@ class PluginSettingsActivity : BasePreferencesActivity,
                             val engine = PluginsController.getEngines()[PluginsConstants.PYTHON] as? PythonPluginsEngine
                                 ?: return@runOnPluginsQueue
                             engine.parsePySettingDefinitions(pySubDefinitions.asList())
-                        } catch (_: Exception) {
+                        } catch (error: Exception) {
+                            reportSettingsCallbackError("setting_subpage_error", null, error, false)
                             return@runOnPluginsQueue
                         } catch (error: LinkageError) {
-                            PluginTestSession.record(plugin.getId(), "setting_subpage_error", error = error)
+                            reportSettingsCallbackError("setting_subpage_error", null, error, false)
                             FileLog.e("Error loading plugin subpage settings", error)
                             return@runOnPluginsQueue
                         }
 
                         AndroidUtilities.runOnUIThread {
+                            if (isFinished || fragmentView == null ||
+                                !PluginsController.getInstance().isPluginActive(plugin)) return@runOnUIThread
                             settingItems = subSettingsList
                             listView.adapter?.update(true)
                         }
@@ -459,6 +462,20 @@ class PluginSettingsActivity : BasePreferencesActivity,
         else -> null
     }
 
+    // A failed plugin callback must not look like a successful or inert button.
+    private fun reportSettingsCallbackError(event: String, detail: String?, error: Throwable, showFeedback: Boolean) {
+        PluginTestSession.record(plugin.getId(), event, detail, error)
+        if (showFeedback) {
+            AndroidUtilities.runOnUIThread {
+                if (!isFinished && isLastFragment() && parentActivity != null &&
+                    PluginsController.getInstance().isPluginActive(plugin)) {
+                    // No exception messages or plugin-provided strings in a visible bulletin.
+                    BulletinFactory.of(this).createErrorBulletin(getString(R.string.YumiEventPluginError)).show()
+                }
+            }
+        }
+    }
+
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
         if (!PluginsController.getInstance().isPluginActive(plugin)) return
         val settingItem = item.settingItem ?: return
@@ -476,9 +493,9 @@ class PluginSettingsActivity : BasePreferencesActivity,
                     try {
                         callback.call(view)
                     } catch (error: Exception) {
-                        PluginTestSession.record(plugin.getId(), "setting_callback_error", "click", error)
+                        reportSettingsCallbackError("setting_callback_error", "click", error, true)
                     } catch (error: LinkageError) {
-                        PluginTestSession.record(plugin.getId(), "setting_callback_error", "click", error)
+                        reportSettingsCallbackError("setting_callback_error", "click", error, true)
                     }
                 }
                 return
@@ -496,9 +513,9 @@ class PluginSettingsActivity : BasePreferencesActivity,
                     factory?.onClick(plugin, item, view)
                         ?: settingItem.onClickCallback?.call(view)
                 } catch (error: Exception) {
-                    PluginTestSession.record(plugin.getId(), "setting_callback_error", settingItem.javaClass.simpleName, error)
+                    reportSettingsCallbackError("setting_callback_error", settingItem.javaClass.simpleName, error, true)
                 } catch (error: LinkageError) {
-                    PluginTestSession.record(plugin.getId(), "setting_callback_error", settingItem.javaClass.simpleName, error)
+                    reportSettingsCallbackError("setting_callback_error", settingItem.javaClass.simpleName, error, true)
                 }
                 return
             }
@@ -538,9 +555,9 @@ class PluginSettingsActivity : BasePreferencesActivity,
             try {
                 callback.call(view)
             } catch (error: Exception) {
-                PluginTestSession.record(plugin.getId(), "setting_callback_error", "long_click", error)
+                reportSettingsCallbackError("setting_callback_error", "long_click", error, true)
             } catch (error: LinkageError) {
-                PluginTestSession.record(plugin.getId(), "setting_callback_error", "long_click", error)
+                reportSettingsCallbackError("setting_callback_error", "long_click", error, true)
             }
             return true
         }
@@ -557,9 +574,9 @@ class PluginSettingsActivity : BasePreferencesActivity,
                 try {
                     factory.onLongClick(plugin, item, view)
                 } catch (error: Exception) {
-                    PluginTestSession.record(plugin.getId(), "setting_callback_error", settingItem.javaClass.simpleName, error)
+                    reportSettingsCallbackError("setting_callback_error", settingItem.javaClass.simpleName, error, true)
                 } catch (error: LinkageError) {
-                    PluginTestSession.record(plugin.getId(), "setting_callback_error", settingItem.javaClass.simpleName, error)
+                    reportSettingsCallbackError("setting_callback_error", settingItem.javaClass.simpleName, error, true)
                 }
                 return true
             }
@@ -739,16 +756,18 @@ class PluginSettingsActivity : BasePreferencesActivity,
                     ?: return@runOnPluginsQueue
                 engine.parsePySettingDefinitions(pySubDefinitions.asList())
             } catch (e: Exception) {
-                PluginTestSession.record(plugin.getId(), "setting_subpage_error", error = e)
+                reportSettingsCallbackError("setting_subpage_error", null, e, true)
                 FileLog.e("Error opening subfragment", e)
                 return@runOnPluginsQueue
             } catch (e: LinkageError) {
-                PluginTestSession.record(plugin.getId(), "setting_subpage_error", error = e)
+                reportSettingsCallbackError("setting_subpage_error", null, e, true)
                 FileLog.e("Error opening subfragment", e)
                 return@runOnPluginsQueue
             }
 
             AndroidUtilities.runOnUIThread {
+                if (isFinished || !isLastFragment() || parentActivity == null ||
+                    !PluginsController.getInstance().isPluginActive(plugin)) return@runOnUIThread
                 if (subSettingsList.isNotEmpty()) {
                     val originalText = (item.settingItem as? TextSetting)?.text ?: item.text
                     val title = originalText?.toString()?.takeIf { it.isNotEmpty() }

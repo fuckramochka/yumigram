@@ -30,6 +30,41 @@ public abstract class UniversalFragment extends BaseFragment {
 
     public UniversalRecyclerView listView;
     protected FrameLayout contentView;
+    private final boolean externallyLoadedSettings = getClass().getClassLoader() != UniversalFragment.class.getClassLoader();
+    private final ExternalSettingsBoundary externalSettingsBoundary = new ExternalSettingsBoundary(externallyLoadedSettings);
+
+    private void recordExternalSettingsFailure() {
+        org.telegram.messenger.yumigram.YumiDiagnostics.record(
+                org.telegram.messenger.yumigram.YumiDiagnostics.Event.PLUGIN_ERROR);
+        org.telegram.messenger.FileLog.e("External settings page could not be used");
+    }
+
+    private void externalSettingsActionFailed() {
+        recordExternalSettingsFailure();
+        final UniversalRecyclerView view = listView;
+        if (view != null) {
+            // Do not render again during a plugin's active click/adapter callback.
+            view.post(() -> {
+                if (!isFinished && listView == view && externalSettingsBoundary.hasFailed()) {
+                    view.adapter.update(false);
+                }
+            });
+        }
+    }
+
+    private void fillExternalSettings(ArrayList<UItem> items, UniversalAdapter adapter) {
+        if (!externalSettingsBoundary.invoke(() -> fillItems(items, adapter), this::recordExternalSettingsFailure)) {
+            adapter.replaceWithExternalSettingsError(items, getString(R.string.YumiExternalSettingsFailed));
+        }
+    }
+
+    private void clickExternalSettings(UItem item, View view, int position, float x, float y) {
+        externalSettingsBoundary.invoke(() -> onClick(item, view, position, x, y), this::externalSettingsActionFailed);
+    }
+
+    private boolean longClickExternalSettings(UItem item, View view, int position, float x, float y) {
+        return externalSettingsBoundary.invokeBoolean(() -> onLongClick(item, view, position, x, y), this::externalSettingsActionFailed);
+    }
 
     @Override
     public View createView(Context context) {
@@ -66,7 +101,10 @@ public abstract class UniversalFragment extends BaseFragment {
             ThemeBind.backgroundColor(contentView, Theme.key_windowBackgroundGray);
         }
 
-        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
+        listView = new UniversalRecyclerView(this,
+                externallyLoadedSettings ? this::fillExternalSettings : this::fillItems,
+                externallyLoadedSettings ? this::clickExternalSettings : this::onClick,
+                externallyLoadedSettings ? this::longClickExternalSettings : this::onLongClick) {
             @Override
             protected void onMeasure(int widthSpec, int heightSpec) {
 //                applyScrolledPosition();
