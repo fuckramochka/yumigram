@@ -76,6 +76,13 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     private long lastSpeedBytesPerSecond;
     private long resumePollUntil;
 
+    /** Open the existing developer tools without passing through release settings. */
+    static YumiUpdateActivity forDeveloperActions() {
+        YumiUpdateActivity page = new YumiUpdateActivity();
+        page.actions = true;
+        return page;
+    }
+
     static int searchItemIdForQuery(String query) {
         if (org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.matches(query,
                 "patch yumpatch патч патча патчі патчи встановити патч установить патч")) return ID_OPEN_PATCH;
@@ -727,9 +734,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     protected void onClick(UItem item, View view, int position, float x, float y) {
         switch (item.id) {
             case ID_ACTIONS:
-                YumiUpdateActivity dev = new YumiUpdateActivity();
-                dev.actions = true;
-                presentFragment(dev);
+                presentFragment(forDeveloperActions());
                 break;
             case ID_OPEN_PATCH:
                 org.telegram.messenger.yumigram.update.YumiPatchImportActivity.openPicker(getParentActivity());

@@ -2444,4 +2444,10 @@ Bildunterschrift: %4$s</string>
     <string name="YumiLyricsTimingLater">Text 0,5 Sekunden später anzeigen</string>
     <string name="YumiLyricsTimingEarlier">Text 0,5 Sekunden früher anzeigen</string>
     <string name="YumiLyricsTimingReset">Synchronisierung zurücksetzen</string>
+    <string name="YumiOrbitFunctions">Funktionen</string>
+    <string name="YumiOrbitVisual">Erscheinungsbild</string>
+    <string name="YumiOrbitOther">System</string>
+    <string name="YumiOrbitOpen">Öffnen</string>
+    <string name="YumiOrbitBack">Zurück zu %1$s</string>
+    <string name="YumiOrbitPlayer">Player-Einstellungen</string>
 </resources>

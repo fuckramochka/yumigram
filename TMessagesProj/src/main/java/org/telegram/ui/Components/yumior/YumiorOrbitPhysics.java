@@ -87,7 +87,7 @@ public final class YumiorOrbitPhysics {
         if (value) {
             spinVelocity=0; hasSpinTarget=false;
             for (Body b : bodies) {
-                if (!b.held) clearBody(b);
+                if (!b.held) clearBody(b, true);
                 else { b.pullVX=b.pullVY=b.pullX=b.pullY=b.liquidVX=b.liquidVY=0;
                     b.scale=1; b.scaleV=0; b.stretchX=b.stretchY=1;
                     b.dentX=b.dentY=b.dentTargetX=b.dentTargetY=0; }
@@ -156,7 +156,7 @@ public final class YumiorOrbitPhysics {
         b.vx=cancelled?0:vx-p.tx*along; b.vy=cancelled?0:vy-p.ty*along;
         capVelocity(b);
         b.returning=true; b.launched=!cancelled;
-        if(reduced)clearBody(b);
+        if(reduced)clearBody(b, true);
         refresh(b);
     }
     /** Horizontal scroll: spinBy() takes cumulative displacement since beginSpin(). */
@@ -177,8 +177,11 @@ public final class YumiorOrbitPhysics {
     }
     /** Clear active input and all transient velocities for detach/visibility changes. */
     public void stop() {
+        // Retire while retaining the selected bubble's current angular anchor.
+        // Displacements belong to the return spring, never to the permanent slot.
+        spin=wrap(angle(bodies[selected])-bodies[selected].phase);
         heldIndex=-1; spinning=false; hasSpinTarget=false; spinVelocity=0;
-        for(Body b:bodies){ b.held=false; clearBody(b); }
+        for(Body b:bodies){ b.held=false; clearBody(b, false); }
         refreshAll();
         for(Body b:bodies){b.lastX=b.pose.x;b.lastY=b.pose.y;}
     }
@@ -258,8 +261,12 @@ public final class YumiorOrbitPhysics {
     private static void capVelocity(Body b){float speed=(float)Math.hypot(b.vx,b.vy);if(speed>1500){b.vx*=1500/speed;b.vy*=1500/speed;}}
     private float angularDisplacement(Body b){float cap=.32f*TAU/bodies.length;return cap*(float)Math.tanh(b.angularOffset/cap);}
     private float angle(Body b){return wrap(b.held?b.heldAngle:b.phase+spin+angularDisplacement(b));}
-    private void clearBody(Body b){
-        b.phase=wrap(b.phase+angularDisplacement(b));b.angularOffset=b.angularVelocity=b.offsetX=b.offsetY=b.vx=b.vy=0;
+    private void clearBody(Body b, boolean freezeAngle){
+        // Reduced motion freezes the temporary angular displacement as-is. On
+        // resumption it decays naturally; lifecycle retirement discards it.
+        // Folding it into phase would collapse the evenly spaced permanent slots.
+        if(!freezeAngle)b.angularOffset=0;
+        b.angularVelocity=b.offsetX=b.offsetY=b.vx=b.vy=0;
         b.pullX=b.pullY=b.pullVX=b.pullVY=b.liquidVX=b.liquidVY=b.scaleV=0;b.scale=b.stretchX=b.stretchY=1;
         b.returning=b.launched=false;b.dentX=b.dentY=b.dentTargetX=b.dentTargetY=0;
     }

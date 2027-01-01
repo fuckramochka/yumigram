@@ -12,10 +12,13 @@ def method(sig,s=v):
  return s[i:j]
 stage=v[v.index('private final class Stage extends View'):]
 names=['void wake()','private boolean canAnimate()','protected void onWindowVisibilityChanged(',
-'protected void onVisibilityChanged(','private void interceptParent(', 'void cancelGesture()',
+'protected void onVisibilityChanged(','protected void onDetachedFromWindow()','private void interceptParent(', 'void cancelGesture()',
+'void releaseUpdateSpin()', 'void stopMotion()', 'void syncLayerLabels()', 'void prepareLayer(',
 'private void applyDrag()','private float touchX(','private float touchY(','public boolean onTouchEvent(','public boolean performClick()']
 stage_methods='\n'.join(method(n,stage) for n in names)
-outer_methods='\n'.join(method(n) for n in ['public void setHostActive(','public void setReducedMotion(','private void applyMotionPolicy()','private void acceptSelection(','private void dispatchAction('])
+outer_methods='\n'.join(method(n) for n in ['public void setHostActive(','public void setReducedMotion(','private void applyMotionPolicy()','private void acceptSelection(','private void dispatchAction(',
+'public void setUpdateChecking(', 'public void finishUpdateCheck('])
+snapshot=method('private static final class LayerSnapshot')
 java=r'''
 package org.telegram.ui.Components.yumior;
 class MotionEvent {
@@ -30,6 +33,7 @@ class MotionEvent {
  long getEventTime(){return when;}
 }
 class Rect {}
+class Drawable {}
 class ViewParent { boolean lock; void requestDisallowInterceptTouchEvent(boolean d){lock=d;} }
 class HapticFeedbackConstants {static final int VIRTUAL_KEY=1;}
 class View {
@@ -49,12 +53,21 @@ class View {
  public boolean onTouchEvent(MotionEvent e){return false;}
  protected void onWindowVisibilityChanged(int vis){visibility=vis;}
  protected void onVisibilityChanged(View child,int vis){shown=vis==VISIBLE;}
+ protected void onDetachedFromWindow(){attached=false;}
+ float alpha=1f,translationY;
+ void setAlpha(float a){alpha=a;}
+ void setTranslationY(float y){translationY=y;}
+ void setEnabled(boolean state){enabled=state;}
 }
 public final class StageInputAudit {
  private final class Item { final boolean canDetails;Item(boolean details){canDetails=details;}}
  private final Item[] items=new Item[7];
  private final boolean[] canToggle=new boolean[7];
- private final YumiorOrbitPhysics physics=new YumiorOrbitPhysics(7,0);
+ private YumiorOrbitPhysics physics=new YumiorOrbitPhysics(7,0);
+ private boolean[] active=new boolean[7];
+ private Drawable[] icons=new Drawable[7];
+ private Runnable backAction;
+ private final View back=new View(),title=new View(),subtitle=new View();
  private boolean preferenceReduced,systemReduced,hostActive=true;
  private long listGeneration;
  private int selected=0,toggles=0,details=0,selectionChanges=0,lastToggle=-1,lastDetails=-1;
@@ -68,12 +81,18 @@ public final class StageInputAudit {
  StageInputAudit(){for(int i=0;i<items.length;i++){items[i]=new Item(true);canToggle[i]=true;} physics.resize(390,230,290);}
  boolean valid(int i){return i>=0&&i<items.length;}
  float inDp(float p){return p;}
+ int dp(float p){return Math.round(p);}
  void refreshSelection(){}
  void performHapticFeedback(int c){}
  OUTER
+ SNAPSHOT
  private final class Stage extends View{
   private static final float TOP_MARGIN_DP=52f;
   private final YumiorOrbitGesture gesture=new YumiorOrbitGesture();
+  private final YumiorOrbitMotion motion=new YumiorOrbitMotion();
+  private LayerSnapshot outgoing;
+  private boolean updateSpinOwned;
+  private int[] order=new int[7];
   private final Rect visibleRect=new Rect();
   private long lastFrame;
   private boolean armedLast,spinOwned,swallowing;
@@ -108,7 +127,7 @@ public final class StageInputAudit {
    yes(w.toggles==(up?0:1)&&w.details==(up?1:0),"exactly one callback");
    w.up(0,up?-80:80);yes(w.toggles+w.details==1,"duplicate UP suppressed");
   }
-  for(int gate=0;gate<10;gate++){
+  for(int gate=0;gate<13;gate++){
    StageInputAudit w=new StageInputAudit();w.down(0);w.move(0,80);
    switch(gate){
     case 0:w.stage.onTouchEvent(e(3,7,w.x,w.y,1080));break;
@@ -121,6 +140,9 @@ public final class StageInputAudit {
     case 7:w.setReducedMotion(true);break;
     case 8:w.listGeneration++;w.stage.cancelGesture();break;
     case 9:w.stage.onTouchEvent(e(2,7,Float.NaN,w.y+80,1080));break;
+    case 10:w.setUpdateChecking(true);break;
+    case 11:w.stage.onDetachedFromWindow();break;
+    case 12:w.stage.cancelGesture();w.stage.prepareLayer(true,true);break;
    }
    w.up(0,80);w.retired("retirement gate "+gate);
    yes(w.toggles==0&&w.details==0,"retired release never commits "+gate);
@@ -138,12 +160,52 @@ public final class StageInputAudit {
    public void onToggle(int i){target.toggles++;}
    public void onDetails(int i){target.details++;}
   };w.down(1);w.move(0,80);w.up(0,80);yes(w.toggles==0,"onSelected replacement invalidates action");
+  w=new StageInputAudit();w.items[0]=w.new Item(false);w.down(0);w.move(0,-80);w.up(0,-80);yes(w.details==0&&w.toggles==0,"up-disabled Profile/route cannot dispatch");w.retired("disabled up");
+  w=new StageInputAudit();w.setUpdateChecking(true);
+  yes(!w.stage.onTouchEvent(e(0,7,w.physics.pose(0).x,w.physics.pose(0).y,1000)),"checking rejects new gesture");
+  w.dispatchAction(0,true);w.dispatchAction(1,false);
+  yes(w.toggles==0&&w.details==0,"checking blocks direct accessible callbacks");
+  w.stage.motion.step(.03f);w.finishUpdateCheck(false);
+  yes(!w.stage.motion.isChecking()&&w.stage.motion.burstAmount()==0f,"actual no update clears checking and no burst");
+  w.setUpdateChecking(true);w.finishUpdateCheck(true);
+  yes(w.stage.motion.burstAmount()>0f,"true available visible result may burst");
+  w.stage.onWindowVisibilityChanged(8);yes(!w.stage.motion.hasUpdateMotion(),"invisible stage retires update render state");
+  w=new StageInputAudit();w.setReducedMotion(true);w.setUpdateChecking(true);w.finishUpdateCheck(true);
+  yes(!w.stage.motion.hasUpdateMotion(),"reduced motion cannot produce burst");
+  w=new StageInputAudit();
+  w.stage.prepareLayer(true,true);
+  yes(w.stage.motion.isTransitioning()&&w.stage.outgoing!=null,"real prepareLayer snapshots old geometry");
+  yes(!w.stage.onTouchEvent(e(0,7,w.physics.pose(0).x,w.physics.pose(0).y,1000)),"early spring cannot hit moving layer");
+  for(int i=0;i<120;i++)w.stage.motion.step(1f/120f);
+  w.down(0);w.move(0,80);w.up(0,80);yes(w.toggles==1,"settled layer admits normal touch");
+  // Replacement while both layers are visible keeps a bounded snapshot and no stale owner.
+  w=new StageInputAudit();
+  w.stage.prepareLayer(true,true);w.stage.motion.step(.03f);
+  LayerSnapshot retire=w.stage.outgoing;
+  w.stage.prepareLayer(false,true);
+  yes(w.stage.outgoing==retire&&w.stage.motion.layerDirection()==-1,"early reversal carries dominant visible geometry");
+  yes(w.stage.outgoing.alpha>0f&&w.stage.outgoing.alpha<=1f,"dominant snapshot opacity bounded");
+  w.stage.syncLayerLabels();yes(w.title.alpha>=.72f&&w.title.alpha<1f&&w.title.translationY>0f,"native label cue follows backward spring");
+  w.setHostActive(false);yes(w.stage.outgoing==null&&!w.stage.motion.isTransitioning(),"host retirement releases outgoing layer");
+  yes(w.title.alpha==1f&&w.subtitle.alpha==1f&&w.title.translationY==0f&&w.subtitle.translationY==0f,"retirement restores native label geometry");
+  w=new StageInputAudit();final StageInputAudit reentered=w;w.listener=new Listener(){
+   public void onSelected(int i){reentered.items[i]=reentered.new Item(false);}
+   public void onToggle(int i){reentered.toggles++;}
+   public void onDetails(int i){reentered.details++;}
+  };
+  w.dispatchAction(1,false);yes(w.details==0,"same-layer rebind disallows newly-disabled details after selection");
+  w=new StageInputAudit();final StageInputAudit started=w;w.listener=new Listener(){
+   public void onSelected(int i){started.setUpdateChecking(true);}
+   public void onToggle(int i){started.toggles++;}
+   public void onDetails(int i){started.details++;}
+  };
+  w.dispatchAction(1,true);yes(w.toggles==0,"checking started during selection invalidates action");
   System.out.println("PASS "+checks+" exact Stage input/lifecycle assertions (actual engine/gesture; synthetic MotionEvent, View/parent)");
  }
 }
-'''.replace('STAGE',stage_methods).replace('OUTER',outer_methods)
-engine=source/'YumiorOrbitPhysics.java';gesture=source/'YumiorOrbitGesture.java'
+'''.replace('STAGE',stage_methods).replace('OUTER',outer_methods).replace('SNAPSHOT',snapshot)
+engine=source/'YumiorOrbitPhysics.java';gesture=source/'YumiorOrbitGesture.java';motion=source/'YumiorOrbitMotion.java'
 with tempfile.TemporaryDirectory() as d:
  p=pathlib.Path(d)/'StageInputAudit.java';p.write_text(java)
- subprocess.run([os.environ.get('JAVAC','javac'),'--release','17','-d',d,str(engine),str(gesture),str(p)],check=True)
+ subprocess.run([os.environ.get('JAVAC','javac'),'--release','17','-d',d,str(engine),str(gesture),str(motion),str(p)],check=True)
  subprocess.run([os.environ.get('JAVA','java'),'-cp',d,'org.telegram.ui.Components.yumior.StageInputAudit'],check=True)

@@ -1,10 +1,7 @@
 package org.telegram.ui;
 
 import android.content.Context;
-import android.view.Gravity;
-import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.YumiConfig;
@@ -12,6 +9,8 @@ import org.telegram.messenger.yumigram.settings.YumiSettingsRegistry;
 import org.telegram.messenger.yumigram.style.InterfaceStyle;
 import org.telegram.messenger.yumigram.style.UiStyleManager;
 import org.telegram.messenger.yumigram.style.UiVariantProfile;
+import org.telegram.messenger.yumigram.update.YumiUpdateManager;
+import org.telegram.messenger.yumigram.util.YumiLocale;
 import org.telegram.ui.Components.yumior.YumiorDepthOrbitView;
 import org.telegram.ui.Components.yumior.YumiorStyle;
 import org.telegram.ui.Components.yumior.YumiorTokens;
@@ -19,24 +18,22 @@ import org.telegram.ui.Components.yumior.YumiorTokens;
 import java.util.ArrayList;
 import java.util.function.BooleanSupplier;
 
-import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
 
-/**
- * A native shortcut to actual settings. Route-only bubbles intentionally
- * have no binary switch: Telegram privacy, notifications and theme each
- * have multiple independent settings rather than a synthetic "on" state.
- */
+/** Native hierarchical settings navigation. Each down action belongs to one
+ * rendered layer; only real binary preferences display an on/off state. */
 final class YumiDepthOrbitPanel extends LinearLayout {
-    private static final int STYLE = 0, MUSIC = 1, PROFILE = 2,
-            PRIVACY = 3, NOTIFICATIONS = 4, MOTION = 5, THEME = 6, ROOT_COUNT = 7;
+    private static final int PROFILE = 0, STYLE = 1, MUSIC = 2, THEME = 3, MOTION = 4, BADGES = 5;
+    private static final int UPDATE = 0;
     private final YumiSettingsActivity owner;
     private final YumiDepthOrbitSession session;
     private final BooleanSupplier current;
     private final Runnable settingsChanged;
     private final YumiorDepthOrbitView orbit;
-    private final TextView back;
-    private boolean nested;
+    private final YumiorOrbitUpdateCheck updateCheck;
+    private YumiDepthOrbitSession.Scope renderedScope;
+    private int itemCount;
+    private boolean hostActive = true, updatePresentationChecking;
 
     YumiDepthOrbitPanel(Context context, YumiSettingsActivity owner,
                         YumiDepthOrbitSession session, BooleanSupplier current,
@@ -47,30 +44,40 @@ final class YumiDepthOrbitPanel extends LinearLayout {
         this.current = current;
         this.settingsChanged = settingsChanged;
         setOrientation(VERTICAL);
-        back = new TextView(context);
-        back.setText(getString(R.string.YumiSettings));
-        back.setGravity(Gravity.CENTER_VERTICAL);
-        back.setPadding(dp(16), 0, dp(16), 0);
-        back.setMinHeight(dp(48));
-        back.setFocusable(true);
-        back.setClickable(true);
-        back.setContentDescription(getString(R.string.YumiSettings));
-        back.setOnClickListener(v -> {
-            closeScope(true);
-        });
-        addView(back, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         orbit = new YumiorDepthOrbitView(context);
+        updateCheck = new YumiorOrbitUpdateCheck(this::isCurrentUpdateScope, new YumiorOrbitUpdateCheck.Listener() {
+            @Override public void onChecking() {
+                updatePresentationChecking = true;
+                orbit.setItemCanToggle(UPDATE, false);
+                orbit.setItemSubtitle(UPDATE, getString(R.string.YumiUpdateChecking));
+                orbit.setUpdateChecking(true);
+            }
+            @Override public void onFinished(YumiUpdateManager.UpdateInfo info, boolean hasUpdate) {
+                updatePresentationChecking = false;
+                orbit.setItemCanToggle(UPDATE, true);
+                orbit.setItemSubtitle(UPDATE, hasUpdate ? info.tagName : getString(R.string.YumiUpdateLatest));
+                orbit.finishUpdateCheck(hasUpdate);
+                owner.showOrbitUpdateResult(hasUpdate ? YumiLocale.formatString("YumiUpdateAvailableDetails",
+                        R.string.YumiUpdateAvailableDetails, info.tagName) : getString(R.string.YumiUpdateLatest), false);
+            }
+            @Override public void onFailure() {
+                updatePresentationChecking = false;
+                orbit.setItemCanToggle(UPDATE, true);
+                orbit.setItemSubtitle(UPDATE, getString(R.string.YumiUpdateCheckFailed));
+                // Failure is not a successful check that found no update.
+                orbit.setUpdateChecking(false);
+                owner.showOrbitUpdateResult(getString(R.string.YumiUpdateCheckFailed), true);
+            }
+        });
         orbit.setListener(new YumiorDepthOrbitView.Listener() {
             @Override public void onSelected(int index) {
-                if (isCurrentScope()) session.select(index, ROOT_COUNT);
+                if (isCurrentScope()) session.select(index, itemCount);
             }
-
             @Override public void onToggle(int index) {
-                if (isCurrentScope()) toggle(index);
+                if (isCurrentScope() && index >= 0 && index < itemCount) actionDown(index);
             }
-
             @Override public void onDetails(int index) {
-                if (isCurrentScope()) details(index);
+                if (isCurrentScope() && index >= 0 && index < itemCount) actionUp(index);
             }
         });
         addView(orbit, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -79,36 +86,51 @@ final class YumiDepthOrbitPanel extends LinearLayout {
     }
 
     boolean closeScope(boolean invoked) {
-        if (!isCurrentScope() || !nested) return false;
+        if (!isCurrentScope() || session.scope() == YumiDepthOrbitSession.Scope.ROOT) return false;
         if (invoked) {
-            session.closeStyles();
-            bindScope();
+            cancelUpdate();
+            if (session.closeScope()) bindScope();
         }
         return true;
     }
 
     private boolean isCurrentScope() {
-        return current.getAsBoolean() && nested == session.stylesOpen()
+        return hostActive && current.getAsBoolean() && renderedScope == session.scope()
                 && isAttachedToWindow() && isShown();
     }
 
-    void updatePalette(YumiorTokens tokens) {
-        YumiorStyle.text(back, UiStyleManager.scaledTextSize(14), tokens.accent, true);
-        back.setForeground(YumiorStyle.outlineFeedback(tokens.surface, tokens.accent, 12));
-        orbit.setPalette(tokens);
+    private boolean isCurrentUpdateScope() {
+        return renderedScope == YumiDepthOrbitSession.Scope.OTHER && isCurrentScope();
     }
 
+    private void cancelUpdate() {
+        boolean checking = updatePresentationChecking;
+        updatePresentationChecking = false;
+        updateCheck.cancel();
+        orbit.setUpdateChecking(false);
+        if (checking && renderedScope == YumiDepthOrbitSession.Scope.OTHER) {
+            orbit.setItemCanToggle(UPDATE, true);
+            orbit.setItemSubtitle(UPDATE, YumiUpdateManager.CURRENT_VERSION);
+        }
+    }
+
+    void updatePalette(YumiorTokens tokens) { orbit.setPalette(tokens); }
+
     void setHostActive(boolean active) {
+        hostActive = active;
+        if (!active) cancelUpdate();
+        else if (updatePresentationChecking && !updateCheck.isChecking()) cancelUpdate();
         orbit.setHostActive(active);
     }
 
-    private static String state(boolean value) {
-        return getString(value ? R.string.YumiOn : R.string.YumiOff);
+    @Override protected void onDetachedFromWindow() {
+        cancelUpdate();
+        super.onDetachedFromWindow();
     }
 
-    private static boolean enabled(String key) {
-        return Boolean.TRUE.equals(YumiSettingsRegistry.getBoolean(key));
-    }
+    private static String state(boolean value) { return getString(value ? R.string.YumiOn : R.string.YumiOff); }
+
+    private static boolean enabled(String key) { return Boolean.TRUE.equals(YumiSettingsRegistry.getBoolean(key)); }
 
     private static String title(InterfaceStyle style) {
         return getString(switch (style) {
@@ -128,72 +150,101 @@ final class YumiDepthOrbitPanel extends LinearLayout {
         };
     }
 
-    private static YumiorDepthOrbitView.Item item(int title, String summary, int icon,
-                                                   boolean active, boolean toggle, CharSequence details) {
+    private static YumiorDepthOrbitView.Item route(int title, String summary, int icon) {
         return new YumiorDepthOrbitView.Item(getString(title), summary, icon,
-                active, toggle, true, null, details);
+                false, true, false, getString(R.string.YumiOrbitOpen), null, true);
+    }
+
+    private static YumiorDepthOrbitView.Item binary(int title, int icon, boolean value, boolean available, String summary) {
+        return new YumiorDepthOrbitView.Item(getString(title), summary, icon,
+                value, available, false, null, null);
+    }
+
+    private static int scopeTitle(YumiDepthOrbitSession.Scope scope) {
+        return switch (scope) {
+            case ROOT -> R.string.YumiSettings;
+            case FUNCTIONS -> R.string.YumiOrbitFunctions;
+            case VISUAL -> R.string.YumiOrbitVisual;
+            case OTHER -> R.string.YumiOrbitOther;
+            case STYLES -> R.string.YumiStyleTitle;
+        };
     }
 
     private void bindScope() {
-        nested = session.stylesOpen();
+        renderedScope = session.scope();
         InterfaceStyle actual = UiStyleManager.getCurrent();
-        session.observe(actual);
         ArrayList<YumiorDepthOrbitView.Item> items = new ArrayList<>();
-        if (nested) {
-            for (InterfaceStyle style : YumiDepthOrbitSession.STYLES) {
-                boolean active = actual == style;
-                items.add(new YumiorDepthOrbitView.Item(title(style),
-                        active ? getString(R.string.YumiStyleActive) : getString(R.string.YumiStylePreview),
-                        icon(style), active, style != InterfaceStyle.STANDARD_TELEGRAM || !active, true,
-                        style == InterfaceStyle.STANDARD_TELEGRAM ? getString(R.string.YumiApplyInterfaceStyle) : null,
-                        getString(R.string.YumiStylePreview)));
+        switch (renderedScope) {
+            case ROOT -> {
+                items.add(route(R.string.YumiOrbitFunctions, "", R.drawable.yumior_tide_plugins));
+                items.add(route(R.string.YumiOrbitVisual, "", R.drawable.yumior_tide_interface));
+                items.add(route(R.string.YumiOrbitOther, "", R.drawable.yumior_tide_diagnostics));
             }
-        } else {
-            items.add(item(R.string.YumiStyleTitle, title(actual),
-                    R.drawable.yumior_tide_interface, actual != InterfaceStyle.STANDARD_TELEGRAM,
-                    true, getString(R.string.YumiStyleShort)));
-            boolean music = enabled("spotify_player");
-            items.add(item(R.string.YumiSpotifyPlayer, state(music), R.drawable.yumior_tide_music,
-                    music, true, getString(R.string.YumiMusicShort)));
-            boolean profile = enabled("profile_v2");
-            items.add(item(R.string.YumiProfileV2, state(profile), R.drawable.msg_contact,
-                    profile, true, getString(R.string.YumiMenuInterface)));
-            items.add(item(R.string.PrivacySettings, "", R.drawable.msg_secret,
-                    false, false, getString(R.string.PrivacySettings)));
-            items.add(item(R.string.NotificationsAndSounds, "",
-                    R.drawable.msg_notifications, false, false, getString(R.string.NotificationsAndSounds)));
-            boolean custom = actual != InterfaceStyle.STANDARD_TELEGRAM;
-            boolean reduced = custom && UiStyleManager.profile().reducedMotion;
-            items.add(item(R.string.YumiReducedMotion, custom ? state(reduced) : title(actual),
-                    R.drawable.msg_speed, reduced, custom, getString(R.string.YumiMenuInterface)));
-            items.add(item(R.string.YumiTideAccentTheme, "", R.drawable.msg_palette,
-                    false, false, getString(R.string.YumiTideAccentTheme)));
+            case FUNCTIONS -> {
+                items.add(route(R.string.YumiSectionPlugins, "", R.drawable.yumior_tide_plugins));
+                items.add(route(R.string.YumiMenuAI, "", R.drawable.yumior_tide_ai));
+                items.add(route(R.string.PrivacySettings, "", R.drawable.msg_secret));
+                items.add(route(R.string.NotificationsAndSounds, "", R.drawable.msg_notifications));
+                items.add(route(R.string.YumiMusicFavorites, "", R.drawable.yumior_tide_favorite));
+            }
+            case VISUAL -> {
+                boolean profile = enabled("profile_v2");
+                items.add(binary(R.string.YumiProfileV2, R.drawable.msg_contact, profile, true, state(profile)));
+                items.add(route(R.string.YumiStyleTitle, title(actual), R.drawable.yumior_tide_interface));
+                items.add(route(R.string.YumiOrbitPlayer, "", R.drawable.yumior_tide_music));
+                items.add(route(R.string.YumiTideAccentTheme, "", R.drawable.msg_palette));
+                boolean custom = actual != InterfaceStyle.STANDARD_TELEGRAM;
+                boolean reduced = custom && UiStyleManager.profile().reducedMotion;
+                items.add(binary(R.string.YumiReducedMotion, R.drawable.msg_speed, reduced,
+                        custom, custom ? state(reduced) : title(actual)));
+                items.add(route(R.string.YumigramBadgeTitle, "", R.drawable.yumior_tide_badge));
+            }
+            case OTHER -> {
+                items.add(new YumiorDepthOrbitView.Item(getString(R.string.YumiMenuUpdate),
+                        YumiUpdateManager.CURRENT_VERSION, R.drawable.yumior_tide_update, false,
+                        true, true, getString(R.string.YumiUpdateCheckButton), getString(R.string.YumiOrbitOpen), true));
+                items.add(route(R.string.YumiDiagnosticsTitle, "", R.drawable.yumior_tide_diagnostics));
+                items.add(route(R.string.YumiAboutApp, "", R.drawable.yumior_tide_about));
+                items.add(route(R.string.YumiActionsTitle, "", R.drawable.msg_download_settings));
+                items.add(route(R.string.YumiStorageBackup, "", R.drawable.yumior_tide_backup));
+                items.add(route(R.string.YumiSettingsHistory, "", R.drawable.yumior_tide_history));
+            }
+            case STYLES -> {
+                for (InterfaceStyle style : YumiDepthOrbitSession.STYLES) {
+                    boolean active = actual == style;
+                    items.add(new YumiorDepthOrbitView.Item(title(style),
+                            active ? getString(R.string.YumiStyleActive) : getString(R.string.YumiStylePreview),
+                            icon(style), active, style != InterfaceStyle.STANDARD_TELEGRAM || !active, true,
+                            style == InterfaceStyle.STANDARD_TELEGRAM ? getString(R.string.YumiApplyInterfaceStyle) : null,
+                            getString(R.string.YumiStylePreview)));
+                }
+            }
         }
-        back.setVisibility(nested ? View.VISIBLE : View.GONE);
-        orbit.setItems(items, Math.max(0, Math.min(items.size() - 1, session.selectedIndex())));
+        itemCount = items.size();
+        // Keep user selection distinct from persisted setting state.
         orbit.setReducedMotion(!YumiorStyle.motionAllowed());
+        orbit.setLayer(items, Math.max(0, Math.min(itemCount - 1, session.selectedIndex())), session.depth(),
+                session.depth() == 0 ? null : () -> closeScope(true));
+        YumiDepthOrbitSession.Scope parent = renderedScope.parent();
+        orbit.setBackDescription(parent == null ? null : YumiLocale.formatString("YumiOrbitBack",
+                R.string.YumiOrbitBack, getString(scopeTitle(parent))));
     }
 
-    /** Re-read saved values rather than guessing the result of a setter. */
+    /** Re-read settings from their existing owners, never optimistically flip a state. */
     private void refreshStates() {
         InterfaceStyle actual = UiStyleManager.getCurrent();
-        session.observe(actual);
-        if (nested) {
+        if (renderedScope == YumiDepthOrbitSession.Scope.STYLES) {
             for (int i = 0; i < YumiDepthOrbitSession.STYLES.length; i++) {
                 boolean active = actual == YumiDepthOrbitSession.STYLES[i];
                 orbit.setItemActive(i, active);
                 orbit.setItemCanToggle(i, YumiDepthOrbitSession.STYLES[i] != InterfaceStyle.STANDARD_TELEGRAM || !active);
-                orbit.setItemSubtitle(i, active ? getString(R.string.YumiStyleActive) :
-                        getString(R.string.YumiStylePreview));
+                orbit.setItemSubtitle(i, active ? getString(R.string.YumiStyleActive) : getString(R.string.YumiStylePreview));
             }
-        } else {
-            orbit.setItemActive(STYLE, actual != InterfaceStyle.STANDARD_TELEGRAM);
+        } else if (renderedScope == YumiDepthOrbitSession.Scope.VISUAL) {
+            boolean active = enabled("profile_v2");
+            orbit.setItemActive(PROFILE, active);
+            orbit.setItemSubtitle(PROFILE, state(active));
             orbit.setItemSubtitle(STYLE, title(actual));
-            for (int i : new int[] { MUSIC, PROFILE }) {
-                boolean active = enabled(i == MUSIC ? "spotify_player" : "profile_v2");
-                orbit.setItemActive(i, active);
-                orbit.setItemSubtitle(i, state(active));
-            }
             boolean custom = actual != InterfaceStyle.STANDARD_TELEGRAM;
             boolean reduced = custom && UiStyleManager.profile().reducedMotion;
             orbit.setItemCanToggle(MOTION, custom);
@@ -203,42 +254,76 @@ final class YumiDepthOrbitPanel extends LinearLayout {
         orbit.setReducedMotion(!YumiorStyle.motionAllowed());
     }
 
-    private void toggle(int index) {
+    private void enterScope(YumiDepthOrbitSession.Scope next) {
+        if (!isCurrentScope()) return;
+        if (session.openScope(next, UiStyleManager.getCurrent())) bindScope();
+    }
+
+    private void actionDown(int index) {
         InterfaceStyle actual = UiStyleManager.getCurrent();
-        if (nested) {
-            applyStyle(actual, session.nestedToggleTarget(index, actual));
-            return;
-        }
-        switch (index) {
-            case STYLE:
-                applyStyle(actual, session.rootToggleTarget(actual));
-                return;
-            case MUSIC:
-                toggleRegistry("spotify_player");
-                return;
-            case PROFILE:
-                toggleRegistry("profile_v2");
-                return;
-            case MOTION:
-                if (actual != InterfaceStyle.STANDARD_TELEGRAM) {
-                    UiVariantProfile before = UiStyleManager.profile();
-                    UiVariantProfile after = before.withReducedMotion(!before.reducedMotion);
-                    YumiSettingsRegistry.recordNamedChange(R.string.YumiReducedMotion,
-                            state(before.reducedMotion), state(after.reducedMotion));
-                    YumiConfig.setUiVariantProfile(after);
-                    UiStyleManager.applyProfileChanges();
-                    refreshStates();
-                    settingsChanged.run();
+        switch (renderedScope) {
+            case ROOT -> {
+                switch (index) {
+                    case 0 -> enterScope(YumiDepthOrbitSession.Scope.FUNCTIONS);
+                    case 1 -> enterScope(YumiDepthOrbitSession.Scope.VISUAL);
+                    case 2 -> enterScope(YumiDepthOrbitSession.Scope.OTHER);
                 }
-                return;
-            default:
-                // Route-only privacy/notifications/theme deliberately have no toggle.
+            }
+            case FUNCTIONS -> {
+                switch (index) {
+                    case 0 -> owner.openShortcut(5, this);
+                    case 1 -> owner.openShortcut(1, this);
+                    case 2 -> owner.openOrbitPrivacy();
+                    case 3 -> owner.openOrbitNotifications();
+                    case 4 -> owner.openOrbitFavorites();
+                }
+            }
+            case VISUAL -> {
+                switch (index) {
+                    case PROFILE -> toggleRegistry("profile_v2");
+                    case STYLE -> enterScope(YumiDepthOrbitSession.Scope.STYLES);
+                    case MUSIC -> owner.openShortcut(3, this);
+                    case THEME -> owner.openThemeSettings();
+                    case MOTION -> toggleMotion(actual);
+                    case BADGES -> owner.openShortcut(4, this);
+                }
+            }
+            case OTHER -> {
+                switch (index) {
+                    case UPDATE -> updateCheck.start();
+                    case 1 -> owner.openOrbitDiagnostics();
+                    case 2 -> owner.openOrbitAbout();
+                    case 3 -> owner.openOrbitDeveloper();
+                    case 4 -> owner.openOrbitBackup();
+                    case 5 -> owner.openOrbitHistory();
+                }
+            }
+            case STYLES -> applyStyle(actual, session.nestedToggleTarget(index, actual));
         }
+    }
+
+    private void actionUp(int index) {
+        if (renderedScope == YumiDepthOrbitSession.Scope.STYLES)
+            owner.openStylePreview(YumiDepthOrbitSession.STYLES[index]);
+        else if (renderedScope == YumiDepthOrbitSession.Scope.OTHER && index == UPDATE)
+            owner.openDashboardUpdate();
+        // No upward action for groups, Profile V2 or direct route bubbles.
+    }
+
+    private void toggleMotion(InterfaceStyle actual) {
+        if (actual == InterfaceStyle.STANDARD_TELEGRAM || !isCurrentScope()) return;
+        UiVariantProfile before = UiStyleManager.profile();
+        UiVariantProfile after = before.withReducedMotion(!before.reducedMotion);
+        YumiSettingsRegistry.recordNamedChange(R.string.YumiReducedMotion,
+                state(before.reducedMotion), state(after.reducedMotion));
+        YumiConfig.setUiVariantProfile(after);
+        UiStyleManager.applyProfileChanges();
+        refreshStates();
+        settingsChanged.run();
     }
 
     private void applyStyle(InterfaceStyle actual, InterfaceStyle target) {
         if (target == null || target == actual || !isCurrentScope()) return;
-        // Same persisted style manager/history path as the dedicated style studio.
         YumiSettingsRegistry.recordNamedChange(R.string.YumiStyleTitle, title(actual), title(target));
         UiStyleManager.setStyle(target);
         refreshStates();
@@ -251,38 +336,6 @@ final class YumiDepthOrbitPanel extends LinearLayout {
         if (YumiSettingsRegistry.setBoolean(key, !before)) {
             refreshStates();
             settingsChanged.run();
-        }
-    }
-
-    private void details(int index) {
-        if (nested) {
-            if (index >= 0 && index < YumiDepthOrbitSession.STYLES.length)
-                owner.openStylePreview(YumiDepthOrbitSession.STYLES[index]);
-            return;
-        }
-        switch (index) {
-            case STYLE:
-                session.openStyles(UiStyleManager.getCurrent());
-                bindScope();
-                break;
-            case MUSIC:
-                owner.openSetting("player", R.string.YumiSpotifyPlayer, "spotify_player");
-                break;
-            case PROFILE:
-                owner.openSetting("interface", R.string.YumiProfileV2, "profile_v2");
-                break;
-            case PRIVACY:
-                owner.openOrbitPrivacy();
-                break;
-            case NOTIFICATIONS:
-                owner.openOrbitNotifications();
-                break;
-            case MOTION:
-                owner.openSetting("interface", R.string.YumiReducedMotion);
-                break;
-            case THEME:
-                owner.openThemeSettings();
-                break;
         }
     }
 }

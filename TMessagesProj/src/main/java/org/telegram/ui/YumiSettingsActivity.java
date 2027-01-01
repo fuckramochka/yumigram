@@ -789,6 +789,58 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         presentFragment(new NotificationsSettingsActivity());
     }
 
+    void openOrbitAbout() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                .setTitle("Yumigram " + YumiUpdateManager.CURRENT_VERSION)
+                .setItems(new String[]{getString(R.string.YumiExteraGramAttribution), "GitHub", "GPL-2.0"},
+                        (d, index) -> {
+                            if (index < 0 || index > 2 || !finishSettingsDialog(d)) return;
+                            Browser.openUrl(getParentActivity(), index == 0
+                                    ? "https://github.com/exteraSquad/exteraGram" : index == 1
+                                    ? "https://github.com/" + YumiUpdateManager.GITHUB_REPO
+                                    : "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html");
+                        }).create());
+    }
+
+    void openOrbitBackup() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                .setTitle(getString(R.string.YumiStorageBackup))
+                .setMessage(getString(R.string.YumiBackupDescription))
+                .setItems(new String[]{getString(R.string.YumiBackupExport), getString(R.string.YumiBackupImport)}, (d, index) -> {
+                    if (index < 0 || index > 1 || !finishSettingsDialog(d)) return;
+                    if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+                    if (index == 0) beginBackupExport(); else beginBackupImport();
+                }).create());
+    }
+
+    void openOrbitFavorites() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(new YumiMusicFavoritesActivity());
+    }
+
+    void openOrbitDiagnostics() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(new YumiDiagnosticsActivity());
+    }
+
+    void openOrbitDeveloper() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(YumiUpdateActivity.forDeveloperActions());
+    }
+
+    void openOrbitHistory() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        showHistory();
+    }
+
+    void showOrbitUpdateResult(String message, boolean error) {
+        if (dashboard == null || !isDepthOrbitCurrent(dashboard) || getParentActivity() == null) return;
+        org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(
+                error ? R.raw.error : R.raw.chats_infotip, message).show();
+    }
+
     @Override public boolean onBackPressed(boolean invoked) {
         if (!super.onBackPressed(invoked)) return false;
         if (dashboard != null && settingsQuery.trim().isEmpty()
@@ -960,14 +1012,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 presentFragment(new YumiDiagnosticsActivity());
                 break;
             case ID_BACKUPS:
-                showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
-                        .setTitle(getString(R.string.YumiStorageBackup))
-                        .setMessage(getString(R.string.YumiBackupDescription))
-                        .setItems(new String[]{getString(R.string.YumiBackupExport), getString(R.string.YumiBackupImport)}, (d, index) -> {
-                            if (index < 0 || index > 1 || !finishSettingsDialog(d)) return;
-                            if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
-                            if (index == 0) beginBackupExport(); else beginBackupImport();
-                        }).create());
+                openOrbitBackup();
                 break;
             case ID_MENU_AI:
             {
@@ -1003,16 +1048,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 presentFragment(new PluginsActivity());
                 break;
             case ID_EXTERAGRAM_ATTRIBUTION:
-                showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
-                        .setTitle("Yumigram " + YumiUpdateManager.CURRENT_VERSION)
-                        .setItems(new String[]{getString(R.string.YumiExteraGramAttribution), "GitHub", "GPL-2.0"},
-                                (d, index) -> {
-                                    if (index < 0 || index > 2 || !finishSettingsDialog(d)) return;
-                                    Browser.openUrl(getParentActivity(), index == 0
-                                            ? "https://github.com/exteraSquad/exteraGram" : index == 1
-                                            ? "https://github.com/" + YumiUpdateManager.GITHUB_REPO
-                                            : "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html");
-                                }).create());
+                openOrbitAbout();
                 break;
         }
     }

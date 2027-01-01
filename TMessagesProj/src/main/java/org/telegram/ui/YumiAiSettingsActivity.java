@@ -34,7 +34,7 @@ import java.util.List;
 /**
  * Dedicated settings screen for Yumi AI Agent.
  * Features:
- * - Single switchable Cloud vs Local mode selector
+ * - Two explicit native engine choices; selection follows actual committed mode
  * - 3D Wheel Picker dialog for Primary and Fallback model selection
  * - Beautiful Gemini API key sheet with clipboard paste and Get Key shortcut
  * - Full AI Agent permissions & voice transcription
@@ -52,7 +52,11 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     private static final int ID_AI_AGENT_ACCESS_FILES = 15;
     private static final int ID_AI_AGENT_READ_SETTINGS = 16;
 
+    // Keep the historical search fallback ID for the cloud choice; local
+    // has a distinct stable identity while the committed engine changes.
     private static final int ID_AI_MODE_TOGGLE = 20;
+    private static final int ID_AI_MODE_CLOUD = ID_AI_MODE_TOGGLE;
+    private static final int ID_AI_MODE_LOCAL = 27;
     private static final int ID_AI_GET_KEY = 21;
     private static final int ID_AI_API_KEY = 22;
     private static final int ID_AI_PRIMARY_MODEL = 23;
@@ -213,7 +217,9 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     static int searchFallbackItemId() {
         if (!YumiConfig.isAiEnabled()) return ID_AI_ENABLED;
-        return ID_AI_MODE_TOGGLE;
+        // Hidden engine-specific search results must point at the other
+        // engine, not a checked no-op radio.
+        return YumiConfig.isLocalAi() ? ID_AI_MODE_CLOUD : ID_AI_MODE_LOCAL;
     }
 
     private View createAgentHero(Context context) {
@@ -274,7 +280,14 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                     info.setClassName(android.widget.Button.class.getName());
                 }
             });
-            setOnClickListener(v -> presentFragment(new YumiAiCopilotActivity()));
+            final long generation = downloadUiGeneration;
+            final int account = currentAccount;
+            final long owner = settingsOwner;
+            setOnClickListener(v -> {
+                if (isAttachedToWindow() && !isFinished && canShowDownloadNotice(generation, account, owner)) {
+                    presentFragment(new YumiAiCopilotActivity());
+                }
+            });
             updateColors();
         }
 
@@ -381,7 +394,14 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             return;
         }
 
-        // 3. Agent Capabilities & Telegram Access
+        // Permissions follow model configuration rather than hiding the
+        // engine behind seven unrelated switches.
+        appendEngineConfiguration(items);
+        appendAgentPermissions(items);
+    }
+
+    private void appendAgentPermissions(ArrayList<UItem> items) {
+        // Keep each permission a real, separately named native control.
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiAiAgentPermissions)));
         items.add(UItem.asCheck(ID_AI_AGENT_READ_CHAT, YumiLocale.getString(R.string.YumiAiAgentReadChat))
                 .setChecked(YumiConfig.isAiAgentReadChatEnabled()).setValue(YumiLocale.getString(R.string.YumiAiAgentReadChatInfo)));
@@ -397,15 +417,16 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                 .setChecked(YumiConfig.isAiAgentSmartRepliesEnabled()).setValue(YumiLocale.getString(R.string.YumiAiAgentSmartRepliesInfo)));
         items.add(UItem.asCheck(ID_AI_VOICE_TRANSCRIPTION, YumiLocale.getString(R.string.YumiAiVoiceTranscription))
                 .setChecked(YumiConfig.isAiVoiceTranscriptionEnabled()).setValue(YumiLocale.getString(R.string.YumiAiVoiceTranscriptionInfo)));
+    }
 
-        // 4. Engine & Model Configuration (Single Switcher)
+    private void appendEngineConfiguration(ArrayList<UItem> items) {
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiAiMode)));
-        boolean isLocal = YumiConfig.isLocalAi();
-        String modeText = isLocal ? YumiLocale.getString(R.string.YumiAiModeLocal) : YumiLocale.getString(R.string.YumiAiModeCloud);
-        String modeValue = !isLocal && downloadStatus != null ? modeText + "\n" + downloadStatus : modeText;
-        items.add(UItem.asButton(ID_AI_MODE_TOGGLE, R.drawable.player_new_repeatall,
-                YumiLocale.getString(R.string.YumiAiModeChange), modeValue)
-                .setEnabled(isLocal || downloadStatus == null));
+        final boolean isLocal = YumiConfig.isLocalAi();
+        // No pending selection: only the committed mode is checked. A key
+        // prompt, model confirmation, or failed download cannot check a radio.
+        items.add(UItem.asRadio(ID_AI_MODE_CLOUD, YumiLocale.getString(R.string.YumiAiModeCloud)).setChecked(!isLocal));
+        items.add(UItem.asRadio(ID_AI_MODE_LOCAL, YumiLocale.getString(R.string.YumiAiModeLocal),
+                !isLocal ? downloadStatus : null).setChecked(isLocal).setEnabled(isLocal || downloadStatus == null));
 
         if (!isLocal) {
             // Cloud Gemini Settings
@@ -413,9 +434,9 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             // that the provider has authenticated it. Editing remains in the key sheet.
             String keyStatus = YumiLocale.getString(TextUtils.isEmpty(YumiConfig.getAiApiKey())
                     ? R.string.YumiCloudApiKeyNotSet : R.string.YumiAiKeyConfigured);
+            items.add(UItem.asButton(ID_AI_API_KEY, YumiLocale.getString(R.string.YumiAiApiKeyTitle), keyStatus));
             items.add(UItem.asButton(ID_AI_GET_KEY, R.drawable.msg_link,
                     YumiLocale.getString(R.string.YumiAiGetApiKey)));
-            items.add(UItem.asButton(ID_AI_API_KEY, YumiLocale.getString(R.string.YumiAiApiKeyTitle), keyStatus));
             items.add(UItem.asButton(ID_AI_PRIMARY_MODEL, YumiLocale.getString(R.string.YumiAiSelectPrimaryModel), YumiConfig.getAiPrimaryModel()));
             items.add(UItem.asButton(ID_AI_FALLBACK_MODEL, YumiLocale.getString(R.string.YumiAiSelectFallbackModel), YumiConfig.getAiFallbackModel()));
             items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiAiCloudModeDesc)));
@@ -444,8 +465,8 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if ((item.id == ID_AI_MODE_TOGGLE || item.id == ID_AI_LOCAL_MODEL || item.id == ID_AI_DOWNLOAD_LOCAL)
-                && !canShowDownloadNotice(downloadUiGeneration, currentAccount, settingsOwner)) return;
+        if (item == null || isFinished || !canShowDownloadNotice(downloadUiGeneration, currentAccount, settingsOwner)) return;
+        if (item.id != ID_AI_OPEN_COPILOT && item.id != ID_AI_ENABLED && !YumiConfig.isAiEnabled()) return;
         switch (item.id) {
             case ID_AI_OPEN_COPILOT:
                 presentFragment(new YumiAiCopilotActivity());
@@ -482,9 +503,14 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                 org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean("ai_voice_transcription", !YumiConfig.isAiVoiceTranscriptionEnabled());
                 updateList();
                 break;
-            case ID_AI_MODE_TOGGLE:
-                // Single button toggles mode cleanly
-                if (YumiConfig.isLocalAi()) {
+            case ID_AI_MODE_CLOUD:
+            case ID_AI_MODE_LOCAL:
+                // Tapping the selected mode is a no-op even if a stale row
+                // click arrives after adapter diffing. Do not create history,
+                // confirmation dialogs or requests for an already active mode.
+                final boolean wantsLocal = item.id == ID_AI_MODE_LOCAL;
+                if (wantsLocal == YumiConfig.isLocalAi()) break;
+                if (!wantsLocal) {
                     if (TextUtils.isEmpty(YumiConfig.getAiApiKey())) {
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip,
                                 YumiLocale.getString(R.string.YumiAiApiKeyRequired)).show();
@@ -533,21 +559,26 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                 updateList();
                 break;
             case ID_AI_GET_KEY:
+                if (YumiConfig.isLocalAi()) break;
                 try {
                     Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"));
                     getParentActivity().startActivity(browserIntent);
                 } catch (Exception ignored) {}
                 break;
             case ID_AI_API_KEY:
+                if (YumiConfig.isLocalAi()) break;
                 showApiKeySheet();
                 break;
             case ID_AI_PRIMARY_MODEL:
+                if (YumiConfig.isLocalAi()) break;
                 showModelWheelPicker(true);
                 break;
             case ID_AI_FALLBACK_MODEL:
+                if (YumiConfig.isLocalAi()) break;
                 showModelWheelPicker(false);
                 break;
             case ID_AI_LOCAL_MODEL:
+                if (!YumiConfig.isLocalAi() || !YumiLocalAiManager.isLocalInferenceSupported()) break;
                 if (YumiLocalAiManager.getOperationSnapshot() != null) {
                     refreshModelOperationStatus();
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, YumiLocale.getString(R.string.YumiAiLocalDownloadInProgress)).show();
@@ -556,6 +587,9 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
                 }
                 break;
             case ID_AI_DOWNLOAD_LOCAL:
+                if (!YumiConfig.isLocalAi()) break;
+                if (!YumiLocalAiManager.isLocalInferenceSupported()
+                        && !YumiLocalAiManager.isModelDownloaded(YumiConfig.getAiLocalModelId())) break;
                 startLocalModelDownload();
                 break;
         }

@@ -13382,4 +13382,10 @@ Caption: %4$s</string>
     <string name="SimBindLimitedText">Some features are limited until the SIM card with your number **%1$s** is confirmed in this phone.</string>
     <string name="TimelinePrecisionTip">Hold a handle to trim precisely</string>
     <string name="TimelineSecondsShort">%1$s s</string>
+    <string name="YumiOrbitFunctions">Functions</string>
+    <string name="YumiOrbitVisual">Appearance</string>
+    <string name="YumiOrbitOther">System</string>
+    <string name="YumiOrbitOpen">Open</string>
+    <string name="YumiOrbitBack">Back to %1$s</string>
+    <string name="YumiOrbitPlayer">Player settings</string>
 </resources>

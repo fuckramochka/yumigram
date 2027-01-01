@@ -1362,4 +1362,10 @@
     <string name="YumiLyricsTimingLater">Показывать текст на 0,5 секунды позже</string>
     <string name="YumiLyricsTimingEarlier">Показывать текст на 0,5 секунды раньше</string>
     <string name="YumiLyricsTimingReset">Сбросить синхронизацию</string>
+    <string name="YumiOrbitFunctions">Функции</string>
+    <string name="YumiOrbitVisual">Оформление</string>
+    <string name="YumiOrbitOther">Система</string>
+    <string name="YumiOrbitOpen">Открыть</string>
+    <string name="YumiOrbitBack">Назад: %1$s</string>
+    <string name="YumiOrbitPlayer">Настройки плеера</string>
 </resources>

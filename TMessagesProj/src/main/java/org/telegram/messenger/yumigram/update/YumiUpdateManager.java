@@ -392,7 +392,7 @@ public class YumiUpdateManager {
             if (isChecking) return;
             isChecking = true;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        Runnable check = () -> {
             HttpURLConnection conn = null;
             try {
                 URL url = new URL(GITHUB_API_URL);
@@ -495,7 +495,20 @@ public class YumiUpdateManager {
             } finally {
                 if (conn != null) conn.disconnect();
             }
-        });
+        };
+        // A rejected queue admission must release the shared check reservation
+        // and notify every joined caller instead of leaving them checking forever.
+        boolean posted;
+        try {
+            posted = Utilities.globalQueue.postRunnable(check);
+        } catch (RuntimeException error) {
+            FileLog.e(TAG, error);
+            posted = false;
+        }
+        if (!posted) {
+            finishCheck(null, false, org.telegram.messenger.yumigram.util.YumiLocale.getString(
+                    R.string.YumiUpdateCheckFailed));
+        }
     }
 
     private static void finishCheck(UpdateInfo update, boolean hasUpdate, String error) {
@@ -513,9 +526,15 @@ public class YumiUpdateManager {
         }
         mainHandler.post(() -> {
             for (CheckCallback callback : callbacks) {
-                if (error == null && update != null) callback.onSuccess(update, hasUpdate);
-                else callback.onError(error == null ? org.telegram.messenger.yumigram.util.YumiLocale.getString(
-                        R.string.YumiUpdateCheckFailed) : error);
+                try {
+                    if (error == null && update != null) callback.onSuccess(update, hasUpdate);
+                    else callback.onError(error == null ? org.telegram.messenger.yumigram.util.YumiLocale.getString(
+                            R.string.YumiUpdateCheckFailed) : error);
+                } catch (RuntimeException callbackError) {
+                    // One caller (for example, a retired screen) must not swallow
+                    // the real result for the other callers of a shared request.
+                    FileLog.e(TAG, callbackError);
+                }
             }
         });
     }

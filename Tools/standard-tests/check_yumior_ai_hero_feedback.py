@@ -22,7 +22,11 @@ hero=block(source,'private final class TideAgentHero')
 update=block(hero,'public void updateColors()')
 assert 'setBackground(YumiorStyle.choiceBackground(t.quickSurface, t.quickInk, t.controlOutline, false));' in update
 assert 'YumiorStyle.ripple' not in update
-assert 'setOnClickListener(v -> presentFragment(new YumiAiCopilotActivity()));' in hero
+assert 'presentFragment(new YumiAiCopilotActivity());' in hero
+assert 'isAttachedToWindow() && !isFinished && canShowDownloadNotice(generation, account, owner)' in hero
+assert 'final long generation = downloadUiGeneration;' in hero
+assert 'final int account = currentAccount;' in hero
+assert 'final long owner = settingsOwner;' in hero
 assert 'setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);' in hero
 assert 'setContentDescription(title.getText());' in hero
 assert 'info.setClassName(android.widget.Button.class.getName());' in hero
