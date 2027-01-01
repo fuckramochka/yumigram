@@ -56,6 +56,9 @@
 -keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.audioinfo.mp3.Id3Unsynchronization {
     private static native int nativeCompact(byte[]);
 }
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.ui.Components.Paint.Views.StickerMaskBoundary {
+    native <methods>;
+}
 # gifvideo.cpp: FindClass + GetMethodID, called from the native reader.
 -keep class org.telegram.messenger.AnimatedFileDrawableStream {
     int read(int, int);

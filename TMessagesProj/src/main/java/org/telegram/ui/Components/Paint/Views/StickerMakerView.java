@@ -45,6 +45,7 @@ import com.google.mlkit.vision.segmentation.subject.SubjectSegmenter;
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.EmuDetector;
 import org.telegram.messenger.FileLoader;
@@ -1022,80 +1023,95 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
 
         ArrayList<Point> leftPoints = new ArrayList<>();
         ArrayList<Point> rightPoints = new ArrayList<>();
-        Point leftPoint = null;
-        Point rightPoint = null;
+        ArrayList<Point> topPoints = new ArrayList<>();
+        ArrayList<Point> bottomPoints = new ArrayList<>();
 
         scaleFactor = Math.min(
             containerWidth / (float) bitmap.getWidth(),
             containerHeight / (float) bitmap.getHeight()
         );
-        for (int i = 0; i < pixels.length; i++) {
-            int y = i / bitmap.getWidth();
-            int x = i - y * bitmap.getWidth();
+        final int w = bitmap.getWidth(), h = bitmap.getHeight();
+        final int[] bounds = StickerMaskBoundary.scan(pixels, w, h, BuildConfig.YUMI_CORE_QA_EXPERIMENT);
+        if (bounds != null) {
+            for (int y = 0; y < h; y++) {
+                if (bounds[y*2] >= 0) leftPoints.add(new Point(bounds[y*2], y, scaleFactor));
+                if (bounds[y*2+1] >= 0) rightPoints.add(new Point(bounds[y*2+1], y, scaleFactor));
+            }
+            for (int x = 0; x < w; x++) {
+                final int c = 2*h+2*x;
+                if (bounds[c] >= 0) topPoints.add(new Point(x, bounds[c], scaleFactor));
+                if (bounds[c+1] >= 0) bottomPoints.add(new Point(x, bounds[c+1], scaleFactor));
+            }
+        } else {
+            // Exact old loops for unsupported dimensions (including one-pixel axes).
+            Point leftPoint = null;
+            Point rightPoint = null;
+            for (int i = 0; i < pixels.length; i++) {
+                int y = i / bitmap.getWidth();
+                int x = i - y * bitmap.getWidth();
 
-            boolean hasColor = pixels[i] != 0;
-            if (pixels[i] == 0) {
-                boolean hasLeft = i - 1 >= 0;
-                boolean hasRight = i + 1 < pixels.length;
-                if (hasLeft && pixels[i - 1] != 0) {
-                    rightPoint = new Point(x, y, scaleFactor);
+                boolean hasColor = pixels[i] != 0;
+                if (pixels[i] == 0) {
+                    boolean hasLeft = i - 1 >= 0;
+                    boolean hasRight = i + 1 < pixels.length;
+                    if (hasLeft && pixels[i - 1] != 0) {
+                        rightPoint = new Point(x, y, scaleFactor);
+                    }
+                    if (leftPoint == null && hasRight && pixels[i + 1] != 0) {
+                        leftPoint = new Point(x, y, scaleFactor);
+                    }
                 }
-                if (leftPoint == null && hasRight && pixels[i + 1] != 0) {
-                    leftPoint = new Point(x, y, scaleFactor);
+                boolean isLastPixelInX = x == bitmap.getWidth() - 1;
+                boolean isFirstPixelInX = x == 0;
+                if (isLastPixelInX) {
+                    if (hasColor) {
+                        rightPoint = new Point(x, y, scaleFactor);
+                    }
+                    if (leftPoint != null) leftPoints.add(leftPoint);
+                    if (rightPoint != null) rightPoints.add(rightPoint);
+                    leftPoint = null;
+                    rightPoint = null;
+                }
+                if (isFirstPixelInX) {
+                    if (hasColor) {
+                        leftPoint = new Point(x, y, scaleFactor);
+                    }
                 }
             }
-            boolean isLastPixelInX = x == bitmap.getWidth() - 1;
-            boolean isFirstPixelInX = x == 0;
-            if (isLastPixelInX) {
-                if (hasColor) {
-                    rightPoint = new Point(x, y, scaleFactor);
-                }
-                if (leftPoint != null) leftPoints.add(leftPoint);
-                if (rightPoint != null) rightPoints.add(rightPoint);
-                leftPoint = null;
-                rightPoint = null;
-            }
-            if (isFirstPixelInX) {
-                if (hasColor) {
-                    leftPoint = new Point(x, y, scaleFactor);
-                }
-            }
-        }
 
-        ArrayList<Point> topPoints = new ArrayList<>();
-        ArrayList<Point> bottomPoints = new ArrayList<>();
-        Point topPoint = null;
-        Point bottomPoint = null;
-        for (int i = 0; i < pixels.length; i++) {
-            int x = i / bitmap.getHeight();
-            int y = i - x * bitmap.getHeight();
-            boolean hasColor = pixels[x + y * bitmap.getWidth()] != 0;
-            if (!hasColor) {
-                int topPos = x + (y - 1) * bitmap.getWidth();
-                int bottomPos = x + (y + 1) * bitmap.getWidth();
-                boolean hasTop = topPos >= 0;
-                boolean hasBottom = bottomPos < pixels.length;
-                if (hasTop && pixels[topPos] != 0) {
-                    bottomPoint = new Point(x, y, scaleFactor);
+            Point topPoint = null;
+            Point bottomPoint = null;
+            for (int i = 0; i < pixels.length; i++) {
+                int x = i / bitmap.getHeight();
+                int y = i - x * bitmap.getHeight();
+                boolean hasColor = pixels[x + y * bitmap.getWidth()] != 0;
+                if (!hasColor) {
+                    int topPos = x + (y - 1) * bitmap.getWidth();
+                    int bottomPos = x + (y + 1) * bitmap.getWidth();
+                    boolean hasTop = topPos >= 0;
+                    boolean hasBottom = bottomPos < pixels.length;
+                    if (hasTop && pixels[topPos] != 0) {
+                        bottomPoint = new Point(x, y, scaleFactor);
+                    }
+                    if (topPoint == null && hasBottom && pixels[bottomPos] != 0) {
+                        topPoint = new Point(x, y, scaleFactor);
+                    }
                 }
-                if (topPoint == null && hasBottom && pixels[bottomPos] != 0) {
-                    topPoint = new Point(x, y, scaleFactor);
+                boolean isLastPixelInY = y == bitmap.getHeight() - 1;
+                boolean isFirstPixelInY = y == 0;
+                if (isLastPixelInY) {
+                    if (hasColor) {
+                        bottomPoint = new Point(x, y, scaleFactor);
+                    }
+                    if (topPoint != null) topPoints.add(topPoint);
+                    if (bottomPoint != null) bottomPoints.add(bottomPoint);
+                    topPoint = null;
+                    bottomPoint = null;
                 }
-            }
-            boolean isLastPixelInY = y == bitmap.getHeight() - 1;
-            boolean isFirstPixelInY = y == 0;
-            if (isLastPixelInY) {
-                if (hasColor) {
-                    bottomPoint = new Point(x, y, scaleFactor);
-                }
-                if (topPoint != null) topPoints.add(topPoint);
-                if (bottomPoint != null) bottomPoints.add(bottomPoint);
-                topPoint = null;
-                bottomPoint = null;
-            }
-            if (isFirstPixelInY) {
-                if (hasColor) {
-                    topPoint = new Point(x, y, scaleFactor);
+                if (isFirstPixelInY) {
+                    if (hasColor) {
+                        topPoint = new Point(x, y, scaleFactor);
+                    }
                 }
             }
         }
