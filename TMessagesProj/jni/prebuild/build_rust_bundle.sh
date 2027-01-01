@@ -9,7 +9,9 @@
 # It also copies the C headers CMake reads from prebuild/include (tinyasr's and tinylid's, the MTProto engine; tlottie's
 # and libprisma's are read from their checkouts). The Wallet Engine C++ bindings come from build_wallet_engine.sh,
 # needed only when Wallet Engine's API changes. The Android targets of the pinned toolchain must be installed
-# (rustup target add).
+# (rustup target add). An official, already-installed standalone Rust
+# distribution with the same compiler and Android target std components can
+# instead be selected with YUMI_RUST_TOOLCHAIN_ROOT=/absolute/path.
 
 set -Eeuo pipefail
 
@@ -26,17 +28,44 @@ for source in tlottie tinyasr wallet-engine gram-wallet mtproto-engine/crates/mt
     exit 1
   fi
 done
-if ! command -v cargo >/dev/null 2>&1 || ! command -v rustup >/dev/null 2>&1; then
-  echo "error: cargo and rustup are needed (rust-bundle/rust-toolchain.toml picks the toolchain)" >&2
+cd "$bundle_dir"
+# rustup resolves the bundle's pinned toolchain in its directory; the
+# libraries' own rust-toolchain.toml files do not apply to path dependencies.
+# The optional standalone path is useful for offline verified installations.
+pin=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+if [[ ! "$pin" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "error: expected an exact Rust version in rust-bundle/rust-toolchain.toml" >&2
   exit 1
 fi
-
-# rustup resolves the bundle's pinned toolchain in its directory; the libraries' own rust-toolchain.toml files do
-# not apply to path dependencies.
-cd "$bundle_dir"
-RUSTC=$(rustup which rustc)
+if [ -n "${YUMI_RUST_TOOLCHAIN_ROOT:-}" ]; then
+  standalone_root=$(cd "$YUMI_RUST_TOOLCHAIN_ROOT" && pwd -P)
+  RUSTC="$standalone_root/bin/rustc"
+  cargo_bin="$standalone_root/bin/cargo"
+  if [ ! -x "$RUSTC" ] || [ ! -x "$cargo_bin" ]; then
+    echo "error: standalone Rust distribution must contain bin/rustc and bin/cargo" >&2
+    exit 1
+  fi
+  actual_sysroot=$(cd "$("$RUSTC" --print sysroot)" && pwd -P)
+  if [ "$actual_sysroot" != "$standalone_root" ]; then
+    echo "error: standalone rustc resolves a different sysroot: $actual_sysroot" >&2
+    exit 1
+  fi
+  toolchain="$pin (standalone)"
+else
+  if ! command -v cargo >/dev/null 2>&1 || ! command -v rustup >/dev/null 2>&1; then
+    echo "error: cargo and rustup are needed (rust-bundle/rust-toolchain.toml picks the toolchain)" >&2
+    exit 1
+  fi
+  RUSTC=$(rustup which rustc)
+  cargo_bin=cargo
+  toolchain=$(rustup show active-toolchain | cut -d' ' -f1)
+fi
+if [ "$("$RUSTC" --version | cut -d' ' -f2)" != "$pin" ] ||
+   [ "$("$cargo_bin" --version | cut -d' ' -f2)" != "$pin" ]; then
+  echo "error: Rust compiler and Cargo must both match pinned version $pin" >&2
+  exit 1
+fi
 export RUSTC
-toolchain=$(rustup show active-toolchain | cut -d' ' -f1)
 
 rust_target_of() {
   case "$1" in
@@ -49,16 +78,27 @@ rust_target_of() {
 }
 
 missing_targets=
-installed_targets=$(rustup target list --toolchain "$toolchain" --installed)
+if [ -z "${YUMI_RUST_TOOLCHAIN_ROOT:-}" ]; then
+  installed_targets=$(rustup target list --toolchain "$toolchain" --installed)
+fi
 for abi in $ABIS; do
   target=$(rust_target_of "$abi")
-  if ! printf '%s\n' "$installed_targets" | grep -qx "$target"; then
+  if [ -n "${YUMI_RUST_TOOLCHAIN_ROOT:-}" ]; then
+    target_libdir=$("$RUSTC" --print target-libdir --target "$target")
+    if ! compgen -G "$target_libdir/libstd-*.rlib" >/dev/null; then
+      missing_targets="$missing_targets $target"
+    fi
+  elif ! printf '%s\n' "$installed_targets" | grep -qx "$target"; then
     missing_targets="$missing_targets $target"
   fi
 done
 if [ -n "$missing_targets" ]; then
   echo "error: Rust Android targets are not installed:$missing_targets" >&2
-  echo "install them with: rustup target add --toolchain $toolchain$missing_targets" >&2
+  if [ -n "${YUMI_RUST_TOOLCHAIN_ROOT:-}" ]; then
+    echo "Install those target std components into the standalone distribution." >&2
+  else
+    echo "install them with: rustup target add --toolchain $toolchain$missing_targets" >&2
+  fi
   exit 1
 fi
 
@@ -84,6 +124,50 @@ export CARGO_INCREMENTAL=0
 export SOURCE_DATE_EPOCH=1
 export TZ=UTC
 export LC_ALL=C
+
+# Bind the local crate and aggregate wrapper to exact build inputs, including
+# extracted snapshots with no Git metadata. Relative paths and file contents
+# are hashed; Cargo outputs and timestamps are excluded.
+if command -v sha256sum >/dev/null 2>&1; then
+  hash_cmd=(sha256sum)
+elif command -v shasum >/dev/null 2>&1; then
+  hash_cmd=(shasum -a 256)
+else
+  echo "error: sha256sum or shasum is required for Rust bundle provenance" >&2
+  exit 1
+fi
+yumi_source_digest() {
+  (
+    cd "$jni_dir"
+    {
+      printf '%s\n' rust-bundle/Cargo.toml rust-bundle/Cargo.lock rust-bundle/rust-toolchain.toml \
+        yumi-core/Cargo.toml yumi-core/Cargo.lock prebuild/build_rust_bundle.sh prebuild/common.sh
+      find rust-bundle/src yumi-core/src yumi-core/include yumi-core/bridge -type f -print
+    } | LC_ALL=C sort | while IFS= read -r path; do
+      "${hash_cmd[@]}" "$path" || exit 1
+    done | "${hash_cmd[@]}" | cut -d' ' -f1
+  )
+}
+yumi_input_digest=$(yumi_source_digest)
+if [[ ! "$yumi_input_digest" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "error: could not compute Rust bundle input digest" >&2
+  exit 1
+fi
+export_manifest="$jni_dir/yumi-core/include/yumi_core_exports.txt"
+expected_yumi_exports=$(awk '
+  /^[[:space:]]*($|#)/ { next }
+  NF != 2 || $1 !~ /^[a-z0-9][a-z0-9-]*$/ || $2 !~ /^yumi_core_[A-Za-z0-9_]+$/ || seen[$2]++ { bad=1; exit }
+  { print $2; count++ }
+  END { if (bad || !count) exit 1 }
+' "$export_manifest" | LC_ALL=C sort)
+# The original six v1 names remain immutable, even if the manifest grows.
+required_v1=$(printf 'yumi_core_%s\n' abi_version lrc_parse_v1 free_bytes_v1 music_project_utf16_v1 \
+    waveform_accumulate_v1 waveform_pack_v1 | LC_ALL=C sort)
+actual_v1=$(awk '$1 == "v1" { print $2 }' "$export_manifest" | LC_ALL=C sort)
+if [ "$actual_v1" != "$required_v1" ]; then
+  echo "error: immutable Yumi ABI v1 manifest group changed" >&2
+  exit 1
+fi
 
 echo "Building the Rust bundle Android archives"
 echo "  rustc:      $("$RUSTC" --version)"
@@ -147,9 +231,24 @@ for abi in $ABIS; do
   export "CARGO_TARGET_${target_key}_LINKER=$clang"
 
   echo "Building $abi ($rust_target)"
-  cargo build --lib --locked --profile "$profile" --target "$rust_target"
-
+  # Cargo's path dependency fingerprints can rely on mtimes. Replacing a
+  # source snapshot with tar/cp -p can otherwise keep an old archive fresh.
+  # Invalidate only the local changed kernel and its aggregate on a missing or
+  # different exact-source receipt; the pinned third-party dependencies stay
+  # cached. A successful build/link publishes the per-target marker below.
+  source_marker="$target_dir/.yumi-input-$rust_target.sha256"
   artifact="$target_dir/$rust_target/$profile/libtgrust.a"
+  prior_archive_digest=
+  if [ -f "$artifact" ]; then
+    prior_archive_digest=$("${hash_cmd[@]}" "$artifact" | cut -d' ' -f1)
+  fi
+  if [ ! -f "$source_marker" ] || [ -z "$prior_archive_digest" ] ||
+     [ "$(cat "$source_marker")" != "$yumi_input_digest $prior_archive_digest" ]; then
+    echo "Yumi source receipt changed/missing; invalidating local kernel and aggregate artifacts"
+    "$cargo_bin" clean --locked --profile "$profile" --target "$rust_target" -p yumi-core -p tgrust
+  fi
+  "$cargo_bin" build --lib --locked --profile "$profile" --target "$rust_target"
+
   if [ ! -f "$artifact" ]; then
     echo "error: Cargo did not emit $artifact" >&2
     exit 1
@@ -176,13 +275,13 @@ for abi in $ABIS; do
   # Do not mark/release a new archive as ABI v1 if localization, LTO or
   # integration dropped one optional kernel. Keep that ABI's old archive untouched on failure.
   exported_symbols=$("$nm" --extern-only --defined-only "$prelinked")
-  for symbol in abi_version lrc_parse_v1 free_bytes_v1 music_project_utf16_v1 \
-      waveform_accumulate_v1 waveform_pack_v1; do
-    if ! grep -Eq " T yumi_core_${symbol}$" <<< "$exported_symbols"; then
-      echo "error: missing Yumi ABI v1 export yumi_core_$symbol in $prelinked" >&2
-      exit 1
-    fi
-  done
+  actual_yumi_exports=$(awk '$NF ~ /^yumi_core_/ { if ($(NF-1) != "T") bad=1; print $NF } END { if (bad) exit 1 }' \
+    <<< "$exported_symbols" | LC_ALL=C sort)
+  if [ "$actual_yumi_exports" != "$expected_yumi_exports" ]; then
+    echo "error: localized Yumi exports do not exactly match $export_manifest in $prelinked" >&2
+    diff -u <(printf '%s\n' "$expected_yumi_exports") <(printf '%s\n' "$actual_yumi_exports") >&2 || true
+    exit 1
+  fi
   # The precompiled standard library brings its unwind tables in its bitcode whatever the flag above says: drop
   # the section itself (nothing in the object refers to it).
   if [ "${RUST_UNWIND_TABLES:-yes}" = no ]; then
@@ -194,9 +293,19 @@ for abi in $ABIS; do
   unlink "$temporary_archive"
   "$ar" rcD "$temporary_archive" "$prelinked"
   chmod 0644 "$temporary_archive"
+  # Only a normalized, successfully checked archive may replace the existing
+  # output. A strip/objcopy failure must leave the previous archive intact.
+  finalize_archive "$temporary_archive"
+  if [ "$(yumi_source_digest)" != "$yumi_input_digest" ]; then
+    echo "error: Yumi source inputs changed during archive build" >&2
+    exit 1
+  fi
   mv -f "$temporary_archive" "$destination"
   temporary_archive=
-  finalize_archive "$destination"
+  artifact_digest=$("${hash_cmd[@]}" "$artifact" | cut -d' ' -f1)
+  marker_temp=$(mktemp "$source_marker.XXXXXX")
+  printf '%s %s\n' "$yumi_input_digest" "$artifact_digest" > "$marker_temp"
+  mv -f "$marker_temp" "$source_marker"
 
   bytes=$(wc -c < "$destination" | tr -d ' ')
   echo "Wrote $destination ($bytes bytes)"
@@ -223,7 +332,9 @@ for source in tlottie tinyasr wallet-engine mtproto-engine twidget/twidget twidg
   name=${source#twidget/}
   sources="$sources ${name#third_party/}=$(source_commit "$source")"
 done
-sources="$sources yumi-core-abi=1"
+# The content digest supplements Git metadata, independent of unrelated dirty
+# state and exact even for standalone toolchain qualification snapshots.
+sources="$sources yumi-core-abi=1 yumi-input-sha256=$yumi_input_digest"
 record="$INCLUDE_DIR/RUST_BUNDLE_COMMITS"
 mkdir -p "$INCLUDE_DIR"
 touch "$record"

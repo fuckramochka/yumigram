@@ -34,6 +34,16 @@
 -keepclasseswithmembers,includedescriptorclasses class org.telegram.ui.music.MusicLibraryFilter {
     private static native int[] projectNative(char[], int[], int[], boolean[], char[], int, int);
 }
+# Optional R3 typed static JNI entry points must retain exact owner and method names.
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.ui.music.ArtworkBlur {
+    static native boolean nativeBlur(int[], int, int, int);
+}
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.EmojiRustBridge {
+    native <methods>;
+}
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.video.PcmConversionNative {
+    native <methods>;
+}
 # gifvideo.cpp: FindClass + GetMethodID, called from the native reader.
 -keep class org.telegram.messenger.AnimatedFileDrawableStream {
     int read(int, int);

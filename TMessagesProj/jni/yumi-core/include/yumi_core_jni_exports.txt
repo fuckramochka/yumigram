@@ -1,0 +1,8 @@
+# JNI source path relative to TMessagesProj/jni, followed by exact entry point.
+# Multiple entries may share a source file; each source compiles once.
+yumi-core/bridge/yumi_core_jni.c Java_org_telegram_ui_music_LrcParser_nativeParseLrc
+yumi-core/bridge/yumi_core_jni.c Java_org_telegram_ui_music_MusicLibraryFilter_projectNative
+yumi-core/bridge/artwork_blur_jni.c Java_org_telegram_ui_music_ArtworkBlur_nativeBlur
+yumi-core/bridge/yumi_emoji_jni.c Java_org_telegram_messenger_EmojiRustBridge_parseNative
+yumi-core/bridge/pcm_conversion_jni.c Java_org_telegram_messenger_video_PcmConversionNative_nativeAvailable
+yumi-core/bridge/pcm_conversion_jni.c Java_org_telegram_messenger_video_PcmConversionNative_nativeConvert

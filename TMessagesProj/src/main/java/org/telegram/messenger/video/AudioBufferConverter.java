@@ -4,6 +4,7 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.video.remix.AudioRemixer;
 import org.telegram.messenger.video.remix.DefaultAudioRemixer;
 import org.telegram.messenger.video.resample.AudioResampler;
@@ -19,8 +20,15 @@ public class AudioBufferConverter {
 
     private final AudioRemixer mRemixer;
     private final AudioResampler mResampler;
+    private final PcmConversionNative mNativeConverter;
 
     public AudioBufferConverter() {
+        this(BuildConfig.YUMI_CORE_QA_EXPERIMENT);
+    }
+
+    // Package-private explicit selection for paired qualification tests only.
+    AudioBufferConverter(boolean useNative) {
+        mNativeConverter = useNative ? new PcmConversionNative() : null;
         // Create remixer and resampler.
         mRemixer = new DefaultAudioRemixer();
         mResampler = new DefaultAudioResampler();
@@ -46,6 +54,12 @@ public class AudioBufferConverter {
                         int outputSampleRate, int outputChannelCount) {
 
         checkChannels(inputChannelCount, outputChannelCount);
+
+        if (mNativeConverter != null) {
+            ShortBuffer converted = mNativeConverter.tryConvert(inputBuffer, inputSampleRate,
+                    inputChannelCount, outputSampleRate, outputChannelCount);
+            if (converted != null) return converted;
+        }
 
         final int inputSize = inputBuffer.remaining();
 

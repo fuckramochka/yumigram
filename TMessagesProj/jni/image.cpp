@@ -15,6 +15,7 @@
 #include <vector>
 #include <algorithm>
 #include "c_utils.h"
+#include "yumi-core/include/yumi_image_invert.h"
 
 extern "C" {
 
@@ -420,7 +421,9 @@ JNIEXPORT int Java_org_telegram_messenger_Utilities_needInvert(JNIEnv *env, jcla
     uint32_t height = info.height;
     uint32_t stride = info.stride;
 
-    if (!width || !height || !stride || stride != width * 4 || width * height > 150 * 150) {
+    const uint64_t pixelCount = static_cast<uint64_t>(width) * height;
+    if (!width || !height || !stride ||
+        stride != static_cast<uint64_t>(width) * 4 || pixelCount > 150 * 150) {
         return 0;
     }
 
@@ -429,6 +432,7 @@ JNIEXPORT int Java_org_telegram_messenger_Utilities_needInvert(JNIEnv *env, jcla
         return 0;
     }
     if (pixels == nullptr) {
+        AndroidBitmap_unlockPixels(env, bitmap);
         return 0;
     }
     uint8_t *pix = (uint8_t *) pixels;
@@ -436,6 +440,35 @@ JNIEXPORT int Java_org_telegram_messenger_Utilities_needInvert(JNIEnv *env, jcla
     int32_t hasAlpha = 0;
     float matching = 0;
     float total = 0;
+
+#if defined(YUMI_CORE_IMAGE_INVERT_EXPERIMENT) && YUMI_CORE_IMAGE_INVERT_EXPERIMENT
+    // One borrowed contiguous buffer; no bitmap ownership or Java objects
+    // enter Rust. Keep tiny and uncertain cases on the original scan.
+    bool usedRust = false;
+    if (pixelCount >= 64 && yumi_core_abi_version &&
+        yumi_core_image_invert_stats_v1 && yumi_core_abi_version() == 1) {
+        YumiImageInvertStats stats{};
+        if (yumi_core_image_invert_stats_v1(pix, static_cast<size_t>(pixelCount), &stats) == 0 &&
+            stats.has_alpha <= 1 && stats.total <= pixelCount &&
+            stats.matching <= stats.total && stats.ambiguous <= stats.total - stats.matching) {
+            // C++ fast-math vector division can round exact saturation 0.1
+            // to either side. Use only when both possible matching counts
+            // imply the same final decision, strictly over one pixel away
+            // from the 85% threshold. Otherwise retain the original scan.
+            const uint32_t threshold = stats.total * 85u;
+            const uint32_t low = stats.matching * 100u;
+            const uint32_t high = (stats.matching + stats.ambiguous) * 100u;
+            if (stats.has_alpha == 0 || stats.total == 0 || low > threshold + 100u ||
+                high + 100u < threshold) {
+                hasAlpha = static_cast<int32_t>(stats.has_alpha);
+                matching = static_cast<float>(stats.matching);
+                total = static_cast<float>(stats.total);
+                usedRust = true;
+            }
+        }
+    }
+    if (!usedRust) {
+#endif
     for (int32_t y = 0; y < height; y++) {
         for (int32_t x = 0; x < width; x++) {
             int32_t index = y * stride + x * 4;
@@ -475,6 +508,9 @@ JNIEXPORT int Java_org_telegram_messenger_Utilities_needInvert(JNIEnv *env, jcla
             }
         }
     }
+#if defined(YUMI_CORE_IMAGE_INVERT_EXPERIMENT) && YUMI_CORE_IMAGE_INVERT_EXPERIMENT
+    }
+#endif
     AndroidBitmap_unlockPixels(env, bitmap);
     return hasAlpha && matching / total > 0.85;
 }

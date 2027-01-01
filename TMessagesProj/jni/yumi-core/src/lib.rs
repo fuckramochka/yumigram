@@ -5,3 +5,7 @@ pub mod geometry;
 pub mod waveform;
 pub mod music_index;
 pub mod range_math;
+pub mod artwork_blur;
+pub mod emoji;
+pub mod pcm_convert;
+pub mod image_invert;

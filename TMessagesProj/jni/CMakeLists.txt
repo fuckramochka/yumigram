@@ -204,12 +204,17 @@ add_library(${NATIVE_LIB} SHARED
         secureid_ocr.cpp
         tde2e/bridge.cpp
         yumi-core/bridge/yumi_core_jni.c
+        yumi-core/bridge/artwork_blur_jni.c
+        yumi-core/bridge/yumi_emoji_jni.c
+        yumi-core/bridge/pcm_conversion_jni.c
 )
 
 # Opt-in for measured qualification; old archives with no ABI v1 symbols keep the legacy C path.
 option(YUMI_CORE_WAVEFORM_EXPERIMENT "Use Rust waveform kernels where available" OFF)
 if(YUMI_CORE_WAVEFORM_EXPERIMENT)
-    target_compile_definitions(${NATIVE_LIB} PRIVATE YUMI_CORE_WAVEFORM_EXPERIMENT=1)
+    target_compile_definitions(${NATIVE_LIB} PRIVATE
+            YUMI_CORE_WAVEFORM_EXPERIMENT=1
+            YUMI_CORE_IMAGE_INVERT_EXPERIMENT=1)
 endif()
 
 # HTML widgets are libtwidget.so, apart from the client library: the isolated engine process loads only it

@@ -1,0 +1,13 @@
+# Group name + exact exported C ABI function. Each group is all-or-none in a
+# prior aggregate; every group must exist in a new aggregate. Add a reviewed
+# group for new capabilities, not globs. The original ABI v1 is immutable.
+v1 yumi_core_abi_version
+v1 yumi_core_lrc_parse_v1
+v1 yumi_core_free_bytes_v1
+v1 yumi_core_music_project_utf16_v1
+v1 yumi_core_waveform_accumulate_v1
+v1 yumi_core_waveform_pack_v1
+artwork-v1 yumi_core_artwork_blur_64x64_v1
+emoji-v1 yumi_core_emoji_parse_utf16_v1
+pcm-v1 yumi_core_pcm_convert_v1
+image-invert-v1 yumi_core_image_invert_stats_v1

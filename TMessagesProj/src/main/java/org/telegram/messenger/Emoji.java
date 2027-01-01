@@ -407,6 +407,14 @@ public class Emoji {
     }
 
     public static ArrayList<EmojiSpanRange> parseEmojis(CharSequence cs, int[] emojiOnly) {
+        // Immutable String only: arbitrary/mutable Android CharSequence retains
+        // the legacy behavior. Ordinary builds do not enter the QA selector.
+        if (BuildConfig.YUMI_CORE_QA_EXPERIMENT && cs instanceof String) {
+            ArrayList<EmojiSpanRange> candidate = EmojiRustBridge.tryParse((String) cs, emojiOnly);
+            if (candidate != null) {
+                return candidate;
+            }
+        }
         ArrayList<EmojiSpanRange> emojis = new ArrayList<>();
         if (cs == null || cs.length() <= 0) {
             return emojis;

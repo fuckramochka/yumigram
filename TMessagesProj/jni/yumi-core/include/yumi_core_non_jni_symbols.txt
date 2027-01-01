@@ -1,0 +1,5 @@
+# Exact Rust ABI symbols owned by a non-JNI C/C++ path whose actual source
+# cannot be included in the isolated JNI fixture. Each symbol receives an
+# address-only weak fixture reference, never a fabricated runtime call.
+# The waveform v1 functions already have an explicit fixture call below.
+yumi_core_image_invert_stats_v1
