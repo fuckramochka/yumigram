@@ -20,3 +20,5 @@ pub mod image_alpha;
 pub mod id3_unsync;
 pub mod sticker_boundary;
 pub mod image_alpha_invert;
+pub mod image_multiply;
+pub mod voice_triplet_sort;

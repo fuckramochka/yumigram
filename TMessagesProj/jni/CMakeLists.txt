@@ -214,6 +214,7 @@ add_library(${NATIVE_LIB} SHARED
         yumi-core/bridge/yumi_dialog_sort_jni.c
         yumi-core/bridge/id3_unsync_jni.c
         yumi-core/bridge/sticker_boundary_jni.c
+        yumi-core/bridge/voice_triplet_sort_jni.c
 )
 
 # Opt-in for measured qualification; old archives with no ABI v1 symbols keep the legacy C path.
@@ -225,7 +226,8 @@ if(YUMI_CORE_WAVEFORM_EXPERIMENT)
             YUMI_CORE_IMAGE_CDT_EXPERIMENT=1
             YUMI_CORE_IMAGE_AVERAGE_EXPERIMENT=1
             YUMI_CORE_IMAGE_ALPHA_EXPERIMENT=1
-            YUMI_CORE_IMAGE_ALPHA_INVERT_EXPERIMENT=1)
+            YUMI_CORE_IMAGE_ALPHA_INVERT_EXPERIMENT=1
+            YUMI_CORE_IMAGE_MULTIPLY_EXPERIMENT=1)
 endif()
 
 # HTML widgets are libtwidget.so, apart from the client library: the isolated engine process loads only it

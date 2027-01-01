@@ -22,3 +22,5 @@ image-alpha-v1 yumi_core_extract_alpha_v1
 id3-unsync-v1 yumi_core_id3_unsync_v1
 sticker-boundary-v1 yumi_core_sticker_boundary_v1
 image-alpha-invert-v1 yumi_core_alpha_invert_v1
+image-multiply-v1 yumi_core_rgba_multiply_v1
+voice-triplet-v1 yumi_core_voice_triplet_sort_v1

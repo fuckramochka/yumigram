@@ -37,6 +37,7 @@ import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AiButtonDrawable;
@@ -1975,11 +1976,13 @@ public class VoiceFieldOverlay extends View {
             for (int y = 0; y < bh; y += step) for (int x = 0; x < bw; x += step) if ((px[y * bw + x] >>> 24) > 90) cand++;
             final float keep = cand > 1400 ? 1400f / cand : 1f;
             final float dp1 = AndroidUtilities.density;
+            final VoiceDustWordIndex words = dustWordIndex(false);
             for (int y = 0; y < bh; y += step) {
                 if (y < tmOldScroll - step || y > tmOldScroll + tmOldVisH + step) continue;
                 for (int x = 0; x < bw; x += step) {
                     if ((px[y * bw + x] >>> 24) <= 90 || rbDust.rand() > keep) continue;
-                    final TmWord w = wordAt(x, y);
+                    final int wordIndex = words.find(x, y);
+                    final TmWord w = wordIndex < 0 ? null : tmWords.get(wordIndex);
                     final float wd = w != null ? w.delay : 0f;
                     float within = w != null ? Math.max(0f, Math.min(1f, (x - w.ox) / Math.max(1f, w.segEnd - w.ox))) : 0f;
                     if (w != null && w.rev) within = 1f - within;
@@ -2104,6 +2107,21 @@ public class VoiceFieldOverlay extends View {
         return best;
     }
 
+    private VoiceDustWordIndex dustWordIndex(boolean added) {
+        final VoiceDustWordIndex index = new VoiceDustWordIndex(tmWords.size(), dp(2));
+        for (int i = 0; i < tmWords.size(); i++) {
+            final TmWord w = tmWords.get(i);
+            if (added) {
+                if (!w.added) continue;
+                final int line = layout.getLineForOffset(w.nst);
+                index.add(i, w.nx, layout.getLineTop(line), layout.getLineBottom(line));
+            } else if (w.cut) {
+                index.add(i, w.ox, w.oTop, w.oBot);
+            }
+        }
+        return index;
+    }
+
     /** the kept words' places in the new layout (same order) */
     private void tmPlaceNew() {
         if (layout == null) {
@@ -2163,15 +2181,13 @@ public class VoiceFieldOverlay extends View {
             for (int y = 0; y < bh; y += step) for (int x = 0; x < bw; x += step) if ((px[y * bw + x] >>> 24) > 90) cand++;
             final float keep = cand > 1300 ? 1300f / cand : 1f;
             if (tmAddS.length < Math.min(cand, 1340) * 3) tmAddS = new float[Math.min(cand, 1340) * 3];
+            final VoiceDustWordIndex words = dustWordIndex(true);
             for (int y = 0; y < bh; y += step) {
                 for (int x = 0; x < bw; x += step) {
                     if ((px[y * bw + x] >>> 24) <= 90 || rbDust.rand() > keep || (tmAddN + 1) * 3 > tmAddS.length) continue;
-                    TmWord w = null;
-                    for (TmWord c : tmWords) {
-                        if (!c.added || y < layout.getLineTop(layout.getLineForOffset(c.nst)) || y > layout.getLineBottom(layout.getLineForOffset(c.nst))) continue;
-                        if (x >= c.nx - dp(2) && (w == null || c.nx > w.nx)) w = c;
-                    }
-                    if (w == null) continue;
+                    final int wordIndex = words.find(x, y);
+                    if (wordIndex < 0) continue;
+                    final TmWord w = tmWords.get(wordIndex);
                     float within = Math.max(0f, Math.min(1f, (x - w.nx) / Math.max(1f, w.ww)));
                     if (w.rev) within = 1f - within;
                     tmAddS[tmAddN * 3] = x;
@@ -2181,17 +2197,7 @@ public class VoiceFieldOverlay extends View {
                 }
             }
             // by time of arrival
-            final float[] fs = tmAddS;
-            final Integer[] idx = new Integer[tmAddN];
-            for (int i = 0; i < tmAddN; i++) idx[i] = i;
-            java.util.Arrays.sort(idx, (p1, p2) -> Float.compare(fs[p1 * 3 + 2], fs[p2 * 3 + 2]));
-            final float[] c = java.util.Arrays.copyOf(fs, tmAddN * 3);
-            for (int i = 0; i < tmAddN; i++) {
-                final int j = idx[i];
-                fs[i * 3] = c[j * 3];
-                fs[i * 3 + 1] = c[j * 3 + 1];
-                fs[i * 3 + 2] = c[j * 3 + 2];
-            }
+            VoiceDustTripletSort.sort(tmAddS, tmAddN, BuildConfig.YUMI_CORE_QA_EXPERIMENT);
         } catch (Throwable ignore) {
         } finally {
             if (b != null) b.recycle();
@@ -2497,17 +2503,7 @@ public class VoiceFieldOverlay extends View {
                 n++;
             }
         }
-        final float[] fs = s;
-        final Integer[] idx = new Integer[n];
-        for (int i = 0; i < n; i++) idx[i] = i;
-        java.util.Arrays.sort(idx, (a, c) -> Float.compare(fs[a * 3 + 2], fs[c * 3 + 2]));
-        final float[] c = java.util.Arrays.copyOf(s, n * 3);
-        for (int i = 0; i < n; i++) {
-            final int j = idx[i];
-            s[i * 3] = c[j * 3];
-            s[i * 3 + 1] = c[j * 3 + 1];
-            s[i * 3 + 2] = c[j * 3 + 2];
-        }
+        VoiceDustTripletSort.sort(s, n, BuildConfig.YUMI_CORE_QA_EXPERIMENT);
         if (old) rbOldS = s; else rbNewS = s;
         return n;
     }

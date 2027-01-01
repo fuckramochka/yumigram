@@ -20,6 +20,7 @@
 #include "yumi-core/include/yumi_image_average.h"
 #include "yumi-core/include/yumi_image_alpha.h"
 #include "yumi-core/include/yumi_image_alpha_invert.h"
+#include "yumi-core/include/yumi_image_multiply.h"
 
 extern "C" {
 
@@ -2158,6 +2159,30 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
 // output.rgb = round(input.rgb * factor), output.a = 255. Both RGBA_8888, same size.
 // The dark wallpaper's gradient multiplied by the pattern strength.
 // ---------------------------------------------------------------------------
+#if defined(YUMI_CORE_IMAGE_MULTIPLY_EXPERIMENT) && YUMI_CORE_IMAGE_MULTIPLY_EXPERIMENT
+// A float LUT is not necessarily representable by a uniform fixed-point
+// multiplier at rounding ties. Validate every legacy output before SIMD.
+static inline bool rgbaMultiplyMatches(const uint8_t lut[256], uint32_t n) {
+    for (uint32_t i = 0; i < 256; ++i) {
+        if (((i * n + 32768u) >> 16) != lut[i]) return false;
+    }
+    return true;
+}
+
+static inline bool rgbaMultiplyVerified(float factor, float f, const uint8_t lut[256], uint32_t &n) {
+    uint32_t bits;
+    memcpy(&bits, &factor, sizeof(bits));
+    // Bit-test nonfinite input since this translation unit uses fast-math.
+    if ((bits & 0x7f800000u) == 0x7f800000u) return false;
+    n = static_cast<uint32_t>(f * 65536.0f + 0.5f);
+    if (n > 65536u) return false;
+    if (rgbaMultiplyMatches(lut, n)) return true;
+    if (n > 0 && rgbaMultiplyMatches(lut, n - 1)) { --n; return true; }
+    if (n < 65536u && rgbaMultiplyMatches(lut, n + 1)) { ++n; return true; }
+    return false;
+}
+#endif
+
 extern "C"
 JNIEXPORT jboolean JNICALL
 Java_org_telegram_messenger_Utilities_applyMultiply(
@@ -2167,7 +2192,7 @@ Java_org_telegram_messenger_Utilities_applyMultiply(
         jobject outputBitmap,
         jfloat  factor)
 {
-    if (__builtin_expect(env->IsSameObject(inputBitmap, outputBitmap), 0)) {
+    if (__builtin_expect(!inputBitmap || !outputBitmap || env->IsSameObject(inputBitmap, outputBitmap), 0)) {
         return JNI_FALSE;
     }
     AndroidBitmapInfo inInfo{};
@@ -2182,16 +2207,38 @@ Java_org_telegram_messenger_Utilities_applyMultiply(
         outInfo.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
         inInfo.width   == 0                               ||
         inInfo.height  == 0                               ||
-        inInfo.stride  < inInfo.width  * 4u               ||
-        outInfo.stride < outInfo.width * 4u) {
+        inInfo.stride  < static_cast<uint64_t>(inInfo.width) * 4               ||
+        outInfo.stride < static_cast<uint64_t>(outInfo.width) * 4) {
         return JNI_FALSE;
     }
+    const uint64_t pixelCount = static_cast<uint64_t>(inInfo.width) * inInfo.height;
+    const uint64_t inSpan = (static_cast<uint64_t>(inInfo.height) - 1) * inInfo.stride
+                            + static_cast<uint64_t>(inInfo.width) * 4;
+    const uint64_t outSpan = (static_cast<uint64_t>(outInfo.height) - 1) * outInfo.stride
+                             + static_cast<uint64_t>(outInfo.width) * 4;
+    if (inSpan > UINT32_MAX || outSpan > UINT32_MAX || inSpan > SIZE_MAX || outSpan > SIZE_MAX) {
+        return JNI_FALSE;
+    }
+
     void *inPixels  = nullptr;
     void *outPixels = nullptr;
     if (AndroidBitmap_lockPixels(env, inputBitmap, &inPixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
         return JNI_FALSE;
     }
+    if (!inPixels) {
+        AndroidBitmap_unlockPixels(env, inputBitmap);
+        return JNI_FALSE;
+    }
     if (AndroidBitmap_lockPixels(env, outputBitmap, &outPixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        AndroidBitmap_unlockPixels(env, inputBitmap);
+        return JNI_FALSE;
+    }
+
+    const uintptr_t inAddr = reinterpret_cast<uintptr_t>(inPixels);
+    const uintptr_t outAddr = reinterpret_cast<uintptr_t>(outPixels);
+    if (!outPixels || inSpan > UINTPTR_MAX - inAddr || outSpan > UINTPTR_MAX - outAddr ||
+        (inAddr < outAddr + outSpan && outAddr < inAddr + inSpan)) {
+        AndroidBitmap_unlockPixels(env, outputBitmap);
         AndroidBitmap_unlockPixels(env, inputBitmap);
         return JNI_FALSE;
     }
@@ -2204,6 +2251,19 @@ Java_org_telegram_messenger_Utilities_applyMultiply(
 
     const auto *src = static_cast<const uint8_t *>(inPixels);
     auto       *dst = static_cast<uint8_t *>(outPixels);
+#if defined(YUMI_CORE_IMAGE_MULTIPLY_EXPERIMENT) && YUMI_CORE_IMAGE_MULTIPLY_EXPERIMENT
+    bool usedRust = false;
+    if (pixelCount >= 256 && pixelCount <= (1u << 24) && yumi_core_abi_version &&
+        yumi_core_rgba_multiply_v1 && yumi_core_abi_version() == 1) {
+        uint32_t multiplier = 0;
+        if (rgbaMultiplyVerified(factor, f, lut, multiplier)) {
+            usedRust = yumi_core_rgba_multiply_v1(src, static_cast<size_t>(inSpan),
+                    dst, static_cast<size_t>(outSpan), inInfo.width, inInfo.height,
+                    inInfo.stride, outInfo.stride, multiplier) == 0;
+        }
+    }
+    if (!usedRust) {
+#endif
     for (uint32_t y = 0; y < inInfo.height; ++y) {
         const uint8_t * __restrict__ s = src + y * inInfo.stride;
         uint8_t       * __restrict__ d = dst + y * outInfo.stride;
@@ -2216,6 +2276,10 @@ Java_org_telegram_messenger_Utilities_applyMultiply(
             d += 4;
         }
     }
+
+#if defined(YUMI_CORE_IMAGE_MULTIPLY_EXPERIMENT) && YUMI_CORE_IMAGE_MULTIPLY_EXPERIMENT
+    }
+#endif
 
     AndroidBitmap_unlockPixels(env, outputBitmap);
     AndroidBitmap_unlockPixels(env, inputBitmap);
