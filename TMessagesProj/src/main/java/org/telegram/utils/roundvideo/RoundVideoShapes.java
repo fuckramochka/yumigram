@@ -23,17 +23,12 @@ public final class RoundVideoShapes {
 
     private static final float[] COS = new float[SAMPLES];
     private static final float[] SIN = new float[SAMPLES];
-    /** Radii in units of the circle's radius. */
-    private static final float[][] PROFILES = new float[COUNT][];
 
     static {
         for (int i = 0; i < SAMPLES; i++) {
             final double a = angle(i);
             COS[i] = (float) Math.cos(a);
             SIN[i] = (float) Math.sin(a);
-        }
-        for (int shape = 0; shape < COUNT; shape++) {
-            PROFILES[shape] = make(shape);
         }
     }
 
@@ -50,12 +45,25 @@ public final class RoundVideoShapes {
 
     /** Radii of {@code shape} in units of the circle's radius; shared, must not be changed. */
     public static float[] profile(int shape) {
-        return PROFILES[shape];
+        return switch (shape) {
+            case CIRCLE -> CircleProfile.VALUE;
+            case HEART -> HeartProfile.VALUE;
+            case HEXAGON -> HexagonProfile.VALUE;
+            case SQUIRCLE -> SquircleProfile.VALUE;
+            default -> throw new ArrayIndexOutOfBoundsException(shape);
+        };
     }
+
+    // JVM class initialization safely publishes each immutable profile once,
+    // only when actually used by the requested shape/mix.
+    private static final class CircleProfile { static final float[] VALUE = make(CIRCLE); }
+    private static final class HeartProfile { static final float[] VALUE = make(HEART); }
+    private static final class HexagonProfile { static final float[] VALUE = make(HEXAGON); }
+    private static final class SquircleProfile { static final float[] VALUE = make(SQUIRCLE); }
 
     /** Radius of {@code shape} at ray {@code i} in units of the side of its square (the circle's is 0.5). */
     public static float radius(int shape, int i) {
-        return PROFILES[shape][i] * 0.5f;
+        return profile(shape)[i] * 0.5f;
     }
 
     /** Radius of the weighted mix of the shapes at ray {@code i}, in units of the square's side. Weights sum to 1. */
@@ -64,7 +72,7 @@ public final class RoundVideoShapes {
         for (int s = 0; s < COUNT; s++) {
             final float w = weights[s];
             if (w != 0) {
-                r += w * PROFILES[s][i];
+                r += w * profile(s)[i];
             }
         }
         return r * 0.5f;
@@ -232,10 +240,15 @@ public final class RoundVideoShapes {
     private static double[] polar(double[] xs, double[] ys) {
         final int n = SAMPLES, count = xs.length;
         final double[] radii = new double[n];
+        if (count == 0) {
+            return radii;
+        }
+        final double firstAngle = Math.atan2(ys[0], xs[0]);
+        double fromAngle = firstAngle;
         for (int k = 0; k < count; k++) {
             final double ax = xs[k], ay = ys[k], bx = xs[(k + 1) % count], by = ys[(k + 1) % count];
-            final double fromAngle = Math.atan2(ay, ax);
-            double span = Math.atan2(by, bx) - fromAngle;
+            final double toAngle = k + 1 == count ? firstAngle : Math.atan2(by, bx);
+            double span = toAngle - fromAngle;
             if (span > Math.PI) {
                 span -= 2 * Math.PI;
             }
@@ -260,6 +273,8 @@ public final class RoundVideoShapes {
                     radii[index] = Math.max(radii[index], d);
                 }
             }
+            // Adjacent segments share exactly the same atan2 endpoint.
+            fromAngle = toAngle;
         }
         return radii;
     }
