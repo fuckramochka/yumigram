@@ -17,6 +17,7 @@ public final class ProfileGiftOrbit {
     public static final class Ring {
         /** The major semi-axis, the ring's plane against the view ray (0 edge-on, 90 face-on), its turn in the screen's plane. */
         final double radius, tilt, roll;
+        final double sinTilt, cosTilt, sinRoll, cosRoll;
         /** A drop's radius at rest on it. */
         final double size;
 
@@ -25,6 +26,10 @@ public final class ProfileGiftOrbit {
             this.tilt = Math.toRadians(tiltDegrees);
             this.roll = Math.toRadians(rollDegrees);
             this.size = size;
+            sinTilt = Math.sin(tilt);
+            cosTilt = Math.cos(tilt);
+            sinRoll = Math.sin(roll);
+            cosRoll = Math.cos(roll);
         }
     }
 
@@ -85,6 +90,7 @@ public final class ProfileGiftOrbit {
         public double presence;
         double presenceVelocity;
         boolean leaving;
+        private double formationLag, dentX, dentY;
 
         Satellite(long id, int index, double angle, double speed) {
             this.id = id;
@@ -135,8 +141,6 @@ public final class ProfileGiftOrbit {
     private double translationX, translationY, lastTranslationX;
 
     private final double[] point = new double[3];
-    private final HashMap<Satellite, Double> lag = new HashMap<>();
-    private final HashMap<Satellite, double[]> dents = new HashMap<>();
     private final ArrayList<Satellite> order = new ArrayList<>();
 
     public void setCruise(double cruise) {
@@ -158,10 +162,11 @@ public final class ProfileGiftOrbit {
     private void ringPoint(Ring ring, double angle, double[] out) {
         final double r = ring.radius * scale;
         final double x = Math.cos(angle) * r;
-        final double y = Math.sin(angle) * r * Math.sin(ring.tilt);
-        final double z = Math.sin(angle) * r * Math.cos(ring.tilt);
-        out[0] = centerX + x * Math.cos(ring.roll) - y * Math.sin(ring.roll);
-        out[1] = centerY + x * Math.sin(ring.roll) + y * Math.cos(ring.roll);
+        final double sinR = Math.sin(angle) * r;
+        final double y = sinR * ring.sinTilt;
+        final double z = sinR * ring.cosTilt;
+        out[0] = centerX + x * ring.cosRoll - y * ring.sinRoll;
+        out[1] = centerY + x * ring.sinRoll + y * ring.cosRoll;
         out[2] = z;
     }
 
@@ -189,8 +194,20 @@ public final class ProfileGiftOrbit {
         out[1] = (ay - point[1]) / 0.002;
     }
 
+    private boolean extentCached;
+    private long extentX, extentY, extentScale;
+    private float extentW, extentH;
+
     /** The bounds of all the rings with their drops at rest, as (halfWidth, halfHeight) round the centre. */
     public void ringsExtent(float[] out) {
+        final long xKey = Double.doubleToRawLongBits(centerX);
+        final long yKey = Double.doubleToRawLongBits(centerY);
+        final long scaleKey = Double.doubleToRawLongBits(scale);
+        if (extentCached && xKey == extentX && yKey == extentY && scaleKey == extentScale) {
+            out[0] = extentW;
+            out[1] = extentH;
+            return;
+        }
         double w = 0, h = 0;
         for (Ring ring : RINGS) {
             final double margin = ring.size * scale * 1.4;
@@ -200,8 +217,14 @@ public final class ProfileGiftOrbit {
                 h = Math.max(h, Math.abs(point[1] - centerY) + margin);
             }
         }
-        out[0] = (float) w;
-        out[1] = (float) h;
+        extentX = xKey;
+        extentY = yKey;
+        extentScale = scaleKey;
+        extentW = (float) w;
+        extentH = (float) h;
+        extentCached = true;
+        out[0] = extentW;
+        out[1] = extentH;
     }
 
     /** The gifts on the orbits, in order: kept ones keep their place, new ones spring in, removed ones shrink out. */
@@ -293,8 +316,7 @@ public final class ProfileGiftOrbit {
             if (!s.held) {
                 if (touch != TOUCH_SPIN) {
                     // back to the common speed, corrected towards its place in the formation; never to a stop
-                    final Double l = lag.get(s);
-                    final double correction = Math.min(Math.max(-0.6 * (l == null ? 0 : l), -0.55), 0.55);
+                    final double correction = Math.min(Math.max(-0.6 * s.formationLag, -0.55), 0.55);
                     final double target = cruise * direction * (1 + correction * (cruise > 0 ? 1 : 0));
                     s.speed += (target - s.speed) * (1 - Math.exp(-dt / 0.9));
                 }
@@ -416,9 +438,9 @@ public final class ProfileGiftOrbit {
 
     /** How far each drop is from its place in the formation, radians, > 0 ahead along the motion. */
     private void formation() {
-        lag.clear();
         order.clear();
         for (Satellite s : satellites) {
+            s.formationLag = 0;
             if (!s.leaving) order.add(s);
         }
         final int n = order.size();
@@ -435,7 +457,7 @@ public final class ProfileGiftOrbit {
         final double phase = Math.atan2(sy, sx);
         for (int k = 0; k < n; ++k) {
             final Satellite s = order.get(k);
-            lag.put(s, wrap(s.angle - phase - share * k) * direction);
+            s.formationLag = wrap(s.angle - phase - share * k) * direction;
         }
     }
 
@@ -444,7 +466,9 @@ public final class ProfileGiftOrbit {
         if (dt <= 0) {
             return;
         }
-        dents.clear();
+        for (Satellite s : satellites) {
+            s.dentX = s.dentY = 0;
+        }
         for (int i = 0; i < satellites.size(); ++i) {
             final Satellite a = satellites.get(i);
             if (!a.launched || a.held) continue;
@@ -486,19 +510,14 @@ public final class ProfileGiftOrbit {
         // the dent springs, so it does not flicker at the touching point
         final double k = 1 - Math.exp(-dt / 0.08);
         for (Satellite s : satellites) {
-            final double[] target = dents.get(s);
-            s.squashX += ((target == null ? 0 : target[0]) - s.squashX) * k;
-            s.squashY += ((target == null ? 0 : target[1]) - s.squashY) * k;
+            s.squashX += (s.dentX - s.squashX) * k;
+            s.squashY += (s.dentY - s.squashY) * k;
         }
     }
 
     private void addDent(Satellite s, double x, double y) {
-        double[] d = dents.get(s);
-        if (d == null) {
-            dents.put(s, d = new double[2]);
-        }
-        d[0] += x;
-        d[1] += y;
+        s.dentX += x;
+        s.dentY += y;
     }
 
     private final double[] rate = new double[2];
