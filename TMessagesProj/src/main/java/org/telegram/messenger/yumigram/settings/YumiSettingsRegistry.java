@@ -240,66 +240,233 @@ public final class YumiSettingsRegistry {
     }
 
     public static List<Entry> search(String query) {
-        ArrayList<Entry> found = new ArrayList<>();
-        String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        for (Entry entry : ENTRIES) {
-            if (entry.key.equals(normalized) || matches(query, entry.keywords)
-                    || matches(query, YumiLocale.getString(entry.title))) found.add(entry);
-        }
-        if (found.size() > 1 && !normalized.isEmpty()) {
-            found.sort((left, right) -> Integer.compare(searchScore(normalized, right), searchScore(normalized, left)));
-        }
-        return found;
+        return PreparedSearch.search(query);
     }
 
-    private static int searchScore(String query, Entry entry) {
-        if (entry.key.equals(query)) return 100;
-        String title = YumiLocale.getString(entry.title).trim().toLowerCase(Locale.ROOT);
-        if (title.equals(query)) return 95;
-        if (entry.key.startsWith(query)) return 90;
-        if (title.startsWith(query)) return 85;
-        if (title.contains(query)) return 80;
-        String searchableTerms = (entry.keywords + " " + title).toLowerCase(Locale.ROOT);
-        String russianKeyboardQuery = swapKeyboardLayout(query, RUSSIAN_KEYBOARD);
-        String ukrainianKeyboardQuery = swapKeyboardLayout(query, UKRAINIAN_KEYBOARD);
-        String englishFromRussianQuery = swapCyrillicToEnglishLayout(query, RUSSIAN_KEYBOARD);
-        String englishFromUkrainianQuery = swapCyrillicToEnglishLayout(query, UKRAINIAN_KEYBOARD);
-        if (matchesKeyboardQuery(query, russianKeyboardQuery, searchableTerms, title)
-                || matchesKeyboardQuery(query, ukrainianKeyboardQuery, searchableTerms, title)
-                || matchesKeyboardQuery(query, englishFromRussianQuery, searchableTerms, title)
-                || matchesKeyboardQuery(query, englishFromUkrainianQuery, searchableTerms, title)) return 78;
-        String transliteratedQuery = transliterate(query);
-        String transliteratedTitle = transliterate(title);
-        if (!transliteratedQuery.isEmpty() && transliteratedTitle.startsWith(transliteratedQuery)) return 75;
-        if (!transliteratedQuery.isEmpty() && transliteratedTitle.contains(transliteratedQuery)) return 70;
-        String[] queryWords = query.split("[^\\p{L}\\p{N}]+");
-        String[] words = (entry.keywords + " " + title).toLowerCase(Locale.ROOT)
-                .split("[^\\p{L}\\p{N}]+");
-        int total = 0;
-        int count = 0;
-        for (String queryWord : queryWords) {
-            if (queryWord.length() <= 2 || isSearchStopWord(queryWord)) continue;
-            String transliteratedWord = transliterate(queryWord);
-            int best = 0;
-            for (String word : words) {
-                if (word.isEmpty()) continue;
-                if (word.equals(queryWord)) best = Math.max(best, 90);
-                else if (word.startsWith(queryWord) || queryWord.startsWith(word)) best = Math.max(best, 80);
-                else if (word.contains(queryWord)) best = Math.max(best, 70);
-                String transliteratedTerm = transliterate(word);
-                if (!transliteratedWord.isEmpty() && transliteratedTerm.equals(transliteratedWord)) best = Math.max(best, 68);
-                else if (!transliteratedWord.isEmpty() && transliteratedTerm.contains(transliteratedWord)) best = Math.max(best, 62);
-                if (queryWord.length() >= 4 && word.length() >= 4
-                        && editDistanceAtMostOne(queryWord, word)) best = Math.max(best, 55);
-                if (transliteratedWord.length() >= 4 && transliteratedTerm.length() >= 4
-                        && editDistanceAtMostOne(transliteratedWord, transliteratedTerm)) best = Math.max(best, 52);
-            }
-            if (best > 0) {
-                total += best;
-                count++;
+    /**
+     * The per-search query and row preparation avoids repeated normalization,
+     * transliteration/tokenization and expensive comparator scoring. Nothing
+     * survives a search: titles and plugin/account state are never cached.
+     */
+    private static final class PreparedSearch {
+        private static final java.util.regex.Pattern WORDS =
+                java.util.regex.Pattern.compile("[^\\p{L}\\p{N}]+");
+
+        private static final class Word {
+            final String raw;
+            private String trans;
+
+            Word(String raw) { this.raw = raw; }
+
+            String trans() {
+                if (trans == null) trans = transliterate(raw);
+                return trans;
             }
         }
-        return count == 0 ? 0 : total / count;
+
+        private static final class Text {
+            final String raw;
+            private String trans;
+            private Word[] words;
+
+            Text(String value) {
+                raw = value == null ? "" : value.toLowerCase(Locale.ROOT);
+            }
+
+            String trans() {
+                if (trans == null) trans = transliterate(raw);
+                return trans;
+            }
+
+            Word[] words() {
+                if (words == null) {
+                    String[] parts = WORDS.split(raw);
+                    words = new Word[parts.length];
+                    for (int i = 0; i < parts.length; i++) words[i] = new Word(parts[i]);
+                }
+                return words;
+            }
+        }
+
+        private static final class Layout {
+            final String raw, trans;
+            final boolean different, nonEmpty;
+            private int valid;
+
+            Layout(String original, String converted) {
+                raw = converted;
+                different = !raw.equals(original);
+                trans = different ? transliterate(raw) : "";
+                nonEmpty = !trans.trim().isEmpty();
+            }
+
+            boolean valid() {
+                if (valid == 0) valid = nonEmptyTransliteration(raw, trans) ? 1 : -1;
+                return valid > 0;
+            }
+        }
+
+        private static final class Query {
+            final String raw;
+            final int shortcut;
+            private String trans;
+            private Layout[] layouts;
+            private Word[] words;
+            private int valid;
+
+            Query(String input) {
+                raw = input == null ? "" : input.trim().toLowerCase(Locale.ROOT);
+                shortcut = raw.isEmpty() ? 1 :
+                        !raw.contains(" ") && isSearchStopWord(raw) ?
+                                (isGenericSettingsWord(raw) ? 1 : -1) : 0;
+            }
+
+            String trans() {
+                if (trans == null) trans = transliterate(raw);
+                return trans;
+            }
+
+            boolean valid() {
+                if (valid == 0) valid = nonEmptyTransliteration(raw, trans()) ? 1 : -1;
+                return valid > 0;
+            }
+
+            Layout[] layouts() {
+                if (layouts == null) {
+                    layouts = new Layout[]{
+                            new Layout(raw, swapKeyboardLayout(raw, RUSSIAN_KEYBOARD)),
+                            new Layout(raw, swapKeyboardLayout(raw, UKRAINIAN_KEYBOARD)),
+                            new Layout(raw, swapCyrillicToEnglishLayout(raw, RUSSIAN_KEYBOARD)),
+                            new Layout(raw, swapCyrillicToEnglishLayout(raw, UKRAINIAN_KEYBOARD))
+                    };
+                }
+                return layouts;
+            }
+
+            Word[] words() {
+                if (words == null) {
+                    String[] parts = WORDS.split(raw);
+                    int n = 0;
+                    for (String part : parts) {
+                        if (part.length() > 2 && !isSearchStopWord(part)) {
+                            parts[n++] = part;
+                        }
+                    }
+                    words = new Word[n];
+                    for (int i = 0; i < n; i++) words[i] = new Word(parts[i]);
+                }
+                return words;
+            }
+        }
+
+        private static boolean keyboard(Query query, Text terms, String title) {
+            for (Layout layout : query.layouts()) {
+                if (layout.different && layout.nonEmpty &&
+                        (title.equals(layout.raw) || title.startsWith(layout.raw) ||
+                         terms.raw.contains(layout.raw) ||
+                         layout.valid() && terms.trans().contains(layout.trans))) return true;
+            }
+            return false;
+        }
+
+        private static boolean matches(Query query, String value) {
+            if (query.shortcut != 0) return query.shortcut > 0;
+            Text terms = new Text(value);
+            if (keyboard(query, terms, terms.raw)) return true;
+            if (query.raw.length() <= 2) {
+                for (Word word : terms.words()) {
+                    if (word.raw.equals(query.raw)) return true;
+                    for (Layout layout : query.layouts()) {
+                        if (layout.different && word.raw.equals(layout.raw)) return true;
+                    }
+                    if (query.raw.length() == 2 && !query.trans().isEmpty() &&
+                            word.trans().startsWith(query.trans())) return true;
+                }
+                return false;
+            }
+            if (terms.raw.contains(query.raw) ||
+                    query.valid() && terms.trans().contains(query.trans())) return true;
+            for (Word queryWord : query.words()) {
+                boolean found = false;
+                for (Word word : terms.words()) {
+                    String a = queryWord.raw, b = word.raw;
+                    if (b.contains(a) ||
+                            Math.min(a.length(), b.length()) >= 4 &&
+                            (b.startsWith(a) || a.startsWith(b))) {
+                        found = true;
+                        break;
+                    }
+                    String at = queryWord.trans(), bt = word.trans();
+                    if (!at.isEmpty() && bt.contains(at) ||
+                            Math.min(at.length(), bt.length()) >= 4 &&
+                            (bt.startsWith(at) || at.startsWith(bt)) ||
+                            a.length() >= 4 && b.length() >= 4 && editDistanceAtMostOne(a, b) ||
+                            at.length() >= 4 && bt.length() >= 4 && editDistanceAtMostOne(at, bt)) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) return false;
+            }
+            return query.words().length != 0;
+        }
+
+        private static int score(Query query, Entry entry) {
+            if (entry.key.equals(query.raw)) return 100;
+            String title = YumiLocale.getString(entry.title).trim().toLowerCase(Locale.ROOT);
+            if (title.equals(query.raw)) return 95;
+            if (entry.key.startsWith(query.raw)) return 90;
+            if (title.startsWith(query.raw)) return 85;
+            if (title.contains(query.raw)) return 80;
+            Text terms = new Text(entry.keywords + " " + title);
+            if (keyboard(query, terms, title)) return 78;
+            String transQuery = query.trans(), transTitle = transliterate(title);
+            if (!transQuery.isEmpty() && transTitle.startsWith(transQuery)) return 75;
+            if (!transQuery.isEmpty() && transTitle.contains(transQuery)) return 70;
+            int total = 0, count = 0;
+            for (Word queryWord : query.words()) {
+                int best = 0;
+                String a = queryWord.raw, at = queryWord.trans();
+                for (Word word : terms.words()) {
+                    String b = word.raw;
+                    if (b.isEmpty()) continue;
+                    if (b.equals(a)) best = Math.max(best, 90);
+                    else if (b.startsWith(a) || a.startsWith(b)) best = Math.max(best, 80);
+                    else if (b.contains(a)) best = Math.max(best, 70);
+                    String bt = word.trans();
+                    if (!at.isEmpty() && bt.equals(at)) best = Math.max(best, 68);
+                    else if (!at.isEmpty() && bt.contains(at)) best = Math.max(best, 62);
+                    if (a.length() >= 4 && b.length() >= 4 &&
+                            editDistanceAtMostOne(a, b)) best = Math.max(best, 55);
+                    if (at.length() >= 4 && bt.length() >= 4 &&
+                            editDistanceAtMostOne(at, bt)) best = Math.max(best, 52);
+                }
+                if (best > 0) {
+                    total += best;
+                    count++;
+                }
+            }
+            return count == 0 ? 0 : total / count;
+        }
+
+        private record Scored(Entry entry, int score) {}
+
+        static List<Entry> search(String input) {
+            Query query = new Query(input);
+            ArrayList<Entry> found = new ArrayList<>();
+            for (Entry entry : ENTRIES) {
+                if (entry.key.equals(query.raw) || matches(query, entry.keywords) ||
+                        matches(query, YumiLocale.getString(entry.title))) found.add(entry);
+            }
+            if (found.size() > 1 && !query.raw.isEmpty()) {
+                ArrayList<Scored> ranked = new ArrayList<>(found.size());
+                for (Entry entry : found) ranked.add(new Scored(entry, score(query, entry)));
+                // List.sort is stable; equal scores keep registry declaration order.
+                ranked.sort((left, right) -> Integer.compare(right.score, left.score));
+                for (int i = 0; i < ranked.size(); i++) found.set(i, ranked.get(i).entry);
+            }
+            return found;
+        }
     }
 
     public static Boolean getBoolean(String key) {
