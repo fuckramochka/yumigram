@@ -13,3 +13,4 @@ extern crate yumi_core;
 mod yumi_bridge;
 mod yumi_artwork_bridge;
 mod emoji_bridge;
+mod yumi_yumior_bridge;

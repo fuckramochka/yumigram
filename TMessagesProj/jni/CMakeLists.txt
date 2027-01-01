@@ -207,6 +207,7 @@ add_library(${NATIVE_LIB} SHARED
         yumi-core/bridge/artwork_blur_jni.c
         yumi-core/bridge/yumi_emoji_jni.c
         yumi-core/bridge/pcm_conversion_jni.c
+        yumi-core/bridge/yumior_contour_jni.c
 )
 
 # Opt-in for measured qualification; old archives with no ABI v1 symbols keep the legacy C path.

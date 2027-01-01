@@ -27,6 +27,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.R;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.yumigram.util.YumiLocale;
 
 import java.util.List;
@@ -386,6 +387,9 @@ public final class YumiorDepthOrbitView extends LinearLayout {
         private final RectF orbitRect = new RectF();
         private final Rect visibleRect = new Rect();
         private final float[] points = new float[YumiorOrbitPhysics.CONTOUR_POINTS * 2];
+        private float[] batchPoints; // QA-only, one reusable frame buffer
+        private boolean batchReady;
+        private int batchOutlineIndex = -1;
         private final YumiorOrbitGesture gesture = new YumiorOrbitGesture();
         private int[] order = new int[0];
         private long lastFrame;
@@ -398,7 +402,13 @@ public final class YumiorDepthOrbitView extends LinearLayout {
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             setClickable(true);
         }
-        void resizeOrder(int n) { order = new int[n]; }
+        void resizeOrder(int n) {
+            order = new int[n];
+            batchPoints = BuildConfig.YUMI_CORE_QA_EXPERIMENT && n >= 7
+                    ? new float[(n+1)*YumiorOrbitPhysics.CONTOUR_POINTS*2] : null;
+            batchReady = false;
+            batchOutlineIndex = -1;
+        }
         void setGeometry() {
             if (physics == null || getWidth() <= 0 || getHeight() <= 0) return;
             float bottom = Math.max(1, inDp(getHeight()) - TOP_MARGIN_DP);
@@ -432,11 +442,22 @@ public final class YumiorDepthOrbitView extends LinearLayout {
             }
             wake();
         }
+        private void prepareFrameContourBatch() {
+            batchReady = batchPoints != null && physics.batchContours(selected, batchPoints);
+            batchOutlineIndex = batchReady ? selected : -1;
+        }
         private void buildPath(int i, float extra, Path destination) {
-            physics.contour(i, extra, points);
+            float[] contour = points;
+            int offset = 0;
+            if (batchReady && (extra == 0f || (extra == .09f && i == batchOutlineIndex))) {
+                contour = batchPoints;
+                offset = (extra == 0f ? i : physics.count()) * YumiorOrbitPhysics.CONTOUR_POINTS * 2;
+            } else {
+                physics.contour(i, extra, points);
+            }
             destination.rewind();
-            destination.moveTo(points[0], points[1]);
-            for (int k = 1; k < YumiorOrbitPhysics.CONTOUR_POINTS; k++) destination.lineTo(points[k*2], points[k*2+1]);
+            destination.moveTo(contour[offset], contour[offset+1]);
+            for (int k = 1; k < YumiorOrbitPhysics.CONTOUR_POINTS; k++) destination.lineTo(contour[offset+k*2], contour[offset+k*2+1]);
             destination.close();
         }
         @Override protected void onDraw(Canvas canvas) {
@@ -462,8 +483,13 @@ public final class YumiorDepthOrbitView extends LinearLayout {
                 }
                 order[at] = i;
             }
-            for (int i : order) drawBody(canvas, i);
-            canvas.restoreToCount(saved);
+            prepareFrameContourBatch();
+            try {
+                for (int i : order) drawBody(canvas, i);
+            } finally {
+                batchReady = false; // never reuse a previous frame after any early return
+                canvas.restoreToCount(saved);
+            }
             if (animate) postInvalidateOnAnimation();
         }
         private void drawBody(Canvas canvas, int index) {

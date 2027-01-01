@@ -44,6 +44,9 @@
 -keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.video.PcmConversionNative {
     native <methods>;
 }
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.ui.Components.yumior.YumiorOrbitPhysics {
+    native <methods>;
+}
 # gifvideo.cpp: FindClass + GetMethodID, called from the native reader.
 -keep class org.telegram.messenger.AnimatedFileDrawableStream {
     int read(int, int);

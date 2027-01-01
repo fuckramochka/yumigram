@@ -11,3 +11,4 @@ artwork-v1 yumi_core_artwork_blur_64x64_v1
 emoji-v1 yumi_core_emoji_parse_utf16_v1
 pcm-v1 yumi_core_pcm_convert_v1
 image-invert-v1 yumi_core_image_invert_stats_v1
+yumior-contour-v1 yumi_core_yumior_contour_batch_v1

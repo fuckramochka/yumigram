@@ -44,6 +44,12 @@ public final class YumiorOrbitPhysics {
     }
     private final Body[] bodies;
     private final float[] hitContour = new float[CONTOUR_POINTS * 2];
+    private final float[] contourBase = new float[SEGMENTS];
+    private int contourTimeBits;
+    private boolean contourReduced, contourBaseReady;
+    // Lazily created only by the QA renderer; normal draws allocate no batch.
+    private float[] batchParams;
+    private boolean nativeContourUnavailable;
     private int selected, heldIndex = -1;
     private boolean reduced, spinning, hasSpinTarget;
     private float spin, spinStart, spinVelocity, spinTarget, animationTime;
@@ -285,12 +291,10 @@ public final class YumiorOrbitPhysics {
         float along=1+.7f*pull,across=1+.3f*pull,wobble=reduced?0:1,time=animationTime*.9f;
         float dentLen=(float)Math.hypot(b.dentX,b.dentY),dent=Math.min(.3f,dentLen),dx=dentLen>.001?b.dentX/dentLen:0,dy=dentLen>.001?b.dentY/dentLen:0;
         float scale=1+(finite(extra)?clamp(extra,-.25f,.5f):0);
-        float s2=(float)Math.sin(time*.9), c2=(float)Math.cos(time*.9);
-        float s3=(float)Math.sin(-time*1.3+1), c3=(float)Math.cos(-time*1.3+1);
-        float s4=(float)Math.sin(time*1.7+2), c4=(float)Math.cos(time*1.7+2);
+        prepareContourBase(time,wobble);
         for(int j=0;j<SEGMENTS;j++){
             float ca=COS[0][j],sa=SIN[0][j];
-            float r=1+wobble*(.05f*(SIN[1][j]*c2+COS[1][j]*s2)+.032f*(SIN[2][j]*c3+COS[2][j]*s3)+.008f*(SIN[3][j]*c4+COS[3][j]*s4));
+            float r=contourBase[j];
             float t=clamp((ca*dx+sa*dy-.2f)/.8f,0,1),bump=t*t*(3-2*t);r+=dent*(.20f-1.4f*bump);
             float ux=ca*r,uy=sa*r,u=ux*wx+uy*wy,v=-ux*wy+uy*wx;
             float su=u*along+.45f*pull+.12f*pull*u*u,sv=v/across;
@@ -298,6 +302,51 @@ public final class YumiorOrbitPhysics {
         }
         xy[96]=xy[0];xy[97]=xy[1];
     }
+    // Memoize only the common per-time wobble before each body's dent/pull.
+    private void prepareContourBase(float time,float wobble){
+        int bits=Float.floatToRawIntBits(time);
+        if(contourBaseReady&&contourTimeBits==bits&&contourReduced==reduced)return;
+        float s2=(float)Math.sin(time*.9), c2=(float)Math.cos(time*.9);
+        float s3=(float)Math.sin(-time*1.3+1), c3=(float)Math.cos(-time*1.3+1);
+        float s4=(float)Math.sin(time*1.7+2), c4=(float)Math.cos(time*1.7+2);
+        for(int j=0;j<SEGMENTS;j++){
+            float r=1+wobble*(.05f*(SIN[1][j]*c2+COS[1][j]*s2)+.032f*(SIN[2][j]*c3+COS[2][j]*s3)+.008f*(SIN[3][j]*c4+COS[3][j]*s4));
+            contourBase[j]=r;
+        }
+        contourTimeBits=bits;contourReduced=reduced;contourBaseReady=true;
+    }
+    private void packContour(int i,float extra,float[] params,int at){
+        Body b=bodies[i];Pose p=b.pose;
+        float radius=Math.max(1,p.size*.5f),len=(float)Math.hypot(b.pullX,b.pullY),pull=clamp(len/radius,0,.8f);
+        float wx=len>.001f?b.pullX/len:1,wy=len>.001f?b.pullY/len:0;
+        float along=1+.7f*pull,across=1+.3f*pull;
+        float dentLen=(float)Math.hypot(b.dentX,b.dentY),dent=Math.min(.3f,dentLen),dx=dentLen>.001?b.dentX/dentLen:0,dy=dentLen>.001?b.dentY/dentLen:0;
+        float scale=1+(finite(extra)?clamp(extra,-.25f,.5f):0);
+        params[at]=pull; params[at+1]=wx; params[at+2]=wy;
+        params[at+3]=along; params[at+4]=across; params[at+5]=dent;
+        params[at+6]=dx; params[at+7]=dy; params[at+8]=scale;
+        params[at+9]=b.stretchX; params[at+10]=b.stretchY;
+    }
+    /** Render only: ordinary body contours and the renderer-selected outline.
+     * Hit testing and motion state remain entirely Java. A missing or rejected
+     * capability is retired for this model, rather than probed on every frame.
+     */
+    boolean batchContours(int outlineIndex,float[] xy){
+        int n=bodies.length;
+        if(nativeContourUnavailable||outlineIndex<0||outlineIndex>=n||xy==null||xy.length!=(n+1)*CONTOUR_POINTS*2)return false;
+        if(batchParams==null)batchParams=new float[(n+1)*11];
+        prepareContourBase(animationTime*.9f,reduced?0:1);
+        for(int i=0;i<n;i++)packContour(i,0,batchParams,i*11);
+        packContour(outlineIndex,.09f,batchParams,n*11);
+        try {
+            if(batchNative(COS[0],SIN[0],contourBase,batchParams,xy,n+1))return true;
+        } catch(UnsatisfiedLinkError unavailable) {
+            // Old builds/libraries lack this optional native entry point.
+        }
+        nativeContourUnavailable=true;
+        return false;
+    }
+    static native boolean batchNative(float[] cos,float[] sin,float[] base,float[] params,float[] xy,int count);
     /** Integer painter order matching the prototype depth stack. Ties use stable index order. */
     public int drawOrder(int i){Pose p=bodies[i].pose;return 20+Math.round((p.depth+1)*50)+(p.held?200:p.returning?100:0);}
     /** Depth-sorted membrane hit; 44dp minimum target fallback, never an empty-track hit. */
