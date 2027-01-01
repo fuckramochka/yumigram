@@ -1486,7 +1486,33 @@ public class MessagesController extends BaseController implements NotificationCe
         if (dialogs == null) {
             return;
         }
-        Collections.sort(dialogs, dialogComparator);
+        sortDialogsOnOwner(dialogs, false);
+    }
+
+    // Snapshot only on the existing UI owner in an explicit QA build.
+    // Preserve both original comparator fields and all filter/list side effects.
+    private void sortDialogsOnOwner(ArrayList<TLGen_Dialog> dialogs, boolean filterOrder) {
+        if (DialogSortRustBridge.shouldConsider(dialogs) &&
+                Thread.currentThread() == Looper.getMainLooper().getThread()) {
+            final DialogFilter filter = sortingDialogFilter;
+            final MediaDataController media = getMediaDataController();
+            DialogSortRustBridge.KeySource source = new DialogSortRustBridge.KeySource() {
+                @Override
+                public int filteredPin(TLGen_Dialog d) {
+                    return filter == null ? Integer.MIN_VALUE : filter.pinnedDialogs.get(d.id, Integer.MIN_VALUE);
+                }
+
+                @Override
+                public long date(TLGen_Dialog d) {
+                    return DialogObject.getLastMessageOrDraftDate(d, media.getDraft(d.id, 0));
+                }
+            };
+            if (DialogSortRustBridge.trySort(dialogs, filterOrder, source,
+                    () -> !filterOrder || sortingDialogFilter == filter)) {
+                return;
+            }
+        }
+        Collections.sort(dialogs, filterOrder ? dialogDateComparator : dialogComparator);
     }
 
     private Comparator<TLGen_Dialog> dialogComparator = (dialog1, dialog2) -> {
@@ -20628,7 +20654,7 @@ public class MessagesController extends BaseController implements NotificationCe
         dialogsForward.clear();
         sortingDialogFilter = filter;
         try {
-            Collections.sort(allDialogs, dialogDateComparator);
+            sortDialogsOnOwner(allDialogs, true);
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -20659,7 +20685,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         maybeSaveFilterCache(filter, dialogs);
         try {
-            Collections.sort(allDialogs, dialogComparator);
+            sortDialogsOnOwner(allDialogs, false);
         } catch (Exception e) {}
     }
 
@@ -20864,7 +20890,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 dialogsForward.clear();
                 final boolean hidesRead = filterHidesRead(sortingDialogFilter);
                 try {
-                    Collections.sort(allDialogs, dialogDateComparator);
+                    sortDialogsOnOwner(allDialogs, true);
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -20901,7 +20927,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         try {
-            Collections.sort(allDialogs, dialogComparator);
+            sortDialogsOnOwner(allDialogs, false);
         } catch (Exception e) {}
         isLeftPromoChannel = true;
         if (promoDialog != null && promoDialog.id < 0) {

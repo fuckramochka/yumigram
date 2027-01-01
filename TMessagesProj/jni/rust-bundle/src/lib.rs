@@ -16,3 +16,4 @@ mod emoji_bridge;
 mod yumi_yumior_bridge;
 mod style_runs_bridge;
 mod yumi_round_inset_bridge;
+mod dialog_sort_bridge;

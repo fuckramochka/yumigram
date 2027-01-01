@@ -15,3 +15,4 @@ pub mod image_cdt;
 pub mod round_inset;
 pub mod svg_path;
 pub mod image_average;
+pub mod dialog_sort;
