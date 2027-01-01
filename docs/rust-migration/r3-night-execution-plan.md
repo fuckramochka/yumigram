@@ -78,3 +78,10 @@ next wave, not a replacement of all original gates.
    code until independent complete acceptance. On any mismatch,
    account-data risk, crash, regression or missing artifact proof:
    isolate and HOLD this slice; continue safe independent work.
+
+R3-04 update: the root has requested an optional production-connected
+candidate, prepared under the same QA-only flag and restricted to immutable
+String, long low-density samples with strict fallback. The exact owner,
+JNI and four Android architecture link receipts and integration instructions
+are in `r3-emoji-production-receipt.md`; no physical or normal-build
+activation claim.

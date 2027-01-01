@@ -116,3 +116,9 @@ reject JNI if the full owner path is not faster, and keep fallback.
    plugin, Android/device, signed package and rollback gates. If physical
    profiling does not prove material end-to-end benefit, keep candidate
    isolated indefinitely rather than adding a native bottleneck.
+
+Follow-on: optional production owner and native ABI sources are now
+prepared; see [r3-emoji-production-receipt.md](r3-emoji-production-receipt.md)
+for the stricter real owner/JNI/NDK results and shared integration checklist.
+The ordinary app remains legacy; historical isolated benchmark above is
+retained for comparison.
