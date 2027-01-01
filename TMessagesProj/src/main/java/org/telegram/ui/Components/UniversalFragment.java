@@ -84,7 +84,10 @@ public abstract class UniversalFragment extends BaseFragment {
         return fragmentView = contentView;
     }
 
-    protected abstract CharSequence getTitle();
+    /** Binary compatibility for fragments compiled when getTitle returned String. */
+    protected CharSequence getTitle() {
+        return LegacyUniversalFragmentTitle.resolve(this, UniversalFragment.class, getString(R.string.Settings));
+    }
     protected abstract void fillItems(ArrayList<UItem> items, UniversalAdapter adapter);
     protected abstract void onClick(UItem item, View view, int position, float x, float y);
     protected abstract boolean onLongClick(UItem item, View view, int position, float x, float y);
