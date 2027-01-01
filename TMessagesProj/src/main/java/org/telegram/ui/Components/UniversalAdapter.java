@@ -1039,7 +1039,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                     checkCell.setChecked(item.checked);
                 }
                 checkCell.setEnabled(item.enabled, null);
-                if (tide && viewType == VIEW_TYPE_CHECK && item.text != null && !TextUtils.isEmpty(item.textValue)) {
+                if ((tide || item.subtext != null) && viewType == VIEW_TYPE_CHECK && item.text != null && !TextUtils.isEmpty(item.textValue)) {
                     checkCell.setTextAndValueAndCheck(item.text.toString(), item.textValue.toString(),
                             item.checked, true, divider);
                 } else {
@@ -1416,7 +1416,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 switchCell.id = item.id;
                 switchCell.setIcon(item.locked ? R.drawable.permission_locked : 0);
                 if (viewType == VIEW_TYPE_EXPANDABLE_SWITCH) {
-                    if (TextUtils.isEmpty(item.animatedText)) {
+                    if (TextUtils.isEmpty(item.animatedText) || item.clickCallback == null) {
                         switchCell.hideCollapseArrow();
                     } else {
                         switchCell.setCollapseArrow(item.animatedText.toString(), item.collapsed, () -> {

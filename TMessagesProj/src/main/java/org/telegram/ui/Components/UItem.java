@@ -341,6 +341,15 @@ public class UItem extends AdapterWithDiffUtils.Item {
         return i;
     }
 
+    // Binary compatibility for older settings clients: keep both the row type and description.
+    public static UItem asCheck(int id, CharSequence text, CharSequence description, boolean checked) {
+        UItem item = asCheck(id, text);
+        item.subtext = description;
+        item.textValue = description;
+        item.checked = checked;
+        return item;
+    }
+
     public static UItem asRadio(int id, CharSequence text) {
         UItem i = new UItem(UniversalAdapter.VIEW_TYPE_RADIO, false);
         i.id = id;
@@ -595,6 +604,11 @@ public class UItem extends AdapterWithDiffUtils.Item {
         return item;
     }
 
+    // Legacy settings ABI; delegate to the native expandable row without changing its action.
+    public static UItem asExteraExpandableSwitch(int id, CharSequence text, CharSequence subText, View.OnClickListener listener) {
+        return asExpandableSwitch(id, text, subText).setClickCallback(listener);
+    }
+
     public static UItem asGraySection(CharSequence text) {
         UItem item = new UItem(UniversalAdapter.VIEW_TYPE_GRAY_SECTION, false);
         item.text = text;
@@ -684,6 +698,11 @@ public class UItem extends AdapterWithDiffUtils.Item {
 
     public UItem setLinkAlias(String key, BaseFragment activity) {
         return this;
+    }
+
+    // Preserve the exact older parameter descriptor for already-compiled settings clients.
+    public UItem setLinkAlias(String key, com.exteragram.messenger.preferences.BasePreferencesActivity activity) {
+        return setLinkAlias(key, (BaseFragment) activity);
     }
 
     public UItem setValue(CharSequence value) {
