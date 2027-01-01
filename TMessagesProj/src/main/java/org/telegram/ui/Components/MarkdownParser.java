@@ -3,6 +3,7 @@ package org.telegram.ui.Components;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.find;
 
+import android.text.SpannableString;
 import android.text.TextUtils;
 import org.telegram.messenger.AndroidUtilities;
 
@@ -287,6 +288,13 @@ public class MarkdownParser {
 
     // same length as text: meta lines and +/- markers are blanked out, so that only the code gets highlighted
     public static String maskDiff(CharSequence text) {
+        // ArticleViewer supplies a SpannableString: its text is immutable
+        // (only spans are mutable). Bulk String operations keep exact UTF-16
+        // offsets and avoid per-character virtual reads on the UI thread.
+        // Preserve the original implementation for arbitrary/custom sequences.
+        if (text instanceof String || text != null && text.getClass() == SpannableString.class) {
+            return maskImmutableDiff(text.toString());
+        }
         final char[] chars = new char[text.length()];
         int lineStart = 0;
         for (int i = 0; i <= text.length(); ++i) {
@@ -297,6 +305,27 @@ public class MarkdownParser {
             }
             if (i < text.length()) chars[i] = '\n';
             lineStart = i + 1;
+        }
+        return new String(chars);
+    }
+
+    private static String maskImmutableDiff(String text) {
+        final char[] chars = text.toCharArray();
+        final int length = chars.length;
+        int start = 0;
+        while (start < length) {
+            int end = text.indexOf('\n', start);
+            if (end < 0) end = length;
+            if (end > start) {
+                if (getDiffLineType(text, start) == DIFF_LINE_META) {
+                    Arrays.fill(chars, start, end, ' ');
+                } else {
+                    chars[start] = ' ';
+                }
+            }
+            // Newlines were copied unchanged; don't advance past the end.
+            if (end == length) break;
+            start = end + 1;
         }
         return new String(chars);
     }
