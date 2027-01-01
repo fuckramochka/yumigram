@@ -5161,26 +5161,60 @@ public class AndroidUtilities {
             return origin.indexOf(searchStr);
         }
 
-        for (int i = 0; i < origin.length(); i++) {
-            if (i + searchStr.length() > origin.length()) {
-                return -1;
-            }
-            int j = 0;
-            int ii = i;
-            while (ii < origin.length() && j < searchStr.length()) {
-                char c = Character.toLowerCase(origin.charAt(ii));
-                char c2 = Character.toLowerCase(searchStr.charAt(j));
-                if (c != c2) {
-                    break;
-                }
+        int length = origin.length();
+        int needleLength = searchStr.length();
+        int last = length - needleLength;
+        if (last < 0) return -1;
+        char first = lowerIgnoreCaseChar(searchStr.charAt(0));
+
+        // Common short label queries use the same first-match scan without
+        // allocating folded strings. For pathological repeated prefixes,
+        // bound extra comparisons before switching to a linear search.
+        // Cap the rare temporary prefix table to avoid large allocations.
+        boolean mayBound = needleLength >= 16 && needleLength <= 8192 && length >= 128;
+        long repeated = 0;
+        for (int i = 0; i <= last; i++) {
+            if (lowerIgnoreCaseChar(origin.charAt(i)) != first) continue;
+            int j = 1;
+            while (j < needleLength && lowerIgnoreCaseChar(origin.charAt(i + j)) ==
+                    lowerIgnoreCaseChar(searchStr.charAt(j))) {
                 j++;
-                ii++;
             }
-            if (j == searchStr.length()) {
-                return i;
+            if (j == needleLength) return i;
+            if (mayBound && i < last && (repeated += j) > length) {
+                // Earlier candidates, including i, were checked already.
+                return indexOfIgnoreCaseKmp(origin, searchStr, i + 1);
             }
         }
+        return -1;
+    }
 
+    private static char lowerIgnoreCaseChar(char c) {
+        // Preserve the original Character.toLowerCase(char), including its
+        // single UTF-16-unit behavior (not locale or code-point folding).
+        if (c < 128) return c >= 'A' && c <= 'Z' ? (char) (c + 32) : c;
+        return Character.toLowerCase(c);
+    }
+
+    private static int indexOfIgnoreCaseKmp(String origin, String searchStr, int start) {
+        int needleLength = searchStr.length();
+        char[] folded = new char[needleLength];
+        int[] prefix = new int[needleLength];
+        for (int i = 0; i < needleLength; i++) {
+            folded[i] = lowerIgnoreCaseChar(searchStr.charAt(i));
+        }
+        for (int i = 1, j = 0; i < needleLength; i++) {
+            char c = folded[i];
+            while (j > 0 && c != folded[j]) j = prefix[j - 1];
+            if (c == folded[j]) j++;
+            prefix[i] = j;
+        }
+        for (int i = start, j = 0; i < origin.length(); i++) {
+            char c = lowerIgnoreCaseChar(origin.charAt(i));
+            while (j > 0 && c != folded[j]) j = prefix[j - 1];
+            if (c == folded[j]) j++;
+            if (j == needleLength) return i - needleLength + 1;
+        }
         return -1;
     }
 
