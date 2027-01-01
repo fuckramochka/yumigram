@@ -30,7 +30,11 @@ final class TextStyleRustBridge {
         try {
             int[] rows = pack(runs, textLength);
             if (rows == null) return null;
-            return decode(runs, rows, textLength, backend.project(rows));
+            ArrayList<TextStyleSpan.TextStyleRun> candidate =
+                    decode(runs, rows, textLength, backend.project(rows));
+            // STY1 empty also represents a run-cap overflow. Never accept it
+            // for non-empty source until the Java owner confirms that result.
+            return candidate == null || candidate.isEmpty() ? null : candidate;
         } catch (RuntimeException | LinkageError e) {
             return null;
         }
@@ -70,12 +74,36 @@ final class TextStyleRustBridge {
         return rows;
     }
 
+    // The source entities are stable-sorted by start. Independently compare
+    // merged interval coverage with the returned segments in linear time.
+    // This is structural validation, not a second full flag/URL sweep.
+    static boolean coversSource(int[] rows, int[] wire) {
+        int row = 0, out = 2;
+        while (row < rows.length) {
+            int start = rows[row], end = rows[row + 1];
+            row += 4;
+            while (row < rows.length && rows[row] <= end) {
+                end = Math.max(end, rows[row + 1]);
+                row += 4;
+            }
+            int cursor = start;
+            while (cursor < end) {
+                if (out >= wire.length || wire[out] != cursor ||
+                        wire[out + 1] <= cursor || wire[out + 1] > end) return false;
+                cursor = wire[out + 1];
+                out += 4;
+            }
+        }
+        return out == wire.length;
+    }
+
     static ArrayList<TextStyleSpan.TextStyleRun> decode(
             ArrayList<TextStyleSpan.TextStyleRun> source, int[] rows, int textLength, int[] wire) {
         if (source == null || rows == null || rows.length != 4 * source.size() ||
                 source.size() > MAX_ENTITIES || textLength <= 0 || wire == null ||
                 wire.length < 2 || wire[0] != MAGIC || wire[1] < 0 || wire[1] > MAX_RUNS ||
                 wire.length != 2 + 4 * wire[1]) return null;
+        if (wire[1] > 0 && !coversSource(rows, wire)) return null;
         int unionFlags = 0;
         for (int i = 0; i < source.size(); i++) unionFlags |= rows[i * 4 + 2];
         ArrayList<TextStyleSpan.TextStyleRun> result = new ArrayList<>(wire[1]);
