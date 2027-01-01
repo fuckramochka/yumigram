@@ -216,22 +216,20 @@ public final class MusicLibraryController {
         final ArrayList<String> orderedRefs = new ArrayList<>(refs);
         final HashMap<Long, ArrayList<Integer>> missingByDialog = new HashMap<>();
         final HashMap<String, String> dialogMidToRef = new HashMap<>();
+        final long[] parsedRef = new long[2];
 
         for (String ref : orderedRefs) {
             if (messageCache.containsKey(ref)) continue;
-            String[] parts = ref.split(":");
-            if (parts.length < 3) continue;
-            try {
-                long dialog = Long.parseLong(parts[0]);
-                int mid = Integer.parseInt(parts[1]);
-                ArrayList<Integer> list = missingByDialog.get(dialog);
-                if (list == null) {
-                    list = new ArrayList<>();
-                    missingByDialog.put(dialog, list);
-                }
-                list.add(mid);
-                dialogMidToRef.put(dialog + ":" + mid, ref);
-            } catch (NumberFormatException ignored) {}
+            if (!MusicReferenceParser.parse(ref, parsedRef)) continue;
+            long dialog = parsedRef[0];
+            int mid = (int) parsedRef[1];
+            ArrayList<Integer> list = missingByDialog.get(dialog);
+            if (list == null) {
+                list = new ArrayList<>();
+                missingByDialog.put(dialog, list);
+            }
+            list.add(mid);
+            dialogMidToRef.put(dialog + ":" + mid, ref);
         }
 
         if (!isCurrent(this)) return;
