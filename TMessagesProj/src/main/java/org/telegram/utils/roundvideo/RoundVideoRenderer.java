@@ -10,6 +10,7 @@ import android.graphics.RadialGradient;
 import android.graphics.Shader;
 
 import androidx.annotation.UiThread;
+import org.telegram.messenger.BuildConfig;
 
 import java.util.Arrays;
 
@@ -325,6 +326,8 @@ public final class RoundVideoRenderer {
         private final float[] edge = new float[RoundVideoShapes.SAMPLES * 2];
         private final float[] offset = new float[RoundVideoShapes.SAMPLES * 2];
         private final float[] shape = new float[RoundVideoShapes.COUNT];
+        private final RoundVideoInsetKernel nativeInset = BuildConfig.YUMI_CORE_QA_EXPERIMENT
+                ? new RoundVideoInsetKernel() : null;
         private float x, y, size, inset;
         private boolean valid;
 
@@ -337,7 +340,9 @@ public final class RoundVideoRenderer {
                 RoundVideoShapes.contour(weights, cx, cy, Math.max(0, size - 2 * inset), points);
             } else {
                 RoundVideoShapes.contour(weights, cx, cy, size, edge);
-                offsetInwards(edge, cx, cy, inset, offset, points);
+                if (nativeInset == null || !nativeInset.tryOffset(edge, cx, cy, inset, offset, points)) {
+                    offsetInwards(edge, cx, cy, inset, offset, points);
+                }
             }
             toPath(points, path);
             System.arraycopy(weights, 0, shape, 0, shape.length);

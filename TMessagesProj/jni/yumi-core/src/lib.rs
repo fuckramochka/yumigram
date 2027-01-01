@@ -12,3 +12,6 @@ pub mod image_invert;
 pub mod yumior_contour;
 pub mod style_runs;
 pub mod image_cdt;
+pub mod round_inset;
+pub mod svg_path;
+pub mod image_average;

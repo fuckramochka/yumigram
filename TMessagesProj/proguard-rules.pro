@@ -47,6 +47,12 @@
 -keepclasseswithmembers,includedescriptorclasses class org.telegram.ui.Components.yumior.YumiorOrbitPhysics {
     native <methods>;
 }
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.utils.roundvideo.RoundVideoInsetKernel {
+    native <methods>;
+}
+-keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.yumigram.media.StaticSvgPathNative {
+    private static native int[] nativeRead(java.lang.String);
+}
 # gifvideo.cpp: FindClass + GetMethodID, called from the native reader.
 -keep class org.telegram.messenger.AnimatedFileDrawableStream {
     int read(int, int);

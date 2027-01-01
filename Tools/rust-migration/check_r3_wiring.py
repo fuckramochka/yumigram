@@ -65,7 +65,8 @@ require('YUMI_CORE_WAVEFORM_EXPERIMENT "Use Rust waveform kernels where availabl
         "Ordinary native C experiment must remain off")
 for symbol, define in (
         ("yumi_core_image_invert_stats_v1", "YUMI_CORE_IMAGE_INVERT_EXPERIMENT"),
-        ("yumi_core_cdt_histogram_v1", "YUMI_CORE_IMAGE_CDT_EXPERIMENT")):
+        ("yumi_core_cdt_histogram_v1", "YUMI_CORE_IMAGE_CDT_EXPERIMENT"),
+        ("yumi_core_rgba_region_sums_v1", "YUMI_CORE_IMAGE_AVERAGE_EXPERIMENT")):
     if symbol not in expected:
         continue
     gate = re.search(r"if\(YUMI_CORE_WAVEFORM_EXPERIMENT\)(.*?)endif\(\)", cmake, re.S)

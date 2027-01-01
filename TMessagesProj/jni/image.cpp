@@ -17,6 +17,7 @@
 #include "c_utils.h"
 #include "yumi-core/include/yumi_image_invert.h"
 #include "yumi-core/include/yumi_image_cdt.h"
+#include "yumi-core/include/yumi_image_average.h"
 
 extern "C" {
 
@@ -2336,12 +2337,25 @@ Java_org_telegram_messenger_Utilities_averageBitmapColor(
         return 0;
     }
 
+    const uint64_t regionWidth = static_cast<uint64_t>(right - left);
+    const uint64_t regionHeight = static_cast<uint64_t>(bottom - top);
+    const uint64_t regionCount = regionWidth * regionHeight;
+    const uint64_t offset = static_cast<uint64_t>(top) * info.stride + static_cast<uint64_t>(left) * 4;
+    const uint64_t span = (regionHeight - 1) * info.stride + regionWidth * 4;
+    if (offset > SIZE_MAX || span > SIZE_MAX - offset) {
+        return 0;
+    }
+
     void* pixels = nullptr;
 
     if (__builtin_expect(
-            AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS ||
-            pixels == nullptr,
+            AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS,
             0)) {
+        return 0;
+    }
+
+    if (!pixels) {
+        AndroidBitmap_unlockPixels(env, bitmap);
         return 0;
     }
 
@@ -2353,6 +2367,24 @@ Java_org_telegram_messenger_Utilities_averageBitmapColor(
     const uint8_t* base = static_cast<const uint8_t*>(pixels);
     const int stride = static_cast<int>(info.stride);
 
+
+#if defined(YUMI_CORE_IMAGE_AVERAGE_EXPERIMENT) && YUMI_CORE_IMAGE_AVERAGE_EXPERIMENT
+    bool usedRust = false;
+    if (regionCount >= 64 && regionCount <= (1u << 24) &&
+        yumi_core_abi_version && yumi_core_rgba_region_sums_v1 &&
+        yumi_core_abi_version() == 1) {
+        YumiRgbaSums sums{};
+        if (yumi_core_rgba_region_sums_v1(base + static_cast<size_t>(offset),
+                static_cast<size_t>(span), static_cast<uint32_t>(regionWidth),
+                static_cast<uint32_t>(regionHeight), stride, &sums) == 0 &&
+                sums.red <= regionCount * 255 && sums.green <= regionCount * 255 &&
+                sums.blue <= regionCount * 255 && sums.alpha <= regionCount * 255) {
+            sumR = sums.red; sumG = sums.green; sumB = sums.blue; sumA = sums.alpha;
+            usedRust = true;
+        }
+    }
+    if (!usedRust) {
+#endif
     for (int y = top; y < bottom; y++) {
         const uint8_t* row = base + static_cast<size_t>(y) * stride + static_cast<size_t>(left) * 4;
 
@@ -2365,6 +2397,10 @@ Java_org_telegram_messenger_Utilities_averageBitmapColor(
         }
     }
 
+
+#if defined(YUMI_CORE_IMAGE_AVERAGE_EXPERIMENT) && YUMI_CORE_IMAGE_AVERAGE_EXPERIMENT
+    }
+#endif
     AndroidBitmap_unlockPixels(env, bitmap);
 
     const uint64_t count = static_cast<uint64_t>(right - left) * static_cast<uint64_t>(bottom - top);

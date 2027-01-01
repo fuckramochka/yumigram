@@ -209,6 +209,8 @@ add_library(${NATIVE_LIB} SHARED
         yumi-core/bridge/pcm_conversion_jni.c
         yumi-core/bridge/yumior_contour_jni.c
         yumi-core/bridge/yumi_style_runs_jni.c
+        yumi-core/bridge/round_inset_jni.c
+        yumi-core/bridge/svg_path_jni.c
 )
 
 # Opt-in for measured qualification; old archives with no ABI v1 symbols keep the legacy C path.
@@ -217,7 +219,8 @@ if(YUMI_CORE_WAVEFORM_EXPERIMENT)
     target_compile_definitions(${NATIVE_LIB} PRIVATE
             YUMI_CORE_WAVEFORM_EXPERIMENT=1
             YUMI_CORE_IMAGE_INVERT_EXPERIMENT=1
-            YUMI_CORE_IMAGE_CDT_EXPERIMENT=1)
+            YUMI_CORE_IMAGE_CDT_EXPERIMENT=1
+            YUMI_CORE_IMAGE_AVERAGE_EXPERIMENT=1)
 endif()
 
 # HTML widgets are libtwidget.so, apart from the client library: the isolated engine process loads only it

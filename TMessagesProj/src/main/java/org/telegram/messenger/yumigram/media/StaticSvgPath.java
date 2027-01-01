@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.xml.sax.SAXException;
+import org.telegram.messenger.BuildConfig;
 
 /** Explicit absolute commands only; all coordinates/control points are capped. */
 public final class StaticSvgPath {
@@ -13,6 +14,20 @@ public final class StaticSvgPath {
     private StaticSvgPath() {}
 
     public static List<Command> read(String points) throws SAXException {
+        return read(points, BuildConfig.YUMI_CORE_QA_EXPERIMENT);
+    }
+
+    // Explicit package-private selector for qualification. Invalid, unlinked
+    // or incompatible native replies use the unchanged Java grammar/exception.
+    static List<Command> read(String points, boolean useRust) throws SAXException {
+        if (useRust) {
+            List<Command> result = StaticSvgPathNative.tryRead(points);
+            if (result != null) return result;
+        }
+        return readLegacy(points);
+    }
+
+    static List<Command> readLegacy(String points) throws SAXException {
         if (points.length()==0 || points.length()>4096) throw new SAXException();
         var matcher=TOKEN.matcher(points);
         List<String> tokens=new ArrayList<>();

@@ -4,3 +4,4 @@
 # The waveform v1 functions already have an explicit fixture call below.
 yumi_core_image_invert_stats_v1
 yumi_core_cdt_histogram_v1
+yumi_core_rgba_region_sums_v1

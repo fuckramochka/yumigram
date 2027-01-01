@@ -14,3 +14,6 @@ image-invert-v1 yumi_core_image_invert_stats_v1
 yumior-contour-v1 yumi_core_yumior_contour_batch_v1
 style-runs-v1 yumi_core_style_runs_v1
 image-cdt-v1 yumi_core_cdt_histogram_v1
+round-inset-v1 yumi_core_round_inset_project_v1
+svg-path-v1 yumi_core_svg_path_v1
+image-average-v1 yumi_core_rgba_region_sums_v1
