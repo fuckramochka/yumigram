@@ -788,6 +788,8 @@
     <string name="YumiDraftExists">В чате уже есть черновик. Сохраните или удалите его перед добавлением нового.</string>
     <string name="YumiDiagnosticsTitle">Диагностика и тестирование</string>
     <string name="YumiLogRecord">Записывать события диагностики</string>
+    <string name="YumiRoundVideoExperimentalEffects">Экспериментальные формы видеосообщений</string>
+    <string name="YumiRoundVideoExperimentalEffectsInfo">Попробуйте формы и две камеры до их активации Telegram для вашего аккаунта. Отправка может не удаться, а видео может отображаться обычным кружком. Только на совместимых устройствах; секретные чаты без изменений.</string>
     <string name="YumiLogPolicy">До 250 событий за 7 дней. Отчёты о сбоях содержат очищенные данные стека, без текста исключений и личных данных.</string>
     <string name="YumiLogTests">Тесты плагинов и Python SDK</string>
     <string name="YumiLogTitle">Журнал событий</string>

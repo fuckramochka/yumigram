@@ -12775,6 +12775,8 @@
     <string name="YumiDraftExists">This chat already has a draft. Save or clear it before adding another one.</string>
     <string name="YumiDiagnosticsTitle">Diagnostics and testing</string>
     <string name="YumiLogRecord">Record diagnostic events</string>
+    <string name="YumiRoundVideoExperimentalEffects">Experimental video message shapes</string>
+    <string name="YumiRoundVideoExperimentalEffectsInfo">Try shapes and dual camera before Telegram enables them for your account. Sending may fail or appear as a normal circle. Only supported devices; secret chats are unchanged.</string>
     <string name="YumiLogPolicy">Up to 250 events for 7 days. Crash reports include sanitized stack frames, never exception text or personal content.</string>
     <string name="YumiLogTests">Plugin tests and Python SDK</string>
     <string name="YumiLogTitle">Event log</string>

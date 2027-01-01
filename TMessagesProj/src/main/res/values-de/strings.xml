@@ -1884,6 +1884,8 @@
     <string name="YumiDraftExists">Dieser Chat hat bereits einen Entwurf. Speichere oder lösche ihn, bevor du einen weiteren hinzufügst.</string>
     <string name="YumiDiagnosticsTitle">Diagnose und Tests</string>
     <string name="YumiLogRecord">Diagnoseereignisse aufzeichnen</string>
+    <string name="YumiRoundVideoExperimentalEffects">Experimentelle Videonachrichtenformen</string>
+    <string name="YumiRoundVideoExperimentalEffectsInfo">Teste Formen und zwei Kameras vor der Freischaltung durch Telegram. Der Versand kann fehlschlagen oder das Video kann als normaler Kreis erscheinen. Nur kompatible Geräte; geheime Chats bleiben unverändert.</string>
     <string name="YumiLogPolicy">Bis zu 250 Ereignisse in 7 Tagen. Absturzberichte enthalten bereinigte Stack-Frames, keine Ausnahmemeldungen oder persönlichen Inhalte.</string>
     <string name="YumiLogTests">Plugin-Tests und Python SDK</string>
     <string name="YumiLogTitle">Ereignisprotokoll</string>

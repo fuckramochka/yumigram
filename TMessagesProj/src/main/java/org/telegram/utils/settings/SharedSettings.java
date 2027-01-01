@@ -24,6 +24,10 @@ public final class SharedSettings {
     public static final BooleanSetting roundVideoComposition =
         BooleanSetting.of("round_video_composition", true);
 
+    /** Local opt-in only; never mutates Telegram's server-provided feature config. */
+    public static final BooleanSetting roundVideoExperimentalEffects =
+        BooleanSetting.of("yumi_round_video_experimental_effects", false);
+
     public static final EnumSetting<RoundVideoSession.CameraFacing> roundVideoLastCamera =
         EnumSetting.of("round_video_last_camera", RoundVideoSession.CameraFacing.FRONT);
 

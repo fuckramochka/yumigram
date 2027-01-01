@@ -1210,7 +1210,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void updatePlainRound() {
-        plainRound = secretChat || !MessagesController.getInstance(currentAccount).config.roundVideoEffectsEnabled.get();
+        plainRound = org.telegram.utils.roundvideo.RoundVideoEffectsPolicy.usePlainRound(secretChat,
+                MessagesController.getInstance(currentAccount).config.roundVideoEffectsEnabled.get(),
+                SharedSettings.roundVideoExperimentalEffects.get());
     }
 
     /** A dimmed island says "not now"; where both cameras cannot be had at all there is no island. */

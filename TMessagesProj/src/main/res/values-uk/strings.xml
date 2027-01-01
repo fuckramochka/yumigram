@@ -813,6 +813,8 @@
     <string name="YumiDraftExists">У чаті вже є чернетка. Збережіть або видаліть її перед додаванням нової.</string>
     <string name="YumiDiagnosticsTitle">Діагностика й тестування</string>
     <string name="YumiLogRecord">Записувати діагностичні події</string>
+    <string name="YumiRoundVideoExperimentalEffects">Експериментальні форми відеоповідомлень</string>
+    <string name="YumiRoundVideoExperimentalEffectsInfo">Спробуйте форми та дві камери до їх активації Telegram для вашого акаунта. Надсилання може не вдатися або відео відобразиться як звичайний кружечок. Лише на сумісних пристроях; секретні чати без змін.</string>
     <string name="YumiLogPolicy">До 250 подій за 7 днів. Звіти збоїв містять очищені дані стеку, без тексту винятків та особистих даних.</string>
     <string name="YumiLogTests">Тести плагінів і Python SDK</string>
     <string name="YumiLogTitle">Журнал подій</string>

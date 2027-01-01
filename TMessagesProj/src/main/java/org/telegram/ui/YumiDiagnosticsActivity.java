@@ -18,6 +18,7 @@ import org.telegram.messenger.yumigram.YumiProcessExitHistory;
 import org.telegram.messenger.yumigram.YumiNativeCrashReport;
 import org.telegram.messenger.yumigram.YumiNativeTombstoneSummary;
 import org.telegram.messenger.yumigram.update.YumiUpdateManager;
+import org.telegram.utils.settings.SharedSettings;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Components.RecyclerListView;
@@ -38,7 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.telegram.messenger.yumigram.util.YumiLocale.getString;
 
 public class YumiDiagnosticsActivity extends UniversalFragment {
-    private static final int RECORD = 1, CATEGORY = 2, PERIOD = 3, ERRORS = 4, SDK = 5, EXPORT = 6, CLEAR = 7, NATIVE_REPORT = 8;
+    private static final int RECORD = 1, CATEGORY = 2, PERIOD = 3, ERRORS = 4, SDK = 5, EXPORT = 6, CLEAR = 7, NATIVE_REPORT = 8, ROUND_VIDEO_EXPERIMENT = 9;
     private static final int SAVE = 5501;
     // Reserve a fresh picker result code for each native report in this process;
     // never reuse an abandoned request code or share ordinary SAVE=5501.
@@ -153,6 +154,9 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         items.add(UItem.asCheck(RECORD,getString(R.string.YumiLogRecord)).setChecked(YumiDiagnostics.enabled()));
         items.add(UItem.asShadow(getString(R.string.YumiLogPolicy)));
         items.add(UItem.asButton(SDK,R.drawable.plugins_filled,getString(R.string.YumiLogTests)));
+        items.add(UItem.asCheck(ROUND_VIDEO_EXPERIMENT, getString(R.string.YumiRoundVideoExperimentalEffects))
+                .setChecked(SharedSettings.roundVideoExperimentalEffects.get()));
+        items.add(UItem.asShadow(getString(R.string.YumiRoundVideoExperimentalEffectsInfo)));
         String[] names = components();
         items.add(UItem.asHeader(getString(R.string.YumiLogTitle)));
         items.add(UItem.asButton(CATEGORY,getString(R.string.YumiLogCategory),names[category]));
@@ -692,6 +696,11 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
                 return;
             }
             case SDK -> { presentFragment(new PluginsInfoActivity()); return; }
+            case ROUND_VIDEO_EXPERIMENT -> {
+                SharedSettings.roundVideoExperimentalEffects.toggle();
+                if (listView != null && listView.adapter != null) listView.adapter.update(true);
+                return;
+            }
             case CLEAR -> {
                 DiagnosticsDialogOwner owner = new DiagnosticsDialogOwner();
                 if (!owner.isCurrent()) return;
