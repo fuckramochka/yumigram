@@ -19,8 +19,10 @@ import android.text.Layout;
 import android.widget.EditText;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.Stardust;
+import org.telegram.ui.VoiceLive.VoiceDustTripletSort;
 
 public class DictationRebuild {
 
@@ -285,17 +287,7 @@ public class DictationRebuild {
     }
 
     private static void sortByD(float[] s, int n) {
-        // insertion sort on nearly-row-ordered data would be O(n²) for multi-line text → simple index sort
-        final Integer[] idx = new Integer[n];
-        for (int i = 0; i < n; i++) idx[i] = i;
-        java.util.Arrays.sort(idx, (a, b) -> Float.compare(s[a * 3 + 2], s[b * 3 + 2]));
-        final float[] c = java.util.Arrays.copyOf(s, n * 3);
-        for (int i = 0; i < n; i++) {
-            final int j = idx[i];
-            s[i * 3] = c[j * 3];
-            s[i * 3 + 1] = c[j * 3 + 1];
-            s[i * 3 + 2] = c[j * 3 + 2];
-        }
+        VoiceDustTripletSort.sort(s, n, BuildConfig.YUMI_CORE_QA_EXPERIMENT);
     }
 
     private Runnable onStart;

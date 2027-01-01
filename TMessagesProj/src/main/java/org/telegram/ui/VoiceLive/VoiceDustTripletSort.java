@@ -5,10 +5,10 @@ import java.util.Arrays;
 /** Stable sort of owner-local particle triples by their third float, using
  * Float.compare semantics (canonical NaN key, signed zero) and source index
  * tie-break. The raw payload of all three floats is preserved. */
-final class VoiceDustTripletSort {
+public final class VoiceDustTripletSort {
     private VoiceDustTripletSort() {}
 
-    static void sort(float[] triples, int count, boolean enableRust) {
+    public static void sort(float[] triples, int count, boolean enableRust) {
         if (count < 2) return;
         if (enableRust && count >= 512 && count <= 4096) {
             try {
