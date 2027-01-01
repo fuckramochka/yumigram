@@ -16,6 +16,7 @@
 #include <algorithm>
 #include "c_utils.h"
 #include "yumi-core/include/yumi_image_invert.h"
+#include "yumi-core/include/yumi_image_cdt.h"
 
 extern "C" {
 
@@ -555,7 +556,56 @@ JNIEXPORT void Java_org_telegram_messenger_Utilities_blurBitmap(JNIEnv *env, jcl
 const uint32_t PGPhotoEnhanceHistogramBins = 256;
 const uint32_t PGPhotoEnhanceSegments = 4;
 
+
+static inline uint32_t cdtTileBoundary(uint32_t extent, float multiplier, uint32_t tile) {
+    uint32_t low = 0, high = extent;
+    // Search the EXACT float conversion used in the legacy loop. Integer
+    // division is not interchangeable at quarter boundaries.
+    while (low < high) {
+        const uint32_t mid = low + (high - low) / 2;
+        if (static_cast<uint32_t>(mid * multiplier) < tile) low = mid + 1;
+        else high = mid;
+    }
+    return low;
+}
+
+static inline YumiCdtTileCuts cdtTileCuts(uint32_t width, uint32_t height,
+                                       float xMul, float yMul) {
+    YumiCdtTileCuts cuts{};
+    cuts.x[4] = width;
+    cuts.y[4] = height;
+    for (uint32_t tile = 1; tile < 4; tile++) {
+        cuts.x[tile] = cdtTileBoundary(width, xMul, tile);
+        cuts.y[tile] = cdtTileBoundary(height, yMul, tile);
+    }
+    return cuts;
+}
+
+static inline bool cdtDisjoint(const void *a, uint64_t aBytes, const void *b, uint64_t bBytes) {
+    const uintptr_t pa = reinterpret_cast<uintptr_t>(a), pb = reinterpret_cast<uintptr_t>(b);
+    if (aBytes > UINTPTR_MAX - pa || bBytes > UINTPTR_MAX - pb) return false;
+    return pa + aBytes <= pb || pb + bBytes <= pa;
+}
+
 JNIEXPORT void Java_org_telegram_messenger_Utilities_calcCDT(JNIEnv *env, jclass clazz, jobject hsvBuffer, jint width, jint height, jobject buffer, jobject calcBuffer) {
+    // Actual caller uses direct byte buffers: glReadPixels HSV pixels,
+    // 256x16 RGBA output, and aligned u32 scratch. Reject malformed input
+    // before touching any of these caller-owned ranges.
+    if (!hsvBuffer || !buffer || !calcBuffer || width < 4 || height < 4) {
+        return;
+    }
+    const uint64_t rgbaBytes = static_cast<uint64_t>(width) * height * 4;
+    const uint64_t outputBytes = PGPhotoEnhanceSegments * PGPhotoEnhanceSegments *
+                                 PGPhotoEnhanceHistogramBins * 4;
+    const uint64_t scratchBytes = PGPhotoEnhanceSegments * PGPhotoEnhanceSegments *
+                                  2 * 4 * (1 + PGPhotoEnhanceHistogramBins);
+    if (rgbaBytes > UINT32_MAX || width >= (1 << 24) || height >= (1 << 24) ||
+        env->GetDirectBufferCapacity(hsvBuffer) < static_cast<jlong>(rgbaBytes) ||
+        env->GetDirectBufferCapacity(buffer) < static_cast<jlong>(outputBytes) ||
+        env->GetDirectBufferCapacity(calcBuffer) < static_cast<jlong>(scratchBytes)) {
+        return;
+    }
+
     float imageWidth = width;
     float imageHeight = height;
     float _clipLimit = 1.25f;
@@ -569,6 +619,15 @@ JNIEXPORT void Java_org_telegram_messenger_Utilities_calcCDT(JNIEnv *env, jclass
     uint32_t *calcBytes = (uint32_t *) env->GetDirectBufferAddress(calcBuffer);
     unsigned char *result = (unsigned char *) env->GetDirectBufferAddress(buffer);
 
+
+    if (!bytes || !calcBytes || !result ||
+        reinterpret_cast<uintptr_t>(calcBytes) % alignof(uint32_t) ||
+        !cdtDisjoint(bytes, rgbaBytes, result, outputBytes) ||
+        !cdtDisjoint(bytes, rgbaBytes, calcBytes, scratchBytes) ||
+        !cdtDisjoint(result, outputBytes, calcBytes, scratchBytes)) {
+        return;
+    }
+
     uint32_t *cdfsMin = calcBytes;
     calcBytes += totalSegments;
     uint32_t *cdfsMax = calcBytes;
@@ -576,13 +635,27 @@ JNIEXPORT void Java_org_telegram_messenger_Utilities_calcCDT(JNIEnv *env, jclass
     uint32_t *cdfs = calcBytes;
     calcBytes += totalSegments * PGPhotoEnhanceHistogramBins;
     uint32_t *hist = calcBytes;
-    memset(hist, 0, sizeof(uint32_t) * totalSegments * PGPhotoEnhanceHistogramBins);
+
 
     float xMul = PGPhotoEnhanceSegments / imageWidth;
     float yMul = PGPhotoEnhanceSegments / imageHeight;
+    if (static_cast<uint32_t>((width - 1) * xMul) >= PGPhotoEnhanceSegments ||
+        static_cast<uint32_t>((height - 1) * yMul) >= PGPhotoEnhanceSegments) return;
 
     uint32_t i, j;
 
+
+#if defined(YUMI_CORE_IMAGE_CDT_EXPERIMENT) && YUMI_CORE_IMAGE_CDT_EXPERIMENT
+    bool usedRust = false;
+    if (rgbaBytes >= 4096 && rgbaBytes <= (1u << 26) && yumi_core_abi_version && yumi_core_cdt_histogram_v1 &&
+        yumi_core_abi_version() == 1) {
+        const auto cuts = cdtTileCuts(width, height, xMul, yMul);
+        usedRust = yumi_core_cdt_histogram_v1(bytes, static_cast<size_t>(rgbaBytes),
+            width, height, &cuts, hist, totalSegments * PGPhotoEnhanceHistogramBins) == 0;
+    }
+    if (!usedRust) {
+#endif
+    memset(hist, 0, sizeof(uint32_t) * totalSegments * PGPhotoEnhanceHistogramBins);
     for (i = 0; i < imageHeight; i++) {
         uint32_t yOffset = i * width * 4;
         for (j = 0; j < imageWidth; j++) {
@@ -595,6 +668,11 @@ JNIEXPORT void Java_org_telegram_messenger_Utilities_calcCDT(JNIEnv *env, jclass
             hist[t * PGPhotoEnhanceHistogramBins + bytes[index + 2]]++;
         }
     }
+
+
+#if defined(YUMI_CORE_IMAGE_CDT_EXPERIMENT) && YUMI_CORE_IMAGE_CDT_EXPERIMENT
+    }
+#endif
 
     for (i = 0; i < totalSegments; i++) {
         if (clipLimit > 0) {

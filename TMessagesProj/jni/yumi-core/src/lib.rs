@@ -11,3 +11,4 @@ pub mod pcm_convert;
 pub mod image_invert;
 pub mod yumior_contour;
 pub mod style_runs;
+pub mod image_cdt;

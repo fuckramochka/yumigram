@@ -216,7 +216,8 @@ option(YUMI_CORE_WAVEFORM_EXPERIMENT "Use Rust waveform kernels where available"
 if(YUMI_CORE_WAVEFORM_EXPERIMENT)
     target_compile_definitions(${NATIVE_LIB} PRIVATE
             YUMI_CORE_WAVEFORM_EXPERIMENT=1
-            YUMI_CORE_IMAGE_INVERT_EXPERIMENT=1)
+            YUMI_CORE_IMAGE_INVERT_EXPERIMENT=1
+            YUMI_CORE_IMAGE_CDT_EXPERIMENT=1)
 endif()
 
 # HTML widgets are libtwidget.so, apart from the client library: the isolated engine process loads only it
