@@ -144,6 +144,26 @@ public final class MusicLibraryRustParityTest {
                 }
             }
 
+            // R2 boundary: exact UTF-16 cutoff at 16 units, all repeated
+            // prefixes and supplementary surrogate pairs. Long queries must
+            // retain exact semantics and linear-search fallback.
+            for (int len : new int[]{1, 2, 3, 15, 16, 17, 18, 31, 32, 256, 4096}) {
+                String q = "a".repeat(len - 1) + "b";
+                var edge = List.of(
+                        new Track(1, "a".repeat(len + 10), "one", "x", true),
+                        new Track(2, "a".repeat(len + 10) + "b", "one", "x", false),
+                        new Track(3, "z" + q + "z", "two", "y", true),
+                        new Track(4, "\uD83D\uDE42" + q, "two", "x", true));
+                for (int cat : new int[]{MusicLibraryFilter.ALL, MusicLibraryFilter.DOWNLOADS,
+                        MusicLibraryFilter.ARTISTS, MusicLibraryFilter.ALBUMS}) {
+                    var indexed = snapshot(edge, cat);
+                    compare(indexed, cat, null, q);
+                    if (cat == MusicLibraryFilter.ARTISTS) compare(indexed, cat, "two", q);
+                    if (cat == MusicLibraryFilter.ALBUMS) compare(indexed, cat, "x", q);
+                    compare(indexed, cat, null, "a".repeat(len));
+                }
+            }
+
             // Repeated queries use one immutable snapshot; dynamic readiness
             // remains a current Java read, and a new source owner has its own data.
             var cached = snapshot(fixture, MusicLibraryFilter.ARTISTS);

@@ -494,6 +494,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
         heading.setText("‹  " + (name != null && name.startsWith("list/") ? name.substring(5) : "Yumi Music"));
         final long sequence = loadSequence = loads.next();
         projectionGate.beginLoad(sequence);
+        if (projectionWorker != null) projectionWorker.invalidate(true);
         empty.setText(tr("Завантаження…", "Загрузка…", "Loading…"));
         indexedSongs = Collections.emptyList();
         projectionCorpus = null;
@@ -552,6 +553,7 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
         clearSearch.setVisibility(value.length() > 0 ? View.VISIBLE : View.GONE);
         if (useProjectionWorker) {
             projectionGate.invalidate();
+            if (projectionWorker != null) projectionWorker.invalidate(false);
             if (projectionCorpus != null) projectionPending = true;
         }
         filterHost.removeCallbacks(filterRunnable);
@@ -569,8 +571,11 @@ public final class MusicLibraryDialog extends Dialog implements NotificationCent
             // Still loading; the newest query will be read when the load delivers.
             return;
         }
-        boolean[] downloaded = new boolean[projectionSongs.size()];
-        for (int i = 0; i < downloaded.length; i++) downloaded[i] = projectionSongs.get(i).mediaExists;
+        boolean[] downloaded = null;
+        if (MusicLibraryProjection.needsDownloads(projectionCorpus, group)) {
+            downloaded = new boolean[projectionSongs.size()];
+            for (int i = 0; i < downloaded.length; i++) downloaded[i] = projectionSongs.get(i).mediaExists;
+        }
         MusicLibraryProjection.Request request = new MusicLibraryProjection.Request(lib.account, lib.user,
                 loadSequence, projectionGate.next(), projectionCorpus, group, search.getText().toString(), downloaded,
                 useRustProjection);

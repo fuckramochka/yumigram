@@ -41,6 +41,12 @@ final class MusicLibraryProjection {
         }
     }
 
+    /** Group headers contain counts only; neither Java nor native projection reads media state. */
+    static boolean needsDownloads(Corpus corpus, String group) {
+        return group != null || (corpus.category() != MusicLibraryFilter.ARTISTS
+                && corpus.category() != MusicLibraryFilter.ALBUMS);
+    }
+
     static final class Request {
         final int account;
         final long user, load, revision;
@@ -64,11 +70,22 @@ final class MusicLibraryProjection {
             this.corpus = Objects.requireNonNull(corpus);
             this.group = group;
             this.query = Objects.requireNonNull(query);
-            if (downloaded.length != corpus.entries().size()) throw new IllegalArgumentException("downloaded size");
-            this.downloaded = downloaded.clone();
+            if (needsDownloads(corpus, group)) {
+                if (downloaded == null || downloaded.length != corpus.entries().size()) {
+                    throw new IllegalArgumentException("downloaded size");
+                }
+                this.downloaded = downloaded.clone();
+            } else {
+                // The grouped top-level result has no song rows. Do not copy an
+                // unused bitmap; even a caller supplying flags cannot retain it.
+                this.downloaded = null;
+            }
         }
 
-        boolean downloaded(Metadata value) { return downloaded[value.sourceIndex()]; }
+        boolean downloaded(Metadata value) {
+            if (downloaded == null) throw new IllegalStateException("aggregate has no downloaded flags");
+            return downloaded[value.sourceIndex()];
+        }
     }
 
     record Result(Request request, List<MusicLibraryFilter.Row<Metadata>> rows, RuntimeException failure) {}
@@ -84,15 +101,20 @@ final class MusicLibraryProjection {
                 request.corpus.category(), request.group, request.query, request::downloaded)), null);
     }
 
-    /** Single queued drain, one executing request and at most one latest pending request.
+    /** Single queued worker drain, one executing request and at most one latest pending request.
+     * Completed results use one replaceable slot and one queued UI drain; no per-result
+     * Runnable retains a full obsolete result if the UI queue is busy.
      * The supplied delivery callback must not strongly retain Android objects.
      */
     static final class Worker {
         private final Executor worker, ui;
         private final Consumer<Result> deliver;
         private Request pending;
-        private boolean running, closed;
-        // Worker-only cache, immutable values. Each new Corpus rebuilds the index once.
+        private Result ready;
+        private boolean running, processing, closed, deliveryScheduled, discardCache;
+        private long epoch, activeEpoch;
+        // Cache used by the worker only during processing. The UI may clear it
+        // under the same monitor when no projection is using it.
         private Corpus indexedCorpus;
         private boolean indexedNative;
         private List<MusicLibraryFilter.Entry<Metadata>> index;
@@ -106,6 +128,10 @@ final class MusicLibraryProjection {
         synchronized boolean submit(Request request) {
             if (closed) return false;
             pending = request;
+            ++epoch;
+            // The caller has issued a newer revision; do not retain an older
+            // result solely because its UI drain has not been dispatched yet.
+            ready = null;
             if (!running) {
                 running = true;
                 try {
@@ -119,22 +145,80 @@ final class MusicLibraryProjection {
             return true;
         }
 
+        /** Drop obsolete work now, rather than retaining it until the next query/load. */
+        synchronized void invalidate(boolean corpusChanged) {
+            ++epoch;
+            pending = null;
+            ready = null;
+            if (corpusChanged) {
+                if (processing) discardCache = true;
+                else clearIndex();
+            }
+        }
+
         synchronized void close() {
             closed = true;
-            pending = null;
+            invalidate(true);
+        }
+
+        private void clearIndex() {
+            discardCache = false;
+            indexedCorpus = null;
+            indexedNative = false;
+            index = null;
         }
 
         private synchronized Request take() {
             if (closed || pending == null) {
                 running = false;
+                processing = false;
+                if (closed) clearIndex();
                 return null;
             }
             Request request = pending;
             pending = null;
+            processing = true;
+            activeEpoch = epoch;
             return request;
         }
 
-        private synchronized boolean isClosed() { return closed; }
+        private void publish(Result completed) {
+            synchronized (this) {
+                processing = false;
+                if (closed || discardCache) clearIndex();
+                if (closed || activeEpoch != epoch || pending != null) return;
+                ready = completed;
+                if (deliveryScheduled) return;
+                deliveryScheduled = true;
+            }
+            try {
+                // This runnable captures the worker, never a particular result.
+                ui.execute(this::deliverLatest);
+            } catch (RejectedExecutionException rejected) {
+                // A rejected UI executor cannot display this result. Release it
+                // and leave future requests able to schedule another delivery.
+                synchronized (this) {
+                    ready = null;
+                    deliveryScheduled = false;
+                }
+            }
+        }
+
+        private void deliverLatest() {
+            Result completed;
+            synchronized (this) {
+                deliveryScheduled = false;
+                if (closed) {
+                    ready = null;
+                    return;
+                }
+                completed = ready;
+                ready = null;
+            }
+            // Owner/generation validation takes place on the UI thread. A
+            // concurrently retired owner cannot publish an old result.
+            if (completed != null) deliver.accept(completed);
+        }
 
         private void drain() {
             for (Request request; (request = take()) != null; ) {
@@ -149,10 +233,7 @@ final class MusicLibraryProjection {
                 } catch (RuntimeException failure) {
                     result = new Result(request, List.of(), failure);
                 }
-                final Result completed = result;
-                if (!isClosed()) ui.execute(() -> {
-                    if (!isClosed()) deliver.accept(completed);
-                });
+                publish(result);
             }
         }
     }

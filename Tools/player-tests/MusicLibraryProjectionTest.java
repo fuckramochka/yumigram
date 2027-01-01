@@ -120,9 +120,9 @@ public final class MusicLibraryProjectionTest {
         }
         check(worker.queue.size() == 1, "1,000 requests have only one scheduled drain");
         worker.drain();
-        check(ui.queue.size() == 2 && applied.isEmpty(), "coalesced to only one more delivery");
+        check(ui.queue.size() == 1 && applied.isEmpty(), "coalesced to one UI drain with latest result");
         ui.drain();
-        check(applied.equals(List.of(last)) && rejected.equals(List.of(first)), "latest query wins");
+        check(applied.equals(List.of(last)) && rejected.isEmpty(), "latest query wins without delivering stale completed result");
 
         long debounce = gate.next();
         projection.submit(new MusicLibraryProjection.Request(2, 7, 11, debounce, many, null, "a", downloads));

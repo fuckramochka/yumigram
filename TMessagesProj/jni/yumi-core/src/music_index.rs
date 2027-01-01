@@ -184,22 +184,33 @@ pub fn project_utf16_v1(
         return None;
     }
 
-    // Linear substring search in Java code units, including isolated
-    // surrogates; decoding to Unicode scalars would change String.contains.
-    let mut prefix = vec![0usize; query.len()];
-    for i in 1..query.len() {
-        let mut j = prefix[i - 1];
-        while j != 0 && query[j] != query[i] {
-            j = prefix[j - 1];
+    // Exact UTF-16 search. For short queries, bounded first/last checks
+    // avoid KMP's per-unit state and allocate no prefix table. Long queries
+    // retain KMP's linear bound even for repeated prefixes.
+    const SHORT_QUERY: usize = 16;
+    let mut prefix = if query.len() > SHORT_QUERY { vec![0usize; query.len()] } else { Vec::new() };
+    if !prefix.is_empty() {
+        for i in 1..query.len() {
+            let mut j = prefix[i - 1];
+            while j != 0 && query[j] != query[i] {
+                j = prefix[j - 1];
+            }
+            if query[j] == query[i] {
+                j += 1;
+            }
+            prefix[i] = j;
         }
-        if query[j] == query[i] {
-            j += 1;
-        }
-        prefix[i] = j;
     }
     let contains = |s: &[u16]| {
-        if query.is_empty() {
-            return true;
+        match query.len() {
+            0 => return true,
+            1 => return s.contains(&query[0]),
+            m if m <= SHORT_QUERY => {
+                let first = query[0];
+                let last = query[m - 1];
+                return s.windows(m).any(|w| w[0] == first && w[m - 1] == last && w == query);
+            }
+            _ => {}
         }
         let mut j = 0;
         for &unit in s {
@@ -218,9 +229,17 @@ pub fn project_utf16_v1(
 
     let grouped = category == ARTISTS || category == ALBUMS;
     let aggregate = grouped && selected_group == -1;
-    let mut first_positions = if aggregate { vec![usize::MAX; n] } else { Vec::new() };
+    // Group IDs can be sparse but are already validated, so allocate only
+    // the highest present ID range instead of all input rows.
+    let mut first_positions = if aggregate {
+        vec![usize::MAX; groups.iter().copied().max().map_or(0, |id| id as usize + 1)]
+    } else { Vec::new() };
     let mut len = 0;
     for i in 0..n {
+        if (grouped && !aggregate && groups[i] != selected_group)
+            || (category == DOWNLOADS && downloaded[i] == 0) {
+            continue;
+        }
         if !contains(&text[offsets[i] as usize..offsets[i + 1] as usize]) {
             continue;
         }
@@ -238,12 +257,6 @@ pub fn project_utf16_v1(
                 }
                 continue;
             }
-            if group != selected_group {
-                continue;
-            }
-        }
-        if category == DOWNLOADS && downloaded[i] == 0 {
-            continue;
         }
         out[len] = i as i32;
         out[len + 1] = 0;
@@ -302,6 +315,69 @@ mod utf16_tests {
         assert_eq!(project_utf16_v1(&[0], &[0, 1], &[0], &[2], &[], ALL, -1, &mut out), None);
         assert_eq!(project_utf16_v1(&[0], &[0, 1], &[0], &[1], &[], ALL, -1, &mut out[..1]), None);
         assert_eq!(out, [123; 4]);
+    }
+
+    /// Compare against an independent, intentionally simple code-unit oracle
+    /// across the short/long cutoff, sparse groups, and download/selection.
+    #[test]
+    fn differential_short_long_and_group_filtering() {
+        fn oracle(
+            entries: &[&[u16]],
+            groups: &[i32],
+            flags: &[u8],
+            query: &[u16],
+            category: i32,
+            group: i32,
+        ) -> Vec<i32> {
+            let mut result: Vec<i32> = Vec::new();
+            let grouped = category == ARTISTS || category == ALBUMS;
+            for (i, row) in entries.iter().enumerate() {
+                if !query.is_empty() && !row.windows(query.len()).any(|w| w == query) {
+                    continue;
+                }
+                if grouped && group == -1 {
+                    if let Some(pos) = result.chunks_exact(2).position(|pair| groups[pair[0] as usize] == groups[i]) {
+                        result[pos * 2 + 1] += 1;
+                    } else {
+                        result.extend([i as i32, 1]);
+                    }
+                } else if (!grouped || group == groups[i]) && (category != DOWNLOADS || flags[i] == 1) {
+                    result.extend([i as i32, 0]);
+                }
+            }
+            result
+        }
+
+        let mut seed = 0x5955_4d49u64;
+        let mut next = |max: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (seed >> 32) as usize % max
+        };
+        let alphabet = [0, 0x61, 0x62, 0xd83d, 0xde42, 0xffff];
+        let mut cases = 0;
+        for len in [0, 1, 2, 3, 7, 15, 16, 17, 18, 31, 32, 300] {
+            for _ in 0..40 {
+                let q = (0..len).map(|_| alphabet[next(alphabet.len())]).collect::<Vec<_>>();
+                let mut rows = Vec::new();
+                for i in 0..30 {
+                    let mut row = (0..next(70)).map(|_| alphabet[next(alphabet.len())]).collect::<Vec<_>>();
+                    if i % 3 == 0 {
+                        let at = next(row.len() + 1);
+                        row.splice(at..at, q.iter().copied());
+                    }
+                    rows.push(row);
+                }
+                let entries = rows.iter().map(Vec::as_slice).collect::<Vec<_>>();
+                let groups = (0..rows.len()).map(|i| if i % 5 == 0 { 29 } else { (i % 3) as i32 }).collect::<Vec<_>>();
+                let flags = (0..rows.len()).map(|i| (i % 2) as u8).collect::<Vec<_>>();
+                for (category, group) in [(ALL,-1), (DOWNLOADS,-1), (ARTISTS,-1), (ARTISTS,29), (ALBUMS,-1), (ALBUMS,1)] {
+                    assert_eq!(projected(&entries, &groups, &flags, &q, category, group),
+                        oracle(&entries, &groups, &flags, &q, category, group));
+                    cases += 1;
+                }
+            }
+        }
+        assert_eq!(cases, 2880);
     }
 
     #[test]

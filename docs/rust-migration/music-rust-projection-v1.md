@@ -115,3 +115,105 @@ to default-enable. It includes the JNI call and result materialization but
 does not measure device frame time, Android startup/media/battery behavior,
 or a real owner's UI. This is directional evidence for retaining the gated
 candidate, not formal Android A/B proof or a claim of user-perceptible speed.
+
+
+## R2 short-query kernel refinement (baseline f04ace45)
+
+The repeated-query bridge still copies the full bounded snapshot across JNI.
+R2 changes the pure Rust search only; JNI marshalling, Java cache ownership,
+QA-only selection, output validation and all fallback behavior remain R1's exact
+implementation. For 1 UTF-16 code unit it uses slice containment. For 2–16
+code units, first/last filtering followed by full window equality has a bounded
+constant (at most 16 units) and avoids per-unit KMP state/table allocation.
+Longer queries retain linear KMP; no approximation of Java Unicode semantics.
+The kernel skips irrelevant selected-group/nondownloaded rows before substring
+matching (no callback or UI state exists in Rust), and group aggregation
+allocates by the highest validated group ID instead of every row.
+
+Host timings: isolated release/LTO builds of the **exact** R1 source
+`f04ace45b68add2621f5ff475fdb7a090ba56f4c` and R2 candidate, both using the
+unchanged production JNI and actual Java filter/benchmark. The exact same three
+mixed ARTISTS queries and fixed-seed randomized backend order were exercised in
+six fresh JVMs (R1, R2, R2, R1, R1, R2), 30 warmups and 111 measurements per
+size/backend. These are min–max ranges of per-run medians/p95, with all JNI
+marshalling and Java row materialization included:
+
+| Tracks | R1 cached JNI median ms | R2 cached JNI median ms | R1 cached JNI p95 ms | R2 cached JNI p95 ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.031–0.046 | 0.027–0.033 | 0.081–0.100 | 0.087–0.108 |
+| 10,000 | 0.244–0.345 | 0.175–0.199 | 0.383–0.467 | 0.297–0.386 |
+| 50,000 | 1.228–1.704 | 0.919–1.353 | 1.417–2.261 | 1.598–1.977 |
+
+Median-of-three runs at 10,000 tracks improved 0.337 → 0.188 ms (44%)
+and at 50,000 improved 1.398 → 1.059 ms (24%). The small-corpus p95 did
+not improve; uncached JNI remained noisy and marshalling-dominated. Java
+median is often lower even after R2. This supports the bounded optimization
+inside the existing gated candidate, **not** default backend activation or
+a device FPS/startup/battery claim. No persistent native memory was added.
+
+Verification: 6 Rust music unit tests passed including 2,880 independent
+oracle cases (short/long cutoff, repeated prefixes and arbitrary UTF-16
+units, selected and sparse groups, downloads). The expanded linked actual
+Java/JNI test passed **76,281 assertions / 2,899 scenarios / 33,685 ordered
+rows** against both exact R1 and R2 release fixtures under `-Xcheck:jni`.
+The new cases exercise 15/16/17 code units and long repeated prefixes up to
+4,096 units. Android arm64 rlib cross-compilation also passed; neither full
+Android native linkage nor real device measurements were performed.
+
+## R2 worker result backpressure and immediate retirement
+
+The worker accepts one executing request and one replaceable pending request,
+but R1 still queued one UI callback per completed projection. Each callback
+strongly captured its Result, potentially retaining many 10,000-row lists
+while the Android UI was busy. R2 holds only a replaceable ready result and
+one scheduled UI drain, which captures the worker rather than a result.
+New input clears ready immediately and replaces pending; the 110 ms query
+debounce now also explicitly retires ready/pending at the moment of typing.
+A tab/list load clears the old immutable index before the controller finishes
+loading; a projection currently using the index can finish, but its epoch
+cannot publish and its old cache is released on retirement. An input-only
+invalidation retains the current corpus index for reuse. The existing UI
+owner/account/load/revision gates remain authoritative. Close drops idle
+cache immediately even if shutdownNow removes a queued drain; an active
+calculation retires afterward. An unavailable worker still selects the
+original synchronous Java fallback, and transient UI-executor rejection
+releases its ready payload and permits subsequent submissions.
+
+Group-header projections have no song rows in either implementation and
+never read downloaded flags. The dialog no longer allocates or fills a
+bitmap for that case, and Request does not clone an unused flag array.
+Group-child and other song-row projections still capture fresh immutable
+download flags and preserve exact predicate/readiness semantics.
+
+`Tools/player-tests/run-music-retention-probe.sh` compiles the same probe
+against exact baseline f04ace45 and current production Java sources; run
+order R1/R2/R2/R1/R1/R2 in six fresh OpenJDK 21 JVMs with 128–512 MiB heap.
+The actual HotSpot thread allocation counter and used heap after three
+explicit GC requests produced stable observations across the six-run comparison
+(repeated six-run verification differed by only 88 bytes in one R1 heap sample):
+
+| Diagnostic (synthetic 10,000 records) | R1 | R2 |
+| --- | ---: | ---: |
+| Group Request construction, preallocated caller flags, bytes/request | 10,080 | 64 |
+| Held UI callbacks after 96 completed 10,000-track results | 96 | 1 |
+| Blocked UI live heap delta, bytes | 43,217,728–43,217,816 | 451,384 |
+| Live heap released after drain, bytes | 43,216,128 | 450,160 |
+
+This isolates actual Java Request cloning and backlog retention, not total
+app RAM or CPU/battery on Android. It does not include the additionally
+removed dialog source bitmap and 10,000 mediaExists reads. The QA worker
+and native flags are still default-off on ordinary builds; the improvements
+must not be reported as shipped/default-enabled device gains.
+
+Requalification: 43,627 worker/oracle/lifecycle assertions, 338
+backpressure/retirement/aggregate assertions (including real JVM executor
+barriers and exact monitor transitions for an already-picked request), and
+90 exact dialog methods on synthetic Android/UI queues. Actual JVM JNI
+fixture rebuilt from production Rust bridge with the same aggregate/weak
+symbol strategy and version script: 76,281 linked JNI parity assertions and
+340 backpressure/aggregate assertions with real native group projections
+verified; 18 fallback and 338 worker assertions for each missing/incompatible
+capability fixture. The present-library test explicitly requires a non-null
+native aggregate and verifies the downloaded predicate is never called.
+No physical-device rendering, full Android build, or default activation
+claim is made here.

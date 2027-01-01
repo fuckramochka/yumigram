@@ -236,6 +236,13 @@ public final class MusicProjectionDialogAudit extends Dialog {
         check(d.visibleRows.size() == songs.length, "visible count");
         for (int i = 0; i < songs.length; i++) check(d.visibleRows.get(i).song == songs[i], "visible identity");
     }
+    static Object inspect(Object value, String field) {
+        try {
+            var f = value.getClass().getDeclaredField(field);
+            f.setAccessible(true);
+            return f.get(value);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
     static void tick() { if (Executors.last != null) Executors.last.drain(); AndroidUtilities.drain(); }
     public static void main(String[] args) {
         UserConfig.selectedAccount = 1;
@@ -297,6 +304,8 @@ public final class MusicProjectionDialogAudit extends Dialog {
         candidate.query("Al"); candidate.filterHost.runCallback();
         Executors.last.drain(); // result queued, not yet applied
         candidate.query("Beta");  // invalidates immediately on text change, even while debounce pending
+        check(inspect(candidate.projectionWorker, "ready") == null, "text input releases ready result before debounce");
+        check(inspect(candidate.projectionWorker, "index") != null, "text input retains same corpus index");
         AndroidUtilities.drain();
         checkRows(candidate,tracks.get(0),tracks.get(1),tracks.get(2));
         check(candidate.projectionPending, "old visible rows cannot be acted on while query pending");
@@ -309,6 +318,7 @@ public final class MusicProjectionDialogAudit extends Dialog {
 
         candidate.query("");
         candidate.category=MusicLibraryFilter.ARTISTS; candidate.load(null);
+        check(inspect(candidate.projectionWorker, "index") == null, "new list drops old index before controller reload");
         checkRows(candidate);
         candidate.category=MusicLibraryFilter.DOWNLOADS; candidate.load(null);
         lib.finish(1,tracks,false); // stale Artists load
@@ -324,10 +334,14 @@ public final class MusicProjectionDialogAudit extends Dialog {
 
         candidate.category=MusicLibraryFilter.ARTISTS; candidate.load(null);
         lib.finish(3,tracks,false);
+        check(inspect(inspect(candidate.projectionWorker, "pending"), "downloaded") == null,
+                "actual group-header projection does not capture download flags");
         tick();
         check(candidate.visibleRows.get(0).groupName.equals("A") && candidate.visibleRows.get(0).groupCount==2, "worker grouping");
         candidate.onRowClick(0);
         check(candidate.projectionPending && candidate.group.equals("A"), "enter group");
+        check(((boolean[]) inspect(inspect(candidate.projectionWorker, "pending"), "downloaded")).length == tracks.size(),
+                "actual group child captures fresh per-track download flags");
         tick();
         checkRows(candidate,tracks.get(0),tracks.get(2));
         candidate.load("list/Choice");
