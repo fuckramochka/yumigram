@@ -4216,7 +4216,7 @@ public class AndroidUtilities {
             return "0";
         } else {
             if ((num_ * 10) == (int) (num_ * 10)) {
-                return String.format(Locale.ENGLISH, "%s%s", AndroidUtilities.formatCount((int) num_), numbersSignatureArray[count]);
+                return AndroidUtilities.formatCount((int) num_) + numbersSignatureArray[count];
             } else {
                 return String.format(Locale.ENGLISH, "%.1f%s", (int) (num_ * 10) / 10f, numbersSignatureArray[count]);
             }
