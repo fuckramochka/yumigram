@@ -1,0 +1,14 @@
+route_id,route,label_or_action,source,evidence_status,backend,notes
+SET-001,YumiSettingsActivity,Yumigram settings root and searchable settings,YumiSettingsActivity.java; YumiSettingsRegistry.java,STATIC_SOURCE_INVENTORY,legacy,Registry is discovery surface not exhaustive persistence schema
+SET-002,YumiInterfaceSettingsActivity,Interface settings and style preview,YumiSettingsActivity.java; YumiInterfaceSettingsActivity.java,STATIC_SOURCE_INVENTORY,legacy,Search and preview entry points observed
+SET-003,YumiPlayerSettingsActivity,Player settings,YumiSettingsActivity.java; YumiPlayerSettingsActivity.java,STATIC_SOURCE_INVENTORY,legacy,Search route observed
+SET-004,YumiAiSettingsActivity,AI settings,YumiSettingsActivity.java; YumiAiSettingsActivity.java,STATIC_SOURCE_INVENTORY,legacy,Search route observed
+SET-005,PluginSettingsActivity,Plugin-specific settings,YumiSettingsActivity.java,STATIC_SOURCE_INVENTORY,legacy,Opened through plugin search result; plugin API compatibility applies
+SET-006,SpeechSettingsActivity,Speech and dictation settings,Dictation/DictationController.java; Dictation/SpeechSettingsActivity.java,STATIC_SOURCE_INVENTORY,legacy,Controller opens fragment; runtime path not exercised
+SET-007,ProxyListActivity,Proxy list settings entry,ProxyListActivity.java,STATIC_SOURCE_INVENTORY,legacy,Contains routes to ProxySettingsActivity
+SET-008,ProxySettingsActivity,Add/edit proxy,ProxyListActivity.java; ProxySettingsActivity.java,STATIC_SOURCE_INVENTORY,legacy,Legacy proxy settings contract
+SET-009,PasscodeActivity,Passcode settings,PasscodeActivity.java,STATIC_SOURCE_INVENTORY,legacy,Settings UI; persistence details require key inventory
+SET-010,DataUsage2Activity,Data and storage settings,DataUsage2Activity.java,STATIC_SOURCE_INVENTORY,legacy,UI source found; route parent and all subroutes need mapping
+SET-011,HeaderSettingsActivity,Header settings,HeaderSettingsActivity.java,STATIC_SOURCE_INVENTORY,legacy,UniversalFragment route; entry caller not fully traced
+SET-012,LanguageSelectActivity,Language selection settings route,LanguageSelectActivity.java,STATIC_SOURCE_INVENTORY,legacy,May be reached outside SettingsActivity; root route requires additional caller trace
+SET-013,SettingsActivity,Telegram settings root and subpages,SettingsActivity.java,STATIC_SOURCE_INVENTORY,legacy,Full reachable route graph not yet enumerated

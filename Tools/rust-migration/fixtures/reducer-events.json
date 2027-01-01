@@ -1,0 +1,75 @@
+{
+  "fixture_set": "I04-reducer-events-v1",
+  "kind": "synthetic candidate contract; not production behavior evidence",
+  "account_data": "invented only; no live account data, Telegram IDs, DB writes, or network effects",
+  "model": {
+    "state": {
+      "owner_account": "synthetic account label",
+      "owner_generation": "integer session generation",
+      "revision": "last committed contiguous revision",
+      "flags": "map of local boolean flags",
+      "count": "integer updated only by first accepted event_id",
+      "pending_effects": "ordered intents; reducer does not execute them"
+    },
+    "event_fields": ["event_id", "account", "generation", "revision", "operation", "payload"],
+    "candidate_rules": [
+      "Reject events whose account or generation differs from state owner.",
+      "Ignore a repeated event_id after its first accepted application.",
+      "Apply only the next contiguous revision; hold a future revision until gaps are resolved.",
+      "A cancellation removes matching pending intent only; it does not undo committed state.",
+      "Reducer output contains state and effect intents; only the legacy owner may execute effects."
+    ],
+    "warning": "These rules define test vectors for a candidate reducer. Compare with the Java reference before treating them as compatibility requirements."
+  },
+  "traces": [
+    {
+      "id": "I04-01-ordered-and-duplicate",
+      "initial": {"owner_account": "acct-a", "owner_generation": 7, "revision": 0, "flags": {}, "count": 0, "pending_effects": []},
+      "events": [
+        {"event_id": "evt-a-1", "account": "acct-a", "generation": 7, "revision": 1, "operation": "increment_once", "payload": {"by": 1}},
+        {"event_id": "evt-a-1", "account": "acct-a", "generation": 7, "revision": 1, "operation": "increment_once", "payload": {"by": 1}},
+        {"event_id": "evt-a-2", "account": "acct-a", "generation": 7, "revision": 2, "operation": "set_flag", "payload": {"key": "saved", "value": true}}
+      ],
+      "expected": {"revision": 2, "count": 1, "flags": {"saved": true}, "pending_effects": [], "ignored": [{"event_id": "evt-a-1", "reason": "duplicate_event_id"}]}
+    },
+    {
+      "id": "I04-02-out-of-order-gap-then-fill",
+      "initial": {"owner_account": "acct-b", "owner_generation": 3, "revision": 0, "flags": {}, "count": 0, "pending_effects": []},
+      "events": [
+        {"event_id": "evt-b-2", "account": "acct-b", "generation": 3, "revision": 2, "operation": "set_flag", "payload": {"key": "ready", "value": true}},
+        {"event_id": "evt-b-1", "account": "acct-b", "generation": 3, "revision": 1, "operation": "increment_once", "payload": {"by": 2}}
+      ],
+      "expected": {"revision": 2, "count": 2, "flags": {"ready": true}, "pending_effects": [], "held_then_applied": ["evt-b-2"], "ignored": []}
+    },
+    {
+      "id": "I04-03-unresolved-gap",
+      "initial": {"owner_account": "acct-c", "owner_generation": 1, "revision": 4, "flags": {}, "count": 0, "pending_effects": []},
+      "events": [{"event_id": "evt-c-6", "account": "acct-c", "generation": 1, "revision": 6, "operation": "set_flag", "payload": {"key": "late", "value": true}}],
+      "expected": {"revision": 4, "count": 0, "flags": {}, "pending_effects": [], "held": ["evt-c-6"], "gap_revisions": [5]}
+    },
+    {
+      "id": "I04-04-owner-switch-stale-events",
+      "initial": {"owner_account": "acct-d", "owner_generation": 11, "revision": 0, "flags": {}, "count": 0, "pending_effects": []},
+      "events": [
+        {"event_id": "evt-d-old-generation", "account": "acct-d", "generation": 10, "revision": 1, "operation": "set_flag", "payload": {"key": "stale", "value": true}},
+        {"event_id": "evt-other-account", "account": "acct-e", "generation": 11, "revision": 1, "operation": "increment_once", "payload": {"by": 99}}
+      ],
+      "expected": {"revision": 0, "count": 0, "flags": {}, "pending_effects": [], "ignored": [{"event_id": "evt-d-old-generation", "reason": "stale_generation"}, {"event_id": "evt-other-account", "reason": "wrong_account"}]}
+    },
+    {
+      "id": "I04-05-cancel-pending-effect",
+      "initial": {"owner_account": "acct-f", "owner_generation": 2, "revision": 0, "flags": {}, "count": 0, "pending_effects": []},
+      "events": [
+        {"event_id": "evt-f-request", "account": "acct-f", "generation": 2, "revision": 1, "operation": "emit_intent", "payload": {"intent_id": "intent-f-1", "kind": "refresh_projection"}},
+        {"event_id": "evt-f-cancel", "account": "acct-f", "generation": 2, "revision": 2, "operation": "cancel_intent", "payload": {"intent_id": "intent-f-1"}}
+      ],
+      "expected": {"revision": 2, "count": 0, "flags": {}, "pending_effects": [], "cancelled": ["intent-f-1"], "executed_effects": []}
+    },
+    {
+      "id": "I04-06-cancel-after-commit-is-no-op",
+      "initial": {"owner_account": "acct-g", "owner_generation": 5, "revision": 8, "flags": {"saved": true}, "count": 1, "pending_effects": []},
+      "events": [{"event_id": "evt-g-cancel-old", "account": "acct-g", "generation": 5, "revision": 9, "operation": "cancel_intent", "payload": {"intent_id": "already-committed"}}],
+      "expected": {"revision": 9, "count": 1, "flags": {"saved": true}, "pending_effects": [], "cancelled": [], "ignored": [{"event_id": "evt-g-cancel-old", "reason": "intent_not_pending"}]}
+    }
+  ]
+}

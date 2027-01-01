@@ -1,0 +1,23 @@
+# E02 — Profile V2 capability inventory
+
+Evidence inspected in current `optimization` worktree: `TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity2.java`, `ui/Stars/ProfileGiftsView.java`, `ui/Components/ProfileMusicView.java`, `ui/Components/ProfileBalanceView.java` and existing `TMessagesProj_AppTests/src/androidTest/java/org/telegram/ui/ProfileV2*` tests. Source inventory only; not runtime acceptance.
+
+| Capability / route | Current owner and evidence | State/contract known | Open evidence |
+|---|---|---|---|
+| Open profile | `ProfileActivity2.of(dialogId)` / constructor; `onFragmentCreate()` accepts `dialog_id`, `chat_id`, or `user_id`, defaults zero to self; resolves encrypted/user/chat/topic and loads full user/channel information. | `self`, `isTopic`, `isMain`; supports own/other user and chat, plus topic id. | All callers/deep links and encrypted route behavior not exhaustively traced. |
+| Header, avatar gallery, scroll | `createView()`: `ProfileGalleryView`, `AvatarImage`, snap behavior and shared media layout. | Geometry/style comes from `UiStyleManager.profileMetrics`; gallery receives dialog, topic chat info and lifecycle classGuid. | Full theme/RTL/font/motion matrix needs separate E01/J06/E10 evidence. |
+| Action buttons | `ID_BUTTONS` spacer in `fillItems`; tests exist for action input/geometry. | Actual action implementation not in inspected excerpt; do not infer coverage from spacer or tests alone. | Inventory concrete own/other actions, permission/availability states and routes. |
+| Profile music | Profile V2 imports/uses `ProfileMusicView` in component tree (component owns artwork/title/author and accessible content description); profile gift view has music pulse integration. | Existing music and animation/UI paths are Java/Android views. | Exact source of track state, click/playback callbacks, ownership and account-switch behavior require tracing. |
+| Balance / wallet | `ProfileBalanceView` extends `ProfileMusicView`; `ui/Wallet/ProfileWalletCardDialog.java` exists. | Distinct visual component and wallet dialog exist. | Exact balance source (must remain server authoritative), visibility/permission and click route not established. |
+| Gifts / NFT | `ui/Stars/ProfileGiftsView.java` is a `ProfileGiftLayer`, constructed with account, dialog and avatar; loads `StarsController.getProfileGiftsList(dialogId)`. Gift entries use `StarGiftSheet.StarGiftDrawableIcon`; owner identity is captured and checked by `ensureProfileGiftOwnerCurrent()`. | Gifts are account/dialog scoped; owner retirement and gesture cancellation are explicit lifecycle concerns. | Gift tap/long-press routes, gift management, transfer/upgrade and NFT availability states need full trace and tests. |
+| Media tabs | `SharedMediaLayout` constructed for `VIEW_TYPE_PROFILE_ACTIVITY`, with user/chat info and preloader; delegates update selected tab text. | Profile tab uses Telegram shared-media implementation and preloader. | Enumerate every tab/type, persistence, stories access and own/other permission differences. |
+| Business profile details | `fillItems`: phone/username, birthday, work hours, business location/note for users; chat about/location/public username for channels. `ID_BIZ_HOURS` toggles expansion and mine/other hours. | Rows depend on loaded full-info and server-provided values; hours expansion is local view state. | Note row currently appears empty in this method; verify whether intentionally disabled/unfinished. Validate each callback and hidden state. |
+| Lifecycle / account isolation | `onFragmentDestroy()` destroys/removes shared-media preloader delegate and unregisters observers. Gift view captures current account self id. | Teardown and gift owner checks are explicit. | Verify rapid account switch, fragment recreation and stale async callbacks on device. |
+
+## Test evidence found
+
+Android tests include `ProfileV2LanguageActionTest`, `ProfileV2RowMeasurementObserverTest`, `ProfileV2CornerMaskTest`, `ProfileV2ActionInputTest`, `ProfileV2DividerRenderTest`, and cell tests for channel header, location, hours, detail, bio and action. These are focused component checks. Their presence does not establish complete Profile V2 route parity or physical-device acceptance.
+
+## Candidate Rust boundary
+
+No Profile V2 business, account, permission, persistence or network behavior is approved for port from this inventory. Potential pure geometry/motion helpers already have separate Java owners and geometry/test files; consider Rust only after baseline profiling and Java differential fixtures. Keep Android views, touch/accessibility, lifecycle, media/player, wallet signing and server-owned balances/gifts in their existing owners. No second protocol or state owner.

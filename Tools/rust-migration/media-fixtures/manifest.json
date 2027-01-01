@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "origin": "synthetic; generated locally; no external media",
+  "audio": [
+    {
+      "file": "voice_mono_440hz.wav",
+      "kind": "pcm_s16le_wav",
+      "purpose": "mono baseline",
+      "sample_rate_hz": 8000,
+      "channels": 1,
+      "duration_ms": 100,
+      "sha256": "ed756608fa5636d9a8a95ce48219ff023bf203b21ffe73f0b09be3e4b7d40d9d"
+    },
+    {
+      "file": "voice_stereo_697hz.wav",
+      "kind": "pcm_s16le_wav",
+      "purpose": "stereo channel/downmix case",
+      "sample_rate_hz": 8000,
+      "channels": 2,
+      "duration_ms": 100,
+      "sha256": "4898979df1e9f61ddd8301e87b8c9faf30a785c0bfea8fb33d9f519425f10177"
+    },
+    {
+      "file": "round_audio_220hz.wav",
+      "kind": "pcm_s16le_wav",
+      "purpose": "round-video paired audio",
+      "sample_rate_hz": 8000,
+      "channels": 1,
+      "duration_ms": 100,
+      "sha256": "61b238c6d26609fee9c1d59bd11130324f522232c6d88eb0c807c6004f30acdc"
+    }
+  ],
+  "round_video_frames": [
+    "round_frame_00.ppm",
+    "round_frame_01.ppm",
+    "round_frame_02.ppm",
+    "round_frame_03.ppm"
+  ],
+  "files": [
+    {
+      "file": "voice_mono_440hz.wav",
+      "kind": "pcm_s16le_wav",
+      "purpose": "mono baseline",
+      "sample_rate_hz": 8000,
+      "channels": 1,
+      "duration_ms": 100,
+      "sha256": "ed756608fa5636d9a8a95ce48219ff023bf203b21ffe73f0b09be3e4b7d40d9d"
+    },
+    {
+      "file": "voice_stereo_697hz.wav",
+      "kind": "pcm_s16le_wav",
+      "purpose": "stereo channel/downmix case",
+      "sample_rate_hz": 8000,
+      "channels": 2,
+      "duration_ms": 100,
+      "sha256": "4898979df1e9f61ddd8301e87b8c9faf30a785c0bfea8fb33d9f519425f10177"
+    },
+    {
+      "file": "round_audio_220hz.wav",
+      "kind": "pcm_s16le_wav",
+      "purpose": "round-video paired audio",
+      "sample_rate_hz": 8000,
+      "channels": 1,
+      "duration_ms": 100,
+      "sha256": "61b238c6d26609fee9c1d59bd11130324f522232c6d88eb0c807c6004f30acdc"
+    },
+    {
+      "file": "round_frame_00.ppm",
+      "kind": "synthetic_ppm_frame",
+      "purpose": "ordered round-video first frame",
+      "pixel_format": "P6_RGB8",
+      "width": 16,
+      "height": 12,
+      "sha256": "d97a4d6de3263436956593c422d7078d892cb31edef56361df813f58db0196ab"
+    },
+    {
+      "file": "round_frame_01.ppm",
+      "kind": "synthetic_ppm_frame",
+      "purpose": "ordered round-video frame",
+      "pixel_format": "P6_RGB8",
+      "width": 16,
+      "height": 12,
+      "sha256": "edb91e67cf4a5bdaab2fde651ed129ba5bd060825da0e07dabbcc78112ac1e5a"
+    },
+    {
+      "file": "round_frame_02.ppm",
+      "kind": "synthetic_ppm_frame",
+      "purpose": "ordered round-video frame",
+      "pixel_format": "P6_RGB8",
+      "width": 16,
+      "height": 12,
+      "sha256": "7ea771f50374985c76ea2a66d0d31c7af842149a6b7c609cadc5cc27c53cec4f"
+    },
+    {
+      "file": "round_frame_03.ppm",
+      "kind": "synthetic_ppm_frame",
+      "purpose": "ordered round-video frame",
+      "pixel_format": "P6_RGB8",
+      "width": 16,
+      "height": 12,
+      "sha256": "b311982aa5ee3d2b4371c7cd5ac57b2784be80f7fbb8fad0473082865863e6a0"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "voice-mono-seek",
+      "fixtures": [
+        "voice_mono_440hz.wav"
+      ],
+      "checks": [
+        "duration",
+        "seek boundaries",
+        "repeatable decode"
+      ]
+    },
+    {
+      "id": "voice-mono-partial-eof",
+      "fixtures": [
+        "voice_mono_440hz.wav"
+      ],
+      "checks": [
+        "partial read",
+        "end-of-stream"
+      ],
+      "operations": [
+        {
+          "start_frame": 799,
+          "requested_frames": 4,
+          "expected_frames": 1,
+          "eof": true
+        }
+      ]
+    },
+    {
+      "id": "voice-stereo-downmix",
+      "fixtures": [
+        "voice_stereo_697hz.wav"
+      ],
+      "checks": [
+        "channel count",
+        "channel order",
+        "downmix"
+      ]
+    },
+    {
+      "id": "round-audio-frame-order",
+      "fixtures": [
+        "round_audio_220hz.wav",
+        "round_frame_00.ppm",
+        "round_frame_01.ppm",
+        "round_frame_02.ppm",
+        "round_frame_03.ppm"
+      ],
+      "checks": [
+        "ordered frames",
+        "audio pairing",
+        "end-of-stream"
+      ]
+    }
+  ]
+}

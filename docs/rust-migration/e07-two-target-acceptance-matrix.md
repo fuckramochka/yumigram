@@ -1,0 +1,21 @@
+# E07 — two-target acceptance matrix
+
+Status: **NOT PASSED / NOT RUN**. This matrix keeps the Profile gift orbit and Yumior Depth Orbit as separate targets. A result for one target does not satisfy the other target's acceptance rows.
+
+| Requirement | Profile NFT gifts | Yumior Depth Orbit | Evidence needed for each target |
+|---|---|---|---|
+| Runtime owner | `ProfileGiftsView` / `ProfileGiftOrbit`, reached through the Profile V2 route | `YumiorDepthOrbitView.Stage`, with physics/gesture and session/panel owners | Exact app route, owner class, build variant, APK SHA, and active/inactive path receipt |
+| Java oracle | Source-pinned `ProfileGiftOrbit` frame/state replay, including `ProfileMusicPulseSource` inputs where relevant | Source-pinned `YumiorOrbitPhysics` + `YumiorOrbitGesture` + session/view replay | Owner-approved Java input and output schemas, deterministic fixture hashes, command and exit code; separate oracle per target |
+| Gesture inputs | Gift hit, gap/blank miss, vertical pass-through, parent interception, drag, pointer change/missing pointer, UP/CANCEL, inactive and legacy route | DOWN/MOVE/UP, tap-vs-drag, cancel, pointer add/remove/missing pointer, parent lock/interception, visibility/invalidation, selection/action dispatch | Timestamped pointer ID/coordinates, action sequence, frame/delta sequence, initial and final owner state; compare every event and callback/action identity |
+| Physics/frame behavior | Gift identity, formation/ring assignment, phase, launch/held state, spring settling, collision, reduced motion, pulse and draw order | Satellite identity/pose, formation, phase/spin, gesture drag/release, spring/settling, collision, deterministic frame gaps and motion policy | Full per-frame state and ordered identity arrays, not only screenshots or final positions; same Java input for Rust differential |
+| Configuration | Profile V2 route/state, orientation, dimensions/insets, RTL, density and font scale | Yumior settings route, orientation/resize, RTL, density and font scale | Exact locale/layout direction, display/API, size/insets, density/font scale, theme and motion setting in receipt |
+| Accessibility | Profile gift hit target/selection/action and TalkBack focus/action/utterance behavior | Orbit controls and settings selection/action with TalkBack focus/action/utterance behavior | Manual TalkBack receipt per target, plus applicable component checks; silence or visual appearance alone is not evidence |
+| Visual replay | Profile V2 screen and gift orbit at accepted states | Yumior Depth Orbit component and settings screen | Owner-approved reference images or deterministic replay artifact, same APK/config/device; compare actual Android rendering, not host geometry only |
+| Test entry points | Existing `check_profile_v2_gift_gesture_lifecycle.py` and `check_profile_v2_gift_drag_velocity.py` are source-extraction/synthetic harnesses | Existing `check_yumior_depth_stage.py` and `check_yumior_depth_orbit_session.py` are source-extraction/synthetic harnesses | Preserve each host result as source-only; add independent Android dispatch and device receipts for both owners |
+| Candidate boundary | Current `geometry.rs` covers only stateless ring constants/index/point subset; it does not cover the full gift solver | No current Rust implementation for the Yumior Depth Orbit solver/gesture/session surface | Freeze which Rust slice belongs to which target before generating an oracle or claiming parity |
+
+## Pass rule
+
+Each column must pass against its own Java owner and route. The receipt for each run must bind source revision/tree, fixture and oracle hashes, candidate APK SHA, device/API/ABI, locale/layout direction, configuration, exact command, exit status, per-event state/action results, and visual/accessibility artifacts. Keep host harness evidence separate from Android dispatch and device evidence.
+
+The current evidence contains source inventories and synthetic host harness descriptions, but no candidate-bound Android dispatch, per-target Java/Rust differential, device rotation/RTL visual replay, or manual accessibility receipts. Therefore both target columns remain **NOT RUN / NOT PASSED**. No evidence has been transferred from one target to the other.

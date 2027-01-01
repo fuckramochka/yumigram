@@ -1,0 +1,31 @@
+"""Synthetic plugin source used by the H04 source-level facade checker."""
+
+__id__ = "h04_facade_probe"
+__name__ = "H04 Facade Probe"
+__description__ = "Synthetic plugin facade contract fixture"
+__author__ = "Yumigram test fixture"
+__version__ = "1.0.0"
+__app_version__ = ">=13.5.0"
+__sdk_version__ = ">=1.4.6.5"
+
+
+class H04FacadeProbe:
+    """No account or filesystem access; the host adapter supplies synthetic inputs."""
+
+    def on_plugin_load(self):
+        return {"state": "loaded", "enabled": True, "count": 3}
+
+    def on_plugin_unload(self):
+        return "unloaded"
+
+    def pre_request_hook(self, request_name, account, request):
+        return request
+
+    def post_request_hook(self, request_name, account, response, error):
+        return response
+
+    def on_update_hook(self, update_name, account, update):
+        return update
+
+    def on_send_message_hook(self, account, params):
+        return params

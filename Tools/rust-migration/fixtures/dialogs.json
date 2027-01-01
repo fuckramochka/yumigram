@@ -1,0 +1,29 @@
+{
+  "schema": "yumigram.dialog-fixtures.v1",
+  "synthetic_only": true,
+  "account_id": 0,
+  "cases": [
+    {"name":"private_unread","id":101,"kind":"user","folder_id":0,"pinned":false,"pinned_num":0,"last_message_date":1700000100,"draft_date":0,"unread_count":3,"unread_mentions_count":0,"unread_mark":false,"forum":false,"mono_forum":false,"topic_unread":[]},
+    {"name":"private_draft_newer","id":102,"kind":"user","folder_id":0,"pinned":false,"pinned_num":0,"last_message_date":1700000000,"draft_date":1700000200,"unread_count":0,"unread_mentions_count":0,"unread_mark":false,"forum":false,"mono_forum":false,"topic_unread":[]},
+    {"name":"group_pinned_first","id":-201,"kind":"basic_group","folder_id":0,"pinned":true,"pinned_num":2,"last_message_date":1700000010,"draft_date":0,"unread_count":0,"unread_mentions_count":0,"unread_mark":false,"forum":false,"mono_forum":false,"topic_unread":[]},
+    {"name":"channel_pinned_second","id":-202,"kind":"channel","folder_id":0,"pinned":true,"pinned_num":1,"last_message_date":1700000300,"draft_date":0,"unread_count":0,"unread_mentions_count":1,"unread_mark":false,"forum":false,"mono_forum":false,"topic_unread":[]},
+    {"name":"archived_group","id":-203,"kind":"megagroup","folder_id":1,"pinned":false,"pinned_num":0,"last_message_date":1700000400,"draft_date":0,"unread_count":1,"unread_mentions_count":0,"unread_mark":false,"forum":false,"mono_forum":false,"topic_unread":[]},
+    {"name":"forum_topics_unread","id":-301,"kind":"megagroup","folder_id":0,"pinned":false,"pinned_num":0,"last_message_date":1700000500,"draft_date":0,"unread_count":0,"unread_mentions_count":0,"unread_mark":false,"forum":true,"mono_forum":false,"topic_unread":[{"topic_id":11,"unread_count":2,"mentions":0},{"topic_id":12,"unread_count":0,"mentions":1}]},
+    {"name":"monoforum_mentions_do_not_badge","id":-302,"kind":"monoforum","folder_id":0,"pinned":false,"pinned_num":0,"last_message_date":1700000600,"draft_date":0,"unread_count":0,"unread_mentions_count":2,"unread_mark":false,"forum":true,"mono_forum":true,"topic_unread":[{"topic_id":13,"unread_count":0,"mentions":2}]},
+    {"name":"unread_mark_only","id":103,"kind":"user","folder_id":0,"pinned":false,"pinned_num":0,"last_message_date":1700000700,"draft_date":0,"unread_count":0,"unread_mentions_count":0,"unread_mark":true,"forum":false,"mono_forum":false,"topic_unread":[]},
+    {"name":"equal_date_tie_a","id":104,"kind":"user","folder_id":0,"pinned":false,"pinned_num":0,"last_message_date":1700000800,"draft_date":0,"unread_count":0,"unread_mentions_count":0,"unread_mark":false,"forum":false,"mono_forum":false,"topic_unread":[]},
+    {"name":"equal_date_tie_b","id":105,"kind":"user","folder_id":0,"pinned":false,"pinned_num":0,"last_message_date":1700000800,"draft_date":0,"unread_count":0,"unread_mentions_count":0,"unread_mark":false,"forum":false,"mono_forum":false,"topic_unread":[]}
+  ],
+  "filter_cases": [
+    {"name":"exclude_archived","flags":["exclude_archived"],"always_show":[],"never_show":[],"expected_include":[101,102,-201,-202,-301,-302,103,104,105]},
+    {"name":"exclude_read","flags":["exclude_read"],"always_show":[],"never_show":[],"expected_include":[101,-202,-203,-301,103]},
+    {"name":"always_overrides_exclude_read","flags":["exclude_read"],"always_show":[102],"never_show":[],"expected_include":[101,102,-202,-203,-301,103]},
+    {"name":"never_overrides_always","flags":[],"always_show":[101],"never_show":[101],"expected_include":[102,-201,-202,-203,-301,-302,103,104,105]}
+  ],
+  "notes": [
+    "Synthetic IDs and timestamps only; never import user or production account data.",
+    "Pinned order follows descending pinned_num in the current comparator; dates use max(last_message_date,draft_date).",
+    "Equal-date comparator ties are intentionally present; Java does not establish a secondary ordering key.",
+    "Forum and mono-forum topic values model relevant dimensions, not full Telegram TL objects or every server rule."
+  ]
+}

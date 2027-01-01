@@ -1,0 +1,537 @@
+# Rust прогрес
+
+Оновлено: 2027-01-01 · база `optimization` `c350160e9`.
+Свіжий `git fetch origin optimization`: `HEAD` == `origin/optimization` == `c350160e9194215f36eabc895b7c34a916b4791c`; віддалених комітів попереду не було.
+
+## Зроблено
+- Прочитано Masterplan (567 рядків) і backlog (100 задач A01–J10).
+- Робоче дерево містить надані користувачем незакомічені `YUMIGRAM_RUST_MASTERPLAN.md`, `YUMIGRAM_RUST_BACKLOG.tsv`, `design-lab/`; залишити недоторканими.
+- У плані зафіксовано принципи: strangler міграція, parity/безпека/вимірювання; не дублювати MTProto і не змінювати Android UX/дані без доказів.
+- Знайдено наявний `TMessagesProj/jni/rust-bundle` (Cargo.toml/lock, toolchain, src/lib.rs). Це існуюча основа, не доказ виконання backlog-задач.
+
+## Задачі й результати агентів
+| ID | Статус | Результат |
+|---|---|---|
+| A01 | Частково | Fresh audit: HEAD/tree identifiers збігаються, але baseline-manifest.json у дереві нема; 30 submodules uninitialized, dirty tree збережено. |
+| A02 | Частково | `FEATURE_PARITY.csv`: 24 рядки/12 областей, усі NOT VERIFIED; ще потрібен повний route enumeration. |
+| A03 | Готово | `adr/architecture.md`: запропоновані Android/facade/bridge/kernel/native межі та acceptance/fallback. |
+| A04 | Готово | `OWNERSHIP.md`: writer ownership і спільний worktree handoff. |
+| A06 | Готово | `adr/ffi.md`: batch ABI/lifetime/errors/panic/fallback; конкретний slice окремо. |
+| B01 | Частково | `build-toolchain.md`: pins статично зібрані; Java/CMake/Docker відсутні, build немає. |
+| B02 | Готово | `gitlinks-lock-inventory.md`: 29 gitlinks, усі неініціалізовані; 8 Cargo.lock hashes. |
+| B03 | Готово | `inventory-existing-rust.md`: bundle/MTProto/wallet/twidget межі; source audit, без runtime. |
+| D01 | Готово | `music-library-contract.md`: категорії, фільтри, ідентичність, callbacks/prefs і прогалини D02. |
+| D02 | Не підтверджено | fixtures у Java test змінені; `java` відсутня, запуску немає. |
+| E01 | Частково | `yumior-visual-baseline.md`: у репозиторії немає golden images; 14 класів/18 instrumentation tests catalogued без запуску. |
+| E02 | Готово | `profile-v2-capabilities.md`: маршрути/можливості й статичні докази; runtime не підтверджено. |
+| E03 | Готово | `physics-replay-oracle.md`; golden fixtures і повні physics source values лишилися. |
+| C05 | Частково | `mixed-flow-baseline.md`: сценарії/receipt, фізичні traces й measurements відсутні. |
+| E04 | Частково | `orbit-profile-performance-audit.md`: джерельний аудит/план; device trace відсутній. |
+| C02 | Частково | `macrobenchmark-setup.md`: setup recipe; module compile/device smoke відсутні. |
+| C03 | Готово | deterministic synthetic corpus 128×dialogs/music/text, hash повторно збігся. |
+| C04 | Чекає пристрій | `music-baseline-trace.md`: adb є, пристроїв немає; trace не знятий. |
+| C05 | Частково | `mixed-flow-baseline.md`: сценарії/receipt, фізичні traces й measurements відсутні. |
+| E04 | Частково | `dialog-list-contract.md`: ID, порядок, folders/unread/topics; синтетичні fixtures потрібні. |
+| G01 | В роботі | |
+| H01 | В роботі | |
+| I01 | В роботі | |
+| F02 | Частково | synthetic `dialogs.json` + README; JSON parse пройшов, очікувані результати ще треба звірити з Java oracle. |
+| D09 | Частково | isolated PCM waveform candidate, Cargo 10/10 pass; Opus golden parity missing. |
+| D08 | Частково | isolated Rust LRC candidate, 4 Cargo tests pass; Java differential unrun. |
+| G03 | Готово | isolated stream-state model, Python 5/5 pass; Android runtime не перевірявся. |
+| E10 | Частково | `visual-acceptance-e10-crosswalk.md`: 8 areas NOT RUN. | `visual-acceptance-e10-crosswalk.md`: 8 areas NOT RUN. |
+| E09 | Частково | `profile-candidate-slice.md`: no measured hot path/source-equivalent boundary; implementation deferred. |
+| E08 | Частково | `profile-projection-audit.md`: numeric boundary candidate only, no measured hotspot. |
+| F07 | Частково | isolated UTF-16 candidate, 3 tests pass; не підключений. |
+| F08 | Частково | isolated account LRU search index, 4 tests pass; Unicode/account reuse parity лишилася. |
+| F03 | Частково | `list-profiling-audit.md`: static candidate/capture plan, no measured trace. |
+| G01 | Готово | `media-baseline.md`: ownership/static evidence; runtime/media QA не запускались. |
+| G02 | Готово | deterministic synthetic WAV/PPM corpus; hashes/manifest перевірені. |
+| H05 | Частково | synthetic plugin checker PASS; лише source-level, DEX/runtime не підтверджені. |
+| H05 | Частково | `backup-validation-candidate.md`: reuse Java oracle plan, HOST_JUNIT_CLASSPATH missing. |
+| B09 | Частково | `apk-reproducibility-gate.md`: exact APK unavailable, no build/compare. |
+| H04 | Частково | H02/H04 source checkers pass; DEX/runtime dispatch unverified. |
+| H02 | Частково | `plugin-abi-baseline.md`: source contract checker passed; DEX/JVM/runtime evidence missing. |
+| H01 | Готово | `settings-schema-inventory.md`: backup/schema статично; registry неповний. |
+| H06 | Частково | `updater-oracle.md`: format/tests/fixture matrix, suite не запускався. |
+| C06 | Частково | A/B plan; заблоковано до D04/C04, вимірів немає. |
+| G04 | Частково | isolated range math; full yumi-core now 14/14 pass; Java differential/IO behavior absent. |
+| G06 | Частково | статичний Surface/bitmap ownership audit; runtime leaks не виключені. |
+| G05 | Частково | `playback-owner-stress.md`: 9-scenario matrix only, device missing. |
+| G09 | Частково | `record-call-compatibility.md`: 11 scenarios NOT RUN; device absent. |
+| G08 | Частково | `media-soak-gate.md`: NOT RUN, no device. |
+| G07 | Частково | media adapter boundary only, NOT READY/NOT WIRED. |
+| H08 | Частково | integrated settings gate NOT RUN/NOT PASSED. |
+| H09 | Частково | `diagnostics-audit.md`: static diagnostic paths, no runtime/export evidence. |
+| H10 | Частково | isolated reducer candidate, Cargo 4/4 pass; only synthetic I04 contract, no Java parity. |
+| A07 | Частково | backend selector ADR only, no B05/implementation. |
+| A10 | Частково | retirement audit NOT READY; legacy retained. |
+| B05 | Частково | no-op handshake contract only; implementation NOT STARTED. | `noop-capability-handshake.md` — контракт/план, немає CMake/JNI/link proof. |
+| B08 | Частково | ABI/16KB audit; APK/ELF/device validation missing. |
+| C09 | Частково | `media-memory-profile.md`: capture recipe, NOT MEASURED; пристрою немає. |
+| C07 | Частково | bridge cost plan only; no bridge or measurement. |
+| C08 | Частково | trace runbook only; device measurements absent. |
+| D10 | Частково | `player-kernel-integration-gate.md`: NOT READY/NOT WIRED. |
+| D07 | Частково | adapter boundary design; no wiring. |
+| G06 | Частково | static Surface/bitmap audit; runtime gaps. |
+| E06 | Частково | adapter design only; E05 повного solver не має. |
+| E07 | Частково | gesture acceptance plan; oracle/device не пройдені. |
+| F04 | Частково | row projection readiness audit; oracle contract неповний. |
+| F09 | Частково | QA matrix NOT RUN; device absent. |
+| I06 | Частково | synthetic transaction model, 4 tests pass; no SQLite crash proof. |
+| I08 | Частково | `network-ownership-candidate.md`: Rust already owns MTProto, no proven candidate. |
+| I07 | Частково | domain adapter gate report; no wiring. |
+| A09 | Частково | `RELEASE_GATES.md`: NOT READY / NO ROLLOUT AUTHORIZED. |
+| A08 | Частково | `a08-wave1-integration-checklist.md`: gate blocked by A04/A07/J05 evidence. |
+| A02 | Частково | Additions CSV тепер 23 routes (21–43), усі NOT VERIFIED; shared `FEATURE_PARITY.csv` не чіпали. |
+| A02 | Частково | `a02-parity-table-integrity.md`: 44+23 rows structurally valid; repeated routes need parent/child links to avoid double-counting. |
+| F10 | Частково | `f10-list-projection-retirement-review.md`: blocked; no integrated candidate/device evidence; Java list path лишається. |
+| G10 | Частково | `media-retirement-review.md`: defer retirement; Java/native owners і fallback лишаються; gate evidence missing. |
+| I10 | Частково | `i10-security-review-preparation.md`: security clearance NOT SATISFIED; signing owner triage та runtime/device докази missing. |
+| J07 | Частково | `db-process-death-rollback-qa.md`: 7 crash/rollback сценаріїв NOT RUN; exact APK/device missing. |
+| E10 | Частково | Crosswalk розширено: native suite, target guard, acceptance flows, 20 design rules — усі NOT RUN. |
+| G08 | Частково | `media-soak-gate.md`: 45-minute soak NOT RUN; device absent. |
+| G09 | Частково | `record-call-compatibility.md`: 11 record/call scenarios NOT RUN; no live device/account. |
+| B09 | Частково | `apk-reproducibility-gate.md`: exact CI APK unavailable; reproducibility NOT VERIFIED. |
+| H04 | Частково | Source preflight script + fixture; H02/H04 checks PASS, DEX/runtime dispatch unverified. |
+| A02 | Частково | Додано ROUTE-29..38: additions тепер 18 рядків (21–38), усі NOT VERIFIED; baseline 44 рядки не змінено. |
+| A07 | Частково | `a07-selector-evidence-audit.md`: NOT STARTED/BLOCKED до B05, конкретного slice і J05. |
+| A09 | Частково | `a09-rollout-evidence-audit.md`: NOT READY / NO ROLLOUT AUTHORIZED; точний APK та всі rollback/gate receipts missing. |
+| B07 | Частково | `b07-tooling-readiness.md`: readelf доступний, device відсутній; symbols/ELF/device перевірки не виконані. |
+| C04 | Частково | `c04-baseline-readiness-audit.md`: physical trace відсутній; потрібні frozen corpus, APK і Perfetto receipts. |
+| C05 | Частково | `c05-baseline-evidence-audit.md`: сценарії/шаблон є, raw trace і PSS/GC/jank evidence відсутні. |
+| C06 | Частково | `c06-ab-readiness-audit.md`: NOT READY/NOT MEASURED до D04, D05 та device baseline. |
+| C07 | Частково | `c07-bridge-evidence-audit.md`: bridge/latency evidence відсутнє; залежить від handshake і точного APK. |
+| C08 | Частково | `c08-trace-readiness-audit.md`: device/APK/traces/raw samples/thermal receipts відсутні. |
+| C09 | Частково | `c09-memory-measurement-readiness.md`: PSS/GC/device evidence відсутні; adb device list порожній. |
+| C10 | Частково | `c10-performance-gate-audit.md`: NOT SCORED/NOT SATISFIED, paired receipts відсутні. |
+| D05 | Частково | `d05-oracle-readiness-audit.md`: lifecycle і differential oracle gates blocked/not run. |
+| D10 | Частково | `d10-integration-gap-audit.md`: NOT READY/NOT WIRED; LRC/waveform parity, adapter і device QA відсутні. |
+| E04 | Частково | `e04-contract-gap-audit.md`: у попередньому записі F01 контракту була помилка; для E04 немає device trace/profile bottleneck доказу. |
+| E06 | Частково | `e06-adapter-evidence-audit.md`: лише geometry projection, немає full solver parity/hot path/bridge. |
+| E07 | Частково | `e07-gesture-evidence-audit.md`: NOT PASSED; replay/device visual/RTL/TalkBack evidence missing. |
+| E10 | Частково | Crosswalk звірено з suite і 20 design rules; усе NOT RUN. |
+| F09 | Частково | Наявна QA матриця покриває 8 сценаріїв, але всі NOT RUN через device та F05 integration gaps. |
+| F10 | Частково | `f10-list-projection-retirement-review.md`: немає кандидата/device evidence, Java list path зберегти. |
+| G05 | Частково | `g05-stress-evidence-audit.md`: 9 сценаріїв потребують Android lifecycle/device receipts. |
+| G07 | Частково | `g07-adapter-evidence-review.md`: NOT READY/NOT WIRED; тільки майбутній bounded waveform seam. |
+| G10 | Частково | `media-retirement-review.md`: defer retirement; current owners/fallback лишаються. |
+| H03 | Частково | `h03-backup-validation-evidence-audit.md`: source-level checks не доводять Java backup parser/runtime. |
+| H06 | Частково | `h06-updater-gap-audit.md`: source inventory без спільного golden corpus або signed install receipt. |
+| H07 | Частково | `h07-scope-decision.md`: deferred до H06 oracle; installer/policy залишаються поза Rust. |
+| H08 | Частково | `h08-gate-gap-audit.md`: NOT SATISFIED; DEX/JVM/device інтегрованих receipts немає. |
+| H08 | Частково | `h08-evidence-map-review.md`: checker scopes clarified; gate remains NOT SATISFIED without integrated runtime receipts. |
+| H10 | Частково | `h10-reducer-integration-readiness.md`: NOT SATISFIED; synthetic reducer без Java/SQL/device parity. |
+| I07 | Частково | `i07-domain-gate-gap-audit.md`: blocked до Java differential, single-writer, SQLite і J07 evidence. |
+| I09 | Частково | `i09-network-qa-execution-readiness.md`: NOT READY; точний APK, device/account lifecycle receipts missing. |
+| I10 | Частково | `i10-security-review-preparation.md`: NO FINAL CLEARANCE, signing owner/runtime triage потрібні. |
+| J03 | Частково | `j03-matrix-readiness.md`: 43 test sources/Gradle declarations — не runtime; locale/device matrix NOT RUN. |
+| J04 | Частково | `j04-suite-execution-readiness.md`: NOT VERIFIED; Java/CMake/Gradle/device prerequisites absent. |
+| J06 | Частково | `j06-test-plan-audit.md`: NOT VERIFIED; знайдено backlog/design mismatch щодо E06. |
+| J07 | Частково | `db-process-death-rollback-qa.md`: 7 сценаріїв NOT RUN. |
+| J07 | Частково | `j07-rollback-source-crosswalk.md`: SQLite/settings/APK owners mapped; deterministic kill hooks and isolated receipts missing. |
+| H06 | Частково | `h06-oracle-source-crosswalk.md`: source tests/coverage mapped; no shared fixture/importer/device install evidence. |
+| H06 | Частково | `h06-shared-fixture-requirements.md`: shared byte protocol vectors specified; files not created and no cross-language run. |
+| H06 | Частково | `h06-run-identity-checklist.md`: commit/tree/dirty hashes/tool/dependency/command receipt fields specified; no run. |
+| C03 | Частково | `c03-benchmark-corpus-readiness.md`: existing 128/domain fixture preserved; larger frozen 100/1k/10k dialogs, 1k/10k/50k music profiles proposed, not generated. |
+| C01 | Частково | `c01-corpus-binding-review.md`: manifest/profile/oracle digests absent; scoreboard digest is ambiguous, receipt binding clarified. |
+| C01 | Частково | `c01-statistical-freeze-review.md`: paired n/confidence/jank/denominator/drift/freeze rules open; no measurements. |
+| C01 | Частково | `c01-device-controls-checklist.md`: hardware/build/cache/network/warmup/ABBA receipts; drift/cooldown unset. |
+| C01 | Частково | `c01-raw-artifact-retention-checklist.md`: trace/sample checksums and excluded-run retention; location/duration/cutoffs unresolved. |
+| B08 | Частково | `b08-command-feasibility.md`: only readelf/addr2line/adb available; APK/zipalign/apksigner/Java/Gradle/device absent. |
+| I10 | Частково | `i10-clearance-evidence-crosswalk.md`: reviewer evidence boundaries mapped; BLOCKED / NO FINAL CLEARANCE. |
+| I10 | Частково | `i10-reviewer-checklist.md`: 15 receipts explicit, all NOT RUN, no clearance. |
+| I04 | Частково | `i04-trace-schema-review.md`: synthetic identity fields and privacy-safe differential receipt schema specified; no oracle run. |
+| I07 | Частково | `i07-executor-sequence-contract.md`: owner revalidation/cancellation/order/single executor contract sketched; unapproved. |
+| F05 | Частково | `f05-snapshot-source-crosswalk.md`: mutable snapshot fields mapped; no true session-generation token. |
+| D05 | Частково | `d05-java-oracle-matrix.md`: cases mapped; Java runner unrun; stable-sort test calls ALL instead of ARTISTS. |
+| G09 | Частково | `g09-call-source-map.md`: 11 call rows mapped to Android owners; all NOT RUN and G08 dependency remains. |
+| D07 | Частково | `d07-adapter-source-audit.md`: latest-filter request fence is distinct from load token; snapshot/UI ownership still required. |
+| C06 | Частково | `c06-score-formula-review.md`: AB deltas lack denominator against C01 percentages; p95 pairing/noise/jank choices open. |
+| C06 | Частково | `c06-ab-run-order.md`: correctness→environment→matched AB/BA→receipt→score sequence; blocked. |
+| G08 | Частково | `g08-soak-receipt-source-map.md`: voice/video/music/handoff/PiP/teardown/memory source events mapped; no soak. |
+| D08 | Частково | `d08-lrc-static-review.md`: repeated Java cues share mutable words; Rust duplicates vectors. |
+| F07 | Частково | `f07-helper-static-review.md`: mutation, overflow, sort order and unpaired-surrogate parity gaps illustrated. |
+| I05 | Частково | `i05-reducer-static-review.md`: event/revision/owner/ID candidate risks concretized. |
+| D06 | Частково | `d06-rust-candidate-static-review.md`: Unicode trim, case-sort, category and bounds risks; no parity/test claims. |
+| D06 | Частково | `d06-java-tie-fixture-review.md`: Java ALL skips artist sort; Rust ALBUMS covers only album ties; no same-input differential. |
+| D06 | Частково | `d06-shared-input-prep.md`: source hashes and shared artist-tie input schema proposed; no expected corpus. |
+| B04 | Частково | `b04-ci-artifact-scope.md`: workflow uses Yumigram-arm64-v8a; CI #315 names/revision not matched. |
+| J10 | Частково | `j10-owner-assignment-review.md`: J01–J09/C10/I10 producer/reviewer roles mapped; NOT READY. |
+| J09 | Частково | `j09-apk-identity-crosswalk.md`: provenance/SHA/build/signer/ABI/native inventory fields unified; actual artifacts missing. |
+| B04 | Частково | `b04-workflow-revision-binding.md`: local workflow blob binds to T32, raw Actions #315 metadata/artifact bytes absent. |
+| B04 | Частково | `b04-dirty-tree-input-binding.md`: exact workspace inputs separated from T32 commit; source→toolchain→APK tuple absent. |
+| J02 | Частково | `j02-artifact-pair-binding.md`: per-role APK/run/device/canary tuple; reported T32 version mismatch unresolved without bytes. |
+| J03 | Частково | `j03-api-level-coverage-review.md`: API24/25 unsupported by minSdk26; API26+ still unverified. |
+| H08 | Частково | `h08-candidate-binding-review.md`: source preflights do not bind to exact APK DEX/runtime SHA. |
+| J09 | Частково | `j09-field-consistency-review.md`: artifact object/run tuple, recomputed values, input binding and J02 mapping unresolved. |
+| J09 | Частково | `j09-final-receipt-flow.md`: B04→B09→J02→H08/G08/J08→J09/J10 order; exact candidate APK SHA missing. |
+| J09 | Частково | Bundle index now includes one binding row per receipt: URI, candidate_set_id, artifact_id, run_id, and candidate SHA; real receipts remain absent. |
+| J09 | Частково | Field reconciliation: H08 `candidate_sha256` maps to canonical index `candidate_apk_sha256` only after byte-hash verification. |
+| D10 | Частково | `d10-parity-owner-checklist.md`: LRC/waveform/decoder/bridge/lifecycle receipts mapped to owners. |
+| F04 | Частково | `f04-parity-vector-proposal.md`: 15 Java-first reorder/identity/synthetic/click/account cases proposed, not run. |
+| C10 | Частково | `c10-receipt-dependency-graph.md`: receipt IDs/order for baseline/parity/perf/J09; none measured. |
+| G09 | Частково | `g09-receipt-owner-map.md`: R01–R11 producer/observer roles and privacy fields proposed; roles unassigned, scenarios unrun. |
+| B10 | Частково | `b10-toolchain-upgrade-readiness.md`: deferred until B09 exact APK, Android tools and device evidence. |
+| E05 | Частково | `e05-solver-parity-matrix.md`: full ProfileGiftOrbit replay schema; current Rust only ring projection, Yumior target distinct. |
+| A07 | Частково | `a07-selector-source-crosscheck.md`: no selector entry point; capability/ABI/request token/fallback/export decisions open. |
+| D02 | Не підтверджено | `d02-runner-fixture-crosswalk.md`: exact Java 17 runner, no Android/Rust coverage; prior exit 127; fixture not independent old baseline. |
+| D02 | Не підтверджено | `d02-differential-prep.md`: immutable Java output reference + ARTISTS tie case specified; no test edits or execution. |
+| E06 | Частково | `e06-scope-mismatch.md`: E05 ProfileGiftOrbit vs E06 Yumior surface ambiguity documented; scope decision remains open. |
+| E06 | Частково | `e06-owner-map.md`: Java owners/checks/route/device/retirement receipts mapped separately for both target options. |
+| E08 | Частково | `e08-frame-projection-boundary-review.md`: prepareGiftFrames runs from draw callbacks and mutates animation state; no pure projection/hotpath proof. |
+| B07 | Частково | `b07-symbol-packaging-source-map.md`: Docker/CI export of symbols paired with exact APK not established. |
+| J09 | Частково | `j09-release-acceptance-audit.md`: G0–G9 mapped, exact APK and gate receipts missing. |
+| C03 | Частково | `c03-corpus-reproducibility-audit.md`: deterministic 128/domain fixture; Java oracle mapping і larger manifests відсутні. |
+| C04 | Частково | Перевірка базового trace readiness підтвердила, що physical trace/Perfetto artifacts не зняті. |
+| C08 | Частково | Trace recipe наявний; немає APK/device/raw traces і thermal receipts. |
+| C09 | Частково | PSS/GC/power measurements і attached device відсутні. |
+| D06 | Частково | `d06-parity-gap-audit.md`: Rust index ізольований; Java differential, Unicode/click/bounds parity не підтверджені. |
+| D08 | Частково | `d08-lrc-parity-gap-audit.md`: parser candidate є; Java edge-case differential відсутній. |
+| E08 | Частково | `e08-profile-projection-evidence-audit.md`: немає measured hotspot, Java frame oracle чи differential. |
+| F07 | Частково | `f07-parity-gap-audit.md`: 3 synthetic tests за попереднім receipt; Java differential та edge semantics missing. |
+| F08 | Частково | `f08-parity-gap-audit.md`: Java matching/UTF-16/account-generation/eviction parity missing. |
+| G04 | Частково | `g04-range-io-gap-audit.md`: helper arithmetic відокремлено від Java/stateful IO/device parity. |
+| I06 | Частково | `i06-sqlite-integration-gap-audit.md`: in-memory model не доводить SQLite/WAL/crash/reopen behavior. |
+| J05 | Частково | `j05-wave1-execution-readiness.md`: NOT RUN/NOT SATISFIED; exact candidate та cross-gate receipts missing. |
+| J06 | Частково | QA execution needs identified; test/device receipts відсутні. |
+| E05 | Частково | `e05-geometry-boundary-audit.md`: projection math subset співпадає статично; повного solver/Java differential нема. |
+| F05 | Частково | `f05-projection-contract-audit.md`: adapter заблоковано через невизначений row contract і selector/fallback. |
+| G06 | Частково | `g06-callsite-crosswalk.md`: точні media call sites звірені; runtime ownership/leak gate відкритий. |
+| I05 | Частково | `i05-reducer-parity-gap-audit.md`: synthetic cases не звірені з Java/Kotlin, effect executor parity missing. |
+| J10 | Частково | `j10-handoff-readiness-audit.md`: NOT READY; owners/receipts для J01–J09 не зібрані. |
+| C01 | Частково | `c01-protocol-completeness-audit.md`: device/variant/repeats/fixture identity/thresholds треба зафіксувати до порівняння. |
+| J02 | Частково | `j02-install-over-readiness.md`: NOT VERIFIED; точні APK pair і device install/rollback receipts відсутні. |
+| D02 | Не підтверджено | `d02-oracle-execution-readiness.md`: Java 17 required; попередній запуск завершився 127 (`java` відсутня). |
+| E09 | Частково | `e09-resume-criteria.md`: candidate відкладено до measured hotspot, Java oracle і C08 device receipts. |
+| A10 | Частково | `a10-retirement-evidence-crosswalk.md`: legacy retirement NOT READY; parity, APK, rollback і owner approval missing. |
+| A10 | Частково | `a10-owner-review-checklist.md`: role-specific independent/API/native/QA/security/release receipts and exact caller diff fields. |
+| A08 | Частково | `a08-dependency-readiness.md`: gate order і independent preconditions; baseline manifest absent, B05/J05 blockers remain. |
+| B04 | Частково | `b04-artifact-retrieval-readiness.md`: CI metadata є, APK bytes/SHA не отримані. |
+| B06 | Частково | `b06-cargo-ci-readiness.md`: host-only lane описаний; Cargo CI не підключено, B05 блокує. |
+| J05 | Частково | `j05-independent-review.md`: незалежно підтверджено NOT RUN; додані A02/D01/D02 та scope прогалини. |
+| G07 | Частково | `g07-owner-guard-review.md`: candidate bypass/fallback уточнено; decoder/recording/playback owners різні. |
+| C02 | Частково | `c02-module-readiness-audit.md`: варіанти/IDs з source звірені; DSL і JDK/SDK/device execution unverified. |
+| H09 | Частково | `h09-diagnostics-evidence-audit.md`: знайдено застарілу заяву про відсутність PLUGIN_ERROR callsites; runtime export receipts missing. |
+| B01 | Частково | `b01-toolchain-readiness-audit.md`: host pins не збігаються повністю з repo; JDK/Gradle/CMake/SDK/NDK/device відсутні. |
+| J06 | Частково | `j06-visual-evidence-crosswalk.md`: усі visual areas source-only/NOT RUN; artifacts/device screenshots відсутні. |
+| I07 | Частково | `i07-effect-owner-crosswalk.md`: production effect mapping/session generation gaps; J07 runtime proof missing. |
+| A03 | Частково | `a03-architecture-consistency-audit.md`: boundaries have no direct contradiction, but handshake/selector/slice/device evidence missing. |
+| A03 | Частково | `a03-wave1-dependency-order.md`: slice/oracle→ABI/handshake→selector→differential→perf→J05 ordering. |
+| B01 | Частково | `b01-environment-matrix.md`: pins→host gaps→closure receipts mapped; no tools installed/build. |
+| B01 | Частково | `b01-pin-sanity-crosswalk.md`: JDK/Gradle/AGP/Kotlin/SDK/NDK/CMake/Rust pins vs PATH; no install/build. |
+| B03 | Готово | `b03-native-boundary-map.md`: existing archive/JNI/widget/MTProto and two unwired candidates mapped; gitlinks uninitialized. |
+| C01 | Частково | `c01-preregistration-checklist.md`: receipt/corpus/device/formula chain; stats/device choices open. |
+| A03 | Частково | `a03-wave1-dependency-order.md`: scope/oracle→contract→handshake→selector→parity→measurement→J05; no slice chosen. |
+| B02 | Готово | `b02-gitlink-freshness.md`: 29 path/SHA entries match `.gitmodules`; all remain uninitialized. |
+| D01 | Частково | `d01-source-consistency-audit.md`: modified test has richer edge cases; no old-Java differential oracle. |
+| B08 | Частково | `b08-source-consistency-audit.md`: ABI/build/linker mapping; exact APK/ELF/16KB receipt absent. |
+| A04 | Готово | `a04-ownership-source-crosswalk.md`: concrete entry points звірено; runtime single-writer/fallback не доведено. |
+| A04 | Частково | `a04-runtime-owner-gate.md`: runtime writer/generation/fallback and APK-bound receipts required; NOT RUN. |
+| H01 | Готово | `h01-schema-source-audit.md`: registry subset звірений з YumiConfig і legacy normalization; source only. |
+| D03 | Частково | `d03-worker-contract-source-audit.md`: callback thread split, cache/disk delivery, main-thread tokens і mutable inputs підтверджені source-only. |
+| F06 | Частково | `f06-oracle-source-crosswalk.md`: UTF-16, half-open spans, order/overflow Java semantics clarified; F07 differs. |
+| G01 | Частково | `g01-source-baseline-audit.md`: stream replacement/EOF/close owners уточнено; runtime receipts absent. |
+| E03 | Частково | `e03-oracle-source-audit.md`: replay hooks/constants static; golden replay/device parity missing. |
+| E03 | Частково | `e03-replay-record-schema.md`: source-pinned commands/state/satellite checkpoint schema drafted; no driver/golden/device receipt. |
+| E02 | Готово | `e02-capability-source-audit.md`: ProfileActivity USER_V2 route confirmed; inventory path/action gaps documented. |
+| I02 | Частково | `i02-threat-source-audit.md`: logout order/shared generation assumptions звужені; це не security clearance. |
+| I03 | Частково | `i03-supply-chain-freshness.md`: 8 lock roots/29 gitlinks; SBOM, provenance, vuln/signing review missing. |
+| B03 | Готово | `b03-rust-inventory-freshness.md`: 29 source gitlinks uninitialized; new isolated crates are untracked/unwired. |
+| B05 | Частково | `b05-handshake-design-readiness.md`: ABI fields/export remain undecided; implementation NOT STARTED. |
+| B05 | Частково | `b05-symbol-export-review.md`: archive/CMake/.so visibility requirements split; no-op proof absent. |
+| B05 | Частково | `b05-status-code-freeze-gaps.md`: version/status/size/capability/unsupported values undecided. |
+| A06 | Готово | `a06-ffi-source-readiness.md`: staticlib/panic/exports/ABI crosswalk; fallback лише для recoverable pure slice, Android build blocked. |
+| A06 | Готово | `a06-export-path-crosswalk.md`: objcopy→archive/CMake→tmessages version-script path; direct C export not evidenced. |
+| G02 | Готово | `g02-fixture-source-audit.md`: 7 asset hashes match manifest; stream/decoder/error fixtures missing. |
+| G02 | Готово | Metadata spot-check: 3 WAVs are PCM16/8kHz/800 samples (100ms); four PPMs are P6 16×12; manifest matches generator/`file`, no concrete metadata mismatch found, so left manifest/README unchanged. |
+| J01 | Готово | `j01-schema-completeness-audit.md`: 44 + 18 rows/13 cols, NOT VERIFIED; no immutable run/artifact identity columns. |
+| F02 | Частково | `f02-fixture-source-audit.md`: 10 rows/4 intents only; Java-derived projections and broader history/account/topic cases missing. |
+| D04 | Частково | `d04-kernel-integration-readiness.md`: inline/IO→UI callback split confirmed; immutable snapshots/parity/device evidence missing. |
+| C07 | Частково | `c07-bridge-receipt-fields.md`: build/batch/bytes/latency/alloc/fallback/owner fields specified, no measurements. |
+| C07 | Частково | `c07-latency-accounting-review.md`: separate queue/marshal/JNI/kernel/UI timers; NOT MEASURED. |
+| E04 | Частково | `e04-trace-receipt-controls.md`: interactions/trace alignment and kernel/bridge/app fields specified; no device proof. |
+| D03 | Частково | `d03-worker-contract-source-audit.md`: callback threads/ownership confirmed; snapshot/lifecycle parity absent. |
+| D03 | Частково | `d03-worker-input-contract.md`: copied request/result/revalidation proposal; NOT APPROVED/NOT WIRED. |
+| G03 | Частково | `g03-model-source-audit.md`: model transition IDs differ from Android callback lacking operation ID. |
+| I04 | Частково | `i04-trace-fixture-source-audit.md`: 6 traces mapped to owners; production Java oracle/differential absent. |
+| D06 | Частково | Java test is richer than old summary but unrun; `tied` fixture does not test stable sort, no matching Java/Rust differential. |
+| F07 | Частково | Source audit clarified shallow entity copy/stable equal-offset order/shared clamp mutation and Java overflow mismatch. |
+| D09 | Частково | `d09-waveform-candidate-audit.md`: PCM math isolated; decoder-derived vectors, chunks, packed bytes/failures parity missing. |
+| G04 | Частково | Source correction maps FileLoadOperation range availability/replacement/retry/EOF paths; helper parity with IO state still unverified. |
+| G04 | Частково | `g04-rust-math-static-review.md`: op_read interleaved PCM vs legacy scalar loop/chunk contract risk. |
+| G06 | Частково | `g06-runtime-receipt-plan.md`: hooks/races/memory/frame receipt plan; device checks not run. |
+| F08 | Частково | Java Profile search semantics now captured (token AND/transliteration/case/highlight/stale query); LRU lacks Java equivalent. |
+| I05 | Частково | Reducer crosswalk tied to int-slot AccountInstance/BaseController and storage queue; generic intents lack production dispatch mapping/generation proof. |
+| A05 | Готово | `a05-data-contract-source-audit.md`: 4 slots, slot-0 aliases, per-slot prefs/cache and partial backup coverage mapped. |
+| C05 | Частково | `c05-owner-source-crosswalk.md`: account/profile/global media/stream trace boundaries mapped; physical trace absent. |
+| F01 | Частково | `f01-dialog-contract-source-audit.md`: route families, ephemeral rows, pin reorder/source caveat; possible compare self-comparison noted. |
+| F01 | Частково | `f01-sort-contract-vector-map.md`: comparator/filter/pin/unread/topic/synthetic/loading vectors proposed; no Java expected outputs. |
+| H03 | Частково | `h03-parser-source-crosswalk.md`: schemas 1–11 and multi-store non-atomic import/export owners mapped. |
+| H03 | Частково | `h03-restore-atomicity-review.md`: prefs/config vs SQLite/WAL crash boundaries separated; cold-reopen receipts missing. |
+| E10 | Частково | `e10-source-test-mapping.md`: 18 native methods/14 classes mapped; orbit/profile/search/TalkBack/manual device gaps remain. |
+| E01 | Частково | `e01-visual-source-map.md`: acceptance areas mapped to native classes; no committed visual goldens/device runs. |
+| G05 | Частково | `g05-scenario-source-crosswalk.md`: all 9 scenarios tied to media/stream/surface/PiP source touchpoints; receipts missing. |
+| H02 | Частково | `h02-signature-source-crosswalk.md`: Java/Python signatures mapped; checker names-only, DEX/runtime evidence absent. |
+| H02 | Частково | `h02-dex-descriptor-receipt-plan.md`: APK-bound overload dump/runtime fields specified; APK/tools/device absent. |
+| F04 | Частково | `f04-row-source-audit.md`: comparator/row identity/click/pin binding mapped; equals/stable-ID caveat and parity vectors remain. |
+| J04 | Частково | `j04-command-source-crosswalk.md`: command families documented; task names/receipts unverified, Gradle/device absent. |
+| J04 | Частково | `j04-suite-owner-gate.md`: host/Android/plugin/updater/Rust/native suites mapped to owners/prereqs; NOT VERIFIED. |
+| J03 | Частково | `j03-locale-source-crosswalk.md`: actual RTL/font/theme tests mapped; API24 cell conflicts with test minSdk26, no TalkBack/device receipts. |
+| H04 | Частково | `h04-checker-scope-audit.md`: source checker maps hooks; descriptors/dispatch/DEX/runtime not verified. |
+| C10 | Частково | `c10-threshold-source-audit.md`: 15% p95 and regression budgets mapped; jank/noise/denominator choices unresolved, no scores. |
+| C04 | Частково | `c04-trace-source-crosswalk.md`: dialog/player intervals mapped to trace markers; NOT RUN, no device, host test insufficient. |
+| F03 | Частково | `f03-profile-trace-readiness.md`: capture points/receipts specified; no profiling/build/device run. |
+| F03 | Частково | `f03-capture-controls-review.md`: 5k vs 10k corpus mismatch; warmup/cache/order/thermal rules not frozen. |
+| J07 | Частково | `db-process-death-rollback-qa.md`: NOT RUN, candidate fixtures only. |
+| J09 | Частково | release acceptance scaffold NOT RUN/NOT PASSED. |
+| C02 | Частково | setup recipe only; JDK/SDK/device missing, no Gradle DSL validation. |
+| J10 | Частково | owner handoff NOT READY; no release approval. |
+| J08 | Частково | integrated gate NOT RUN/NOT PASSED. |
+| G09 | Частково | `record-call-compatibility.md`: 11 scenarios NOT RUN; device absent. |
+| G08 | Частково | `media-soak-gate.md`: NOT RUN, no device. |
+| G07 | Частково | media adapter boundary only, NOT READY/NOT WIRED. |
+| H08 | Частково | integrated settings gate NOT RUN/NOT PASSED. |
+| H09 | Частково | motion/accessibility матриці написані; фізичний пристрій/TalkBack не перевірені. |
+| I04 | Частково | 6 synthetic reducer traces parse/pass; Java contract comparison не зроблено. |
+| J02 | Не виконано | `install-over-baseline.md` plan only; APK/device absent. |
+| I02 | Частково | `security.md`: owner/session загрози, device/process evidence відсутні. |
+| I03 | Частково | `supply-chain-review.md`: public metadata, SBOM/provenance не доведені. |
+| J03 | Частково | `device-locale-matrix.md`: matrix є, device/instrumentation run відсутній. |
+| D06 | Частково | Rust music index ізольований; 2 scoped tests pass, але full crate має 2 чужі waveform failures; Java differential відсутній. |
+| F06 | Готово | `text-span-oracle.md`: UTF-16 межі та synthetic edge cases; runtime не перевірявся. |
+| B04 | Частково | `artifact-baseline.md`: CI metadata підтверджує build/log, але точний APK недоступний. |
+| B07 | Частково | `native-symbol-memory-tools.md`: tooling map, ELF/sanitizer/device evidence відсутні. |
+| C01 | Готово | `PERFORMANCE.md`: протокол для baseline/candidate, вимірів ще немає. |
+| J01 | Готово | `parity-audit-design.md`: acceptance schema/categories/G0–G9; design only, A02 matrix still needed. |
+| J01 | Частково | `j01-schema-completeness-audit.md`: 44+18 rows, both NOT VERIFIED; category/gate receipt fields implicit and routes incomplete. |
+
+| C02 | Частково | `c02-c04-trace-dependency-map.md`: benchmark target/identity→C04/C06 chain mapped; Gradle DSL unresolved. |
+| G10 | Частково | `g10-criteria-crosscheck.md`: G04/G05/G06/G08/G09 aligned; retirement deferred, no removal. |
+| G10 | Частково | `g10-retirement-change-set-fields.md`: caller inventory/deletion hash/two releases/rollback/review receipts defined; no removal authorized. |
+| G10 | Частково | `g10-release-deletion-gate.md`: RUST_DEFAULT≠RETIRED; two releases/rollback/diff/reviewer absent, no deletion. |
+| G10 | Частково | `g10-caller-inventory-plan.md`: waveform/recording call sites enumerated preliminarily; not complete call graph or deletion approval. |
+| E04 | Частково | `e04-stats-freeze-review.md`: target/metric/build/ABBA/warmup/cache/trace controls need pre-registration; no benchmark. |
+| F05 | Частково | `f05-f09-identity-crosswalk.md`: route→row→UI→click identity and stale guards sketched; not integrated. |
+| G07 | Частково | `g07-conditional-call-contract.md`: PCM batch/error/no-op/fallback proposal unapproved and unwired. |
+| H08 | Частково | `h08-e2e-receipt-contract.md`: APK/device/settings/plugin/updater receipt schema; runtime gate not satisfied. |
+| G06 | Частково | `g06-test-hook-contract.md`: test-only surface/bitmap hook events and lifecycle assertions sketched. |
+| I05 | Частково | `i05-i06-j07-crash-receipt-crosswalk.md`: reducer/SQLite/settings/rollback boundaries and isolated receipts mapped. |
+| J05 | Частково | `j05-candidate-identity-binding.md`: candidate APK SHA needed for receipts; exact SHA unavailable. |
+| H07 | Частково | `h07-fallback-phase-matrix.md`: pre-stage recoverable fallback only; terminal stale/policy failures and Java-owned installer boundary defined. |
+| I08 | Частково | `i08-no-slice-crosswalk.md`: MTProto already Rust-owned; setNetwork seam lacks measured reason; I09 unrun. |
+| I08 | Частково | `i08-reopen-evidence-checklist.md`: bug-or-measured-hotspot trigger plus differential/ownership/A-B gate. |
+
+| D05 | Частково | `d05-differential-receipt-schema.md`: artifact/fixture/event/generation/row/hash verdict fields defined; no run. |
+| D05 | Частково | `d05-canonical-output-encoding.md`: canonical JSON/hash semantics specified; no oracle output or test. |
+| B04 | Частково | `b04-provenance-receipt-fields.md`: source/build/package/signing/ELF receipt fields specified; bytes absent. |
+| B10 | Частково | `b10-comparison-fields.md`: comparison pins/fields listed; controlled environments absent. |
+| C03 | Частково | `c03-manifest-schema-proposal.md`: domain bundle/profile hashes separated from run receipt; no assets generated. |
+| C03 | Частково | `c03-java-oracle-output-map.md`: dialog/music/text inputs mapped to Java outputs and run hashes; no outputs generated. |
+| E06 | Частково | `e06-scope-options.md`: ProfileGiftOrbit and Yumior targets differ; no target selected. |
+| I02 | Частково | `i02-receipt-privacy-fields.md`: safe receipt fields and redaction rules proposed. |
+| I02 | Частково | `i02-receipt-lint-rules.md`: forbidden receipt field/value patterns defined; checker not implemented. |
+
+| C05 | Частково | `c05-marker-correlation-schema.md`: event/parent/clock/epoch lanes proposed; no emitted markers or physical trace. |
+| C02 | Частково | `c02-merged-manifest-preflight.md`: expected package/aliases/profileability and future assertions; all unrun. |
+
+| G10 | Частково | `g10-retirement-gate-crosswalk.md`: G04–G09 ordered to retirement gates; defer/no removal. |
+| E07 | Частково | `e07-route-validation-gate.md`: ProfileGiftOrbit and Yumior tracks separate; both NOT PASSED/NOT RUN. |
+| E07 | Частково | `e07-two-target-acceptance-matrix.md`: independent owners/oracles/gesture/RTL/a11y receipts; no pass transfer. |
+| D10 | Частково | `d10-wave1-kernel-gate-checklist.md`: parity/ABI/symbol/bridge/device dependencies listed; not wired. |
+| F10 | Частково | `f10-retirement-gate-crosswalk.md`: F04→F05→F09→A10, blocked/not ready. |
+| H10 | Частково | `h10-domain-gate-checklist.md`: ten reducer/owner/oracle/SQL/crash/security gates; NOT SATISFIED. |
+| J07 | Частково | `j07-db-recovery-run-prep.md`: 7-case owner map/receipts; no kill hooks, exact APK pair or device. |
+| J08 | Частково | `j08-wave1-acceptance-gate.md`: candidate identity and dependency receipt schema; blocked. |
+
+| A02 | Частково | `a02-route-dedup-review.md`: no exact duplicates; ROUTE-36/43 may double-count intent/statistics flows. |
+| B05 | Частково | `b05-closure-checklist.md`: ABI/export decisions split from build/link/DEX/fallback proof. |
+| B05 | Частково | `b05-noop-environment-matrix.md`: packaged arm64 distinguished from archive ABIs; unsupported/no-op proof missing. |
+| B05 | Частково | `b05-abi-proof-obligations.md`: app/archive ABI and afatStandalone/plugin-test artifact identities separated. |
+| B07 | Частково | `b07-sanitizer-feasibility.md`: future sanitizer receipt prerequisites mapped; no toolchain/device run. |
+| C10 | Частково | `c10-score-readiness.md`: denominator/identity chain proposed; thresholds provisional, no score. |
+| D08 | Частково | `d08-cue-identity-receipt.md`: shared mutable Java words vs Rust per-line Vec needs differential probe. |
+| D08 | Частково | Bounded fix not made: Java's repeated cue identity is shared mutable-list behavior, but Rust `Line.words: Option<Vec<Word>>` has no shared ownership representation; requires explicit contract choice before changing candidate. |
+
+| E05 | Частково | `e05-target-parity-entry-criteria.md`: target/oracle/golden/differential/ABI/device gates specified, target unresolved. |
+| E07 | Частково | `e07-method-route-crosswalk.md`: harness maps to Orbit/profile routes; Android/visual/accessibility receipts absent. |
+| B09 | Частково | `b09-reference-rebuild-pair-checklist.md`: strict byte/identity/rebuild receipts specified; BLOCKED/NOT RUN. |
+| B09 | Частково | `b09-build-input-binding-review.md`: dirty/submodule/dependency/cache/toolchain/env binding gaps remain. |
+| F09 | Частково | `f09-execution-order.md`: prerequisites ordered, eight scenarios stay BLOCKED/NOT RUN. |
+| F09 | Частково | `f09-user-visible-receipt-fields.md`: render/click/a11y/fallback tied to request/artifact identity; NOT RUN. |
+
+| H08 | Частково | `h08-scenario-id-crosswalk.md`: settings/plugin/updater IDs tied to source checks/APK SHA; all unrun. |
+| G08 | Частково | `g08-sampling-order.md`: 45-minute workload/recovery/cleanup order specified; procedure only. |
+
+| E06 | Частково | `e06-target-decision-packet.md`: target options/prereqs and owner decisions separated; no target selected. |
+| D06 | Частково | `d06-consolidated-parity-gaps.md`: tie bug/corpus/Unicode/category/bounds/click gaps and closure order. |
+| A10 | Частково | `a10-retirement-final-proof-map.md`: complete future packet mapped; NOT READY/no deletion authorized. |
+| C08 | Частково | `c08-capture-contract-review.md`: host capture tools absent; paired traces/device receipts not run. |
+
+| H10 | Частково | `h10-effect-dispatch-parity-map.md`: synthetic ops lack production executor/queue/idempotency/generation mapping. |
+| I10 | Частково | `i10-security-packet-map.md`: ownership/privacy/signing/supply/network/storage/FFI evidence mapped; no clearance. |
+| J10 | Частково | `j10-handoff-evidence-matrix.md`: owners/reviewers/receipts tied to candidate identity; NOT READY. |
+
+| A05 | Готово | `a05-cleanup-scope-matrix.md`: prefs/WebView/gallery/auth/SQLite cleanup and BackupAgent sources mapped; runtime unverified. |
+| B02 | Готово | `b02-lock-root-relationship-map.md`: 8 Cargo roots split production-linked/candidate; source gitlinks uninitialized. |
+| E03 | Частково | `e03-replay-hook-entry-points.md`: fields mapped to Java owners/hooks; runtime snapshot and deterministic ripple seam missing. |
+| G04 | Частково | `g04-pcm-decoder-frame-contract.md`: stream/frame/interleaved PCM/legacy prefix tuple; no decoder parity receipt. |
+
+| I09 | Частково | `i09-reconnect-receipt-matrix.md`: R01–R16/push/rotation/account-reuse owners and safe assertions; all NOT RUN. |
+
+| D03 | Частково | `d03-java-baseline-capture-plan.md`: canonical input/events/output receipt plan; D02/JDK blocker, no runner. |
+| D03 | Частково | `d03-java-baseline-capture-plan.md`: fixed raw nullable fixture vs Java snapshot hash mismatch; null title/author and non-Album album capture now specified from `snapshot` source. Not run. |
+| D03 | Частково | `d03-java-baseline-capture-plan.md`: C03 `/music` lacks query/group, so Java `trim().toLowerCase(Locale.ROOT)` request normalization is now explicit and bound in selected-case input hash. Not run. |
+| G08 | Частково | `g08-observation-map.md`: playback/stream/lifecycle/PSS/GC/frame/thermal timing; no device run. |
+| C02 | Частково | `c02-apk-identity-dsl-map.md`: afatDebug/Standalone IDs and DSL/dependency questions; no build. |
+
+| J05 | Частково | `j05-minimum-receipts.md`: six identity/parity/perf/regression/build/smoke receipts; all missing. |
+
+| H09 | Частково | `h09-event-privacy-map.md`: event/export fields aligned with I02 allowlist; source-only, no runtime evidence. |
+| J02 | Частково | `j02-canary-state-schema.md`: isolated canary before/expected/observed and restore fields; NOT RUN. |
+| D04 | Частково | `d04-snapshot-field-minimum.md`: immutable request/result and stale-result fields proposed; not implemented. |
+| J04 | Частково | `Tools/rust-migration/check_j04_suite_paths.py`: read-only suite path inventory; presence does not prove command execution. Not run. |
+| F09 | Частково | `Tools/rust-migration/validate_f09_receipt.py`: static JSON shape/identity/status/privacy-field checks added; validator not run and cannot prove APK/device evidence. |
+| J02 | Частково | `check_j02_receipt.py`: PASS canary receipts now require isolated app data, collision check, and candidate install-over command/zero exit without uninstall/data clear; checker not run. |
+| C10 | Частково | `validate_c10_receipt.py`: metric median/p95/p99 now require finite nonnegative numbers in monotone order; validator not run, no measurements asserted. |
+| E08 | Частково | Звірив поточний `ProfileActivity`→`ProfileGiftsView` маршрут і `prepareGiftFrames()` з `yumi-core/geometry.rs`: Rust кандидат відображає `ProfileGiftOrbit`, іншу поверхню; frame prep мутує `Gift` і не має виміряного pure seam. Без oracle/trace безпечної проєкції для переносу зараз немає. |
+| F08 | Частково | LRU виселення в `yumi-search-index` тепер розв’язує однакові `touched` значення за `stable_id`; один пошук оновлює кілька hit-ів спільним tick, а HashMap iteration order не детермінований. Інтеграція/parity не перевірені. |
+| D06 | Частково | Перевірка `music_index.rs` проти `MusicLibraryFilter`: сортування Java `String.CASE_INSENSITIVE_ORDER` працює по UTF-16 code unit-ах із upper/lower fallback, а кандидат `lower_root` порівнює Unicode scalar lowercase рядки. Не підміняв це наближенням; потрібен Java differential corpus та simple-case mapping compatibility перед заявою parity. |
+
+| D09/G04 | Частково | `waveform.rs` повторює відому scalar-loop математику `audio.c`; multichannel `op_read` повертає frames-per-channel, а legacy C обробляє лише такий самий count scalar values у кожному chunk. Rust API не зберігає chunk boundaries/channel count, тож зміну відкладено до рішення про exact legacy-vs-corrected semantics; parity не заявлено. |
+| H05 | Частково | `check_h05_synthetic_compat.py` тепер відхиляє дублікати reserved metadata та не-literal metadata values замість мовчазного overwrite; checker не запускав, DEX/runtime лишаються неперевірені. |
+| B07 | Частково | `check_b07_symbol_receipt.py` тепер відхиляє build ID з непарною hex-довжиною: receipt кодує байти ELF build ID як hex-пари. Checker не запускав і сам факт відповідності APK/ELF не доведений. |
+| A06 | Частково | В `adr/ffi.md` уточнив: scalar list — дозволені типи, не frozen struct layout; конкретний header потребує natural C alignment і per-ABI `sizeof/alignof/offsetof` asserts. Версію, `struct_size`, status codes і capability width не фіксував. |
+
+## Залишилось
+- Всі 100 backlog IDs мають status рядок (B10 доданий); 17 позначені `Готово`, решта часткові/не підтверджені. Це рахунок артефактів/інвентаризацій, не доказ повної parity чи запуску.
+- Блокує повне виконання: Java/Gradle/CMake/SDK/NDK відсутні, ADB device немає, CI #315 APK bytes не отримані; тому Android build, Java oracle, device/Perfetto, APK/ELF/repro/locale/rollback/security release receipts не зроблені.
+- Rust кандидатні slice-и існують окремо; production JNI/adapter/selector/handshake не підключені. Спершу закрити конкретні contract/scope mismatch і невирішені parity cases, після чого виконувати інтеграційні gates на точному APK.
+- Робоче дерево має user-owned/попередні незакомічені файли плюс поточні artifacts; усе лишити як є, не clean/reset/stash. `git fetch origin optimization` підтвердив HEAD дорівнює origin.
+
+| H01 | Частково | `BackupAgent` переносить `saved_tokens`/`saved_tokens_login`; Android backup не містить `yumigram_config`. Custom settings JSON — окремий шлях; credential restore policy needs separate verification. Source-only. |
+| H01 | Частково | `YumiSecretStore` (`yumi_secrets.gemini_api_key`) і `YumiDevUpdateManager` (`yumi_dev_updates.github_token[_encrypted]`) мають окремих credential owners; custom settings export їх не серіалізує. Gemini legacy key у `yumigram_config` мігрується до Keystore. Source-only. |
+| H01 | Частково | `YumiSettingsActivity.beginBackupExport()` записує тільки результат `YumiSettingsRegistry.exportBackup()` у вибраний URI; `snapshotBooleans()` читає лише `ENTRIES`, решта JSON полів задані явно. Поточний ручний export не викликає credential getters і не копіює prefs цілком. Source-only. |
+
+| E05/E06 | Частково | `geometry.rs` прямо позначений як ProfileGiftOrbit geometry; `base_angle` окремо віддзеркалює ProfileGiftsView. Це не Yumior Depth Orbit. Джерельні формули в наявних helper-ах збігаються; E05 все ще не має повного solver/pose/settling і Java differential, а E06 target лишається неузгодженим. Нових значень із Yumior не переносив. |
+| E05 | Частково | Java `ProfileGiftOrbit.ringPoint/ringsExtent` не санітизує `scale`, center або angle; `TelegramProfileGiftsView` може отримати від’ємний scale на вузькому layout. Не додав Rust input guard, бо він змінив би raw Java arithmetic (NaN/∞ теж лишаються source behavior). FFI input policy/differential oracle відсутні. |
+
+| G04 | Частково | Перезвірив `range_math.rs` з `FileStreamLoadOperation.open/read`: valid position, request cap, finalized file і read cap відповідають reachable Java станам; signed negative input відсікає Java до kernel. Обґрунтованої зміни немає; runtime parity не доведено. |
+| D08 | Частково | `yumi-core/src/lrc.rs`: `utf16_slice` тепер проходить scalars один раз замість повторного сканування UTF-16 префіксів (O(n²) → O(n)); збережено попередню scalar-overlap поведінку. Java/Rust parity і тести не запускались. |
+| D06 | Частково | `music_index.rs`: query trimming тепер відповідає Java `String.trim()` (U+0000–U+0020); тести й differential не запускались. |
+| I05 | Частково | Reducer тепер явно відхиляє іншу подію на вже зайнятій held revision (`ConflictingRevision`), а обчислення наступної revision не переповнюється; зміна лише в ізольованому кандидатові, без Java parity/runtime доказу. |
+| F08 | Частково | `yumi-search-index` отримав `upsert/search/remove/clear/len` із явним `generation` API: повторне використання account slot більше не змішує індекси за умови, що caller передає generation. Старі API лишені як generation 0; parity, highlight offsets, runtime fallback і тести не підтверджені. |
+| J07 | Частково | `putNewsFeedCache()` commits in finally after failure; `fixNotificationSettings()` can leave `inTransaction=true`, then non-debug `beginTransaction()` or `close()` commits it. Contrast: deferred-index builder retries raw `ROLLBACK` up to 20 times on its separate connection, but it is best-effort/index-only, not proof for normal writes. |
+| E05 | Частково | `geometry.rs`: додано `base_angle(position)` з float32 арифметикою за `ProfileGiftsView` (`slot`/`row`/phase); не wired, не перевіряв тестом. |
+| I02 | Частково | Додав `Tools/rust-migration/i02_receipt_lint.py`: явні JSON шляхи, обмеження 1 MiB, required поля/статуси, APK digest bundle consistency і редаговані privacy-pattern findings без виводу значень; schema lint не доводить редагування первинних логів, запуск не робив. |
+| G03 | Частково | Модель `replace_operation()` скидає availability старої операції: Java перечитує range у replacement перед читанням; старий лічильник не можна переносити. Тест не запускав. |
+| D09 | Частково | Перевірив `waveform.rs` проти `audio.c::getWaveform`: stride/peak/packing математика є лише flat-PCM кандидатом; C читає префікс `readSamples` на кожному `op_read`, тоді як channels/interleave контракт не визначений. Без frozen PCM/decoder chunk oracle безпечної правки немає; parity/runtime не доведено. |
+| F07 | Частково | Source review: `f07-text` зберігає observed UTF-16 skip/clamp для звичайних меж; Java signed-int overflow відрізняється. Без Java oracle не міняв цю поведінку; differential потрібен перед інтеграцією. |
+| B05 | Частково | Перевірив `noop-capability-handshake.md` і `yumi-core`: ABI major/minor, статуси, layout і bits не заморожені; crate не входить у `rust-bundle`. Не додавав вигаданий handshake або другий runtime; потрібен A06 C ABI freeze перед імплементацією/лінкуванням. |
+| H05 | Частково | `h05_synthetic.plugin`: fixture pre/post request return `HookResult`; post-request preserves nullable response plus error per BasePlugin/engine contract. Checker/runtime not run. |
+| H04 | Частково | `check_h04_source_compat.py` тепер звіряє аргументні сигнатури всіх Kotlin `PluginsEngine` методів із Python `@joverride`; перевірку не запускав. |
+| H05 | Частково | `check_h05_synthetic_compat.py` тепер звіряє точні типи обох Kotlin/Python overload-ів; попередній лічильник міг прийняти дві однакові хибні сигнатури. Перевірку не запускав. |
+| Profile update oracle | Частково | `check_generated_profile_update.py` тепер падає при нульових або кількох generated-source кандидатах замість випадково взяти перший із `rglob`; запуск не робив. |
+| I06 | Частково | `storage_model.Db.rows` приймає read-only `Mapping`, тоді як транзакції копіюють дані в isolated snapshots; модель усе ще синтетична й не доводить SQLite/WAL/process-death parity. Без тестів і збірок. |
+| C05 | Частково | Виправив trace schema: додав окремий `span_id` для пар begin/end, бо унікального event_id не вистачало для розрізнення повторних інтервалів з однаковим operation_label. Непарні span-и рахувати incomplete; runtime markers/trace досі відсутні. |
+| J02 | Частково | Додав `Tools/rust-migration/check_j02_receipt.py`: звіряє baseline/candidate SHA-256, pair checks, встановлену роль/hash та PASS canary/launch поля в JSON receipt. Це structural-only; APK і device truth не доводить. Не запускав. |
+| E05 | Частково | `geometry.rs`: додано `rings_extent`, що переносить `ProfileGiftOrbit.ringsExtent` (36 точок на кільце, margin `size*scale*1.4`, фінальний f32); не wired і не перевірений differential-тестом. |
+| B07 | Частково | Доданий `Tools/rust-migration/check_b07_symbol_receipt.py`: звіряє JSON receipt shape, унікальність ABI/path та заявлені build-ID equality/DWARF поля. Валідатор не відкриває APK/ELF і не доводить істинність доказу; не запускав. |
+| C03 | Частково | Generator now puts each synthetic `mention` span on an actual `@demo` token (UTF-16 0..5); fixture regenerated. Java oracle/consumer parity remains unverified. |
+| C08 | Частково | Додав `Tools/rust-migration/c08_environment_inventory.py`: при запуску фіксує наявність `adb/perf/perfetto/simpleperf/atrace` і список підключених authorized devices через `adb devices -l`; capture не запускає. Сам checker не запускав. |
+| F08 | Частково | `yumi-search-index` LRU clock тепер перенумеровує timestamps при `u64::MAX` замість wrapping в 0; relative age зберігається, ties мають стабільний partition/row order. Кандидат ізольований; тестів не запускав. |
+| D08 | Частково | `lrc.rs` отримав `active_line_index` і `active_word_end_index` за Java `LrcParser` binary search/scan semantics; порівнюють cue time та повертають `-1`, коли рядка/активного слова немає. Не запускалось; кандидат не wired. |
+| A06 | Частково | Додав `Tools/rust-migration/candidate/a06_bridge_v1_proposal.h`: draft fixed-width query/status types + opaque-handle forward declaration; symbol/layout/status values not approved, no capabilities or build integration. |
+| A06 | Частково | Зняв ambiguity у draft `struct_size`: caller гарантує читання першого `uint32_t` і доступність заявлених bytes; undersized відхиляти до інших полів, larger tails ігнорувати; non-OK не змінює output, OK пише лише v1. Треба ABI-review; build не запускав. |
+| A02 | Частково | Додав `Tools/rust-migration/check_feature_parity.py`: статична перевірка заголовка, обов’язкових клітинок, ID-дублікатів і словника status без редагування `FEATURE_PARITY.csv`; сам checker не запускав. Повноту маршрутів не доводить. |
+| D05 | Частково | Додав `d05_canonical_json.py`: окремий encoder/parser для ASCII key order, UTF-8, `\u00xx`, integer-only values, дублікатів ключів і SHA-256; не запускав, D05 object schema/parity лишаються окремими gates. |
+| A02 | Частково | Розширив наявний `check_feature_parity.py`: рядок `DONE` без evidence тепер є структурною помилкою. Checker не запускав; доказова якість та повнота parity не перевіряються. |
+| C05 | Частково | `check_c05_marker_stream.py` тепер звіряє parent event через індекс `(trace_run_id,event_id)`, прибравши повторний лінійний пошук для кожної події; checker не запускав, походження та повнота trace не доведені. |
+| D06 | Частково | `music_index.rs` групує Artist/Album через індекс із першим-seen порядком замість пошуку по накопичених групах (O(n²) → очікувано O(n)); Java differential та збірку не запускав. |
+| E05 | Частково | `rings_extent` приймає center і зберігає Java `Math.max` NaN propagation; source parity все ще не доведена. |
+| J02 | Частково | `check_j02_receipt.py` тепер відхиляє duplicate JSON keys і nonstandard constants, ловить UTF-8 errors та повертає validation errors для schema/status/role неправильного типу замість crash; checker не запускав. |
+| B01 | Частково | `Tools/rust-migration/check_b01_pins.py` доданий: звіряє Gradle/AGP/Kotlin/SDK/NDK/Docker JDK+CMake і 4 Rust pins по source; скрипт не запускав, build/runtime лишаються неперевірені. |
+| H02 | Частково | Посилив `extract_h02_source.py`: ігнорує рядки й вкладені коментарі при пошуку `fun`/дужок та тримає `{}`/`[]`/`()<>` вкладеність при розбитті типів; extractor не запускав. |
+| E05 | Частково | Додав `geometry::crowd_scale(count)` за `ProfileGiftOrbit.crowdScale`: 1.0 до трьох подарунків, потім крок 0.06 з нижньою межею 0.5. Rust candidate не підключений; тести не запускав. |
+| D08 | Частково | `lrc.rs` отримав `active(lines, ms)`: upper-bound пошук повертає останній рядок із `line.ms <= ms`, або -1 до першого, як `LrcParser.active`. Не wired; тести не запускав. |
+| D08 | Частково | `lrc.rs` отримав `active_word_end_index(line, ms)`, що повторює `LrcParser.activeWordEndIndex`: без karaoke words повертає -1, інакше кінець останнього активного слова в UTF-16 індексах. Не wired; тести не запускав. |
+| C05 | Частково | Додав `check_c05_marker_stream.py`: перевіряє JSONL envelope, унікальні event IDs, parent refs, epoch boundary та begin/end span pairing; на реальному trace не запускав і runtime provenance/clock mapping не доводить. |
+| F09 | Частково | У `validate_f09_receipt.py` виправив `populated`: JSON object/list у `backend_flags` більше не викликає `TypeError`; row ordinal і monotonic time також відхиляють bool замість int. Перевірку не запускав. |
+| I02 | Частково | `i02_receipt_lint.py` більше не трактує валідний 64-hex `apk_sha256`/`signer_fingerprint` як секретний токен; shape/privacy lint і далі не доводить джерело чи runtime redaction. Не запускав. |
+| H02 | Частково | Додав `Tools/rust-migration/extract_h02_source.py`: source-only extractor зберігає всі декларації `PluginsEngine` і overload як окремі записи; не обчислює DEX/JVM evidence і скрипт не запускав. |
+| C10 | Частково | Додав `Tools/rust-migration/validate_c10_receipt.py`: перевіряє JSON receipt на run/pair і APK identity, denominator, sample counts, raw SHA, parity та обов’язкові метрики; оцінку не рахує і не підтверджує фактичність вимірів. Не запускав. |
+| C10 | Частково | У denominator-check додав заборону нульових/від’ємних числових знаменників і вимогу окремого пояснення для `NOT APPLICABLE`, як вимагає scoreboard. Валідатор не запускав. |
+| J01 | Частково | Звірив parity CSV checker із `parity-audit-design.md`: enum тепер приймає лише `NOT INVENTORIED/NOT VERIFIED/BLOCKED/PASS/BASELINE DEFECT`, а `PASS` і `BASELINE DEFECT` вимагають evidence. Checker не запускав. |
+| J01 | Частково | Read-only підрахунок `FEATURE_PARITY.csv`: 44 рядки, усі 44 `NOT VERIFIED`; поточні значення входять у J01 enum і відповідають вимозі masterplan не підвищувати невідомі докази. Header має 13 очікуваних полів. CSV/checker не змінював і checker не запускав. |
+| G02 | Частково | Generator і manifest тепер явно фіксують PPM `P6_RGB8`, ширину та висоту; до цього manifest мав digest/kind, але не геометрію кадру. Генератор не запускав; digest файлів не змінював. |
+| I02 | Частково | `i02_receipt_lint.py` тепер вимагає повний lifecycle tuple, якщо задане будь-яке lifecycle-specific поле; сам checker не запускав, статична схема не доводить redaction/runtime. |
+
+| F07 | Частково | `f07-text`: узгодив guard з `MessageObject` signed-int арифметикою: overflow end тепер відображається як wrapped negative значення замість Rust saturation/clamp; додав edge-case unit fixture, не запускав. Android/downstream span parity лишається неперевіреною. |
+| H05 | Частково | `check_h05_synthetic_compat.py` тепер перевіряє, що fixture має всі чотири `BasePlugin` lifecycle/request hooks; checker не запускався. |
+| D08 | Частково | Повторні Java cues reuse один `String` та mutable `ArrayList<Word>`; Rust зараз клонує `String`/`Vec`. `Arc` зменшив би копії, але не збереже Java-видиму мутацію `words`, а Rust API ще не frozen; лишив без speculative зміни до D08 consumer-contract рішення. |
+| D08 | Частково | Зіставив `active_line_index`/`active` та `active_word_end_index` з Java upper-bound і word scan: межа `<= ms`, дублікати часу, до-першого-cue та no-words sentinel (`-1`) збігаються. Дві Rust line-index helpers дублюють алгоритм; off-by-one mismatch не знайдено, differential не запускав. |
+| D06 | Частково | Java test tie fixture проходить `ALL`, тому не виконує artist sort; Java `List.sort` і Rust `sort_by` стабільні, а Rust кандидат зберігає source order при рівному author comparator. Не міняв поведінку без спільного ARTISTS differential input; тестів не запускав. |
+| D06 | Частково | Java `LinkedHashMap` і Rust `Vec` зберігають порядок першої появи груп; Rust `HashMap` використано лише як точний-key→index lookup, не для виводу. Не знайшов source-backed duplicate/group ordering mismatch; Unicode comparator parity лишається відкритою. |
+| F08 | Частково | `MusicLibraryController` має account/user owner object (`isCurrent` перевіряє ідентичність instance), а logout/clear зануляє slot; Rust index API вимагає numeric generation, якого Java caller/bridge ще не видає й не передає в `activate_generation`/операції. Legacy API фіксує generation 0; FFI не підключений. |
+| F08 | Частково | Legacy `upsert` після `deactivate_account` більше не може неявно підняти gen 0: rebinding від retired slot вимагає явний nonzero generation; generation-0 wrappers fails closed під час nonzero owner. Caller binding і runtime ще відсутні. |
+| H02/B07 | Частково | `check_chaquopy_refs.py`: DEX table/string bounds тепер перевіряються до читання; пошкоджений DEX дає коротку помилку й exit 2 замість traceback. Не запускав. |
+| C05 | Частково | Виправив зайвий відступ у `check_c05_marker_stream.py`, що ламав розбір Python-файлу на блоці перевірки parent/epoch. Checker не запускав; marker/runtime provenance досі не доведені. |
+| F07 | Частково | Повторно звірив UTF-16 bounds і signed `int` overflow у `MessageObject.addEntitiesToText` з F07 candidate: звичайні межі та wrapped-end guard відображені; додаткової безпечної різниці без downstream span oracle не знайшов. Runtime parity не доведена. |
+| C03/F07 | Частково | Додав synthetic mention variant після emoji `👩🏽‍💻`; generator обчислює offset UTF-16 (14) після prefix, окремо від offset 0. Fixture regenerated; Java oracle parity не запускалась. |
+| B04/B09 | Частково | Додав `Tools/rust-migration/worktree_input_manifest.py`: read-only JSON для HEAD/tree, змінених шляхів і SHA-256, рекурсивних gitlinks; перед відкриттям виключає secret-like paths і build outputs. Не запускав; це не повний clean-tree/build/APK provenance. |
+| C05 | Частково | `check_c05_marker_stream.py` відкидає JSON boolean для `trace_clock_ns` і `source_clock_ns`: у Python `bool` є підтипом `int`, тому до правки `true` проходив перевірку часу. Checker не запускав; trace truth/parity не доведені. |
+| G02 | Частково | `media-fixtures/generate.py`: PCM s16le семпли clamp-яться до signed 16-bit меж для configurable amplitude; fixture generator не запускав, наявні fixture bytes не перегенерував. |
+| B07 | Частково | `check_b07_symbol_receipt.py` тепер відхиляє `CAPTURED` без конкретних версій `readelf`, `addr2line` і NDK; раніше непорожніх `NOT_RECORDED` рядків вистачало для capture verdict. Checker не запускав. |
+| G04 | Частково | Повторно звірив незмінений `range_math.rs` з `FileStreamLoadOperation.open/read`: position/range/request caps збігаються для reachable аргументів; negative request і position відсікаються/представлені sentinel до kernel. Безпечно обґрунтованої правки не знайшов; parity не виконував. |
+| F09 | Частково | `validate_f09_receipt.py` відхиляє bool у UTF-16 span endpoints: Python вважає `bool` підкласом `int`; checker не запускав, F09 evidence не підтверджено. |
+| D05 | Частково | CLI `d05_canonical_json.py` тепер повертає коротку помилку й exit 2 для некоректного UTF-8/JSON/непідтримуваних значень замість traceback; helper не запускав, schema/parity не доведені. |
+| B01 | Частково | `check_b01_pins.py` тепер повертає стислий `UNREADABLE` та exit 2 при відсутньому/не-UTF-8 source config замість traceback; checker не запускав, toolchain/build не перевірені. |
+| C10 | Частково | `validate_c10_receipt.py` відхиляє NaN/Infinity, bool та object/list як denominator-и; допускає лише скінченне додатне число або непорожній текст, `NOT APPLICABLE` потребує reason. Валідатор не запускав. |
+| D08 | Перевірка | Зіставив Rust LRC candidate з Java parser/tests: є задокументоване питання identity mutable `words`, але кандидат не wired і `Vec`-clone — типово власницька Rust семантика; підтвердженого runtime-дефекту для вузької правки не знайшов. Тести не запускав. |
+| A02 | Частково | `check_feature_parity.py` тепер відхиляє CSV рядки з надлишковими полями: `DictReader` складав їх під ключем `None`, який раніше ігнорувався. Checker не запускав; coverage/evidence truth не підтверджені. |
+| G02 | Частково | Manifest/generator `scenarios` тепер уніфікують fixture reference як масив `fixtures` (включно з одиничними audio cases); manifest відредагований вручну без запуску генератора. Corpus/consumer checks лишаються не виконаними. |
+| D08 | Частково | Перевірив `active_word_end_index` проти Java: при наявних словах, але часі до першого cue, має повертати `0` (Java init `end=0`), не `-1`; виправив і прибрав дубль функції після паралельного редагування. Тести не запускав. |
+| D06 | Частково | `cmp_ignore_case` тепер зводить dotted/dotless I та грецьку final sigma до Java `CASE_INSENSITIVE_ORDER` equivalence classes перед загальним lowercase fallback. Це прибирає конкретні Unicode sort розбіжності, але решта Unicode differential не закрита; тести не запускав. |
+| F08 | Частково | `AccountSearchIndex` тепер має явний `activate_generation`: при новішому поколінні очищає старі partition-и, stale activation/upsert/search/remove відхиляються, `deactivate_account` очищає slot. Кандидатна гарантія; Java lifecycle ще не має доведеного generation owner, не wired і не тестувалась. |
+| G03 | Частково | Stream model тепер моделює null replacement як Java `IOException` і не міняє operation/availability перед помилкою. Це межовий `loadStreamFile()==null`; модель змінена, тест не запускав. |
+| C03 | Перевірка | Повторно звірив `generate_c03.py`: кожен generated mention зараз вказує на реальний `@demo` токен (довжина 5 UTF-16 units), а префіксний emoji offset обчислюється через UTF-16LE units. Додаткового invalid-offset mismatch не знайшов; Java consumer parity ще відсутня. |
+
+- Checker fix: `check_feature_parity.py` тепер відхиляє `VERIFIED` без evidence так само, як `DONE`; раніше такий рядок проходив структурну перевірку без доказу. Тести не запускав.
+| I05 | Частково | Reducer now rejects empty `event_id` before dedupe/revision handling; prevents empty key from aliasing later events. Candidate-only validation; no tests or Java parity run. |
+| G07/G04 | Перевірка | Зіставив waveform helper із `audio.c::getWaveform`: підтверджено channel/chunk contract issue, але не визначено чи зберігати legacy поведение, тож коректної локальної правки без зміни контракту немає; не змінював. Тести не запускав. |
+| F05 | Частково | У `DialogsAdapter.updateList()` знайшов source-level ABA gap: async DiffUtil приймається за `isCalculatingDiff`; `notifyDataSetChanged()` скидає bool, а новий diff може знову підняти його до повернення старого callback. Callback також читає спільне поле `oldItems`. Оновив F05 preflight; race не відтворював. |
+| F09 | Частково | Validator тепер вимагає ключ `parent_event_id` у кожному observation; root події мають передавати явний `null`, не пропускати поле. Відповідає шаблону receipt; validator не запускав. |
+| H02/B07 | Частково | DEX parser додатково звіряє magic/version, `file_size`, header size і endian tag; непридатний header не може дати частковий class scan. Не запускав. |
+| F09 | Частково | Receipt schema має конкретну прогалину validator coverage: `fallback_phase_and_reason` описане, але не вимагається/не перевіряється `validate_f09_receipt.py`. Уточнив у власному F09 schema документі, що для fallback/reject поле треба заповнити вручну; checker і тести не запускав. |
+| D06 | Частково | Повторно підтвердив різницю comparator-а: Java `CASE_INSENSITIVE_ORDER` працює по UTF-16 char з simple upper/lower mappings; Rust `to_lowercase()` може розкладати scalar у кілька символів. Точної Unicode-table реалізації без спільних oracle vectors не встановив, тож не міняв comparator. |
+| G02 | Частково | Manifest/generator тепер описують partial-read біля EOF: mono 800-frame fixture від start 799 повертає 1 із 4 запитаних frames та EOF. Це scenario metadata, consumer/runtime не перевірені. |
+| J05 | Частково | `wave1-independent-gate.md` consolidated receipt тепер має окремий `candidate_id`; він має повторюватися між D05/C06/J04/build/smoke, тоді як APK SHA лишається byte identity. Жодних receipt-ів ще немає. |
+| I02 | Частково | `i02_receipt_lint.py` відхиляє duplicate JSON keys і NaN/Infinity; `status`/`redaction_result` неправильного типу тепер дають finding замість `TypeError`. Сам lint не запускав; privacy/runtime proof немає. |
+| H02/B07 | Частково | `check_chaquopy_refs.py` тепер вважає class_def з `type_idx`/`descriptor_idx` поза межами таблиць пошкодженим DEX (exit 2), замість тихо пропускати class. Parser не запускав; DEX/runtime proof відсутній. |
+| F09 | Частково | `validate_f09_receipt.py` перед enum-membership перевіряє, що `scenario_id`, `event_kind`, `result_disposition`, `semantic_match` — рядки; JSON array/object тепер стає validation error, не `TypeError`. Validator не запускав. |
+| G03 | Частково | `newDataAvailable()` у Java не має operation ID, тому G03 model тепер дозволяє пізньому callback розбудити поточне очікування; оновив fixture і source-audit wording. Тести не запускав. |
+| C10 | Частково | `validate_c10_receipt.py` тепер відхиляє дубльовані JSON keys замість приймати останнє значення; неоднозначний receipt не проходить як валідний. Не запускав. |
+| D04 | Частково | Уточнив snapshot-normalization: title/author null стають `""`; album accessor викликається тільки для `ALBUMS`, інакше snapshot має `""`; EditText query non-null. Узгоджено з Java/D03 source; oracle не запущений. |
+| J08/J09 | Частково | J08 receipt skeleton тепер має `candidate_set_id`, зіставний із J09 bundle index, поряд із exact `candidate_apk_sha256`; set ID групує, SHA прив'язує до байтів. Receipt chain ще не створений. |
+| A02 | Частково | `FEATURE_PARITY.csv` покриває 44 широкі рядки; additions охоплюють ROUTE-21..43 окремо, але жодна не виділяє `ProfileGiftsView` gift-orbit motion або Yumior Depth Orbit controls/physics (`e06-owner-map.md`, `e06-decision-dependency-table.md`).
+| F08 | Частково | Повторно звірив generation activation/deactivation, LRU renumber і tie-break: LRU порядок після переповнення детермінований; поведінка повторної активації після `deactivate_account` потребує визначеного owner epoch contract, тому не міняв без Java generation джерела. |
+| D06 | Частково | Додатково звірив `cmp_ignore_case`: Rust lowercase зводить supplementary case pair (наприклад U+10400/U+10428) до рівності, тоді як Java `String.CASE_INSENSITIVE_ORDER` порівнює UTF-16 surrogate code units і їх не зводить. Це конкретна невирішена parity різниця; не змінював приблизний Unicode mapping.
+| G03 | Частково | `read_available(0)` тепер повертає `0` до перевірки failed/closed state, як Java `read(..., readLength=0)`; негативний розмір лишається помилковим. Не запускав тест.
+| J08 | Частково | Додав у consolidated receipt `candidate_set_id` і зв'язав його з J09 bundle index; окремий APK SHA-256 лишається byte identity. Лише schema alignment, receipts відсутні. |
+| A02/E06 | Частково | Реальний маршрут Depth Orbit існує: `YumiDashboard` створює `YumiDepthOrbitPanel`, який володіє `YumiorDepthOrbitView`; це під `YumiSettingsActivity` і поточної settings session. Тому navigation оболонка частково в ROUTE-38/YUMIOR-01, але toggle/details/physics/accessibility contract окремим рядком не названий; запропонований ID `YUMIOR-03` (`Depth Orbit interaction and physics`) — без редагування CSV.
+| H10/I07 | Частково | Додав до H10 конкретний source pattern `UserNameResolver`: `ConnectionsManager` request → UI-thread `MessagesController` updates → `MessagesStorage` queued write; cancel closure targets the captured request/account. Це лише owner/queue приклад, без I05 mapping і без session-generation proof. |
+| H10/I07 | Частково | Додав другий source pattern з `YumiUpdateActivity`: `DeveloperOperation` identity (account, clientId, view/activity, object identity) повторно перевіряється на async lookup/progress/success/error та перед install. Це callback-owner example, не generation guarantee і не I05 mapping. |
+| D06 | Частково | `project` зберігає Java `LinkedHashMap` first-seen group order і фільтрує до агрегації; залишилась конкретна source-розбіжність: Java `String.toLowerCase(Locale.ROOT)` має контекстне Greek sigma mapping, Rust `char::to_lowercase` тут per-scalar. Без differential-векторів поведінку не підміняв. |
+| D04/D06 | Частково | Category projection audit: Java evaluates `song.mediaExists` at each `project()` call; current Rust `Track.downloaded` is carried in the snapshot. D04 now requires a fresh copied media flag per projection request; candidate adapter must bind it or invalidate stale state. No runtime/differential proof. |
+| J09 | Частково | Bundle index тепер задає per-receipt binding: URI, candidate_set_id, artifact_id, run_id і candidate APK SHA для кожного запису. Лишаються шаблонні поля, реальних receipts немає. |
+| D06 | Частково | Перевірив category/group/search/download filter order у `project`: порядок query→artist/album group→Downloads відповідає Java; `LinkedHashMap` first-seen group ordering збережений. Відкрита межа не в kernel: `mediaExists` має оновлюватися в snapshot перед кожною проєкцією, бо Java читає predicate під час `project`, а candidate зберігає boolean у Track.
+| G06 | Частково | `RtmpStreamPlayer.VideoOutput` явно каже, що player не звільняє borrowed `Surface` (`RtmpStreamPlayer.java:68`); `release()` звільняє player, не Surface. Інваріант для audit/hooks: surface detach/transfer ніколи не рахується як final release власником view/output. Статичне джерело, runtime не перевіряв.
+| I06 | Перевірка | `storage_model.transaction(..., crash_before_commit)` повертає старий snapshot, але не має прямого owner mapping. У `SQLiteDatabase` є лише `beginTransaction/commitTransaction`; `putNewsFeedCache` після catch пробує `commitTransaction()` у `finally`, не rollback. Тому цей synthetic rollback не можна узагальнити як production поведінку; потрібні окремі mapped operation + forced-process-death receipts. Код не змінював, тести не запускав. |
+| D06 | Частково | Java `CASE_INSENSITIVE_ORDER` викликає UTF-16 `compareToIgnoreCase` (per-code-unit upper then lower); Rust std/поточні locked Rust deps не мають еквівалентного Java-char API. ICU full case mapping/casefold не тотожний. Найменші потрібні oracle-вектори: ASCII, U+0130/U+0131, Σ/ς/σ, U+10400/U+10428 (Java surrogate behavior), ß/SS (без multi-char expansion), unpaired surrogate input/UTF-8 bridge, та API/runtime Unicode-version boundary.
+| C06/C10 | Частково | `validate_c10_receipt.py` валідує `repetitions`, `valid_count` і `invalidated_count` як окремі ітерації, але C06 вимагає predeclared мінімум **matched valid pairs**. Немає парного baseline/candidate run ID/order-per-pair і `valid_pair_count`; iteration counts не доводять достатню кількість валідних пар. C01 прямо позначає pair construction/minimum як unresolved, тож validator не посилював без замороженої схеми; потрібні поля/поріг до scoring.
+| A01 | Частково | У `a01-minimal-manifest-plan.md` додав `resolved_rust_build_selection`: Cargo feature closure, profile overrides і sanitized encoded flags per ABI; lockfile сам цього не фіксує. Crosswalk прив’язаний до rust-bundle Cargo.toml/lock, toolchain і build script; історичні значення APK лишаються невідомими. |
+| I03 | Частково | `supply-chain-review.md` доповнено зв’язком усіх 8 Cargo.lock SHA-256 із B02 root classification; хеші лише ідентифікують lock bytes у поточному checkout, candidate locks лишаються untracked, build-consumption/SBOM/license provenance не доведені. |
+| J02/H08/J08 | Частково | У canary receipt додав `candidate_set_id` і точний `candidate_apk_sha256`, щоб H08/J08 могли з'єднувати lifecycle receipt-и, не підміняючи byte identity набором. Виконання/device receipts відсутні. |
+| B03 | Частково | `b03-native-boundary-map.md` тепер має точні superproject gitlink path/SHA для MTProto, wallet, tlottie, tinyasr, libprisma і twidget source inputs. Перевірив значення через `git ls-files -s`; усі позначені uninitialized, це не checkout/content proof. |
+| A01 | Частково | Додав `resolved_android_native_tool_mapping` per ABI: Rust target triple, NDK Clang triple/API, CC/CXX/AR/Cargo linker identity і emitted `libtgrust.a` digest/path. Crosswalk відповідає `rust_target_of()` та per-target exports у `build_rust_bundle.sh`; це source recipe, не доказ реально зібраних/упакованих ABI. |
+| I03/B02 | Частково | Чотири migration Cargo.toml/lock root package/version збігаються; manifests мають порожні dependencies, а locks містять лише локальний root package. Third-party Cargo deps у candidate roots не видно; production roots, build-script inputs і APK consumption цим не доведені. |

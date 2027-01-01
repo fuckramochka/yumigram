@@ -104,29 +104,61 @@ def collect_references(src_dir: Path):
 def dex_class_descriptors(data: bytes) -> set[str]:
     """Read class definitions. A type ID alone can refer to an absent class."""
 
-    if len(data) < 112 or data[:3] != b"dex":
-        return set()
+    if data[:3] != b"dex":
+        raise ValueError("missing dex magic")
+    if len(data) < 112:
+        raise ValueError(f"truncated dex header ({len(data)} bytes)")
+    if data[3:4] != b"\n" or len(data) < 8 or not data[4:7].isdigit() or data[7] != 0:
+        raise ValueError("invalid dex magic/version")
+    file_size, header_size, endian_tag = struct.unpack_from("<III", data, 0x20)
+    if file_size != len(data):
+        raise ValueError(f"dex file_size {file_size} does not match payload size {len(data)}")
+    if header_size != 112:
+        raise ValueError(f"unsupported dex header size {header_size}")
+    if endian_tag != 0x12345678:
+        raise ValueError(f"unsupported dex endian tag 0x{endian_tag:08x}")
     string_ids_size, string_ids_off = struct.unpack_from("<II", data, 0x38)
     type_ids_size, type_ids_off = struct.unpack_from("<II", data, 0x40)
     class_defs_size, class_defs_off = struct.unpack_from("<II", data, 0x60)
+
+    def check_table(label: str, size: int, offset: int, width: int) -> None:
+        if size == 0:
+            return
+        if offset < 112 or offset > len(data) or size > (len(data) - offset) // width:
+            raise ValueError(f"invalid {label} table bounds (size={size}, offset={offset})")
+
+    check_table("string_ids", string_ids_size, string_ids_off, 4)
+    check_table("type_ids", type_ids_size, type_ids_off, 4)
+    check_table("class_defs", class_defs_size, class_defs_off, 32)
     strings = []
     for i in range(string_ids_size):
         (off,) = struct.unpack_from("<I", data, string_ids_off + i * 4)
         # uleb128 length, then MUTF-8 bytes
+        if off >= len(data):
+            raise ValueError(f"string_data item {i} offset is outside dex")
         pos = off
-        while data[pos] & 0x80:
+        for _ in range(5):
+            if pos >= len(data):
+                raise ValueError(f"unterminated string length at item {i}")
+            more = data[pos] & 0x80
             pos += 1
-        pos += 1
-        end = data.index(b"\x00", pos)
+            if not more:
+                break
+        else:
+            raise ValueError(f"oversized string length at item {i}")
+        end = data.find(b"\x00", pos)
+        if end < 0:
+            raise ValueError(f"unterminated string data at item {i}")
         strings.append(data[pos:end].decode("utf-8", "replace"))
     out = set()
     for i in range(class_defs_size):
         (type_idx,) = struct.unpack_from("<I", data, class_defs_off + i * 32)
         if type_idx >= type_ids_size:
-            continue
+            raise ValueError(f"class_def {i} type_idx {type_idx} is outside type_ids")
         (string_idx,) = struct.unpack_from("<I", data, type_ids_off + type_idx * 4)
-        if string_idx < len(strings):
-            out.add(strings[string_idx])
+        if string_idx >= len(strings):
+            raise ValueError(f"class_def {i} descriptor_idx {string_idx} is outside string_ids")
+        out.add(strings[string_idx])
     return out
 
 
@@ -144,7 +176,11 @@ def main() -> int:
         dex_names = [name for name in z.namelist() if re.fullmatch(r"classes[0-9]*\.dex", name)]
         types = set()
         for n in dex_names:
-            types |= dex_class_descriptors(z.read(n))
+            try:
+                types |= dex_class_descriptors(z.read(n))
+            except (ValueError, struct.error) as exc:
+                print(f"Invalid dex file {n} in {apk}: {exc}", file=sys.stderr)
+                return 2
     if not dex_names:
         print(f"No dex files in {apk}", file=sys.stderr)
         return 2

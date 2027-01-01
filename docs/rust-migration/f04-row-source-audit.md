@@ -1,0 +1,27 @@
+# F04 — Java row projection source audit
+
+**Disposition: source facts only; full row oracle still missing.** This audit records the concrete behavior visible in the current adapter. It does not make a Rust candidate ready and does not treat stable-ID bookkeeping as a proven RecyclerView stable-ID contract.
+
+## Confirmed contracts
+
+- The adapter does not compute its displayed input by sorting locally. `updateItemList()` obtains the ordered dialog array from `DialogsActivity.getDialogsArray(account, dialogsType, folderId, frozen)` and then wraps that sequence with route-specific rows. For a community, `updateItemListForCommunity()` asks `MessagesController.buildCommunityPeers()` and emits nonempty sections in the fixed order “chats you are in”, “can view”, “can join/request”, then “other/hidden”; peer order inside each section comes from that controller result.
+- `MessagesController.dialogComparator` puts folder records first, then pinned records; pinned ties use descending `pinnedNum`; unpinned ties use descending effective date from the dialog plus the matching draft. It returns `0` for equal pin rank/date and has no explicit ID tie-breaker. This comparator is not the full screen-row contract.
+- `ItemInternal` derives `dialogId` from user ID, negative chat ID, or `dialog.id`. A dialog item additionally snapshots `pinned`, `isFolder`, and `isForumCell`; for `dialogsType` 7/8 the displayed pin flag comes from the selected filter’s `pinnedDialogs`, otherwise from `dialog.pinned`.
+- Dialog-row binding has a route split. Add-users and bot-request routes bind a `ProfileSearchCell` after resolving the corresponding user/chat object (and migration target); ordinary rows bind a `DialogCell` to the original `TLGen_Dialog`, with `dialogsType` and `folderId`. Community-only user/chat rows become `DialogCell`s from signed peer IDs. Click dispatch lives in `DialogsActivity`, so a projected row must preserve the route and original identity needed by that owner.
+- The adapter inserts non-dialog rows around the supplied array. Confirmed cases include archive fullscreen for an empty archive, gray sections plus a synthetic/found reply or forward target, chatlist update hints, peer requirements, collapsed/transition header rows, contact/welcome rows, recently viewed hints, import-history headings, forward-to-stories, loading flicker, new-chat hint, and route-specific empty rows. Hidden-by-undo dialogs are removed after row construction.
+- `getItemId()` returns an `ItemInternal.stableId`, but `setHasStableIds(true)` is commented out. `ItemInternal` maintains maps for user/chat/dialog IDs and header labels; synthetic/hint rows use counter IDs with some hard-coded empty/archive values. These IDs are adapter bookkeeping today; do not infer that RecyclerView stable-ID matching is enabled.
+- Diff identity is currently `viewType` plus `equals()` through `AdapterWithDiffUtils.Item.compare()`. `ItemInternal` has no `equals()` override in the inspected class, so newly constructed rows are not shown here to match by dialog ID across recomputation. `areContentsTheSame()` in this adapter compares only `viewType`. This is an important implementation fact for parity work, not a recommendation to reproduce a likely weak diff contract as a new stable identity rule.
+- Only certain holder types are disabled: flicker, empty, divider, shadow, headers, last-empty, new-chat hint, contact flicker, requirements, required-empty, stories, archive fullscreen, and gray section. Remaining rows are enabled by this adapter rule. Click eligibility still depends on the route’s `DialogsActivity` handling.
+
+## Candidate boundary
+
+A Rust projection could only produce immutable data for an explicit input snapshot. It must not own `MessagesController`, `MediaDataController` drafts, selected filters, online contacts, request-peer state, hint lists, community access, account lifecycle, Android cells, or click callbacks. Preserve the Java caller’s sequence and all conditional synthetic rows until oracle vectors establish otherwise. A pure port of `dialogComparator` would cover only one input-ordering step.
+
+## Gaps to close before a parity claim
+
+- Freeze representative inputs/outputs from `getDialogsArray()` for every `dialogsType`, folder, community, collapsed/transition, request-peer, history-import, forward, unread-only, and empty/archive branch.
+- Record row order, view type, original `dialogId`, click target/enable state, displayed pinned/forum flags, and header identity. Include missing drafts, equal dates/pin ranks, filter-pin ordering, migrated chats, duplicate/synthetic rows, hidden-by-undo, and account replacement.
+- Resolve whether current adapter diff identity’s Object-equality behavior is intentional or incidental before defining a new stable identity contract; do not call `stableId` proof of current RecyclerView diff identity.
+- Capture mutation ordering for pin/folder/draft/read/topic/account updates and ensure stale callbacks cannot publish rows for a replaced account or route.
+
+Sources inspected: `TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java` (`updateList`, `updateItemList`, `ItemInternal`, `getItemId`, `isEnabled`, `onBindViewHolder`); `TMessagesProj/src/main/java/org/telegram/ui/Components/ListView/AdapterWithDiffUtils.java` (`Item.compare`); `TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java` (`dialogComparator`, `sortDialogsList`). No code or test files were changed and no tests were run.

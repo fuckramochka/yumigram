@@ -4,7 +4,10 @@ from pathlib import Path
 import tempfile,subprocess,sys
 root=Path(__file__).resolve().parents[2]
 generated=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root/'TMessagesProj/build/generated/java/generateTlMethods'
-source=next(generated.rglob('TLMethod_account_updateProfile.java'))
+matches=sorted(generated.rglob('TLMethod_account_updateProfile.java'))
+if len(matches)!=1:
+    raise SystemExit(f'expected exactly one generated account.updateProfile source under {generated}; found {len(matches)}')
+source=matches[0]
 engine=(root/'TMessagesProj/src/main/java/org/telegram/messenger/yumigram/ai/YumiAgentEngine.java').read_text()
 begin=engine.index('        TLMethod_account_updateProfile request =')
 end=engine.index('        if (request.first_name == null',begin)

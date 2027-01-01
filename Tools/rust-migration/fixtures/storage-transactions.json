@@ -1,0 +1,36 @@
+{
+  "contract_status": "candidate synthetic scenarios; not a statement of observed app behavior",
+  "account_ids": ["account-A", "account-B"],
+  "scenarios": [
+    {
+      "id": "sqlite_tx_before_commit",
+      "initial": {"db_revision": 4, "rows": [{"id": 10, "value": "old"}]},
+      "operations": ["begin", "update row 10 to new", "crash before commit"],
+      "candidate_expected": {"db_revision": 4, "row_10": "old", "partial_row_visible": false}
+    },
+    {
+      "id": "sqlite_tx_after_commit_before_ack",
+      "initial": {"db_revision": 4, "rows": [{"id": 10, "value": "old"}]},
+      "operations": ["begin", "update row 10 to new", "commit", "crash before caller acknowledgement"],
+      "candidate_expected": {"db_revision": 5, "row_10": "new", "retry_must_be_idempotent": true}
+    },
+    {
+      "id": "multi_store_restore_crash_between_stores",
+      "initial": {"prefs_revision": 2, "db_revision": 4},
+      "operations": ["write synthetic prefs revision 3", "crash before database-side restore work"],
+      "candidate_expected": {"requires_existing_owner_recovery_policy": true, "do_not_assume_cross_store_atomicity": true}
+    },
+    {
+      "id": "account_switch_stale_result",
+      "initial": {"active_account": "account-A", "generation": 7},
+      "operations": ["start read for account-A generation 7", "switch to account-B generation 8", "complete old read"],
+      "candidate_expected": {"result_applied": false, "account_B_unchanged": true}
+    },
+    {
+      "id": "reopen_after_process_death",
+      "initial": {"db_revision": 5, "rows": [{"id": 10, "value": "new"}]},
+      "operations": ["close process", "reopen same synthetic database"],
+      "candidate_expected": {"db_revision": 5, "row_10": "new", "schema_reset": false}
+    }
+  ]
+}

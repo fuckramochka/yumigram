@@ -1,0 +1,16 @@
+# H08 gate gap audit
+
+**Disposition: NOT SATISFIED.** H08's integrated Android acceptance has not run on an identified candidate. This audit checks the current H01–H07 notes, source checker scope, and H08/J08 gate definitions; it is not an execution receipt.
+
+## Evidence and limits
+
+| Slice | Existing evidence | What it establishes | Still required |
+|---|---|---|---|
+| Settings/backup (H01, H03) | Source schema/ownership inventory; Java parser remains oracle. `backup-validation-candidate.md` describes a read-only validator boundary and mentions synthetic source harnesses. | Static format and ownership constraints only. No complete schema 1–11 round-trip, multi-store crash consistency, or integrated restore result is recorded. | Run valid/invalid synthetic fixtures against supported import/export flows on the exact candidate; compare before/after synthetic state, owner isolation, retired privacy keys, and restart/rollback behavior. Record available checker commands and exits. |
+| Plugin (H02, H04, H05) | H02's Python method-name check is source-level. `check_h04_source_compat.py` checks Kotlin declarations, Python `@joverride` mappings, and synthetic fixture shape. `check_h05_synthetic_compat.py` checks fixture metadata/hooks and overload counts. | Source declaration/mapping consistency and fixture shape. Neither script compiles Kotlin, inspects DEX, invokes Chaquopy/JVM dispatch, nor observes lifecycle/callback behavior. | Compare signed baseline/candidate DEX descriptors and execute synthetic plugin load/unload, settings/actions, hooks, overloads, callbacks, and error cases on the candidate; record no-crash and state-preservation evidence. |
+| Updater (H06, H07) | Source/oracle inventory documents YUMPAT01 Python producer and Java reconstruction/policy boundary. H07 says Rust kernel is not implemented and no shared cross-language golden corpus is established. | The format and trust boundary are documented. This does not establish the listed suites were run, exact reconstruction on candidate, or Android installer acceptance. | Exercise supported Java updater path on candidate with aligned synthetic valid/invalid patches and policy rejection cases; record reconstructed byte hash and unchanged native signer/package/install confirmation policy. If Rust delta is present, add shared-vector differential results; otherwise attest it is absent from candidate. |
+| Integrated (H08/J08) | `h08-integrated-acceptance-report.md` and `integrated-candidate-gate.md` both mark NOT RUN / NOT PASSED. | Requirements and blockers are mapped; no acceptance result. | Bind every receipt to one immutable APK SHA-256, package/version/flavor/ABI and signer; retain exact commands, exits, fixture revisions, device/API, logs, and before/after comparisons. |
+
+## Gate decision
+
+The available H04/H05 source checkers are useful preflights, not Android acceptance. H03's source audit and H06's inventory likewise do not prove data preservation or updater runtime behavior. No DEX/JVM dispatch, integrated APK, or Android device receipt is present in the reviewed evidence. Keep H08 **NOT SATISFIED** until the settings, plugin, and updater flows pass on the same identified candidate and synthetic existing state is shown preserved. Do not count a source-check PASS as H08 PASS.

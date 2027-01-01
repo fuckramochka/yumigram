@@ -1,0 +1,13 @@
+# F09 — execution order and prerequisites
+
+**Current disposition: BLOCKED / NOT RUN.** This is a dependency order, not a run receipt. The existing F09 matrix remains the scenario source of truth.
+
+1. **Freeze the candidate and fixture.** Resolve B01 toolchain and capture exact source/tree/gitlinks plus synthetic fixture hashes. Do not use personal account data. B09 requires a retrievable exact APK and independent reproducibility evidence; the historical CI APK is unavailable, so a new exact candidate identity is needed.
+2. **Resolve J03 device cells.** Select and record concrete supported ARM64 device/API/build fingerprint, APK variant, locale, direction, scale, theme, and synthetic account setup. J03 currently lists dimensions but no actual device receipt.
+3. **Resolve J04 runner commands.** J04 is NOT VERIFIED; Java/Android build prerequisites and devices are absent. Freeze exact commands and test names for host, instrumentation and device batches; retain exits and raw outputs. A passing isolated checker is not a suite receipt.
+4. **Establish F04 Java oracle vectors.** Freeze complete projection inputs/outputs for ordering/ties, draft dates, filter pins, unread/topic state, synthetic/archive/header/chooser rows, stable IDs and click targets. F04 currently says contract incomplete; without vectors, parity scenarios cannot pass.
+5. **Complete F07/F08 differential contracts.** Compare UTF-16/highlight behavior and search normalization, locale, ranking, capacity/eviction, account owner generation and slot reuse against Java. Their current Rust candidates are isolated; their crate tests alone do not satisfy this prerequisite.
+6. **Complete F05 integration gate.** Verify owner-approved snapshot, default Java fallback, generation checks, close/replacement safety and stable click-ID mapping at adapter level. No candidate backend is integrated now. Until F05 passes, device runs can only establish a legacy baseline and must not be labeled Rust end-to-end QA.
+7. **Execute F09 in the frozen environment.** Run applicable F09-01…08 matrix cases in baseline/candidate order, record exact APK SHA, device/config, oracle/fixture hashes, commands/exits, artifacts, memory/latency and parity review. Any missing evidence stays NOT RUN; candidate mismatch stops that scenario.
+
+Dependency summary: `B01 + B09 + J03 + J04` establish executable artifact/device/runner identity; `F04 + F07 + F08` establish parity oracles; `F05` enables candidate end-to-end tests; only then can F09 acceptance be evaluated. Current state has no connected device, no exact candidate APK, no verified F05 adapter and incomplete parity contracts, so F09 is entirely NOT RUN.

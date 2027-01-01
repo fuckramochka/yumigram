@@ -1,0 +1,24 @@
+__id__ = "h05_contract_probe"
+__name__ = "H05 Contract Probe"
+__description__ = "Synthetic fixture for plugin ABI regression checks"
+__author__ = "Yumigram test fixture"
+__version__ = "1.0.0"
+__app_version__ = ">=13.5.0"
+__sdk_version__ = ">=1.4.6.5"
+
+import base_plugin
+
+class H05ContractProbe:
+    def on_plugin_load(self):
+        return "loaded"
+
+    def on_plugin_unload(self):
+        return "unloaded"
+
+    def pre_request_hook(self, request_name, account, request):
+        return base_plugin.HookResult(request=request)
+
+    def post_request_hook(self, request_name, account, response, error):
+        # Exercise the nullable response plus error passthrough shape used by
+        # the host adapter, rather than treating the response as the result.
+        return base_plugin.HookResult(response=response, error=error)

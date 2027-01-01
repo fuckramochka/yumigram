@@ -1,0 +1,101 @@
+ticket_id	wave	depends_on	task	scope_or_output	definition_of_done	status
+A01	0		Baseline source freeze	READ: repository/optimization; WRITE: docs/rust-migration/baseline-manifest.json	Verified exact head/tree/submodules, no overwritten local edits	NOT_STARTED
+A02	0	A01	Feature parity register	READ: manifests/resources/settings/controllers; WRITE: FEATURE_PARITY.csv	Every reachable current route has ID, implementation, oracle, evidence status	NOT_STARTED
+A03	0	A01	Architecture boundary ADR	WRITE: docs/rust-migration/adr/architecture.md	Native ownership, Rust candidates, kept Android/native layers and no duplicate transport	NOT_STARTED
+A04	0	A01	File ownership map	WRITE: docs/rust-migration/OWNERSHIP.md	One writer per shared file; worktrees and conflict rules documented	NOT_STARTED
+A05	0	A02,A03	Data contract inventory	READ: schema/prefs; WRITE: DATA_CONTRACT.md	All live namespaces, versions, account boundaries and rollback invariants listed; no real data	NOT_STARTED
+A06	0	A03,B03	Bridge ADR	WRITE: docs/rust-migration/adr/ffi.md	Versioned batch contract, owner/lifetime, bounds, errors, panic policy reviewed	NOT_STARTED
+A07	1	A06,B05	Backend selector facade	WRITE: yumigram/core selector and facade only	Default legacy, per-backend flags, safe failure and generation verified, no changed UX	NOT_STARTED
+A08	1	A04,A07,J05	Integration Wave 1	WRITE: integration branch only	Exact reviewed D-wave patches integrated; full gate checks and revert path	NOT_STARTED
+A09	9	A08,H08,I08,J08	Staged rollout policy	WRITE: RELEASE_GATES.md	Explicit approval, feature flags, exact APK and rollback recorded	NOT_STARTED
+A10	9	A09,J10	Architecture retirement audit	WRITE: docs/rust-migration/adr/retirement.md	Only proven obsolete implementation removable, supported ABI and legacy fallback policy met	NOT_STARTED
+B01	0	A01	Reproduce build toolchain	READ: build.yml/Gradle/Docker; WRITE: build guide	Exact pinned SDK/NDK/JDK/Gradle/Rust and baseline compile	NOT_STARTED
+B02	0	A01	Gitlinks and lockfile inventory	READ: git tree, Cargo.lock, submodules; WRITE: inventory	All dependency SHAs pinned and recoverable	NOT_STARTED
+B03	0	B01,B02	Existing Rust engine audit	READ: rust-bundle, CMake, EngineHost, twidget	List actual linked crates, ownership, ABI and separate widget isolation	NOT_STARTED
+B04	0	B01	APK and ELF baseline	READ: verified T32 artifact; WRITE: artifact manifest	Package, version, certificate, ABI, checksum, ELF IDs/alignment verified	NOT_STARTED
+B05	0	A06,B03	No-op capability handshake	WRITE: new yumi-ffi, approved JNI bridge only	Full native link, legacy unchanged on unsupported ABI/load	NOT_STARTED
+B06	2	B05	Cargo CI and lock checks	WRITE: Tools/rust-migration/gates and approved CI config	fmt/test/clippy/lockfile and per-target evidence, no surprise runtime duplication	NOT_STARTED
+B07	3	B04,B06	Native symbols and memory tools	WRITE: symbol manifest and debug artifact recipe	Matching build IDs, private symbols, sanitizer run instructions	NOT_STARTED
+B08	4	B06	ABI matrix and 16KB	WRITE: build checks (not schema)	All actually supported ABI/flavors, ELF and zip checks, page-size smoke	NOT_STARTED
+B09	6	B08,H07	Exact APK reproducibility	WRITE: artifact verifier	CI package/cert/version/ABI/digest verified, no unsigned update	NOT_STARTED
+B10	9	B09	Toolchain upgrade ADR	WRITE: toolchain comparison only unless approved	Old/new build matrix, dependencies and performance checked separately	NOT_STARTED
+C01	0	A01	Benchmark protocol	WRITE: PERFORMANCE.md	Devices, Hz, variance, repeat count, data size, release-like variants fixed	NOT_STARTED
+C02	0	A01,C01	Macrobenchmark setup	WRITE: separate benchmark test module	Cold/warm/hot start and frame metric capture on fixture device	NOT_STARTED
+C03	0	C01	Synthetic dataset generator	WRITE: Tools/rust-migration/fixtures	Seeded synthetic dialogs/music/text, no real message data	NOT_STARTED
+C04	0	C01,C03	Music baseline trace	READ: MusicLibraryDialog/Filter; WRITE: trace report	Exact UI worker route, snapshot+diff time and B06 baseline	NOT_STARTED
+C05	0	C01,C03	Mixed-flow baseline	WRITE: B01-B05/B07-B14 scenario traces	Same device/environment, PSS/GC/jank, no fake FPS	NOT_STARTED
+C06	1	C04,D05	Java offload A/B	WRITE: benchmark result	B06 before/after actual end-to-end, no unrelated regressions	NOT_STARTED
+C07	2	C06,D07	Rust bridge total cost	WRITE: micro+macro report	Kernel, conversion, allocations, JNI, GC and whole UI separately measured	NOT_STARTED
+C08	3	C05,E07	Orbit/Profile timing audit	WRITE: B04/B05 traces	Actual frame deadlines, hidden work and thermal conditions	NOT_STARTED
+C09	5	C05,G08	Media/idle memory profile	WRITE: B07/B08/B09/B12/B13 results	Playback stalls, PSS, battery/notifications, physical device	NOT_STARTED
+C10	9	C07,C08,C09,J09	Final performance scoreboard	WRITE: PERFORMANCE results	AB/BA results against frozen baseline, confidence/noise, no unsupported claims	NOT_STARTED
+D01	0	A01	Music library behavior inventory	READ: MusicLibraryDialog/Filter	Entry IDs, categories, order, exact settings and callbacks listed	NOT_STARTED
+D02	0	D01,C03	Music filter oracle	WRITE: Tools/player-tests and rust oracle fixtures	Unicode, sorting, duplicate IDs, categories, empty/malformed, actual reference	NOT_STARTED
+D03	1	D02,C04	Worker snapshot plan	WRITE: design ticket and thread ownership test	Actual call trace and owner/generation protocol; no UI block	NOT_STARTED
+D04	1	D03	Java worker offload	WRITE: MusicLibraryDialog only	Snapshot/diff expensive work separated; latest result wins; UI unchanged	NOT_STARTED
+D05	1	D04	Offload lifecycle QA	WRITE: independent music tests	Rotate/close/account switch/rapid queries, legacy stable; no leaked View	NOT_STARTED
+D06	2	D02,A06,B05	Pure Rust music index	WRITE: yumi-core/music_index.rs	Exact sorted IDs/groups, batch API, bounded input and property tests	NOT_STARTED
+D07	2	D05,D06,A07	Rust music facade	WRITE: owned music adapter + dedicated bridge entry	Legacy fallback; exact projection; one batch; bridge cost measured by C07	NOT_STARTED
+D08	2	A06,C03	LRC oracle and parser	READ: LrcParser+existing tests; WRITE: isolated Rust parser + tests	Exact timing, offsets, words, order, malformed cases; source/differential tests	NOT_STARTED
+D09	2	A06,G02	PCM/waveform math candidate	WRITE: isolated pure kernel/tests	Chunk/endian/channel/overflow parity; no renderer or sample-level JNI	NOT_STARTED
+D10	5	D08,D09,G07	Player pure-kernel integration	WRITE: owned adapters after QA	LRC, waveform, player controls unchanged; B07 real device	NOT_STARTED
+E01	0	A01,A02	Yumior visual baseline	READ: YUMIOR_DESIGN, native app tests; WRITE: golden fixtures	Actual themes, layout, RTL, large font, disabled/reduced motion	NOT_STARTED
+E02	0	A01	Profile V2 capability matrix	READ: ProfileActivity2/GiftsView and supported routes	Music/rating/wallet/badges/gifts/gestures and permission states inventoried	NOT_STARTED
+E03	0	E01	Physics replay oracle	WRITE: scripted input fixtures and expected poses	Exact source constants, dt, drag/fling/collision, pointer/cancel cases	NOT_STARTED
+E04	3	E03,C05	View allocation optimization audit	READ: Orbit/View/layout/render; WRITE: profiling report	Identify actual allocation/render cost, preserve existing visual contract	NOT_STARTED
+E05	3	E03,A06,B05	Pure orbit solver candidate	WRITE: yumi-core/geometry.rs and tests	Pose/phase/settling verified against Java; no default switch	NOT_STARTED
+E06	3	E04,E05,A07	Optional geometry bridge	WRITE: owner-reviewed Yumior compute adapter	One batch, source-equivalent motion, no JNI per bubble; fallback	NOT_STARTED
+E07	3	E06,J06	Native gesture acceptance	WRITE: independent Android tests	Touch, cancel, rotate, RTL, profile NFT and actual visual replay unchanged	NOT_STARTED
+E08	3	E02,E04	Profile pure projection audit	READ: ProfileActivity2/ProfileGiftsView; WRITE: plan	Native server values intact; advocate port only measurable kernels	NOT_STARTED
+E09	4	E08,C08	Profile candidate slice	WRITE: isolated approved projection/helper	No changed visible labels, hit targets, controls or data permissions	NOT_STARTED
+E10	9	E07,E09,J06	Final visual acceptance	WRITE: visual report	All theme/language/RTL/font/motion/device goldens accepted	NOT_STARTED
+F01	0	A02	Dialog/list inventory	READ: MessagesController, adapters, DialogCell	Pinned/unread/folders/drafts/topics and stable row/order contract	NOT_STARTED
+F02	0	A05,C03	Chat fixture generator	WRITE: synthetic fixture library	Long history, emoji, bidi, links, mentions; no user records	NOT_STARTED
+F03	4	F01,C05	List projection profiling	READ: actual list trace; WRITE: report	Verified moving only genuine CPU hotpath	NOT_STARTED
+F04	4	F03,A06	Rust row projection	WRITE: yumi-core/list_projection.rs	Golden identity/order/group/flags, no mutation and bounded batches	NOT_STARTED
+F05	4	F04,A07	List backend integration	WRITE: owner-approved projection adapter	Generation/close safety, correct UI click identity, legacy fallback	NOT_STARTED
+F06	4	F02	Text/span Unicode oracle	WRITE: pure text fixtures	UTF-16/UTF-8 boundaries, bidi, emoji, plural and locale semantics	NOT_STARTED
+F07	4	F06,C05	Pure text candidate	WRITE: yumi-core/text.rs	Existing span indices preserved; no Android font/shaper replacement	NOT_STARTED
+F08	4	F03,A05	Account-local bounded search index	WRITE: separate new index/tests	Stable search/highlight IDs, capacity/eviction, no cross-account data	NOT_STARTED
+F09	4	F05,F07,F08	Search and list device QA	WRITE: end-to-end tests	B02/B03, typing/cancel, owner changes, memory bounded	NOT_STARTED
+F10	9	F09,C10	List cleanup review	WRITE: retirement proposal	No removed public ABI, measurable benefit, old default rollback available	NOT_STARTED
+G01	0	A01	Voice/round baseline audit	READ: FileStreamLoadOperation, VideoPlayer, MediaController and T26 tests	Identify real lifecycle risks, preserve previous fixes	NOT_STARTED
+G02	0	G01,C03	Media test fixture corpus	WRITE: authorized synthetic/open media fixtures	PCM/audio/video seek/error/end/partial cases, deterministic digests	NOT_STARTED
+G03	5	G01,G02	Stream state model	WRITE: simulation and tests only	Wake/EOF/close/replace/network gap ownership preserved	NOT_STARTED
+G04	5	G03,A06	Optional pure range math	WRITE: isolated Rust range kernel	Exact bounds and range decisions; native file/close unchanged	NOT_STARTED
+G05	5	G01,G02	Playback owner stress	WRITE: Android lifecycle tests	Repeated seek/stop/reopen; stale callback/decoder retry proof	NOT_STARTED
+G06	5	G05	Memory and surface audit	READ: bitmap/Surface/media ownership; WRITE: report	No premature recycle or hidden work; actual leak evidence	NOT_STARTED
+G07	5	G04,G05,D09	Media adapter slice	WRITE: owner-approved compute adapter only	No duplicate reads/writes, correct PCM/seek, fallback	NOT_STARTED
+G08	5	G07,G06	Media soak QA	WRITE: physical-device test report	30–60 min voice/round/music, error/reconnect and memory	NOT_STARTED
+G09	5	G08	Record/call compatibility	WRITE: test matrix	Audio focus, MediaSession, Bluetooth, background, WebRTC paths	NOT_STARTED
+G10	9	G09,C09	Media retirement review	WRITE: evidence and no-op proposal if not useful	No codec rewrite, no exposed regression, documented fallback	NOT_STARTED
+H01	0	A02,A05	Settings backup/schema inventory	READ: YumiConfig/registry/backup tests	Keys/defaults/types/schema and owner-scoped behavior catalogued	NOT_STARTED
+H02	0	A02,B04	Plugin ABI baseline	READ: SDK and signed DEX descriptors; WRITE: ABI snapshot	Supported public classes/methods/fields, native UI callback behavior	NOT_STARTED
+H03	6	H01,A06	Backup pure validation candidate	WRITE: isolated parser/tests; no DB write	Exact old/new fixture acceptance, malformed/retired keys, no secret export	NOT_STARTED
+H04	6	H02,A07	Stable plugin facade audit	WRITE: compatibility test adapters only	Public descriptors unchanged, readable error on unsupported SDK methods	NOT_STARTED
+H05	6	H04	Plugin regression QA	WRITE: synthetic plugin fixture and tests	Native settings/actions/load/unload, no crashes, stale callbacks ignored	NOT_STARTED
+H06	6	A02,B04	Updater oracle	READ: YumiDeltaPatch and Tools/yumpatch.py; WRITE: fixtures	Correct base/target bytes, wrong base/truncated/URI and signer cases	NOT_STARTED
+H07	6	H06,A06	Optional bounded delta kernel	WRITE: dedicated pure Rust processing and facade	Exact reconstructed bytes; limits; installer and signer stay native	NOT_STARTED
+H08	6	H03,H05,H07	Settings/plugin/updater gate	WRITE: independent integrated report	All supported flows and existing data preserved; Android acceptance	NOT_STARTED
+H09	6	B07,H05	Private diagnostics audit	WRITE: diagnostic tests and scoped fix if needed	No raw payload or secrets, bounded opt-in reports, native build IDs	NOT_STARTED
+H10	9	H08,H09	ABI and localization final diff	WRITE: compatibility report	No removed descriptors/strings/routes or unauthorized privacy behavior	NOT_STARTED
+I01	0	A01,B02	MTProto integration inventory	READ: EngineHost/ConnectionsManager/mtproto gitlink	Confirm existing Rust sessions, retained C++/Java policy, no duplicate transport	NOT_STARTED
+I02	0	A05	Account/owner threat model	WRITE: docs/rust-migration/security.md	Session generations, cross-account, logout and process death risks	NOT_STARTED
+I03	0	B02	Supply-chain/signing review	READ: public metadata only; WRITE: isolated risk report	No secret reading/exposure; dependency licenses and provenance; separate key plan	NOT_STARTED
+I04	7	I02,F09	Reducer fixture design	WRITE: synthetic state event traces	Deterministic state snapshots, duplicate/order/cancel behavior, no live writes	NOT_STARTED
+I05	7	I04,A06	Pure local state reducer	WRITE: separate domain crate	Legacy/Rust identical state and intents, no new external side effects	NOT_STARTED
+I06	7	I05,A05	Storage transaction planning oracle	WRITE: synthetic transaction/restart fixtures	Single authoritative SQLite writer, no schema reset, crash/rollback invariants	NOT_STARTED
+I07	7	I06,J07	Domain adapter gate	WRITE: approved domain adapter	Effect execution once by legacy owner, stale account impossible	NOT_STARTED
+I08	8	I01,I07	Network ownership candidate audit	READ: upstream engine; WRITE: concrete small candidate if justified	Existing protocol unchanged, no transport/crypto rewrite; conformance evidence	NOT_STARTED
+I09	8	I08,G09	Push/reconnect device QA	WRITE: controlled-device network matrix	Locked 10/20/30/60min, network switch, own test account; no bypass	NOT_STARTED
+I10	9	I03,I09,J09	Final security independent review	WRITE: final report	No unauthorized data access, unsafe bounds/lifetime, secrets, deps, release checks	NOT_STARTED
+J01	0	A02	Parity audit design	WRITE: independent acceptance test list	Every feature marked verified/not verified; no hidden omissions	NOT_STARTED
+J02	0	A01,B04	Install-over baseline	WRITE: upgrade tests on synthetic accounts	Exact APK certificate/package and preserved settings/data tested	NOT_STARTED
+J03	0	C01,C03	Device/locale matrix setup	WRITE: test device inventory and scripts	Physical ARM64, emulator smoke, all supported flavors/locale/theme	NOT_STARTED
+J04	0	B01,A02	Baseline regression sweep	WRITE: test receipts	Existing tests and known failures tracked, no claims from compile alone	NOT_STARTED
+J05	1	D05,C06,J04	Independent Wave1 gate	WRITE: verdict and test receipts	B06 objective gain; unchanged UI/data; full build and smoke	NOT_STARTED
+J06	3	E03,E06,J03	Motion and accessibility QA	WRITE: independent Android checks	Actual gesture replay, measured geometry, screen reader and reduced motion	NOT_STARTED
+J07	7	I06,J02	DB/process-death rollback QA	WRITE: crash/restart fixtures	No lost data, wrong-owner state or non-idempotent migrations	NOT_STARTED
+J08	6	H08,G08,B09	Integrated candidate gate	WRITE: artifact/evidence report	Same signing, native all-supported checks, B01–B14 as applicable	NOT_STARTED
+J09	9	I09,E10,H10,J08	Release acceptance review	WRITE: final parity/gate matrix	All applicable G0–G9 and physical tests with exact APK SHA; report blockers	NOT_STARTED
+J10	9	J09,C10,I10	Owner release handoff	WRITE: changelog, rollback and proof bundle	No public push/build/release without approval; exact reproducible handoff	NOT_STARTED
