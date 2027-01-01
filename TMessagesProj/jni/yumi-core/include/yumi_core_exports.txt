@@ -26,3 +26,4 @@ image-multiply-v1 yumi_core_rgba_multiply_v1
 voice-triplet-v1 yumi_core_voice_triplet_sort_v1
 caption-pcm-v1 yumi_core_caption_pcm_v1
 avatar-i420-v1 yumi_core_avatar_i420_v1
+image-softlight-v1 yumi_core_softlight_partial_v1

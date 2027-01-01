@@ -21,6 +21,7 @@
 #include "yumi-core/include/yumi_image_alpha.h"
 #include "yumi-core/include/yumi_image_alpha_invert.h"
 #include "yumi-core/include/yumi_image_multiply.h"
+#include "yumi-core/include/yumi_image_softlight.h"
 
 extern "C" {
 
@@ -1809,7 +1810,7 @@ Java_org_telegram_messenger_Utilities_applySoftLight(
 {
     std::call_once(g_lut_flag, build_luts);
 
-    if (__builtin_expect(env->IsSameObject(inputBitmap, outputBitmap), 0)) {
+    if (__builtin_expect(!inputBitmap || !outputBitmap || env->IsSameObject(inputBitmap, outputBitmap), 0)) {
         return JNI_FALSE;
     }
 
@@ -1830,9 +1831,18 @@ Java_org_telegram_messenger_Utilities_applySoftLight(
             outInfo.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
             inInfo.width   == 0                               ||
             inInfo.height  == 0                               ||
-            inInfo.stride  < inInfo.width  * 4u               ||
-            outInfo.stride < outInfo.width * 4u,
+            inInfo.stride  < static_cast<uint64_t>(inInfo.width) * 4               ||
+            outInfo.stride < static_cast<uint64_t>(outInfo.width) * 4,
             0)) {
+        return JNI_FALSE;
+    }
+
+    const uint64_t pixelCount = static_cast<uint64_t>(inInfo.width) * inInfo.height;
+    const uint64_t inSpan = (static_cast<uint64_t>(inInfo.height) - 1) * inInfo.stride +
+                            static_cast<uint64_t>(inInfo.width) * 4;
+    const uint64_t outSpan = (static_cast<uint64_t>(outInfo.height) - 1) * outInfo.stride +
+                             static_cast<uint64_t>(outInfo.width) * 4;
+    if (inSpan > UINT32_MAX || outSpan > UINT32_MAX || inSpan > SIZE_MAX || outSpan > SIZE_MAX) {
         return JNI_FALSE;
     }
 
@@ -1844,9 +1854,22 @@ Java_org_telegram_messenger_Utilities_applySoftLight(
             0)) {
         return JNI_FALSE;
     }
+    if (!inPixels) {
+        AndroidBitmap_unlockPixels(env, inputBitmap);
+        return JNI_FALSE;
+    }
     if (__builtin_expect(
             AndroidBitmap_lockPixels(env, outputBitmap, &outPixels) != ANDROID_BITMAP_RESULT_SUCCESS,
             0)) {
+        AndroidBitmap_unlockPixels(env, inputBitmap);
+        return JNI_FALSE;
+    }
+
+    const uintptr_t inAddr = reinterpret_cast<uintptr_t>(inPixels);
+    const uintptr_t outAddr = reinterpret_cast<uintptr_t>(outPixels);
+    if (!outPixels || inSpan > UINTPTR_MAX - inAddr || outSpan > UINTPTR_MAX - outAddr ||
+        (inAddr < outAddr + outSpan && outAddr < inAddr + inSpan)) {
+        AndroidBitmap_unlockPixels(env, outputBitmap);
         AndroidBitmap_unlockPixels(env, inputBitmap);
         return JNI_FALSE;
     }
@@ -1871,7 +1894,23 @@ Java_org_telegram_messenger_Utilities_applySoftLight(
     } else if (colorA == 0x00) {
         process_transparent(src, dst, w, h, si, so);
     } else {
-        process_alpha(src, dst, w, h, si, so, colorR, colorG, colorB, colorA);
+#if defined(YUMI_CORE_IMAGE_SOFTLIGHT_EXPERIMENT) && YUMI_CORE_IMAGE_SOFTLIGHT_EXPERIMENT
+        bool usedRust = false;
+        if (pixelCount >= 1024 && pixelCount <= (1u << 24) && yumi_core_abi_version &&
+            yumi_core_softlight_partial_v1 && yumi_core_abi_version() == 1) {
+            // All float LUTs and alpha lerp values remain the existing C++
+            // values. Rust merely precomposes these immutable rows once.
+            usedRust = yumi_core_softlight_partial_v1(src, static_cast<size_t>(inSpan),
+                    dst, static_cast<size_t>(outSpan), w, h, si, so,
+                    g_sl_lut[colorR], g_sl_lut[colorG], g_sl_lut[colorB],
+                    g_lerp_lut[colorA], g_lerp_lut[255u - colorA]) == 0;
+        }
+        if (!usedRust) {
+#endif
+            process_alpha(src, dst, w, h, si, so, colorR, colorG, colorB, colorA);
+#if defined(YUMI_CORE_IMAGE_SOFTLIGHT_EXPERIMENT) && YUMI_CORE_IMAGE_SOFTLIGHT_EXPERIMENT
+        }
+#endif
     }
 
     AndroidBitmap_unlockPixels(env, outputBitmap);

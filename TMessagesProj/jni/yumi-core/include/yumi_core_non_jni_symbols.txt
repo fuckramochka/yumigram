@@ -8,3 +8,4 @@ yumi_core_rgba_region_sums_v1
 yumi_core_extract_alpha_v1
 yumi_core_alpha_invert_v1
 yumi_core_rgba_multiply_v1
+yumi_core_softlight_partial_v1

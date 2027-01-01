@@ -69,7 +69,8 @@ for symbol, define in (
         ("yumi_core_rgba_region_sums_v1", "YUMI_CORE_IMAGE_AVERAGE_EXPERIMENT"),
         ("yumi_core_extract_alpha_v1", "YUMI_CORE_IMAGE_ALPHA_EXPERIMENT"),
         ("yumi_core_alpha_invert_v1", "YUMI_CORE_IMAGE_ALPHA_INVERT_EXPERIMENT"),
-        ("yumi_core_rgba_multiply_v1", "YUMI_CORE_IMAGE_MULTIPLY_EXPERIMENT")):
+        ("yumi_core_rgba_multiply_v1", "YUMI_CORE_IMAGE_MULTIPLY_EXPERIMENT"),
+        ("yumi_core_softlight_partial_v1", "YUMI_CORE_IMAGE_SOFTLIGHT_EXPERIMENT")):
     if symbol not in expected:
         continue
     gate = re.search(r"if\(YUMI_CORE_WAVEFORM_EXPERIMENT\)(.*?)endif\(\)", cmake, re.S)
