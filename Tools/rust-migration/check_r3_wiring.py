@@ -63,11 +63,14 @@ require('project.findProperty("yumiCoreExperiment") == "true"' in gradle,
         "QA selector must remain exact explicit true")
 require('YUMI_CORE_WAVEFORM_EXPERIMENT "Use Rust waveform kernels where available" OFF' in cmake,
         "Ordinary native C experiment must remain off")
-if "yumi_core_image_invert_stats_v1" in expected:
+for symbol, define in (
+        ("yumi_core_image_invert_stats_v1", "YUMI_CORE_IMAGE_INVERT_EXPERIMENT"),
+        ("yumi_core_cdt_histogram_v1", "YUMI_CORE_IMAGE_CDT_EXPERIMENT")):
+    if symbol not in expected:
+        continue
     gate = re.search(r"if\(YUMI_CORE_WAVEFORM_EXPERIMENT\)(.*?)endif\(\)", cmake, re.S)
-    require(gate and "YUMI_CORE_IMAGE_INVERT_EXPERIMENT=1" in gate.group(1),
-            "Image invert must remain in the explicit C QA gate")
+    require(gate and define+"=1" in gate.group(1), f"{symbol}: missing explicit C QA gate")
     image = (jni / "image.cpp").read_text()
-    require("#if defined(YUMI_CORE_IMAGE_INVERT_EXPERIMENT)" in image and
-            "yumi_core_image_invert_stats_v1" in image, "Missing gated bitmap owner")
+    require("#if defined("+define+")" in image and symbol in image,
+            f"{symbol}: missing exact gated bitmap owner")
 print(f"PASS exact production wiring: {len(expected)} Rust ABI definitions, {len(manifest)} JNI methods, {len(non_jni)} non-JNI capability probes, default-off gates")

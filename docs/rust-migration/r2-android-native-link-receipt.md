@@ -97,6 +97,30 @@ The candidate and baseline shared ELF SHA-256 values respectively:
 `1ef181bf0e9ef19e77c3e20e3b90ca32c678d585cc5e18672e4d6563c2f18697`,
 `9d29a327fff3dceb1e7ee2f7a33e8c94ed6fc5a98b77f9baa0c3d902c3a98abb`.
 
+### Final R2 full aggregate results
+
+All four Android targets completed actual full locked production Rust builds.
+Every candidate preserved all 654 old exported API names **and types** and
+added exactly the same six optional Yumi functions. Eight real old/candidate
+JNI ELF links passed: 31 total PT_LOAD segments (all 16 KiB aligned), correct
+ELF machine/class, only five intended JNI fixture entries, Rust symbols
+localized or weak absent as appropriate.
+
+| ABI | Aggregate bytes | SHA-256 |
+|---|---:|---|
+| arm64-v8a | 13,682,030 | `84932a2409c6042d7219d3c923ad4f44d8b6ba033bb9024f7543c11af25a4315` |
+| armeabi-v7a | 11,583,338 | `2290c5ac5425a0a175fd819014b2cc25bf0969277a8c7f2a604341afd9e44ab8` |
+| x86 | 11,524,774 | `d7d36c9f3a0ac7d23e90e2873cc988bb5f9ddecd3db210454bf8136bad7f54ce` |
+| x86_64 | 13,788,350 | `8f610b51e52f98d49af6b057053581b495a68da058c5e6df94c3beecaa7eeab9` |
+
+The ARMv7 cold build and subsequent explicit source-receipt invalidation
+rebuild produced identical final archive bytes. The four verified builds
+recorded the same source-content digest
+`38aba4e117f316b6f4711e2f4aa7f39e2444ae9aafe1036bff96f76cbdd26ba8`.
+All R2 local source files were verified against their frozen SHA-256 manifest;
+dependency gitlinks stayed at the seven original pins. These final archives
+were retained as qualification evidence outside the tracked prebuilt tree.
+
 The full aggregate gate does not replace the signed app, real-device
 acceptance, or feature/performance gates. Ordinary builds keep the previous
 owners until the explicit qualification gates are satisfied.
