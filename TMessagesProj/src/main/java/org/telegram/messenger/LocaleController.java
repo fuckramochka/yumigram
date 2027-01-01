@@ -3688,6 +3688,36 @@ public class LocaleController {
         return requestId;
     }
 
+    // Reuse only predetermined, single-UTF-16-unit lookup keys. This is not
+    // a transliteration-result or locale cache: both live source maps, lookup
+    // priority and every casing/onlyEnglish branch remain authoritative.
+    // Lazy initialization pays for the small alphabet table only on first use.
+    private static final class TranslitKeyCache {
+        private static final int CYRILLIC_START = 0x0400;
+        private static final String[] LATIN = make(0, 0x0250);
+        private static final String[] CYRILLIC = make(CYRILLIC_START, 0x0530 - CYRILLIC_START);
+
+        private static String[] make(int start, int count) {
+            String[] keys = new String[count];
+            for (int i = 0; i < count; i++) {
+                keys[i] = String.valueOf((char) (start + i));
+            }
+            return keys;
+        }
+
+        static String key(String source, int offset) {
+            char c = source.charAt(offset);
+            if (c < LATIN.length) {
+                return LATIN[c];
+            }
+            int index = c - CYRILLIC_START;
+            if (index >= 0 && index < CYRILLIC.length) {
+                return CYRILLIC[index];
+            }
+            return source.substring(offset, offset + 1);
+        }
+    }
+
     public String getTranslitString(String src) {
         return getTranslitString(src, true, false);
     }
@@ -4229,11 +4259,18 @@ public class LocaleController {
             translitChars.put("і", "i");
             translitChars.put("ї", "i");
         }
+        // Retain the old substring path for any nonstandard map implementation
+        // (e.g. a plugin replaces a map via reflection and overrides get()).
+        final boolean reuseKeys = translitChars.getClass() == HashMap.class &&
+                ruTranslitChars.getClass() == HashMap.class;
+        if (reuseKeys && !onlyEnglish) {
+            return transliterateWithCachedKeys(src, ru);
+        }
         StringBuilder dst = new StringBuilder(src.length());
         int len = src.length();
         boolean upperCase = false;
         for (int a = 0; a < len; a++) {
-            String ch = src.substring(a, a + 1);
+            String ch = reuseKeys ? TranslitKeyCache.key(src, a) : src.substring(a, a + 1);
             if (onlyEnglish) {
                 String lower = ch.toLowerCase();
                 upperCase = !ch.equals(lower);
@@ -4266,6 +4303,33 @@ public class LocaleController {
             }
         }
         return dst.toString();
+    }
+
+    /**
+     * Ordinary transliteration still consults the live maps once per code
+     * unit. Delay building the output until the first actual mapping; no
+     * account/query text or transliteration result is retained in the cache.
+     */
+    private String transliterateWithCachedKeys(String src, boolean ru) {
+        StringBuilder result = null;
+        int unchangedStart = 0;
+        for (int i = 0; i < src.length(); i++) {
+            String key = TranslitKeyCache.key(src, i);
+            String replacement = translitChars.get(key);
+            if (replacement == null && ru) replacement = ruTranslitChars.get(key);
+            if (replacement != null) {
+                if (result == null) result = new StringBuilder(src.length());
+                result.append(src, unchangedStart, i).append(replacement);
+                unchangedStart = i + 1;
+            }
+        }
+        // Preserve a distinct immutable result for nonempty unmapped input,
+        // just as the original builder did, without recopying its characters.
+        if (result == null) {
+            // Keep the original empty-builder result as well.
+            return src.isEmpty() ? new StringBuilder(0).toString() : new String(src);
+        }
+        return result.append(src, unchangedStart, src.length()).toString();
     }
 
     abstract public static class PluralRules {
