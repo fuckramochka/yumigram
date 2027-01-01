@@ -488,6 +488,18 @@ T22_REVIEWED_METHOD_HASHES = {('YumiInterfaceSettingsActivity.java', 'onLongClic
 YUMIOR_LAYERED_AI_ROUTE_HASHES = {
     ('YumiAiSettingsActivity.java', 'searchFallbackItemId'): ['009c94802d4e207b495ffbdafe3c8f0ede1744bd8eac315ab4305dd353162515'],
 }
+# Y2 reviewed presentation guards: no polling without visible panel/track,
+# no old dashboard owner or hidden row actions, retire AI hero on destruction,
+# and focused Chat/TikTok details must not dispatch full Studio long-clicks.
+# Independent exact owner/search, modal, AI lifecycle and focused-route fixtures
+# cover these narrow changes. No persistence/runtime baseline is rehashed.
+YUMIOR_Y2_METHOD_HASHES = {
+    ('YumiSettingsActivity.java', 'isDashboardPollingCurrent'): ['d12fa00c23f65e9770a11c23a205312b16816e2f98c8fb73ae3c03c3a0d5291d'],
+    ('YumiSettingsActivity.java', 'onLongClick'): ['a64cf79c57d9be542ba251b25e7417df872116f1166971eae99da3599a5cc1b6'],
+    ('YumiDashboard.java', 'canPollReleaseStatus'): ['74b71130870587bdc930b6ceb57625c75178ad098f06f82a359374899982f717'],
+    ('YumiAiSettingsActivity.java', 'onFragmentDestroy'): ['7ec7b197d3b57c0b00833ad50f0f7701aafafa74a0a57e829140db49d5e49a25'],
+    ('YumiInterfaceSettingsActivity.java', 'onLongClick'): ['3ca0e88ef95bd6593b021398b2b3160026261090e678959df9fcda1c3fbbd5e4'],
+}
 for rel,expected in CONTRACT["methods"].items():
     src=(ROOT/rel).read_text()
     for name,hashes in expected.items():
@@ -504,6 +516,7 @@ for rel,expected in CONTRACT["methods"].items():
         expected_hashes = T17_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         expected_hashes = T22_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         expected_hashes = YUMIOR_LAYERED_AI_ROUTE_HASHES.get(key, expected_hashes)
+        expected_hashes = YUMIOR_Y2_METHOD_HASHES.get(key, expected_hashes)
         check(actual==expected_hashes,"Protected action/lifecycle method: "+key[0]+"."+name)
 for rel,expected in CONTRACT["ids"].items():
     src=(ROOT/rel).read_text()

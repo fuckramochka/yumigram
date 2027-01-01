@@ -31,6 +31,71 @@ public final class YumiorOrbitPhysics {
         private float tx, ty, modelZoom;
         private Pose(int index) { this.index = index; }
     }
+    /** Reusable actual-contour envelope. The View uses the same mathematics for
+     * tangential update stretch, while the model fits interactive bodies itself. */
+    public static final class Envelope {
+        public static final float STROKE_PAD_DP = 2f;
+        private float minX, maxX, minY, maxY;
+
+        public void set(float[] xy) { setTransformed(xy, 0f, 1f, 1f); }
+
+        public void setTransformed(float[] xy, float tangentRadians, float along, float across) {
+            if (xy == null || xy.length < CONTOUR_POINTS * 2) throw new IllegalArgumentException("contour buffer");
+            float c = (float)Math.cos(tangentRadians), s = (float)Math.sin(tangentRadians);
+            minX = minY = Float.POSITIVE_INFINITY;
+            maxX = maxY = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < CONTOUR_POINTS * 2; i += 2) {
+                float x = xy[i], y = xy[i + 1];
+                float a = (c*x + s*y) * along, b = (-s*x + c*y) * across;
+                float tx = c*a - s*b, ty = s*a + c*b;
+                minX = Math.min(minX, tx); maxX = Math.max(maxX, tx);
+                minY = Math.min(minY, ty); maxY = Math.max(maxY, ty);
+            }
+        }
+
+        private static float padding(float start, float end) {
+            return Math.min(STROKE_PAD_DP, Math.max(0f, (end - start) * .20f));
+        }
+        public float fitRadius(float desired, float left, float top, float right, float bottom) {
+            float px = padding(left, right), py = padding(top, bottom);
+            float rw = Math.max(.001f, right - left - 2f*px) / Math.max(.001f, maxX-minX);
+            float rh = Math.max(.001f, bottom - top - 2f*py) / Math.max(.001f, maxY-minY);
+            return Math.max(.001f, Math.min(desired, Math.min(rw, rh)));
+        }
+        public float fitX(float x, float radius, float left, float right) {
+            float p = padding(left, right);
+            return fitCenter(x, left+p-minX*radius, right-p-maxX*radius);
+        }
+        public float fitY(float y, float radius, float top, float bottom) {
+            float p = padding(top, bottom);
+            return fitCenter(y, top+p-minY*radius, bottom-p-maxY*radius);
+        }
+        /** Decorative ring keeps its real orbit center; shrink only the stretched
+         * membrane as it approaches an edge. The normal hit shape is unchanged. */
+        public float radiusAtCenter(float desired, float x, float y, float left, float top, float right, float bottom) {
+            float px = padding(left, right), py = padding(top, bottom);
+            float cap = fitRadius(desired, left, top, right, bottom);
+            if (minX < 0f) cap = Math.min(cap, (x-left-px)/-minX);
+            if (maxX > 0f) cap = Math.min(cap, (right-px-x)/maxX);
+            if (minY < 0f) cap = Math.min(cap, (y-top-py)/-minY);
+            if (maxY > 0f) cap = Math.min(cap, (bottom-py-y)/maxY);
+            return Math.max(.001f, cap);
+        }
+        private static float fitCenter(float center, float min, float max) {
+            return min <= max ? clamp(center, min, max) : (min+max)*.5f;
+        }
+    }
+
+    /** Respect all centers in a compact ring, rather than hiding a far bubble
+     * behind a foreground hit. Normal phone widths keep the original 65dp. */
+    static float responsiveDiameter(float width, float radiusY, int count) {
+        if (count <= 1) return Math.min(65f, Math.max(30f, width*.72f));
+        float sin = (float)Math.sin(Math.PI / count);
+        float horizontal = (width - 8f) / (94f/65f + .86f/sin);
+        float vertical = (2f*radiusY*sin - 4f)/.86f;
+        return Math.max(30f, Math.min(65f, Math.min(horizontal, vertical)));
+    }
+
     private static final class Body {
         final Pose pose;
         float phase, angularOffset, angularVelocity, heldAngle;
@@ -43,11 +108,12 @@ public final class YumiorOrbitPhysics {
         Body(int index, float phase) { pose = new Pose(index); this.phase = phase; }
     }
     private final Body[] bodies;
-    private final float[] hitContour = new float[CONTOUR_POINTS * 2];
+    private final float[] hitContour = new float[CONTOUR_POINTS * 2], fitContour = new float[CONTOUR_POINTS * 2];
+    private final Envelope fitEnvelope = new Envelope();
     private int selected, heldIndex = -1;
     private boolean reduced, spinning, hasSpinTarget;
     private float spin, spinStart, spinVelocity, spinTarget, animationTime;
-    private float width = 390, height = 183, bottom = 255, cx, cy, rx, ry;
+    private float width = 390, height = 183, top = -52, bottom = 255, cx, cy, rx, ry, diameter = 65f;
 
     public YumiorOrbitPhysics(int count, int selected) {
         if (count < 1 || count > 64) throw new IllegalArgumentException("orbit count");
@@ -63,16 +129,26 @@ public final class YumiorOrbitPhysics {
     public float centerY() { return cy; }
     public float radiusX() { return rx; }
     public float radiusY() { return ry; }
+    public float viewWidth() { return width; }
+    public float viewTop() { return top; }
+    public float viewBottom() { return bottom; }
     public Pose pose(int i) { return bodies[i].pose; }
 
-    /** Geometry may be resized by Android layout. No artificial liquid impulse. */
+    /** Compatibility for pure fixtures and callers using the historical reserve. */
     public void resize(float width, float height, float bottom) {
+        resize(width, height, -52f, bottom);
+    }
+
+    /** Geometry may be resized by Android layout. No artificial liquid impulse. */
+    public void resize(float width, float height, float top, float bottom) {
         if (!finite(width) || !finite(height) || width <= 0 || height <= 0) return;
         this.width = width; this.height = height;
+        this.top = finite(top) && top <= 0f ? top : 0f;
         this.bottom = finite(bottom) && bottom >= height ? bottom : height;
-        // Compact views cannot have a negative radius; spare 94dp for the membrane.
-        rx = Math.min(Math.max(1,(width-94)/2),176);
         ry = Math.min(Math.max(1,height*.32f),76);
+        diameter = responsiveDiameter(width, ry, bodies.length);
+        // Preserve the original 94dp horizontal reserve at the normal diameter.
+        rx = Math.min(Math.max(1,(width - diameter*(94f/65f))/2),176);
         cx = width/2; cy = height*.49f;
         if (heldIndex >= 0) release(0,0,true);
         refreshAll();
@@ -146,7 +222,9 @@ public final class YumiorOrbitPhysics {
         if (heldIndex<0) return;
         Body b=bodies[heldIndex]; heldIndex=-1;
         vx=finite(vx)?clamp(vx,-10000,10000):0; vy=finite(vy)?clamp(vy,-10000,10000):0;
-        float oldX=b.dragX,oldY=b.dragY;
+        // Start the spring from the actually rendered (edge-fitted) body,
+        // not the raw finger center which can be beyond the viewport.
+        float oldX=b.pose.x,oldY=b.pose.y;
         b.held=false; refresh(b);
         Pose p=b.pose;
         float t2=Math.max(1,p.tx*p.tx+p.ty*p.ty);
@@ -240,7 +318,7 @@ public final class YumiorOrbitPhysics {
         for(int i=0;i<bodies.length;i++)for(int j=i+1;j<bodies.length;j++){
             Body a=bodies[i],b=bodies[j];if((!a.launched&&!b.launched)||a.held||b.held)continue;
             Pose A=a.pose,B=b.pose;
-            float ra=A.size*A.modelZoom*.5f,rb=B.size*B.modelZoom*.5f,gap=ra+rb+4;
+            float ra=A.size*A.zoom*.5f,rb=B.size*B.zoom*.5f,gap=ra+rb+4;
             float depth=1-Math.min(Math.abs(A.depth-B.depth)*rx/(gap*1.5f),1);
             if(depth<=0)continue;
             float dx=B.x-A.x,dy=B.y-A.y,d=(float)Math.hypot(dx,dy);
@@ -277,11 +355,31 @@ public final class YumiorOrbitPhysics {
         p.homeX=cx+rx*c*ROLL_COS-ry*s*ROLL_SIN;p.homeY=cy+rx*c*ROLL_SIN+ry*s*ROLL_COS;
         p.tx=-rx*s*ROLL_COS-ry*c*ROLL_SIN;p.ty=-rx*s*ROLL_SIN+ry*c*ROLL_COS;p.depth=s*DEPTH_COS;
         p.x=b.held?b.dragX:p.homeX+b.offsetX;p.y=b.held?b.dragY:p.homeY+b.offsetY;
-        p.held=b.held;p.returning=b.returning;p.size=65*(1+.32f*p.depth);
+        p.held=b.held;p.returning=b.returning;p.size=diameter*(1+.32f*p.depth);
         p.modelZoom=Math.max(.2f,b.scale)*(p.index==selected?1.10f:1);
-        float edge=Math.max(22,Math.min(Math.min(p.x,width-p.x),bottom-p.y));
-        float extent=Math.max(1,p.size*.5f*Math.max(b.stretchX,b.stretchY)*(1+Math.min(.8f,(float)Math.hypot(b.pullX,b.pullY)/(p.size*.5f))*.58f));
-        p.zoom=Math.min(p.modelZoom,Math.max(.76f,(edge-4)/extent));
+        float radius=p.size*.5f*p.modelZoom;
+        // Cheap conservative check: maximum harmonic + dent radius is 1.15,
+        // linear tangent stretch plus liquid bias/quadratic pull. Only near
+        // an edge do we sample the actual membrane (including outline).
+        float pull=Math.min(.8f,(float)Math.hypot(b.pullX,b.pullY)/Math.max(1f,p.size*.5f));
+        float norm=1.15f*(1f+.7f*pull)+.45f*pull+.12f*pull*1.15f*1.15f;
+        float extent=radius*norm*Math.max(b.stretchX,b.stretchY)*1.10f+Envelope.STROKE_PAD_DP;
+        if (p.x-extent < 0f || p.x+extent > width || p.y-extent < top || p.y+extent > bottom) {
+            contour(p.index,.10f,fitContour);
+            fitEnvelope.set(fitContour);
+            float feasible=fitEnvelope.fitRadius(radius,0f,top,width,bottom);
+            // Near the viewport edge compress before clamping the center.
+            // Keep most of the visible membrane and as much finger travel
+            // as possible: a full-size center clamp can erase a valid pull.
+            float minimum=feasible*(b.held||b.returning?.60f:.86f);
+            radius=Math.max(minimum,fitEnvelope.radiusAtCenter(feasible,p.x,p.y,0f,top,width,bottom));
+            // Fit the displayed model itself, so draw, hit, collisions and
+            // liquid velocity all observe one center/radius. The raw pointer
+            // displacement remains owned by the gesture, not this fitting.
+            p.x=fitEnvelope.fitX(p.x,radius,0f,width);
+            p.y=fitEnvelope.fitY(p.y,radius,top,bottom);
+        }
+        p.zoom=radius/Math.max(.001f,p.size*.5f);
     }
     /** Sample the deformed membrane (49 point pairs, first and last close the path). */
     public void contour(int i,float extra,float[] xy){

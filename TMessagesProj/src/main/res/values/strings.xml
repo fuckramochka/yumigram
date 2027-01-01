@@ -13388,4 +13388,25 @@ Caption: %4$s</string>
     <string name="YumiOrbitOpen">Open</string>
     <string name="YumiOrbitBack">Back to %1$s</string>
     <string name="YumiOrbitPlayer">Player settings</string>
+    <string name="YumiOrbitAllSettings">All settings</string>
+    <string name="YumiOrbitReturn">Orbit</string>
+    <string name="YumiOrbitChatBehavior">Chat behavior</string>
+    <string name="YumiOrbitData">Data and settings</string>
+    <string name="YumiOrbitUpdateTools">Update tools</string>
+    <string name="YumiOrbitDiagnosticsRecording">Recording</string>
+    <string name="YumiOrbitDiagnosticsFilters">Filters</string>
+    <string name="YumiOrbitDiagnosticsReports">Reports</string>
+    <string name="YumiOrbitDiagnosticsTools">Testing</string>
+    <string name="YumiOrbitAboutLinks">Project and license</string>
+    <string name="YumiOrbitSourceCode">Source code</string>
+    <string name="YumiPluginA11yShare">Share %1$s</string>
+    <string name="YumiPluginA11yOpen">Open %1$s in another app</string>
+    <string name="YumiPluginA11yPin">Pin %1$s</string>
+    <string name="YumiPluginA11yUnpin">Unpin %1$s</string>
+    <string name="YumiPluginA11ySettings">Settings for %1$s</string>
+    <string name="YumiPluginA11yDelete">Delete %1$s</string>
+    <string name="YumiPluginA11yOptions">Options for %1$s</string>
+    <string name="YumiPluginA11ySearch">Search plugins</string>
+    <string name="YumiPluginA11yInfo">Plugin information</string>
+    <string name="YumiPluginA11yCatalog">Open plugin catalog</string>
 </resources>

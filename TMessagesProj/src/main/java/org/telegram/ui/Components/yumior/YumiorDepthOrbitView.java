@@ -24,6 +24,10 @@ import android.view.View;
 import android.view.ViewParent;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.text.Layout;
+import android.text.StaticLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -69,9 +73,17 @@ public final class YumiorDepthOrbitView extends LinearLayout {
     }
 
     private final float density;
-    private final TextView title, subtitle, state, count;
-    private final Button previous, next, toggle, details, back;
+    private final TextView title, subtitle, state, count, layerTitle;
+    private final Button previous, next, toggle, details;
+    private final ImageButton back;
+    private final FrameLayout header, statusRow;
+    private final LinearLayout actions, status;
+    private final FrameLayout.LayoutParams titleParams, previousParams, nextParams, statusParams;
     private final Stage stage;
+    private int measuredTitleWidth = -1;
+    private float measuredTitleSize = -1f;
+    private long measuredTitleGeneration = -1L;
+    private boolean compactActions;
     private Item[] items = new Item[0];
     private CharSequence[] subtitles = new CharSequence[0], toggleLabels = new CharSequence[0], detailsLabels = new CharSequence[0];
     private boolean[] active = new boolean[0], canToggle = new boolean[0];
@@ -94,81 +106,100 @@ public final class YumiorDepthOrbitView extends LinearLayout {
         setOrientation(VERTICAL);
         setClipChildren(false);
         setClipToPadding(false);
-        setPadding(dp(16), dp(12), dp(16), dp(12));
+        // Dashboard owns the page inset. Do not spend another 32dp on it.
+        setPadding(dp(4), dp(6), dp(4), dp(8));
         palette = YumiorTokens.resolve(null);
 
-        LinearLayout header = new LinearLayout(context);
-        header.setGravity(Gravity.CENTER_VERTICAL);
+        header = new FrameLayout(context);
+        header.setMinimumHeight(dp(48));
         previous = actionButton(context);
         previous.setText("‹");
         previous.setTextSize(23);
-        previous.setContentDescription(YumiLocale.getString(R.string.Back));
-        header.addView(previous, new LayoutParams(dp(48), LayoutParams.WRAP_CONTENT));
+        previous.setContentDescription(YumiLocale.getString(R.string.Select));
+        previousParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START | Gravity.CENTER_VERTICAL);
+        header.addView(previous, previousParams);
         title = new TextView(context);
         title.setTextSize(23);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
-        title.setMinLines(2);
-        title.setMaxLines(2);
+        title.setMinLines(1);
+        title.setMaxLines(3);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
-        LayoutParams titleParams = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-        titleParams.setMargins(dp(8), 0, dp(8), 0);
+        titleParams = new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        titleParams.setMargins(dp(56), 0, dp(56), 0);
         header.addView(title, titleParams);
         next = actionButton(context);
         next.setText("›");
         next.setTextSize(23);
         next.setContentDescription(YumiLocale.getString(R.string.Next));
-        header.addView(next, new LayoutParams(dp(48), LayoutParams.WRAP_CONTENT));
+        nextParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.CENTER_VERTICAL);
+        header.addView(next, nextParams);
         addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        // One compact metadata area: hierarchy context, genuine state and
+        // actual summary. Empty summaries no longer reserve three blank lines.
+        LinearLayout meta = new LinearLayout(context);
+        meta.setOrientation(VERTICAL);
+        meta.setGravity(Gravity.CENTER);
+        layerTitle = new TextView(context);
+        layerTitle.setTextSize(13);
+        layerTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        layerTitle.setGravity(Gravity.CENTER);
+        layerTitle.setMaxLines(2);
+        layerTitle.setEllipsize(TextUtils.TruncateAt.END);
+        layerTitle.setVisibility(GONE);
+        meta.addView(layerTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         subtitle = new TextView(context);
         subtitle.setGravity(Gravity.CENTER);
         subtitle.setTextSize(14);
-        subtitle.setMaxLines(3);
+        subtitle.setMaxLines(2);
         subtitle.setEllipsize(TextUtils.TruncateAt.END);
-        subtitle.setMinLines(3);
-        addView(subtitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        LinearLayout status = new LinearLayout(context);
+        meta.addView(subtitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        status = new LinearLayout(context);
         status.setGravity(Gravity.CENTER);
         state = new TextView(context);
         state.setTextSize(14);
         state.setGravity(Gravity.CENTER);
+        state.setMaxLines(2);
         status.addView(state, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         count = new TextView(context);
         count.setTextSize(13);
         count.setGravity(Gravity.CENTER);
         count.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams countParams = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        countParams.setMargins(dp(12), 0, 0, 0);
-        status.addView(count, countParams);
-        // Keep one stable, separately accessible Back target. Previous/next still
-        // select orbit items, never navigate out of a layer.
-        FrameLayout statusRow = new FrameLayout(context);
-        FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
-                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        statusParams.setMargins(dp(52), 0, dp(52), 0);
-        statusRow.addView(status, statusParams);
-        back = actionButton(context);
-        back.setText("‹");
-        back.setTextSize(23);
+        status.addView(count, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        meta.addView(status, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        // Use the actual Telegram back icon, visually distinct from the
+        // previous-item chevron. Keep a dedicated 48dp accessible target.
+        statusRow = new FrameLayout(context);
+        statusRow.setMinimumHeight(dp(48));
+        statusParams = new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        statusRow.addView(meta, statusParams);
+        back = new ImageButton(context);
+        back.setImageResource(R.drawable.msg_arrow_back);
+        back.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        back.setPadding(dp(12), dp(12), dp(12), dp(12));
+        back.setMinimumWidth(dp(48));
+        back.setMinimumHeight(dp(48));
+        back.setStateListAnimator(null);
         back.setContentDescription(YumiLocale.getString(R.string.Back));
         statusRow.addView(back, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START | Gravity.CENTER_VERTICAL));
-        addView(statusRow, new LayoutParams(LayoutParams.MATCH_PARENT, dp(48)));
-        back.setVisibility(INVISIBLE);
+        addView(statusRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        back.setVisibility(GONE);
         stage = new Stage(context);
         addView(stage, new LayoutParams(LayoutParams.MATCH_PARENT, dp(342)));
 
-        LinearLayout actions = new LinearLayout(context);
+        actions = new LinearLayout(context);
+        actions.setMinimumHeight(dp(48));
         toggle = actionButton(context);
         details = actionButton(context);
-        LayoutParams toggleParams = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-        toggleParams.setMargins(0, 0, dp(4), 0);
-        LayoutParams detailsParams = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-        detailsParams.setMargins(dp(4), 0, 0, 0);
-        actions.addView(toggle, toggleParams);
-        actions.addView(details, detailsParams);
+        actions.addView(toggle, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        actions.addView(details, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         addView(actions, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         back.setOnClickListener(v -> {
             final Runnable owner = backAction;
@@ -205,6 +236,66 @@ public final class YumiorDepthOrbitView extends LinearLayout {
         return b;
     }
 
+    @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            int inner = Math.max(1, MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight());
+            float widthDp = inDp(inner);
+            float fontScale = getResources().getConfiguration().fontScale;
+            boolean stacked = widthDp < 220f || (fontScale >= 1.45f && widthDp < 340f);
+            // In a split pane or with large fonts the heading gets the full
+            // width above previous/next, rather than a clipped 48dp label.
+            titleParams.gravity = stacked ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER;
+            titleParams.setMargins(stacked ? 0 : dp(56), 0, stacked ? 0 : dp(56), stacked ? dp(48) : 0);
+            previousParams.gravity = Gravity.START | (stacked ? Gravity.BOTTOM : Gravity.CENTER_VERTICAL);
+            nextParams.gravity = Gravity.END | (stacked ? Gravity.BOTTOM : Gravity.CENTER_VERTICAL);
+            int titleWidth = Math.max(1, inner - titleParams.leftMargin - titleParams.rightMargin);
+            if (measuredTitleWidth != titleWidth || measuredTitleGeneration != listGeneration || measuredTitleSize != title.getTextSize()) {
+                measuredTitleWidth = titleWidth;
+                measuredTitleGeneration = listGeneration;
+                measuredTitleSize = title.getTextSize();
+                int lines = 1;
+                for (Item item : items) {
+                    CharSequence value = item.title == null ? "" : item.title;
+                    if (value.length() == 0) continue;
+                    StaticLayout layout = StaticLayout.Builder.obtain(value, 0, value.length(), title.getPaint(), titleWidth)
+                            .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(3).build();
+                    lines = Math.max(lines, Math.min(3, layout.getLineCount()));
+                }
+                // Reserve the longest title of the current layer once so wheel
+                // selection never changes the Stage's vertical origin.
+                title.setMinLines(lines);
+            }
+            int leading = backAction == null ? 0 : dp(52);
+            int trailing = backAction != null && widthDp >= 240f && fontScale < 1.45f ? dp(52) : 0;
+            boolean rtl = getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            statusParams.setMargins(rtl ? trailing : leading, 0, rtl ? leading : trailing, 0);
+            int stageHeight = dp(Math.min(342f, Math.max(296f, widthDp + 32f)));
+            stage.getLayoutParams().height = stageHeight;
+            compactActions = widthDp < 220f || (fontScale >= 1.3f && widthDp < 320f);
+            updateActionLayout();
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
+    private void updateActionLayout() {
+        boolean first = toggle.getVisibility() == VISIBLE, second = details.getVisibility() == VISIBLE;
+        int orientation = compactActions ? VERTICAL : HORIZONTAL;
+        if (actions.getOrientation() != orientation) actions.setOrientation(orientation);
+        LayoutParams a = (LayoutParams) toggle.getLayoutParams();
+        LayoutParams b = (LayoutParams) details.getLayoutParams();
+        a.width = b.width = compactActions ? LayoutParams.MATCH_PARENT : 0;
+        a.weight = b.weight = compactActions ? 0f : 1f;
+        boolean pair = first && second;
+        a.setMargins(0, 0, !compactActions && pair ? dp(4) : 0, 0);
+        b.setMargins(!compactActions && pair ? dp(4) : 0, compactActions && pair ? dp(4) : 0, 0, 0);
+    }
+
+    public void setLayerTitle(CharSequence value) {
+        CharSequence label = value == null ? "" : value;
+        layerTitle.setText(label);
+        layerTitle.setVisibility(TextUtils.isEmpty(label) ? GONE : VISIBLE);
+    }
+
     public void setListener(Listener listener) { this.listener = listener; }
     public void setPalette(YumiorTokens palette) {
         if (palette == null) return;
@@ -216,6 +307,7 @@ public final class YumiorDepthOrbitView extends LinearLayout {
     /** Legacy replacement, without an implied navigation transition. */
     public void setItems(List<Item> newItems, int startSelected) {
         replaceItems(newItems, startSelected, 0, null, false);
+        setLayerTitle(null);
     }
 
     /** A layer is committed synchronously; its previous geometry remains visible during the spring. */
@@ -225,7 +317,7 @@ public final class YumiorDepthOrbitView extends LinearLayout {
 
     public void setBackAction(Runnable onBack) {
         backAction = onBack;
-        back.setVisibility(onBack == null ? INVISIBLE : VISIBLE);
+        back.setVisibility(onBack == null ? GONE : VISIBLE);
         back.setEnabled(hostActive && onBack != null);
     }
 
@@ -433,12 +525,19 @@ public final class YumiorDepthOrbitView extends LinearLayout {
         subtitle.setTextColor(palette.secondaryInk);
         count.setTextColor(palette.secondaryInk);
         state.setTextColor(palette.secondaryInk);
-        applyButton(previous, false); applyButton(next, false); applyButton(back, false);
+        layerTitle.setTextColor(palette.secondaryInk);
+        applyButton(previous, false); applyButton(next, false);
+        applyActionBackground(back, false);
+        back.setColorFilter(palette.ink);
         applyButton(toggle, true); applyButton(details, false);
         for (int i = 0; i < icons.length; i++) tintIcon(i);
         stage.tintOutgoing();
     }
     private void applyButton(Button b, boolean primary) {
+        applyActionBackground(b, primary);
+        b.setTextColor(primary ? palette.onAccent : palette.ink);
+    }
+    private void applyActionBackground(View b, boolean primary) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(primary ? palette.accent : palette.rowSurface);
         bg.setCornerRadius(dp(22));
@@ -449,23 +548,30 @@ public final class YumiorDepthOrbitView extends LinearLayout {
         int ripple = palette.dark ? 0x24ffffff : 0x20000000;
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(ripple), bg, mask));
-        b.setTextColor(primary ? palette.onAccent : palette.ink);
     }
     private void refreshSelection() {
         boolean have = valid(selected);
         Item item = have ? items[selected] : null;
         title.setText(have ? item.title : "");
-        subtitle.setText(have ? subtitles[selected] : "");
-        // State and action are distinct. Use the existing translated On/Off labels.
-        state.setText(have && !item.routeOnly && canToggle[selected] ? YumiLocale.getString(active[selected] ? R.string.YumiOn : R.string.YumiOff) : "");
+        CharSequence summary = have ? subtitles[selected] : "";
+        subtitle.setText(summary);
+        subtitle.setVisibility(TextUtils.isEmpty(summary) ? GONE : VISIBLE);
+        // State, route and action are distinct. Do not repeat state beside
+        // an already meaningful summary (e.g. the active interface).
+        boolean hasState = have && !item.routeOnly && canToggle[selected] && TextUtils.isEmpty(summary);
+        state.setText(hasState ? YumiLocale.getString(active[selected] ? R.string.YumiOn : R.string.YumiOff) : "");
         state.setTextColor(have && active[selected] ? palette.accent : palette.secondaryInk);
-        count.setText(have ? (selected + 1) + " / " + items.length : "");
+        state.setVisibility(hasState ? VISIBLE : GONE);
+        boolean hasCount = have && !hasState && TextUtils.isEmpty(summary);
+        count.setText(hasCount ? (selected + 1) + " / " + items.length : "");
+        count.setVisibility(hasCount ? VISIBLE : GONE);
+        status.setVisibility(hasState || hasCount ? VISIBLE : GONE);
         if (items.length > 1 && have) {
             CharSequence select = YumiLocale.getString(R.string.Select);
             previous.setContentDescription(TextUtils.concat(select, " ", items[wrap(selected - 1)].title));
             next.setContentDescription(TextUtils.concat(select, " ", items[wrap(selected + 1)].title));
         } else {
-            previous.setContentDescription(YumiLocale.getString(R.string.Back));
+            previous.setContentDescription(YumiLocale.getString(R.string.Select));
             next.setContentDescription(YumiLocale.getString(R.string.Next));
         }
         boolean canSelect = hostActive && items.length > 1 && !stage.motion.isChecking();
@@ -476,8 +582,9 @@ public final class YumiorDepthOrbitView extends LinearLayout {
         details.setText(have ? (detailsLabels[selected] != null ? detailsLabels[selected] : YumiLocale.getString(R.string.Open)) : "");
         boolean canAct = hostActive && !stage.motion.isChecking();
         toggle.setEnabled(have && canAct && canToggle[selected]); details.setEnabled(have && canAct && item.canDetails);
-        toggle.setVisibility(have && canToggle[selected] ? VISIBLE : INVISIBLE);
-        details.setVisibility(have && item.canDetails ? VISIBLE : INVISIBLE);
+        toggle.setVisibility(have && canToggle[selected] ? VISIBLE : GONE);
+        details.setVisibility(have && item.canDetails ? VISIBLE : GONE);
+        updateActionLayout();
     }
     private void acceptSelection(int index) {
         if (!valid(index)) return;
@@ -528,6 +635,7 @@ public final class YumiorDepthOrbitView extends LinearLayout {
         private final RectF orbitRect = new RectF();
         private final Rect visibleRect = new Rect();
         private final float[] points = new float[YumiorOrbitPhysics.CONTOUR_POINTS * 2];
+        private final YumiorOrbitPhysics.Envelope ringEnvelope = new YumiorOrbitPhysics.Envelope();
         private final YumiorOrbitGesture gesture = new YumiorOrbitGesture();
         private final YumiorOrbitMotion motion = new YumiorOrbitMotion();
         private LayerSnapshot outgoing;
@@ -571,12 +679,10 @@ public final class YumiorDepthOrbitView extends LinearLayout {
             // Native text stays present, laid out, and accessible throughout. A
             // small single-layer spring cue avoids a sudden replacement flash.
             float p = outgoing == null ? 1f : motion.layerProgress();
-            float alpha = .72f + .28f * p;
             float y = -motion.layerDirection() * dp(5f) * (1f - p);
-            title.setAlpha(alpha);
-            title.setTranslationY(y);
-            subtitle.setAlpha(alpha);
-            subtitle.setTranslationY(y);
+            // Keep actual text contrast intact even during a layer change.
+            if (title.getTranslationY() != y) title.setTranslationY(y);
+            if (subtitle.getTranslationY() != y) subtitle.setTranslationY(y);
         }
 
         void prepareLayer(boolean forward, boolean animateLayer) {
@@ -613,10 +719,11 @@ public final class YumiorDepthOrbitView extends LinearLayout {
         void setGeometry() {
             if (physics == null || getWidth() <= 0 || getHeight() <= 0) return;
             float bottom = Math.max(1, inDp(getHeight()) - TOP_MARGIN_DP);
-            physics.resize(Math.max(1, inDp(getWidth())), Math.max(1, inDp(getHeight()) - VERTICAL_RESERVE_DP), bottom);
+            physics.resize(Math.max(1, inDp(getWidth())), Math.max(1, inDp(getHeight()) - VERTICAL_RESERVE_DP),
+                    -TOP_MARGIN_DP, bottom);
             lastFrame = 0;
         }
-        void wake() { lastFrame = 0; invalidate(); }
+        void wake() { if (!canAnimate()) lastFrame = 0; invalidate(); }
         private boolean canAnimate() {
             return hostActive && physics != null && !physics.isReducedMotion() && isAttachedToWindow()
                     && isShown() && getWindowVisibility() == VISIBLE && hasWindowFocus() && getGlobalVisibleRect(visibleRect);
@@ -676,7 +783,13 @@ public final class YumiorDepthOrbitView extends LinearLayout {
                     physics.spinBy(-motion.spinAngle() * 138f);
                 } else if (updateSpinOwned) releaseUpdateSpin();
                 physics.step(elapsed);
-            } else if (!animate && (outgoing != null || motion.hasUpdateMotion())) {
+            } else if (!animate && (outgoing != null || motion.hasUpdateMotion() || lastFrame != 0L)) {
+                // A clipped RecyclerView child can become invisible without
+                // an Android visibility callback. Retire motion before sleep.
+                if (!physics.isReducedMotion() && lastFrame != 0L) {
+                    cancelGesture();
+                    physics.stop();
+                }
                 stopMotion();
             }
             lastFrame = animate ? now : 0;
@@ -756,17 +869,27 @@ public final class YumiorDepthOrbitView extends LinearLayout {
             YumiorOrbitPhysics.Pose pose = source.pose(index);
             float radius = pose.size * pose.zoom * .5f;
             if (radius <= 0f || !Float.isFinite(radius)) return;
+            float tangent = 0f, along = 1f, across = 1f;
+            if (ring > .005f) {
+                // Fit the actual stretched membrane and its selected outline
+                // at the true center, not a clipped enlarged idle circle.
+                tangent = (float)(Math.atan2(source.radiusY() * Math.cos(pose.angle),
+                        -source.radiusX() * Math.sin(pose.angle)) - .04);
+                along = 1f + 1.30f * ring;
+                across = 1f - .42f * ring;
+                source.contour(index, .10f, points);
+                ringEnvelope.setTransformed(points, tangent, along, across);
+                radius = ringEnvelope.radiusAtCenter(radius, pose.x, pose.y,
+                        0f, source.viewTop(), source.viewWidth(), source.viewBottom());
+            }
             int saved = canvas.save();
             canvas.translate(pose.x, pose.y);
             canvas.scale(radius, radius);
             if (ring > .005f) {
-                // Tangent of the actual roll-adjusted ellipse, not a flat rotation
-                // of a pre-rendered carousel. Keep icons upright and legible.
-                float tangent = (float) Math.toDegrees(Math.atan2(source.radiusY() * Math.cos(pose.angle),
-                        -source.radiusX() * Math.sin(pose.angle)) - .04);
-                canvas.rotate(tangent);
-                canvas.scale(1f + 1.30f * ring, 1f - .42f * ring);
-                canvas.rotate(-tangent);
+                float degrees = (float)Math.toDegrees(tangent);
+                canvas.rotate(degrees);
+                canvas.scale(along, across);
+                canvas.rotate(-degrees);
             }
             boolean on = sourceActive[index], chosen = index == sourceSelected;
             buildPath(source, index, 0f, bodyPath);
@@ -789,9 +912,10 @@ public final class YumiorDepthOrbitView extends LinearLayout {
             if (icon != null) {
                 int left = Math.round(pose.x - iconSize*.5f), top = Math.round(pose.y - iconSize*.5f);
                 icon.setBounds(left, top, left + iconSize, top + iconSize);
-                icon.setAlpha(Math.round(255f * detailAlpha));
+                int iconAlpha = Math.round(255f * detailAlpha);
+                if (iconAlpha != 255) icon.setAlpha(iconAlpha);
                 icon.draw(canvas);
-                icon.setAlpha(255);
+                if (iconAlpha != 255) icon.setAlpha(255);
             } else {
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2);
                 paint.setColor(withAlpha(on ? palette.onAccent : palette.ink, detailAlpha));

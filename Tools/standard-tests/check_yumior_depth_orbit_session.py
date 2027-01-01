@@ -19,10 +19,39 @@ owner = (ui / 'YumiSettingsActivity.java').read_text()
 # The hub renderer remains a non-search custom row with ordinary fallback.
 assert 'items.add(UItem.asCustom(dashboard));' in owner
 assert 'new YumiDepthOrbitPanel(' in dashboard
-assert 'addAppearance();' in dashboard and 'owner.openShortcut(action, v)' in dashboard
+assert 'owner.openShortcut(action, v)' in dashboard and 'YumiSettingsRegistry.activeDashboardFavorites(' in dashboard
+assert 'ID_MENU_INTERFACE' in owner and 'ID_THEME' in owner
 assert 'owner.isDepthOrbitCurrent(this)' in dashboard
 assert '&& settingsQuery.trim().isEmpty()' in owner
 assert 'depthOrbitPanel.setHostActive(false)' in dashboard
+# Route fixture records navigation at its owner boundary. Also verify each
+# real owner destination and guard, so a fake route label alone cannot pass.
+def block(src, marker):
+    i=src.index(marker); j=src.index('{',i)+1; depth=1
+    while depth:
+        depth+=(src[j]=='{')-(src[j]=='}');j+=1
+    return src[i:j]
+routes={
+ 'openOrbitChatBehavior':'YumiInterfaceSettingsActivity.forChatBehavior()',
+ 'openOrbitTikTok':'YumiInterfaceSettingsActivity.forTikTok()',
+ 'openOrbitInterfaceSettings':'new YumiInterfaceSettingsActivity()',
+ 'openOrbitPrivacy':'new PrivacySettingsActivity()',
+ 'openOrbitNotifications':'new NotificationsSettingsActivity()',
+ 'openOrbitAbout':'new YumiAboutActivity()',
+ 'openOrbitDiagnostics':'new YumiDiagnosticsActivity()',
+ 'openOrbitDeveloper':'YumiUpdateActivity.forDeveloperActions()',
+ 'openOrbitFavorites':'new YumiMusicFavoritesActivity()',
+ 'openThemeSettings':'new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)',
+ 'openDashboardUpdate':'new YumiUpdateActivity()',
+ 'openStylePreview':'YumiInterfaceSettingsActivity.forStylePreview(style)',
+}
+for name,destination in routes.items():
+    method=block(owner,'void '+name+'(')
+    assert 'isSettingsAccountCurrent()' in method and destination in method,name
+shortcut=block(owner,'void openShortcut(')
+assert 'isSettingsAccountCurrent()' in shortcut
+for value,destination in [(1,'new YumiAiSettingsActivity()'),(3,'new YumiPlayerSettingsActivity()'),(4,'UserBadgeSpan.showGallery'),(5,'new PluginsActivity()')]:
+    assert re.search(r'case '+str(value)+r' -> [^;]*'+re.escape(destination),shortcut),value
 # Native orbit direct actions must keep the actual registry and style controls.
 assert 'toggleRegistry("profile_v2")' in panel
 assert 'UiStyleManager.setStyle(' in panel
@@ -122,15 +151,15 @@ package org.telegram.ui.Components.yumior; import android.view.View;import andro
 public final class YumiorDepthOrbitView extends View {
  public YumiorDepthOrbitView(Context c) {}
  public static class Item {
-  public CharSequence title,subtitle; public int icon; public boolean active,canToggle,canDetails,routeOnly;
+  public CharSequence title,subtitle,toggleLabel,detailsLabel; public int icon; public boolean active,canToggle,canDetails,routeOnly;
   public Item(CharSequence a,CharSequence b,int i,boolean active,boolean toggle,boolean details,CharSequence t,CharSequence d){this(a,b,i,active,toggle,details,t,d,false);}
-  public Item(CharSequence a,CharSequence b,int i,boolean active,boolean toggle,boolean details,CharSequence t,CharSequence d,boolean route){title=a;subtitle=b;icon=i;this.active=active;canToggle=toggle;canDetails=details;routeOnly=route;}
+  public Item(CharSequence a,CharSequence b,int i,boolean active,boolean toggle,boolean details,CharSequence t,CharSequence d,boolean route){title=a;subtitle=b;icon=i;this.active=active;canToggle=toggle;canDetails=details;routeOnly=route;toggleLabel=t;detailsLabel=d;}
  }
  public interface Listener {void onSelected(int i);void onToggle(int i);void onDetails(int i);}
- public Listener listener; public java.util.List<Item> items; public int selected,rebuilds,depth,updateStarts,updateFinishes; public boolean reduced,host,checking,updateSuccess; public Runnable back; public CharSequence backDescription;
+ public Listener listener; public java.util.List<Item> items; public int selected,rebuilds,depth,updateStarts,updateFinishes; public boolean reduced,host,checking,updateSuccess; public Runnable back; public CharSequence backDescription,layerTitle;
  public void setListener(Listener l){listener=l;} public void setItems(java.util.List<Item> list,int i){items=list;selected=i;rebuilds++;}
  public void setLayer(java.util.List<Item> list,int i,int d,Runnable back){this.depth=d;this.back=back;setItems(list,i);}
- public void setBackAction(Runnable r){back=r;} public void setBackDescription(CharSequence d){backDescription=d;}
+ public void setBackAction(Runnable r){back=r;} public void setBackDescription(CharSequence d){backDescription=d;} public void setLayerTitle(CharSequence title){layerTitle=title;}
  public void setUpdateChecking(boolean checking){this.checking=checking;if(checking)updateStarts++;}
  public void finishUpdateCheck(boolean success){checking=false;updateSuccess=success;updateFinishes++;}
  public void setPalette(YumiorTokens t){} public void setReducedMotion(boolean b){reduced=b;}
@@ -138,6 +167,7 @@ public final class YumiorDepthOrbitView extends View {
  public void setItemActive(int i,boolean b){items.get(i).active=b;}
  public void setItemSubtitle(int i,CharSequence v){items.get(i).subtitle=v;}
  public void setItemCanToggle(int i,boolean b){items.get(i).canToggle=b;}
+ public void setItemLabels(int i,CharSequence down,CharSequence up){items.get(i).toggleLabel=down;items.get(i).detailsLabel=up;}
 }
 ''',
 'org/telegram/ui/YumiSettingsActivity.java': '''
@@ -147,6 +177,10 @@ public class YumiSettingsActivity {
  void showOrbitUpdateResult(String text,boolean error){updateResult=text;updateError=error;updateResults++;}
  void openShortcut(int n,android.view.View source){shortcut=n;route="shortcut:"+n;routeCalls++;}
  void openOrbitFavorites(){route="favorites";routeCalls++;}
+ void openOrbitChatBehavior(){route="chat";routeCalls++;}
+ void openOrbitTikTok(){route="tiktok";routeCalls++;}
+ void openOrbitInterfaceSettings(){route="interface";routeCalls++;}
+ void openOrbitReset(){route="reset";routeCalls++;}
  void openOrbitDiagnostics(){route="diagnostics";routeCalls++;}
  void openOrbitAbout(){route="about";routeCalls++;}
  void openOrbitDeveloper(){route="developer";routeCalls++;}
@@ -177,6 +211,7 @@ public class YumiUpdateManager {
 'org/telegram/ui/Check.java': '''
 package org.telegram.ui;
 import android.content.Context;
+import org.telegram.messenger.R;
 import org.telegram.messenger.yumigram.settings.YumiSettingsRegistry;
 import org.telegram.messenger.yumigram.update.YumiUpdateManager;
 import org.telegram.messenger.yumigram.style.*;
@@ -198,6 +233,7 @@ public class Check {
  }
  static void back(YumiorDepthOrbitView v,int count,int depth,int selected){
   req(v.back!=null,"back accessible in child");
+  req(v.layerTitle!=null&&!v.layerTitle.toString().isBlank(),"contextual layer title");
   req(v.backDescription!=null&&!v.backDescription.toString().isEmpty(),"contextual Back description is available");
   v.back.run();
   req(v.items.size()==count&&v.depth==depth&&v.selected==selected,"back restores parent selection");
@@ -212,16 +248,17 @@ public class Check {
   req(active(v)==0,"root categories are not active toggles");
   req(!p.closeScope(false),"root does not intercept system back");
   l.onDetails(0);req(v.items.size()==3,"up on root no-op");
-  group(v,0,5,1);
+  group(v,0,6,1);
   req(v.items.stream().allMatch(i->!i.active&&i.routeOnly),"function routes are not dummy settings");
   l.onToggle(0);req(owner.route.equals("shortcut:5"),"plugins opens existing plugin page");
   l.onToggle(1);req(owner.route.equals("shortcut:1"),"AI opens real AI page");
-  l.onToggle(2);req(owner.route.equals("privacy"),"real Telegram privacy");
-  l.onToggle(3);req(owner.route.equals("notifications"),"real Telegram notifications");
-  l.onToggle(4);req(owner.route.equals("favorites"),"real Favorites page");
+  l.onToggle(2);req(owner.route.equals("chat"),"real chat behavior settings");
+  l.onToggle(3);req(owner.route.equals("tiktok"),"real TikTok settings");
+  l.onToggle(4);req(owner.route.equals("privacy"),"real Telegram privacy");
+  l.onToggle(5);req(owner.route.equals("notifications"),"real Telegram notifications");
   int writes=YumiSettingsRegistry.writes;
   req(writes==0,"route-only actions never mutate boolean config");
-  l.onSelected(4);
+  l.onSelected(5);
   back(v,3,0,0);
   group(v,1,6,1);
   req(!v.items.get(0).routeOnly&&!v.items.get(0).active,"Profile V2 real binary initially off");
@@ -239,24 +276,31 @@ public class Check {
   l.onToggle(2);req(owner.route.equals("shortcut:3"),"player down opens real player settings");
   l.onToggle(3);req(owner.route.equals("theme"),"theme route");
   l.onToggle(5);req(owner.route.equals("shortcut:4"),"badges route");
-  group(v,1,4,2);
+  group(v,1,5,2);
   req(v.selected==0&&active(v)==1&&v.items.get(0).active&&!v.items.get(0).canToggle,"style exclusive current Standard not off-able");
+  req(v.items.subList(0,4).stream().allMatch(i->i.routeOnly),"styles use explicit command semantics, no fake on/off");
+  req(v.items.get(1).toggleLabel.equals("L"+R.string.YumiApplyInterfaceStyle),"inactive alternate style action says Apply");
   int styleWrites=UiStyleManager.writes;
   l.onToggle(0);req(UiStyleManager.writes==styleWrites,"active standard down no-op");
   l.onSelected(1);l.onDetails(1);req(owner.preview==P&&UiStyleManager.actual==T&&UiStyleManager.writes==styleWrites,"style up previews without mutation");
   l.onToggle(1);req(UiStyleManager.actual==P&&active(v)==1&&v.items.get(1).active,"Pixel applies exclusive");
+  req(v.items.get(1).toggleLabel.equals("L"+R.string.Disable)&&v.items.get(0).toggleLabel.equals("L"+R.string.YumiApplyInterfaceStyle),"current style action label updates and standard remains Apply");
   l.onSelected(2);l.onToggle(2);req(UiStyleManager.actual==G&&active(v)==1&&v.items.get(2).active,"Glass replaces Pixel");
   l.onToggle(2);req(UiStyleManager.actual==T&&v.items.get(0).active&&active(v)==1,"repeat custom returns to Standard");
   l.onToggle(3);req(UiStyleManager.actual==Y&&active(v)==1,"Yumi style applies exclusive");
+  int writesBeforeSettings=UiStyleManager.writes;
+  req(v.items.get(4).routeOnly&&!v.items.get(4).canDetails,"interface settings not style");
+  l.onDetails(4);req(owner.preview==P,"interface route up does not preview");
+  l.onToggle(4);req(owner.route.equals("interface")&&UiStyleManager.writes==writesBeforeSettings&&active(v)==1,"fifth route opens real interface settings without mutation");
   req(p.closeScope(false)&&v.depth==2,"system back can inspect without mutation");
   req(p.closeScope(true)&&v.depth==1&&v.selected==1,"system back closes one layer");
   l.onToggle(4);req(UiStyleManager.profile().reducedMotion&&v.reduced&&UiStyleManager.apply==1,"reduced motion stored, actual view suppresses motion");
   l.onToggle(4);req(!UiStyleManager.profile().reducedMotion&&!v.reduced,"reduced motion reversible");
-  YumiorStyle.system=false;group(v,1,4,2);req(v.reduced,"system reduced motion honored on layer change");YumiorStyle.system=true;
+  YumiorStyle.system=false;group(v,1,5,2);req(v.reduced,"system reduced motion honored on layer change");YumiorStyle.system=true;
   back(v,6,1,1);
   l.onSelected(2);
   back(v,3,0,1);
-  group(v,0,5,1);req(v.selected==4,"previous function selection remembered");
+  group(v,0,6,1);req(v.selected==5,"previous function selection remembered");
   back(v,3,0,0);
   group(v,1,6,1);req(v.selected==2,"previous visual selection remembered");
   back(v,3,0,1);
@@ -264,12 +308,17 @@ public class Check {
   l.onToggle(1);req(owner.route.equals("diagnostics"),"diagnostics route");
   l.onToggle(2);req(owner.route.equals("about"),"about route");
   l.onToggle(3);req(owner.route.equals("developer"),"developer route");
-  l.onToggle(4);req(owner.route.equals("backup"),"backup route");
+  group(v,4,2,2);
+  l.onToggle(0);req(owner.route.equals("backup"),"backup route via Data");
+  l.onToggle(1);req(owner.route.equals("reset"),"reset route via Data");
+  l.onSelected(1);back(v,6,1,4);
+  group(v,4,2,2);req(v.selected==1,"Data selection retained");
+  back(v,6,1,4);
   l.onToggle(5);req(owner.route.equals("history"),"history route");
   // Actual panel and update controller, fake network only: no fabricated update signal.
   req(YumiUpdateManager.calls==0&&owner.updateResults==0,"navigation never starts update");
   l.onDetails(0);req(owner.route.equals("update")&&YumiUpdateManager.calls==0,"up opens manual update page without request");
-  l.onToggle(0);req(v.checking&&YumiUpdateManager.calls==1&&owner.updateResults==0&&!v.items.get(0).canToggle,"down starts real check feedback and disables duplicate");
+  l.onToggle(0);req(v.checking&&YumiUpdateManager.calls==1&&owner.updateResults==0&&v.items.get(0).canToggle,"down starts real check feedback; action geometry remains stable");
   var pending=YumiUpdateManager.callback;
   l.onToggle(0);req(YumiUpdateManager.calls==1,"duplicate callback cannot dispatch duplicate request");
   pending.onSuccess(new YumiUpdateManager.UpdateInfo("synthetic-next"),true);

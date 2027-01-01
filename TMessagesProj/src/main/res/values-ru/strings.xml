@@ -1368,4 +1368,25 @@
     <string name="YumiOrbitOpen">Открыть</string>
     <string name="YumiOrbitBack">Назад: %1$s</string>
     <string name="YumiOrbitPlayer">Настройки плеера</string>
+    <string name="YumiOrbitAllSettings">Все настройки</string>
+    <string name="YumiOrbitReturn">Орбита</string>
+    <string name="YumiOrbitChatBehavior">Поведение чатов</string>
+    <string name="YumiOrbitData">Данные и настройки</string>
+    <string name="YumiOrbitUpdateTools">Инструменты обновления</string>
+    <string name="YumiOrbitDiagnosticsRecording">Запись</string>
+    <string name="YumiOrbitDiagnosticsFilters">Фильтры</string>
+    <string name="YumiOrbitDiagnosticsReports">Отчёты</string>
+    <string name="YumiOrbitDiagnosticsTools">Тестирование</string>
+    <string name="YumiOrbitAboutLinks">Проект и лицензия</string>
+    <string name="YumiOrbitSourceCode">Исходный код</string>
+    <string name="YumiPluginA11yShare">Поделиться плагином %1$s</string>
+    <string name="YumiPluginA11yOpen">Открыть %1$s в другом приложении</string>
+    <string name="YumiPluginA11yPin">Закрепить %1$s</string>
+    <string name="YumiPluginA11yUnpin">Открепить %1$s</string>
+    <string name="YumiPluginA11ySettings">Настройки %1$s</string>
+    <string name="YumiPluginA11yDelete">Удалить %1$s</string>
+    <string name="YumiPluginA11yOptions">Действия для %1$s</string>
+    <string name="YumiPluginA11ySearch">Поиск плагинов</string>
+    <string name="YumiPluginA11yInfo">Информация о плагинах</string>
+    <string name="YumiPluginA11yCatalog">Открыть каталог плагинов</string>
 </resources>

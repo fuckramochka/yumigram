@@ -3,7 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess
 
-hub=(Path(__file__).resolve().parents[1]/"TMessagesProj/src/main/java/org/telegram/ui/YumiSettingsActivity.java").read_text()
+ui=Path(__file__).resolve().parents[1]/"TMessagesProj/src/main/java/org/telegram/ui"
+hub=(ui/"YumiSettingsActivity.java").read_text()
+presentation=(ui/"YumiSettingsPresentation.java").read_text().replace("package org.telegram.ui;","")
 def block(needle):
     start=hub.index(needle)
     first=hub.index("{",start)
@@ -15,7 +17,9 @@ def block(needle):
             if depth==0:return hub[start:end+1]
     raise AssertionError(needle)
 
-dispatch=hub[hub.index("        if (item.object instanceof PluginSettingSearchResult result)"):
+click=block("protected void onClick(")
+guard=click[click.index("{")+1:click.index("        if (item.object instanceof PluginSettingSearchResult result)")]
+dispatch=guard+hub[hub.index("        if (item.object instanceof PluginSettingSearchResult result)"):
              hub.index("        if (item.object instanceof YumiSettingsRegistry.Entry entry)")]
 assert "row.object = record" in hub
 assert "row.object = result" in hub
@@ -65,6 +69,9 @@ public class SearchDispatch {
  List<MenuItemRecord> pluginMenuItems=new ArrayList<>();
  PluginSettingsActivity opened;
  String settingsQuery="Action";
+ final YumiSettingsPresentation presentation=new YumiSettingsPresentation();
+ SearchDispatch(){presentation.setSearchOpen(true);}
+ void showSettingsAccountChanged(){}
  boolean isFinished,accountCurrent=true;ListView listView=new ListView();int updates;
  boolean isSettingsAccountCurrent(){return accountCurrent;}
  void updateSettingsList(){updates++;}
@@ -99,7 +106,13 @@ public class SearchDispatch {
    d.applySettingsQuery("third");d.accountCurrent=false;d.listView.drain();check(d.listView.layoutManager.calls==1);
    d.applySettingsQuery("fourth");check(d.settingsQuery.equals("third"));
    d.accountCurrent=true;d.applySettingsQuery("fifth");var stale=d.listView;d.listView=new ListView();stale.drain();check(stale.layoutManager.calls==1);
-   System.out.println("PASS: actual reset intent + query scroll + object-based plugin dispatch");
+   d.presentation.setSearchOpen(false);d.settingsQuery="Action";int before=d.updates;
+   d.applySettingsQuery("hidden");check(d.settingsQuery.equals("Action")&&d.updates==before);
+   d.click(new UItem(m));check(m.clicks==1);
+   d.presentation.setListMode(true);d.settingsQuery="";d.click(new UItem(m));check(m.clicks==1);
+   d.presentation.setSearchOpen(true);d.settingsQuery="Action";d.click(new UItem(m));check(m.clicks==2);
+   d.accountCurrent=false;d.click(new UItem(m));check(m.clicks==2);
+   System.out.println("PASS: actual reset intent + query scroll + object-based plugin dispatch + presentation owner guard");
  }
 }
 '''.replace("RESULT",block("private static final class PluginSettingSearchResult")) \
@@ -107,6 +120,6 @@ public class SearchDispatch {
    .replace("QUERY",block("private void applySettingsQuery")) \
    .replace("DISPATCH",dispatch)
 with TemporaryDirectory() as tmp:
-    source=Path(tmp)/'SearchDispatch.java';source.write_text(java)
+    source=Path(tmp)/'SearchDispatch.java';source.write_text(java+"\n"+presentation)
     subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-d",tmp,str(source)],check=True)
     subprocess.run(["java","-cp",tmp,"SearchDispatch"],check=True)

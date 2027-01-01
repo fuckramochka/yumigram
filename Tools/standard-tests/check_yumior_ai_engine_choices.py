@@ -126,7 +126,7 @@ public class AiEngineChoices {
     AlertDialog pending;
     Context context=new Context();
     Context getParentActivity(){return context;}
-    View createAgentHero(Context c){return new View();}
+    View getOrCreateAgentHero(Context c){return new View();}
     void syncModelOperationStatus(){downloadStatus=YumiLocalAiManager.busy?"real progress":null;}
     void refreshModelOperationStatus(){syncModelOperationStatus();updateList();}
     boolean canShowDownloadNotice(long g,int a,long o){return ownerCurrent;}

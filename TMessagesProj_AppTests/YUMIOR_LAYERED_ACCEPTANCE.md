@@ -37,3 +37,37 @@ route/Stage methods; the last two check update and native modal lifecycle.
 Run the normal isolated Yumior acceptance suite from YUMIOR_ACCEPTANCE.md as
 well. The real-device matrix above remains mandatory; passing host tests does
 not equal visual acceptance or Android APK availability.
+
+## Y2 compact hub and complete settings fallback
+
+Repeat the above matrix on Y2 with these additions; where a Y1 navigation row differs, the expanded Y2 hierarchy below takes precedence. These are required
+acceptance conditions, not claims of a measured device result.
+
+| Scenario | Acceptance check |
+|---|---|
+| Mode defaults and controls | A new Yumior owner enters the compact orbit-first hub. The **All settings** action is immediately discoverable, reachable by TalkBack, and opens the same complete stock/native legacy list with its quick cards and pins. Returning to Orbit from All settings preserves the selected child and path. Ordinary Telegram settings outside Yumior are unchanged. |
+| Search from Orbit | Open search without typing; show the temporary list/search state without Reset All or section reset controls, not a still-interactive orbit or an inaccessible empty screen. Type a matching query, clear it, close search; inherit neither the previous query nor a forced mode switch. The original orbit path resumes when appropriate. |
+| Search from All settings | Search and clear while in All settings; closing search must leave All settings active. Old toolbar events after a page recreation or account switch cannot affect the current mode or search field. |
+| Complete fallback | Inspect every pre-existing route (interface, player, favorites, badges, AI, plugins, update, diagnostics, About, backups, history and reset), section resets, pinned controls, plugin search matches, and update/player status. Legacy list mode never deletes data or silently changes enabled settings. |
+| Extended hierarchy | Functions exposes plugins, AI, chat behavior, TikTok, privacy and notifications. Visual interfaces has four mutually exclusive styles plus a non-toggle Interface settings route. Other → Data exposes Backup and Reset. Verify actual native routes, safe reset confirmation, preview/no-op rules, correct up/down semantics, Back depth, remembered selection, and owner retirement. Favorites remains reachable through legacy list. |
+| Compact geometry | On 320dp/normal-width/landscape and large-font scale 2×, all labels, action surfaces, Back and selector are reachable; no clipping or footer overlap. Reduced motion and accessibility preserve control equivalence. Capture scrolling and rapid rotation; verify only the visible active orbit consumes frames. |
+| Update and mode changes | Start a real check from Other, enter All settings or search, then return during or after result. The retired checking presentation must stop, stale result must not affect the new owner, and controls recover. No download/install without a separate action. |
+
+Verify on real approved device/emulator and record run status independently
+from source/host regressions.
+
+Additional Y2 host gates (production presentation/owner/callback methods,
+actual list grouping and search routing; fake views/accounts only):
+
+    python Tools/standard-tests/check_yumior_presentation_owner.py
+    python Tools/check_yumior_search_sections.py
+    python Tools/check_yumior_search_rebuild.py
+    python Tools/check_yumi_search_dispatch.py
+
+The pure orbit runner additionally exercises the new compact bounds/geometry
+regressions and account-scoped presentation state. Native reattachment must
+reactivate the current orbit after a RecyclerView scroll; it cannot activate an
+old view, hidden search/list, or a previous account. Release and music polling
+must be idle when neither a visible release card nor an active visible music
+track exists. Verify playback start/reset and view reattachment on the approved
+device, and retain the same account-scoped observer lifecycle.

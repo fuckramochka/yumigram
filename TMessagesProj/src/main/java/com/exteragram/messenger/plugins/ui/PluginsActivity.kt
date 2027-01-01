@@ -73,6 +73,7 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
     private var catalogButton: ProfileActivity.Button2? = null
     private var catalogButtonScrollShown = true
     private var catalogButtonInset = 0
+    private var viewGeneration = 0L
     private val catalogButtonVisibility = BoolAnimator(
         0,
         FactorAnimator.Target { _, _, _, _ -> updateCatalogButtonPosition() },
@@ -82,6 +83,7 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
     )
 
     override fun createView(context: Context): View {
+        viewGeneration++
         val contentView = super.createView(context)
         // Native manager only. External plugin settings retain their SDK renderer.
         listView.adapter?.setYumiTideControlsEnabled(true)
@@ -116,6 +118,7 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
                     listView.scrollToPosition(0)
                 }
             })
+        searchItem?.contentDescription = LocaleController.getString(R.string.YumiPluginA11ySearch)
         searchItem?.setSearchPaddingStart(7)
         searchItem?.setSearchFieldHint(LocaleController.getString(R.string.Search))
         AndroidUtilities.updateViewVisibilityAnimated(
@@ -126,6 +129,7 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
         )
 
         infoItem = menu.addItem(1, R.drawable.msg_info)
+        infoItem?.contentDescription = LocaleController.getString(R.string.YumiPluginA11yInfo)
         infoItem?.setOnClickListener { presentFragment(PluginsInfoActivity()) }
 
         val catalogText = SpannableStringBuilder("C " + LocaleController.getString(R.string.PluginCatalog)).apply {
@@ -150,6 +154,8 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
                 },
                 LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER),
             )
+            contentDescription = LocaleController.getString(R.string.YumiPluginA11yCatalog)
+            isFocusable = true
             setOnClickListener { openCatalog() }
         }
         (contentView as? FrameLayout)?.addView(
@@ -327,41 +333,48 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
             }
 
             override fun togglePlugin(view: View) {
+                val controller = PluginsController.getInstance()
+                val pluginId = plugin.getId()
+                if ((view as? PluginCell)?.isBoundTo(plugin) != true ||
+                    controller.plugins[pluginId] !== plugin) {
+                    return
+                }
+
                 if (plugin.isNotResponding()) {
                     PluginsWatchdog.showNotRespondingAlert(plugin)
                     return
                 }
 
-                val cell = view as PluginCell
+                val ownerGeneration = viewGeneration
                 val targetValue = !plugin.isEnabled()
-                PluginsController.getInstance()
-                    .setPluginEnabled(plugin.getId(), targetValue) { error ->
-                        AndroidUtilities.runOnUIThread {
-                            if (fragmentView == null || parentActivity == null) {
-                                return@runOnUIThread
-                            }
-                            if (error != null) {
-                                BulletinFactory.of(this@PluginsActivity)
-                                    .createSimpleBulletin(
-                                        R.raw.error,
-                                        LocaleController.formatString(
-                                            if (targetValue) R.string.PluginEnableError else R.string.PluginDisableError,
-                                            plugin.getName(),
-                                        ),
-                                        LocaleUtils.createCopySpan(this@PluginsActivity),
-                                    ) {
-                                        if (AndroidUtilities.addToClipboard(error)) {
-                                            BulletinFactory.of(this@PluginsActivity)
-                                                .createCopyBulletin(LocaleController.getString(R.string.TextCopied))
-                                                .show()
-                                        }
+                controller.setPluginEnabled(pluginId, targetValue) { error ->
+                    AndroidUtilities.runOnUIThread {
+                        if (ownerGeneration != viewGeneration || fragmentView == null || parentActivity == null) {
+                            return@runOnUIThread
+                        }
+                        // Re-read the current adapter model; the tapped view may now display a
+                        // different plugin. Never apply requested state to a recycled cell.
+                        listView.adapter.update(true)
+                        if (error != null && controller.plugins[pluginId] === plugin) {
+                            BulletinFactory.of(this@PluginsActivity)
+                                .createSimpleBulletin(
+                                    R.raw.error,
+                                    LocaleController.formatString(
+                                        if (targetValue) R.string.PluginEnableError else R.string.PluginDisableError,
+                                        plugin.getName(),
+                                    ),
+                                    LocaleUtils.createCopySpan(this@PluginsActivity),
+                                ) {
+                                    if (AndroidUtilities.addToClipboard(error)) {
+                                        BulletinFactory.of(this@PluginsActivity)
+                                            .createCopyBulletin(LocaleController.getString(R.string.TextCopied))
+                                            .show()
                                     }
-                                    .show()
-                            } else {
-                                cell.setChecked(targetValue, true)
-                            }
+                                }
+                                .show()
                         }
                     }
+                }
             }
 
             override fun openPluginSettings() {
@@ -369,6 +382,10 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
             }
 
             override fun pinPlugin(view: View) {
+                if ((view as? PluginCell)?.isBoundTo(plugin) != true ||
+                    PluginsController.getInstance().plugins[plugin.getId()] !== plugin) {
+                    return
+                }
                 val isPinned = PluginsController.isPluginPinned(plugin.getId())
                 PluginsController.setPluginPinned(plugin.getId(), !isPinned)
                 (view as PluginCell).setPinned(!isPinned)
@@ -469,6 +486,7 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
     }
 
     override fun onFragmentDestroy() {
+        viewGeneration++
         NotificationCenter.getGlobalInstance()
             .removeObserver(this, NotificationCenter.pluginsUpdated)
         NotificationCenter.getGlobalInstance()

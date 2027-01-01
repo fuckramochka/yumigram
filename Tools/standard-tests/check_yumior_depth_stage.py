@@ -11,7 +11,7 @@ def method(sig,s=v):
   d+=(s[j]=='{')-(s[j]=='}');j+=1
  return s[i:j]
 stage=v[v.index('private final class Stage extends View'):]
-names=['void wake()','private boolean canAnimate()','protected void onWindowVisibilityChanged(',
+names=['void setGeometry()', 'void wake()','private boolean canAnimate()','protected void onWindowVisibilityChanged(',
 'protected void onVisibilityChanged(','protected void onDetachedFromWindow()','private void interceptParent(', 'void cancelGesture()',
 'void releaseUpdateSpin()', 'void stopMotion()', 'void syncLayerLabels()', 'void prepareLayer(',
 'private void applyDrag()','private float touchX(','private float touchY(','public boolean onTouchEvent(','public boolean performClick()']
@@ -56,7 +56,8 @@ class View {
  protected void onDetachedFromWindow(){attached=false;}
  float alpha=1f,translationY;
  void setAlpha(float a){alpha=a;}
- void setTranslationY(float y){translationY=y;}
+ void setTranslationY(float y){translationY=y;} float getTranslationY(){return translationY;}
+ int width=390,height=290;int getWidth(){return width;}int getHeight(){return height;}
  void setEnabled(boolean state){enabled=state;}
 }
 public final class StageInputAudit {
@@ -87,7 +88,7 @@ public final class StageInputAudit {
  OUTER
  SNAPSHOT
  private final class Stage extends View{
-  private static final float TOP_MARGIN_DP=52f;
+  private static final float TOP_MARGIN_DP=52f, VERTICAL_RESERVE_DP=112f;
   private final YumiorOrbitGesture gesture=new YumiorOrbitGesture();
   private final YumiorOrbitMotion motion=new YumiorOrbitMotion();
   private LayerSnapshot outgoing;
@@ -185,9 +186,13 @@ public final class StageInputAudit {
   w.stage.prepareLayer(false,true);
   yes(w.stage.outgoing==retire&&w.stage.motion.layerDirection()==-1,"early reversal carries dominant visible geometry");
   yes(w.stage.outgoing.alpha>0f&&w.stage.outgoing.alpha<=1f,"dominant snapshot opacity bounded");
-  w.stage.syncLayerLabels();yes(w.title.alpha>=.72f&&w.title.alpha<1f&&w.title.translationY>0f,"native label cue follows backward spring");
+  w.stage.syncLayerLabels();yes(w.title.alpha==1f&&w.subtitle.alpha==1f&&w.title.translationY>0f,"native label cue follows backward spring without reducing text contrast");
   w.setHostActive(false);yes(w.stage.outgoing==null&&!w.stage.motion.isTransitioning(),"host retirement releases outgoing layer");
   yes(w.title.alpha==1f&&w.subtitle.alpha==1f&&w.title.translationY==0f&&w.subtitle.translationY==0f,"retirement restores native label geometry");
+  w=new StageInputAudit();w.stage.lastFrame=1234L;w.stage.wake();yes(w.stage.lastFrame==1234L,"visible wake preserves spring clock");
+  w.stage.visibleRectResult=false;w.stage.wake();yes(w.stage.lastFrame==0L,"offscreen wake retires spring clock");
+  w.stage.visibleRectResult=true;w.stage.width=320;w.stage.height=240;w.stage.lastFrame=1234L;w.stage.setGeometry();
+  yes(w.stage.lastFrame==0L,"resizing resets old clock");
   w=new StageInputAudit();final StageInputAudit reentered=w;w.listener=new Listener(){
    public void onSelected(int i){reentered.items[i]=reentered.new Item(false);}
    public void onToggle(int i){reentered.toggles++;}

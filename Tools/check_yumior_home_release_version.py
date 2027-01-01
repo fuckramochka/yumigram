@@ -22,12 +22,17 @@ def block(text, needle):
 
 fill = block(owner, 'protected void fillItems(')
 query = re.search(r'boolean searching = [^;]+;', fill).group()
-a = fill.index('        if (matches("update release notes version')
+# T32 extends the existing real update search with patch/yumpatch.
+a = fill.index('        if (matches("patch yumpatch')
 b = fill.index('        if (matches("diagnostic diagnostics', a)
 update = fill[a:b]
 assert fill.count('UItem.asButton(ID_MENU_UPDATE,') == 1
+assert 'else if (presentation.showDashboard())' in fill
 assert 'items.add(UItem.asCustom(dashboard));' in fill
-assert 'if (!searching) addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates")' in fill
+assert 'if (!presentation.showRows() && !searching)' in fill
+assert fill.index('if (!presentation.showRows() && !searching)') < fill.index('UItem.asButton(ID_MENU_UPDATE,')
+assert 'if (!orbitPresentation) {' in dashboard
+assert 'else addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates")' in fill
 assert 'releaseNameView = text(YumiUpdateManager.CURRENT_VERSION,' in dashboard
 assert 'if (isRenderedActionCurrent(v, actionGeneration)) owner.openDashboardUpdate();' in dashboard
 assert 'Yumigram  " + YumiUpdateManager.CURRENT_VERSION + ", " + fullStatus' in dashboard

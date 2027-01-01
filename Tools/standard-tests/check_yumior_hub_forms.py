@@ -33,12 +33,15 @@ assert "!isFinished && !isFinishing() && !isPaused()" in owner_guard and "ticket
 reset_scope = block(hub, "private void confirmResetSection(")
 assert reset_scope.index("finishSettingsDialog(dialog)") < reset_scope.index("isSettingsAccountCurrent()") < reset_scope.index("YumiSettingsRegistry.setBoolean(")
 on_click = block(hub, "protected void onClick(")
-reset = on_click[on_click.index("case ID_RESET:"):on_click.index("case ID_DIAGNOSTICS:")]
+panel=(ui/"YumiDepthOrbitPanel.java").read_text()
+assert "openOrbitReset();" in on_click and "owner.openOrbitReset();" in panel
+reset=block(hub,"void openOrbitReset(")
 assert "YumiImportProfilePreviewAction" in reset and ".setNegativeButton(getString(R.string.Cancel), null)" in reset
 assert reset.index("finishSettingsDialog(d)") < reset.index("StringBuilder preview") < reset.index("YumiResetPreview")
 assert reset.index("finishSettingsDialog(confirm)") < reset.index("YumiSettingsRegistry.resetAll()")
 assert reset.index("isSettingsAccountCurrent()", reset.index("finishSettingsDialog(confirm)")) < reset.index("YumiSettingsRegistry.resetAll()")
-backup_choice = on_click[on_click.index("case ID_BACKUPS:"):on_click.index("case ID_MENU_AI:")]
+assert "openOrbitBackup();" in on_click and "owner.openOrbitBackup();" in panel
+backup_choice=block(hub,"void openOrbitBackup(")
 assert backup_choice.index("index < 0 || index > 1") < backup_choice.index("finishSettingsDialog(d)") < backup_choice.index("beginBackupExport()")
 assert backup_choice.index("isSettingsAccountCurrent()") < backup_choice.index("beginBackupImport()")
 history = block(hub, "private void showHistory(")

@@ -14,7 +14,13 @@ def block(src, needle):
     return src[start:end]
 
 dismiss = block((ui / 'ActionBar/AlertDialog.java').read_text(), 'public void dismiss()')
-assert dismiss.index('dismissed = true;') < dismiss.index('onDismissListener.onDismiss(this);') < dismiss.index('super.dismiss();')
+# New upstream AlertDialog separates pre-dismiss and real window removal.
+# The callback registered by BaseFragment is the platform OnDismissListener,
+# not the pre-dismiss listener; it runs after the animated exit removes the window.
+window_dismiss = block((ui / 'ActionBar/AlertDialog.java').read_text(), 'private void dismissWindow()')
+assert dismiss.index('dismissed = true;') < dismiss.index('onDismissListener.onDismiss(this);') < dismiss.index('dismissWindow();')
+assert 'presenter.startExit()' in dismiss and 'super.dismiss();' in window_dismiss
+assert 'return super.isShowing() && !isExiting();' in (ui / 'ActionBar/AlertDialog.java').read_text()
 base = block((ui / 'ActionBar/BaseFragment.java').read_text(), 'public Dialog showDialog(Dialog dialog, boolean allowInTransition')
 assert base.index('onDismissListener.onDismiss(dialog1)') < base.index('visibleDialog = null;', base.index('onDismissListener.onDismiss(dialog1)'))
 route = block(source, 'private void showSleepTimerOptions(')
@@ -42,15 +48,19 @@ class View {
  boolean isAttachedToWindow(){return attached;}
 }
 class AlertDialog implements DialogInterface {
- boolean dismissed, showing; int shows, dismisses;
+ boolean dismissed, showing, deferExit; int shows, dismisses;
  java.util.function.Consumer<DialogInterface> callback;
  boolean isDismissed(){return dismissed;}
- boolean isShowing(){return showing;}
+ boolean isShowing(){return showing&&!dismissed;}
  public void dismiss(){
   if(dismissed)return;
   dismissed=true;dismisses++;
-  if(callback!=null)callback.accept(this); // production pre-super ordering
-  showing=false;
+  if(!deferExit)finishDismiss();
+ }
+ void finishDismiss(){
+  if(!dismissed||!showing)return;
+  showing=false; // platform callback after actual window removal
+  if(callback!=null)callback.accept(this);
  }
 }
 class Handler {
@@ -61,7 +71,8 @@ class Handler {
 }
 public class Test {
  Context activity=new Context(); View fragmentView=new View();
- int currentAccount=0; boolean isFinished, paused, rejectShow;
+ int currentAccount=0; int playerPageAccount=currentAccount; long playerPageOwner=UserConfig.owner;
+ boolean isFinished, paused, rejectShow;
  AlertDialog visibleDialog; final Handler timerHandler=new Handler();
  long playerDialogEpoch; int opened;
  Context getParentActivity(){return activity;}
@@ -132,10 +143,28 @@ public class Test {
   Test d=new Test();PlayerDialogOwner owner=d.new PlayerDialogOwner();AlertDialog a=new AlertDialog(),b=new AlertDialog();
   owner.show(a);owner.show(b);
   check(owner.accepts(a)&&b.shows==0,"duplicate show refuses to stack");
+  Test animated=new Test();PlayerDialogOwner animationOwner=animated.new PlayerDialogOwner();
+  AlertDialog exiting=new AlertDialog(),next=new AlertDialog();exiting.deferExit=true;animationOwner.show(exiting);
+  animationOwner.afterDismiss(exiting,()->animationOwner.show(next));
+  check(exiting.dismissed&&exiting.showing&&!exiting.isShowing()&&animated.visibleDialog==exiting,
+      "exit reports not showing before actual window removal");
+  animated.timerHandler.drain();
+  check(next.shows==0&&animated.timerHandler.queue.isEmpty(),"no second modal during exit animation");
+  exiting.finishDismiss();
+  check(animated.visibleDialog==null&&animated.timerHandler.queue.size()==1,"real dismissal schedules continuation only now");
+  animated.timerHandler.drain();check(next.shows==1&&animationOwner.accepts(next),"animated exit then one real follow-up");
+  Test replacedBeforeOpen=new Test();
+  UserConfig.owner=8;
+  PlayerDialogOwner newOwner=replacedBeforeOpen.new PlayerDialogOwner();
+  AlertDialog unavailable=new AlertDialog();
+  newOwner.show(unavailable);
+  check(!newOwner.accepts(unavailable)&&replacedBeforeOpen.visibleDialog==null&&unavailable.shows==0,
+       "owner replacement before opening dialog cannot be adopted by stale page");
+  UserConfig.owner=7;
   System.out.println(assertions+" extracted player dialog ownership and sequential native-dismiss checks passed");
  }
 }
-'''.replace(' OWNER', block(source, 'private final class PlayerDialogOwner'))
+'''.replace(' OWNER', block(source, 'private boolean matchesPlayerPageOwner()') + '\n' + block(source, 'private final class PlayerDialogOwner'))
 
 jdk = Path(os.environ.get('JAVA_HOME', str(root.parent / 'T8-QA/jdk')))
 with tempfile.TemporaryDirectory(prefix='yumior-player-dialog-owner-') as tmp:
@@ -143,7 +172,7 @@ with tempfile.TemporaryDirectory(prefix='yumior-player-dialog-owner-') as tmp:
     (p/'android/content').mkdir(parents=True)
     (p/'android/content/DialogInterface.java').write_text('package android.content; public interface DialogInterface {void dismiss();}')
     (p/'org/telegram/messenger').mkdir(parents=True)
-    (p/'org/telegram/messenger/UserConfig.java').write_text('package org.telegram.messenger; public class UserConfig {public static int selectedAccount;public static long owner=7;public static UserConfig getInstance(int a){return new UserConfig();}public long getClientUserId(){return owner;}}')
+    (p/'org/telegram/messenger/UserConfig.java').write_text('package org.telegram.messenger; public class UserConfig {public static final int MAX_ACCOUNT_COUNT=16;public static int selectedAccount;public static long owner=7;public static UserConfig getInstance(int a){return new UserConfig();}public long getClientUserId(){return owner;}}')
     (p/'Test.java').write_text(fixture)
     subprocess.run([str(jdk/'bin/javac'),'-d',tmp,*map(str,p.rglob('*.java'))], check=True)
     subprocess.run([str(jdk/'bin/java'),'-cp',tmp,'Test'], check=True)

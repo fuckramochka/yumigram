@@ -86,6 +86,10 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     private long downloadUiGeneration;
     private long settingsOwner;
     private boolean settingsPageDestroyed;
+    // UItem compares custom rows by their View identity. Keep this genuine
+    // workspace action stable across progress/prefs refills in one page.
+    private View agentHeroView;
+    private TideAgentHero agentHeroContent;
     private final Runnable modelOperationObserver = () -> {
         if (!canShowDownloadNotice(downloadUiGeneration, currentAccount, settingsOwner)) return;
         refreshModelOperationStatus();
@@ -222,6 +226,20 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         return YumiConfig.isLocalAi() ? ID_AI_MODE_CLOUD : ID_AI_MODE_LOCAL;
     }
 
+    private void retireAgentHero() {
+        agentHeroView = null;
+        agentHeroContent = null;
+    }
+
+    private View getOrCreateAgentHero(Context context) {
+        if (agentHeroView == null || agentHeroView.getContext() != context || agentHeroContent == null) {
+            retireAgentHero();
+            agentHeroView = createAgentHero(context);
+        }
+        agentHeroContent.bindWorkspace();
+        return agentHeroView;
+    }
+
     private View createAgentHero(Context context) {
         android.widget.FrameLayout inset = new android.widget.FrameLayout(context);
         inset.setPaddingRelative(YumiorStyle.dp(YumiorTokens.EDGE_DP), YumiorStyle.dp(2),
@@ -229,7 +247,8 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         inset.setClickable(true); // suppress wrapper row gestures; only the native inner button has an action.
         inset.setFocusable(false);
         inset.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        inset.addView(new TideAgentHero(context), new android.widget.FrameLayout.LayoutParams(-1, -2));
+        agentHeroContent = new TideAgentHero(context);
+        inset.addView(agentHeroContent, new android.widget.FrameLayout.LayoutParams(-1, -2));
         return inset;
     }
 
@@ -239,7 +258,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         private final TextView title;
         private final LinearLayout labels;
         private boolean rtl;
-        private int previousSurface, previousInk, previousAccent, previousSecondary;
+        private int previousSurface, previousInk, previousAccent, previousSecondary, previousOutline;
         private boolean colored;
 
         TideAgentHero(Context context) {
@@ -291,6 +310,19 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
             updateColors();
         }
 
+        void bindWorkspace() {
+            String label = YumiLocale.getString(R.string.YumiTideOpenAiWorkspace);
+            if (!TextUtils.equals(title.getText(), label)) {
+                title.setText(label);
+                setContentDescription(title.getText());
+            }
+            if (rtl != org.telegram.messenger.LocaleController.isRTL) {
+                applyDirection(org.telegram.messenger.LocaleController.isRTL);
+                requestLayout();
+            }
+            updateColors();
+        }
+
         // Telegram disables framework RTL in its manifest. Use physical
         // text alignment and padding; mirror the children after native layout
         // only when the framework did not already honor the locale.
@@ -324,12 +356,14 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         @Override public void updateColors() {
             YumiorTokens t = YumiorTokens.resolve(getResourceProvider());
             if (colored && previousSurface == t.quickSurface && previousInk == t.quickInk
-                    && previousAccent == t.quickAccent && previousSecondary == t.secondaryInk) return;
+                    && previousAccent == t.quickAccent && previousSecondary == t.secondaryInk
+                    && previousOutline == t.controlOutline) return;
             colored = true;
             previousSurface = t.quickSurface;
             previousInk = t.quickInk;
             previousAccent = t.quickAccent;
             previousSecondary = t.secondaryInk;
+            previousOutline = t.controlOutline;
             final int mutedInk = YumiorTokens.ensure(t.secondaryInk, t.quickSurface, 4.5);
             // Keep the actual card fill and its threshold-contrast label
             // identical under press/focus; reuse the shared solid outline.
@@ -353,6 +387,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
     @Override
     public View createView(Context context) {
         closeAiModal();
+        retireAgentHero();
         setHasOwnBackground(true);
         settingsPageDestroyed = false;
         settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
@@ -381,7 +416,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         syncModelOperationStatus();
         // 1. One visual entry point to the AI workspace.
         Context context = getParentActivity();
-        if (context != null) items.add(UItem.asCustomShadow(createAgentHero(context), android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (context != null) items.add(UItem.asCustomShadow(getOrCreateAgentHero(context), android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
         else items.add(UItem.asButton(ID_AI_OPEN_COPILOT, R.drawable.msg_bot, YumiLocale.getString(R.string.YumiTideOpenAiWorkspace)));
 
         // 2. Master AI Agent Switch
@@ -824,6 +859,7 @@ public class YumiAiSettingsActivity extends YumiSettingsPage {
         switchToLocalAfterDownloadModelId = null;
         YumiLocalAiManager.removeOperationObserver(modelOperationObserver);
         closeAiModal();
+        retireAgentHero();
         super.onFragmentDestroy();
     }
 

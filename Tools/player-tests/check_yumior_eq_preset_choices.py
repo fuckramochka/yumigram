@@ -56,6 +56,7 @@ class AlertDialog implements android.content.DialogInterface {
 class Handler {
  boolean post(Runnable work){work.run();return true;}
 }
+class YumiConfig {static boolean enabled=true;static boolean isEqualizerEnabled(){return enabled;}}
 class YumiPlayerController {
  static Curve active;
  static int attempts;
@@ -75,7 +76,7 @@ class YumiLocale{static String getString(int i){return switch(i){case 1->"Preset
 public class Test {
  static final int ID_PRESETS=1;
  Context activity=new Context();View fragmentView=new View(activity);boolean paused,isFinished;
- int currentAccount=1;long playerDialogEpoch;
+ int currentAccount=1;int playerPageAccount=currentAccount;long playerPageOwner=UserConfig.owner;long playerDialogEpoch;
  AlertDialog visibleDialog;Handler timerHandler=new Handler();
  Object equalizerView=new Object();int updates;
  Theme.ResourcesProvider provider=new Theme.ResourcesProvider(){};
@@ -94,7 +95,7 @@ public class Test {
  static int checks;
  static void check(boolean ok,String msg){checks++;if(!ok)throw new AssertionError(msg);}
  static void reset(String[] labels,int selected){
-  UserConfig.selectedAccount=1;UserConfig.owner=42;
+  UserConfig.selectedAccount=1;UserConfig.owner=42;YumiConfig.enabled=true;
   YumiPlayerController.active=new YumiPlayerController.Curve(labels,selected);
   YumiPlayerController.attempts=0;YumiSettingsRegistry.count=0;android.widget.Toast.count=0;
  }
@@ -134,6 +135,9 @@ public class Test {
   check(YumiPlayerController.attempts==0&&YumiSettingsRegistry.count==0&&(android.widget.Toast.count==0),"retired page cannot apply or show error");
   reset(names,0);Test switched=new Test();switched.open();stale=switched.row(2);UserConfig.owner=99;stale.performClick();
   check(YumiPlayerController.attempts==0&&YumiSettingsRegistry.count==0,"replacement owner cannot apply");
+  reset(names,0);Test disabled=new Test();disabled.open();stale=disabled.row(1);YumiConfig.enabled=false;stale.performClick();
+  check(YumiPlayerController.attempts==0&&YumiSettingsRegistry.count==0&&disabled.visibleDialog==null,
+      "equalizer disabled after opening cannot receive a preset");
   reset(names,0);Test competing=new Test();competing.open();stale=competing.row(2);competing.visibleDialog=new AlertDialog();stale.performClick();
   check(YumiPlayerController.attempts==0&&YumiSettingsRegistry.count==0,"different visible dialog cannot apply");
   reset(names,0);Test retired=new Test();YumiPlayerController.active=null;retired.open();
@@ -147,7 +151,7 @@ public class Test {
   System.out.println(checks+" actual native-choice, guarded preset, no-selected, and failed hardware scenarios passed (synthetic)");
  }
 }
-'''.replace(' OWNER',block(player,'private final class PlayerDialogOwner')).replace(' FAILURE',block(player,'private void showPresetFailure(')).replace('__PRESET_BLOCK__',case)
+'''.replace(' OWNER',block(player,'private boolean matchesPlayerPageOwner()')+'\n'+block(player,'private final class PlayerDialogOwner')).replace(' FAILURE',block(player,'private void showPresetFailure(')).replace('__PRESET_BLOCK__',case)
 # Host-only narrow Android widget and Telegram API stubs.
 stubs={
 'android/content/Context.java':'package android.content;public class Context{}',
@@ -177,7 +181,7 @@ stubs={
 'android/widget/Toast.java':'''package android.widget;public class Toast{public static final int LENGTH_SHORT=0;public static int count;public static String last;
  public static Toast makeText(Object c,String s,int d){last=s;return new Toast();}public void show(){count++;}}''',
 'org/telegram/messenger/AndroidUtilities.java':'package org.telegram.messenger;public class AndroidUtilities{public static int dp(int n){return n;}}',
-'org/telegram/messenger/UserConfig.java':'package org.telegram.messenger;public class UserConfig{public static int selectedAccount=1;public static long owner=42;public static UserConfig getInstance(int i){return new UserConfig();}public long getClientUserId(){return owner;}}',
+'org/telegram/messenger/UserConfig.java':'package org.telegram.messenger;public class UserConfig{public static final int MAX_ACCOUNT_COUNT=16;public static int selectedAccount=1;public static long owner=42;public static UserConfig getInstance(int i){return new UserConfig();}public long getClientUserId(){return owner;}}',
 'org/telegram/messenger/yumigram/settings/YumiSettingsRegistry.java':'package org.telegram.messenger.yumigram.settings;public class YumiSettingsRegistry{public static int count;public static void recordNamedChange(int i,String a,String b){count++;}}',
 'org/telegram/ui/ActionBar/Theme.java':'package org.telegram.ui.ActionBar;public class Theme{public interface ResourcesProvider{}}',
 'org/telegram/ui/Components/yumior/YumiorTokens.java':'package org.telegram.ui.Components.yumior;import org.telegram.ui.ActionBar.Theme;public class YumiorTokens{public static final int EDGE_DP=16,LABEL_SP=14,MIN_TARGET_DP=48;public int rowSurface=1,accent=2,surface=3,ink=4,controlOutline=5;public static YumiorTokens resolve(Theme.ResourcesProvider p){return new YumiorTokens();}public static int mix(int a,int b,double t){return a;}public static int ensure(int a,int b,double r){return a;}}',

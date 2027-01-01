@@ -593,7 +593,6 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 verifying ? null : downloadProgress != null ? downloadProgress : pausedInfo,
                 downloadPaused ? pausedPercent : lastRenderedProgress);
         items.add(UItem.asCustom(hero));
-        items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));
         if (!TextUtils.isEmpty(otherDownloadInfo)) items.add(UItem.asShadow(otherDownloadInfo));
         if (otherPausedAsset != null) {
             items.add(withUpdateTicket(UItem.asButton(ID_CANCEL_OTHER_DOWNLOAD, R.drawable.msg_cancel,
@@ -601,29 +600,9 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                     otherPausedAsset, true));
         }
 
-        // 3. Action Section: Check button
-        String checkTitle = isChecking ? YumiLocale.getString(R.string.YumiUpdateChecking)
-                : YumiLocale.getString(failed || downloadFailed ? R.string.YumiUpdateRetry : R.string.YumiUpdateCheckButton);
-        if (downloadProgress == null && !downloadPaused && TextUtils.isEmpty(otherDownloadInfo)) {
-            UItem check = UItem.asButton(ID_CHECK_NOW, R.drawable.msg_download_settings, checkTitle).setEnabled(!isChecking);
-            // Installation/download is the primary action when a newer release exists.
-            items.add(available ? check : check.accent());
-        }
-
-        // 4. Update status & Release Details
+        // Real release actions directly follow the status card.
         if (hasUpdateAvailable != null && updateInfo != null) {
-            if (hasUpdateAvailable || downloadPaused)
-                items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiUpdateCardHeader)));
-
             if (hasUpdateAvailable) {
-                if (updateInfo.apkSize > 0) {
-                    String published = formatPublishedDate(updateInfo.publishedAt);
-                    String size = AndroidUtilities.formatFileSize(updateInfo.apkSize);
-                    items.add(UItem.asShadow(TextUtils.isEmpty(published)
-                            ? YumiLocale.formatString("YumiUpdateAssetSize", R.string.YumiUpdateAssetSize, size)
-                            : YumiLocale.formatString("YumiUpdateReleaseMetadata", R.string.YumiUpdateReleaseMetadata,
-                                    published, size)));
-                }
                 String buttonText;
                 if (ready) {
                     buttonText = YumiLocale.getString(R.string.YumiUpdateInstallNow);
@@ -639,7 +618,7 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 }
 
                 if (downloadProgress == null && TextUtils.isEmpty(otherDownloadInfo))
-                    items.add(withUpdateTicket(UItem.asButton(ID_DOWNLOAD_INSTALL, R.drawable.msg_download, buttonText, updateInfo.tagName)
+                    items.add(withUpdateTicket(UItem.asButton(ID_DOWNLOAD_INSTALL, R.drawable.msg_download, buttonText)
                             .accent().setEnabled(downloadStateKnown), updateInfo, false));
                 if (downloadProgress != null) {
                     if (!verifying) {
@@ -651,11 +630,6 @@ public class YumiUpdateActivity extends YumiSettingsPage {
                 } else if (downloadPaused) {
                     items.add(withUpdateTicket(UItem.asButton(ID_CANCEL_DOWNLOAD, R.drawable.msg_cancel,
                             YumiLocale.getString(R.string.YumiUpdateCancelDownload)).red(), updateInfo, false));
-                }
-
-                if (!TextUtils.isEmpty(updateInfo.changelog)) {
-                    items.add(UItem.asHeader(YumiLocale.formatString("YumiUpdateChangelog", R.string.YumiUpdateChangelog, updateInfo.tagName)));
-                    items.add(UItem.asShadow(updateInfo.changelog));
                 }
             } else {
                 // The hero already shows the current version and current status.
@@ -670,13 +644,40 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             }
         }
 
+        // A primary install/resume action stays immediately above the secondary
+        // re-check action. Keep the same eligibility and exact action tickets.
+        String checkTitle = isChecking ? YumiLocale.getString(R.string.YumiUpdateChecking)
+                : YumiLocale.getString(failed || downloadFailed ? R.string.YumiUpdateRetry : R.string.YumiUpdateCheckButton);
+        if (downloadProgress == null && !downloadPaused && TextUtils.isEmpty(otherDownloadInfo)) {
+            UItem check = UItem.asButton(ID_CHECK_NOW, R.drawable.msg_download_settings, checkTitle).setEnabled(!isChecking);
+            // Installation/download is the primary action when a newer release exists.
+            items.add(available ? check : check.accent());
+        }
+
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiUpdateChannel)));
         items.add(UItem.asCheck(ID_AUTO_CHECK, YumiLocale.getString(R.string.YumiUpdateAutoCheck))
                 .setChecked(YumiConfig.isAutoCheckUpdatesEnabled())
                 .setValue(YumiLocale.getString(R.string.YumiUpdateAutoCheckInfo)));
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiOrbitUpdateTools)));
+        items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));
         items.add(UItem.asButton(ID_RELEASE_HISTORY, R.drawable.msg_recent, YumiLocale.getString(R.string.YumiUpdateHistory)));
-
         items.add(UItem.asButton(ID_ACTIONS, R.drawable.msg_download_settings, YumiLocale.getString(R.string.YumiActionsTitle)));
+
+        if (available && updateInfo != null) {
+            if (updateInfo.apkSize > 0) {
+                items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiUpdateCardHeader)));
+                String published = formatPublishedDate(updateInfo.publishedAt);
+                String size = AndroidUtilities.formatFileSize(updateInfo.apkSize);
+                items.add(UItem.asShadow(TextUtils.isEmpty(published)
+                        ? YumiLocale.formatString("YumiUpdateAssetSize", R.string.YumiUpdateAssetSize, size)
+                        : YumiLocale.formatString("YumiUpdateReleaseMetadata", R.string.YumiUpdateReleaseMetadata,
+                                published, size)));
+            }
+            if (!TextUtils.isEmpty(updateInfo.changelog)) {
+                items.add(UItem.asHeader(YumiLocale.formatString("YumiUpdateChangelog", R.string.YumiUpdateChangelog, updateInfo.tagName)));
+                items.add(UItem.asShadow(updateInfo.changelog));
+            }
+        }
     }
 
     private static String formatTransferBytes(long bytes, long total, int percent) {
@@ -703,10 +704,10 @@ public class YumiUpdateActivity extends YumiSettingsPage {
     }
 
     private void fillActions(ArrayList<UItem> items) {
-        items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiActionsInfo)));
+        if (devProgressView != null && devProgressView.getVisibility() == View.VISIBLE) {
+            items.add(UItem.asCustom(devProgressView));
+        }
         String tokenState = TextUtils.isEmpty(YumiDevUpdateManager.getToken()) ? YumiLocale.getString(R.string.YumiActionsToken) : YumiLocale.getString(R.string.YumiActionsConfigured);
-        items.add(UItem.asButton(ID_DEV_TOKEN, R.drawable.msg_download_settings, tokenState));
         boolean verifyingInstall = devInstallTimeout != null;
         String devTitle;
         if (verifyingInstall) {
@@ -719,15 +720,16 @@ public class YumiUpdateActivity extends YumiSettingsPage {
             devTitle = YumiLocale.getString(R.string.YumiUpdateInstallNow);
         }
         items.add(UItem.asButton(ID_DEV_INSTALL, R.drawable.msg_download, devTitle).accent().setEnabled(!verifyingInstall && devOperation == null));
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiActionsInfo)));
         if (devRun != null) items.add(UItem.asShadow(YumiLocale.formatString("YumiActionsBuildMetadata",
                 R.string.YumiActionsBuildMetadata, devRun.branch, devRun.sha, devRun.createdAt,
                 AndroidUtilities.formatFileSize(devRun.size))));
         if (devInstallNotice != 0) {
             items.add(UItem.asShadow(YumiLocale.getString(devInstallNotice)));
         }
-        if (devProgressView != null && devProgressView.getVisibility() == View.VISIBLE) {
-            items.add(UItem.asCustom(devProgressView));
-        }
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiOrbitUpdateTools)));
+        items.add(UItem.asButton(ID_DEV_TOKEN, R.drawable.msg_download_settings, tokenState));
+        items.add(UItem.asButton(ID_OPEN_PATCH, R.drawable.msg_download, YumiLocale.getString(R.string.YumiPatchTitle)));
     }
 
     @Override
