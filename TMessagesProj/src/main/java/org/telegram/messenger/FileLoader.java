@@ -1722,11 +1722,30 @@ public class FileLoader extends BaseController {
         }
     }
 
+    // Exact legacy blacklist: U+0001..U+001F, U+007F, U+202E and the
+    // original ASCII punctuation set. Operate on the same UTF-16 units;
+    // preserve every other character and apply String.trim() after removal.
+    private static boolean isRemovedFilenameChar(char c) {
+        if (c >= 0x0001 && c <= 0x001f || c == 0x007f || c == 0x202e) return true;
+        return switch (c) {
+            case '<', '>', ':', '"', '/', '\\', '|', '?', '*' -> true;
+            default -> false;
+        };
+    }
+
     public static String fixFileName(String fileName) {
-        if (fileName != null) {
-            fileName = fileName.replaceAll("[\u0001-\u001f<>\u202E:\"/\\\\|?*\u007f]+", "").trim();
+        if (fileName == null) return null;
+        StringBuilder sanitized = null;
+        int start = 0;
+        for (int i = 0; i < fileName.length(); i++) {
+            if (isRemovedFilenameChar(fileName.charAt(i))) {
+                if (sanitized == null) sanitized = new StringBuilder(fileName.length());
+                sanitized.append(fileName, start, i);
+                start = i + 1;
+            }
         }
-        return fileName;
+        return sanitized == null ? fileName.trim() :
+                sanitized.append(fileName, start, fileName.length()).toString().trim();
     }
 
     public static String getDocumentFileName(TLRPC.Document document) {
