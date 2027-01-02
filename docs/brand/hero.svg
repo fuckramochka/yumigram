@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="t d">
+  <title id="t">Yumigram</title><desc id="d">Independent Telegram client for Android. A rose-colored orbital mark against a deep charcoal field.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101115"/><stop offset="1" stop-color="#222026"/></linearGradient>
+    <linearGradient id="rose" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFC1CF"/><stop offset=".55" stop-color="#E5486B"/><stop offset="1" stop-color="#96314C"/></linearGradient>
+    <radialGradient id="halo"><stop stop-color="#E5486B" stop-opacity=".18"/><stop offset="1" stop-color="#E5486B" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#D4D1D8" opacity=".13"/></pattern>
+  </defs>
+  <rect x="1" y="1" width="1198" height="398" rx="32" fill="url(#bg)" stroke="#37333D" stroke-width="2"/>
+  <rect x="690" y="1" width="510" height="398" rx="32" fill="url(#grid)"/>
+  <circle cx="960" cy="200" r="215" fill="url(#halo)"/>
+  <g transform="translate(962 200)">
+    <ellipse rx="178" ry="94" transform="rotate(-33)" fill="none" stroke="#B66479" stroke-opacity=".55" stroke-width="1.8"/>
+    <ellipse rx="178" ry="94" transform="rotate(42)" fill="none" stroke="#B66479" stroke-opacity=".34" stroke-width="1.2"/>
+    <circle r="82" fill="#19171D" stroke="#633C4C" stroke-width="1.5"/>
+    <path d="M-52 -43 Q-45 -56 -33 -40L0 4L33 -40Q45 -56 52 -43Q58 -36 49 -24L10 28Q0 39 -10 28L-49 -24Q-58 -36 -52 -43Z" fill="url(#rose)"/>
+    <rect x="-8.5" y="21" width="17" height="44" rx="8.5" fill="#E5486B"/>
+    <circle cx="149" cy="-96" r="14" fill="#E5486B" stroke="#FFBDCD" stroke-width="2"/>
+    <circle cx="-105" cy="118" r="7" fill="#F6AFC0"/>
+    <circle cx="-141" cy="-96" r="5" fill="#E5486B"/>
+    <circle cx="159" cy="64" r="3" fill="#EEE8EF" opacity=".8"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="65" y="75" font-size="16" font-weight="700" letter-spacing="3.6" fill="#F6AFC0">INDEPENDENT ANDROID CLIENT</text>
+    <text x="59" y="174" font-size="92" font-weight="800" letter-spacing="-5" fill="#FFFFFF">Yumigram</text>
+    <text x="66" y="235" font-size="31" font-weight="600" fill="#E4E1E8">Make chat yours.</text>
+    <text x="66" y="287" font-size="19" fill="#A9A5B0">Custom interfaces · Local media · Open source</text>
+    <rect x="66" y="325" width="78" height="29" rx="14.5" fill="#E5486B"/><text x="105" y="344" font-size="13" font-weight="700" text-anchor="middle" fill="#171316">ANDROID</text>
+    <rect x="155" y="325" width="119" height="29" rx="14.5" fill="none" stroke="#544D5A"/><text x="214.5" y="344" font-size="13" font-weight="700" text-anchor="middle" fill="#DBD7DF">OPEN SOURCE</text>
+  </g>
+</svg>

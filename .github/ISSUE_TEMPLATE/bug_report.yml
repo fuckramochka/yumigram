@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a reproducible Yumigram issue
+title: "[Bug] "
+body:
+  - type: input
+    id: build
+    attributes:
+      label: Build / commit
+      placeholder: Exact version, branch or commit SHA
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Android version and device
+    validations:
+      required: true
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Steps to reproduce
+      description: Use a minimal, non-sensitive example.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or screenshots (optional)
+      description: Remove chat text, phone numbers, tokens and account identifiers.
