@@ -1,51 +1,55 @@
-## Telegram messenger for Android
+<div align="center">
 
-[Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
-This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
+<img src="docs/brand/hero.svg" alt="Yumigram — independent Android client" width="100%" />
 
-This Yumigram fork includes a Python plugin system; see [PLUGIN_SYSTEM.md](PLUGIN_SYSTEM.md) for its runtime, ABI, SDK and signing notes.
+# Yumigram
 
-It also supports four switchable interface styles — MD3 Pixel OS, Liquid Glass iOS 27, Yumi and
-standard Telegram — see [INTERFACE_STYLES.md](INTERFACE_STYLES.md).
+**An independent, customizable Telegram client for Android.**
+Your messages. Your interface. Your rhythm.
 
-## Creating your Telegram Application
+[![Android](https://img.shields.io/badge/Android-native-32A852?style=flat-square&logo=android&logoColor=white)](#getting-started)
+[![Source](https://img.shields.io/badge/Source-open-E5486B?style=flat-square&logo=github)](#source--credits)
+[![Builds](https://img.shields.io/github/actions/workflow/status/fuckramochka/yumigram/build.yml?style=flat-square&label=CI&branch=master)](https://github.com/fuckramochka/yumigram/actions)
+[![Stars](https://img.shields.io/github/stars/fuckramochka/yumigram?style=flat-square&color=E5486B)](https://github.com/fuckramochka/yumigram/stargazers)
 
-We welcome all developers to use our API and source code to create applications on our platform.
-There are several things we require from **all developers** for the moment.
+[Explore the features](#what-makes-yumigram-different) · [Development builds](#getting-started) · [Report a bug](https://github.com/fuckramochka/yumigram/issues/new/choose)
 
-1. [**Obtain your own api_id**](https://core.telegram.org/api/obtaining_api_id) for your application.
-2. Please **do not** use the name Telegram for your app — or make sure your users understand that it is unofficial.
-3. Kindly **do not** use our standard logo (white paper plane in a blue circle) as your app's logo.
-3. Please study our [**security guidelines**](https://core.telegram.org/mtproto/security_guidelines) and take good care of your users' data and privacy.
-4. Please remember to publish **your** code too in order to comply with the licences.
+</div>
 
-### API, Protocol documentation
+## What makes Yumigram different
 
-Telegram API manuals: https://core.telegram.org/api
+| | |
+| :--- | :--- |
+| **01 · Make it yours** | Choose between four interface styles, tune appearance and animation, and keep familiar Telegram behavior. |
+| **02 · Music, built in** | A dedicated music experience with a native player, library navigation and custom controls. |
+| **03 · Profile V2** | A visual profile experience inspired by the iOS client, with native Android interactions. |
+| **04 · Extend the experience** | A Python plugin runtime and SDK for optional extensions. Only install plugins you trust. |
 
-MTproto protocol manuals: https://core.telegram.org/mtproto
+### In development
 
-### Compilation Guide
+**Yumior** brings living, layered orbit navigation to settings. **Rust R9** explores measured native optimizations for local media, rendering and data processing with Java fallbacks. The combined development branch is available as [`yumior-rust`](https://github.com/fuckramochka/yumigram/tree/yumior-rust). These are experimental features; a successful build is not a guarantee of device performance.
 
-**Note**: In order to support [reproducible builds](https://core.telegram.org/reproducible-builds), this repo contains dummy release.keystore,  google-services.json and filled variables inside BuildVars.java. Before publishing your own APKs please make sure to replace all these files with your own.
+## Getting started
 
-You will require Android Studio 2025.1.4, Android NDK 27.2.12479018 and Android SDK 36.
+- **Try a build:** [GitHub Actions](https://github.com/fuckramochka/yumigram/actions) lists builds and their status; artifacts are for testing and may require sign-in. The separate [Miogram releases repository](https://github.com/fuckramochka/miogram/releases) hosts previously published APKs.
+- **Install safely:** check the package and signing identity before upgrading. Do not uninstall an existing installation just to try an experimental build.
+- **Build from source:** read the [build guide](docs/BUILDING.md) and [plugin SDK guide](PLUGIN_SYSTEM.md).
 
-1. Clone the Telegram source code with its submodules:
-   ```bash
-   git clone --recursive --shallow-submodules https://github.com/DrKLO/Telegram.git Telegram
-   ```
-   In case you forgot the `--recursive` flag, change to the `Telegram` directory and run:
-   ```bash
-   git submodule init && git submodule update --init --recursive --depth=1
-   ```
-2. Copy your release.keystore into TMessagesProj/config
-3. Fill out RELEASE_KEY_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_STORE_PASSWORD in gradle.properties to access your  release.keystore
-4.  Go to https://console.firebase.google.com/, create two android apps with application IDs org.telegram.messenger and org.telegram.messenger.beta, turn on firebase messaging and download google-services.json, which should be copied to the same folder as TMessagesProj.
-5. Open the project in the Studio (note that it should be opened, NOT imported).
-6. Fill out values in TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java – there’s a link for each of the variables showing where and which data to obtain.
-7. You are ready to compile Telegram.
+## Development
 
-### Localization
+| Branch | Purpose |
+| :--- | :--- |
+| [`master`](https://github.com/fuckramochka/yumigram/tree/master) | Main source and project home. |
+| [`yumior-rust`](https://github.com/fuckramochka/yumigram/tree/yumior-rust) | Integrated Yumior + Rust development preview. |
+| [`optimization`](https://github.com/fuckramochka/yumigram/tree/optimization) | Performance experiments and Rust QA snapshots. |
+| [`yumior`](https://github.com/fuckramochka/yumigram/tree/yumior) | Yumior UI development history. |
 
-We moved all translations to https://translations.telegram.org/en/android/. Please use it.
+[Contributing](CONTRIBUTING.md) · [Documentation](docs/README.md) · [Interface styles](INTERFACE_STYLES.md) · [Security](SECURITY.md)
+
+## Source & credits
+
+Yumigram is an **unofficial** Telegram client, not affiliated with Telegram Messenger LLP. It is based on [Telegram for Android](https://github.com/DrKLO/Telegram) and incorporates work from [exteraGram](https://github.com/exteraSquad/exteraGram). Thank you to their authors, contributors and the Android open-source community.
+
+See [LICENSE](LICENSE), [ADDITIONAL_TERMS.md](ADDITIONAL_TERMS.md), and the licenses of individual dependencies. The Telegram API and its terms apply to this client.
+
+If Yumigram is useful to you, a star or a thoughtful issue helps other Android developers discover the project.
