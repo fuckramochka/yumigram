@@ -103,7 +103,16 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
 
     private boolean canPollReleaseStatus() {
         return owner != null && owner.isDashboardPollingCurrent(this)
-                && isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE;
+                && isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
+                && ((releasePanel != null && releasePanel.isAttachedToWindow() && releasePanel.isShown())
+                    || (nowPlayingPanel != null && nowPlayingPanel.isAttachedToWindow()
+                        && nowPlayingPanel.isShown() && nowPlayingBoundTrack != null));
+    }
+
+    void onPlaybackChanged() {
+        if (!isCurrentDashboard()) return;
+        bindNowPlaying();
+        updateReleaseStatusPolling(false);
     }
 
     void stopReleaseStatusPolling() {
@@ -142,6 +151,28 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         };
         if (immediate) releaseStatusPoll.run();
         else releaseStatusHandler.postDelayed(releaseStatusPoll, 1200);
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        // Child attach happens after parent attach; defer to the current view.
+        post(() -> {
+            if (isCurrentDashboard()) {
+                setDepthOrbitActive(owner.isDepthOrbitCurrent(this));
+                onPlaybackChanged();
+            }
+        });
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        stopReleaseStatusPolling();
+        if (depthOrbitPanel != null) depthOrbitPanel.setHostActive(false);
+        ++nowPlayingActionGeneration;
+        nowPlayingSeeking = false;
+        nowPlayingBoundTrack = null;
+        nowPlayingSeekTrack = null;
+        if (nowPlayingIcon != null) setNowPlayingCover(null);
+        super.onDetachedFromWindow();
     }
 
     @Override protected void onVisibilityChanged(View changedView, int visibility) {
@@ -658,12 +689,19 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
 
     void refresh() {
         final long actionGeneration = ++renderedActions;
+        final boolean orbitPresentation = owner.isOrbitPresentation();
         renderedWidthDp = dashboardWidthDp();
         loadSlots();
         resolveTokens();
         paletteBindings.clear();
         orbitStateBindings.clear();
         if (depthOrbitPanel != null) depthOrbitPanel.setHostActive(false);
+        stopReleaseStatusPolling();
+        depthOrbitPanel = null;
+        releasePanel = null; releaseNameView = null; releaseStatusView = null;
+        releaseCopy = null; releaseProgressView = null;
+        nowPlayingPanel = null; nowPlayingBoundTrack = null; nowPlayingSeekTrack = null;
+        nowPlayingCover = null;
         removeAllViews();
         LinearLayout hero = panel(true);
         // This is content padding, not a second system inset. The parent
@@ -690,111 +728,120 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         brandBounds.leftMargin = brandBounds.rightMargin = dp(8);
         identity.addView(brandTitle, brandBounds);
         if (LocaleController.isRTL) identity.addView(brand, dp(28), dp(28));
-        LinearLayout release = panel(true);
-        releasePanel = release;
-        release.setPadding(0, 0, 0, 0);
-        GradientDrawable releaseFill = new GradientDrawable();
-        releaseFill.setCornerRadius(dp(12));
-        bindPalette(() -> {
-            releaseFill.setColor(tokens.releaseSurface);
-            // Flat tonal control; no ornamental ring.
-        });
-        releaseNameView = text(YumiUpdateManager.CURRENT_VERSION, 14, true);
-        bindPalette(() -> releaseNameView.setTextColor(tokens.releaseInk));
-        releaseNameView.setGravity(Gravity.CENTER);
-        releaseNameView.setIncludeFontPadding(effectiveTextScale() >= 1.3f);
-        releaseStatusView = text("", 13, false);
-        bindPalette(() -> releaseStatusView.setTextColor(tokens.releaseAccent));
-        releaseStatusView.setGravity(Gravity.CENTER);
-        releaseStatusView.setIncludeFontPadding(true);
-        releaseStatusView.setMinLines(2);
-        releaseNameView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        releaseStatusView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        releaseCopy = new LinearLayout(getContext());
-        releaseCopy.setOrientation(VERTICAL);
-        releaseCopy.setGravity(Gravity.CENTER);
-        releaseCopy.setPadding(dp(10), dp(7), dp(10), dp(7));
-        releaseCopy.setMinimumHeight(dp(48));
-        releaseCopy.setBackground(releaseFill);
-        // Outline the actual card, not the independently visible 3dp progress
-        // strip. Native parent state propagates to this non-interactive child.
-        paintTarget(release, releaseCopy, () -> tokens.releaseSurface, () -> tokens.releaseInk, 12);
-        releaseCopy.addView(releaseNameView, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        releaseCopy.addView(releaseStatusView, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        release.addView(releaseCopy, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        releaseProgressView = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
-        releaseProgressView.setMax(100);
-        releaseProgressView.setIndeterminate(false);
-        bindPalette(() -> {
-            releaseProgressView.setProgressTintList(android.content.res.ColorStateList.valueOf(tokens.heroInk));
-            releaseProgressView.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.multAlpha(tokens.heroInk, .25f)));
-        });
-        // Reserve a tiny progress slot even when idle, so the update check
-        // does not push the rest of the hub down as a download begins.
-        LinearLayout progressRow = panel(false);
-        progressRow.setMinimumHeight(0);
-        progressRow.setPadding(0, 0, 0, 0);
-        progressRow.setGravity(Gravity.CENTER);
-        release.addView(progressRow, new LayoutParams(LayoutParams.MATCH_PARENT, dp(3)));
-        progressRow.addView(releaseProgressView, new LayoutParams(dp(120), dp(3)));
-        bindReleaseStatus();
-        release.setClickable(true);
-        release.setOnClickListener(v -> {
-            if (isRenderedActionCurrent(v, actionGeneration)) owner.openDashboardUpdate();
-        });
-        release.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (right - left == oldRight - oldLeft) return;
-            // A weighted slot may be narrower than the configuration width.
-            // Re-evaluate outside this layout pass; never update an old rebuilt view.
-            post(() -> {
-                if (releasePanel == view && view.isAttachedToWindow()
-                        && owner.isDashboardPollingCurrent(YumiDashboard.this)) bindReleaseStatus();
-            });
-        });
-        // Side-by-side at real phone width, stacked for large text or a
-        // split pane. No invisible balancing spacer or decorative seam.
+        // A single compact primary header. The explicit switch is always
+        // reachable, unlike a hidden menu or gesture-only accessibility fallback.
+        LinearLayout hubHeader = new LinearLayout(getContext());
         final boolean inlineHeader = YumiorDashboardLayout.inlineHeader(dashboardWidthDp(), effectiveTextScale());
-        LinearLayout heroActions = new LinearLayout(getContext());
-        heroActions.setOrientation(inlineHeader ? HORIZONTAL : VERTICAL);
-        heroActions.setGravity(Gravity.CENTER_VERTICAL);
-        heroActions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        int identityWidth = inlineHeader ? dp(YumiorDashboardLayout.IDENTITY_DP) : LayoutParams.MATCH_PARENT;
-        LayoutParams identityBounds = new LayoutParams(identityWidth, LayoutParams.WRAP_CONTENT);
-        LayoutParams releaseParams = inlineHeader ? new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1)
+        hubHeader.setOrientation(inlineHeader ? HORIZONTAL : VERTICAL);
+        hubHeader.setGravity(Gravity.CENTER_VERTICAL);
+        hubHeader.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        LayoutParams brandParams = inlineHeader ? new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1)
                 : new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        if (inlineHeader) {
-            if (LocaleController.isRTL) {
-                identityBounds.leftMargin = dp(YumiorDashboardLayout.HEADER_GAP_DP);
-                heroActions.addView(release, releaseParams);
-                heroActions.addView(identity, identityBounds);
-            } else {
-                identityBounds.rightMargin = dp(YumiorDashboardLayout.HEADER_GAP_DP);
-                heroActions.addView(identity, identityBounds);
-                heroActions.addView(release, releaseParams);
-            }
-        } else {
-            heroActions.addView(identity, identityBounds);
+        hubHeader.addView(identity, brandParams);
+        android.widget.Button modeButton = new android.widget.Button(getContext());
+        modeButton.setAllCaps(false);
+        modeButton.setText(getString(orbitPresentation ? R.string.YumiOrbitAllSettings : R.string.YumiOrbitReturn));
+        modeButton.setTextSize(UiStyleManager.scaledTextSize(14));
+        modeButton.setMinimumHeight(dp(48));
+        modeButton.setMinHeight(dp(48));
+        modeButton.setPadding(dp(12), dp(4), dp(12), dp(4));
+        modeButton.setStateListAnimator(null);
+        bindPalette(() -> {
+            modeButton.setBackground(YumiorStyle.rounded(tokens.rowSurface, 12));
+            modeButton.setTextColor(tokens.ink);
+        });
+        paintTarget(modeButton, () -> tokens.rowSurface, () -> tokens.accent, 12);
+        modeButton.setOnClickListener(v -> {
+            if (isRenderedActionCurrent(v, actionGeneration)) owner.toggleSettingsPresentation(this);
+        });
+        LayoutParams switchParams = new LayoutParams(inlineHeader ? LayoutParams.WRAP_CONTENT : LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT);
+        if (inlineHeader) switchParams.setMarginStart(dp(8));
+        else switchParams.topMargin = dp(6);
+        hubHeader.addView(modeButton, switchParams);
+        hero.addView(hubHeader, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        if (!orbitPresentation) {
+            LinearLayout release = panel(true);
+            releasePanel = release;
+            release.setPadding(0, 0, 0, 0);
+            GradientDrawable releaseFill = new GradientDrawable();
+            releaseFill.setCornerRadius(dp(12));
+            bindPalette(() -> {
+                releaseFill.setColor(tokens.releaseSurface);
+                // Flat tonal control; no ornamental ring.
+            });
+            releaseNameView = text(YumiUpdateManager.CURRENT_VERSION, 14, true);
+            bindPalette(() -> releaseNameView.setTextColor(tokens.releaseInk));
+            releaseNameView.setGravity(Gravity.CENTER);
+            releaseNameView.setIncludeFontPadding(effectiveTextScale() >= 1.3f);
+            releaseStatusView = text("", 13, false);
+            bindPalette(() -> releaseStatusView.setTextColor(tokens.releaseAccent));
+            releaseStatusView.setGravity(Gravity.CENTER);
+            releaseStatusView.setIncludeFontPadding(true);
+            releaseStatusView.setMinLines(2);
+            releaseNameView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            releaseStatusView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            releaseCopy = new LinearLayout(getContext());
+            releaseCopy.setOrientation(VERTICAL);
+            releaseCopy.setGravity(Gravity.CENTER);
+            releaseCopy.setPadding(dp(10), dp(7), dp(10), dp(7));
+            releaseCopy.setMinimumHeight(dp(48));
+            releaseCopy.setBackground(releaseFill);
+            // Outline the actual card, not the independently visible 3dp progress
+            // strip. Native parent state propagates to this non-interactive child.
+            paintTarget(release, releaseCopy, () -> tokens.releaseSurface, () -> tokens.releaseInk, 12);
+            releaseCopy.addView(releaseNameView, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            releaseCopy.addView(releaseStatusView, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            release.addView(releaseCopy, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            releaseProgressView = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
+            releaseProgressView.setMax(100);
+            releaseProgressView.setIndeterminate(false);
+            bindPalette(() -> {
+                releaseProgressView.setProgressTintList(android.content.res.ColorStateList.valueOf(tokens.heroInk));
+                releaseProgressView.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.multAlpha(tokens.heroInk, .25f)));
+            });
+            // Reserve a tiny progress slot even when idle, so the update check
+            // does not push the rest of the hub down as a download begins.
+            LinearLayout progressRow = panel(false);
+            progressRow.setMinimumHeight(0);
+            progressRow.setPadding(0, 0, 0, 0);
+            progressRow.setGravity(Gravity.CENTER);
+            release.addView(progressRow, new LayoutParams(LayoutParams.MATCH_PARENT, dp(3)));
+            progressRow.addView(releaseProgressView, new LayoutParams(dp(120), dp(3)));
+            bindReleaseStatus();
+            release.setClickable(true);
+            release.setOnClickListener(v -> {
+                if (isRenderedActionCurrent(v, actionGeneration)) owner.openDashboardUpdate();
+            });
+            release.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (right - left == oldRight - oldLeft) return;
+                // A weighted slot may be narrower than the configuration width.
+                // Re-evaluate outside this layout pass; never update an old rebuilt view.
+                post(() -> {
+                    if (releasePanel == view && view.isAttachedToWindow()
+                            && owner.isDashboardPollingCurrent(YumiDashboard.this)) bindReleaseStatus();
+                });
+            });
+            LayoutParams releaseParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             releaseParams.topMargin = dp(8);
-            heroActions.addView(release, releaseParams);
+            hero.addView(release, releaseParams);
         }
-        hero.addView(heroActions, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         addView(hero, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
 
-        // The new native orbit lives only in Yumigram's own unfiltered hub.
-        // Its original quick cards, list, pinned settings and search remain
-        // available as an ordinary navigation and accessibility fallback.
-        depthOrbitPanel = new YumiDepthOrbitPanel(getContext(), owner, owner.getDepthOrbitSession(),
-                () -> owner.isDepthOrbitCurrent(this)
-                        && isRenderedActionCurrent(depthOrbitPanel, actionGeneration),
-                () -> {
-                    if (!owner.isDepthOrbitCurrent(this)
-                            || !isRenderedActionCurrent(depthOrbitPanel, actionGeneration)) return;
-                    for (Runnable binding : orbitStateBindings) binding.run();
-                }, tokens);
-        YumiDepthOrbitPanel renderedOrbit = depthOrbitPanel;
-        bindPalette(() -> renderedOrbit.updatePalette(tokens));
-        addInset(renderedOrbit);
-        renderedOrbit.setHostActive(owner.isDepthOrbitCurrent(this));
+        if (orbitPresentation) {
+            depthOrbitPanel = new YumiDepthOrbitPanel(getContext(), owner, owner.getDepthOrbitSession(),
+                    () -> owner.isDepthOrbitCurrent(this)
+                            && isRenderedActionCurrent(depthOrbitPanel, actionGeneration),
+                    () -> {
+                        if (!owner.isDepthOrbitCurrent(this)
+                                || !isRenderedActionCurrent(depthOrbitPanel, actionGeneration)) return;
+                        for (Runnable binding : orbitStateBindings) binding.run();
+                    }, tokens);
+            YumiDepthOrbitPanel renderedOrbit = depthOrbitPanel;
+            bindPalette(() -> renderedOrbit.updatePalette(tokens));
+            addView(renderedOrbit, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            renderedOrbit.setHostActive(owner.isDepthOrbitCurrent(this));
+        }
 
         nowPlayingSeeking = false;
         nowPlayingBoundTrack = nowPlayingSeekTrack = null;
@@ -894,6 +941,12 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         nowPlayingParams.leftMargin = nowPlayingParams.rightMargin = dp(16);
         nowPlayingParams.topMargin = dp(7);
         bindNowPlaying();
+        if (orbitPresentation) {
+            // Actual current music is a useful exception, never a second settings menu.
+            addView(nowPlayingPanel, nowPlayingParams);
+            updateReleaseStatusPolling(false);
+            return;
+        }
 
         LinearLayout shortcutHeader = panel(false);
         shortcutHeader.setPadding(dp(2), dp(2), 0, 0);
@@ -1030,8 +1083,9 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                 else pair.addView(tile, lp);
             }
         }
-        addAppearance();
-        // Keep conditional Now Playing below the primary quick-access and style controls.
+        // Style and Theme are real list destinations (and nested orbit
+        // destinations); don't render a third copy of the style chooser here.
+        // Keep conditional Now Playing below the user's quick shortcuts.
         addView(nowPlayingPanel, nowPlayingParams);
         // Retired keys stay in storage, but don't create an empty "Pinned"
         // section or resurrect a setting which no longer exists.
@@ -1091,7 +1145,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
                 addView(item, itemParams);
             }
         }
-
+        updateReleaseStatusPolling(false);
     }
 
     private void bindReleaseStatus() {
@@ -1156,8 +1210,7 @@ final class YumiDashboard extends LinearLayout implements Theme.Colorable {
         if (releasePanel != null && releaseCopy != null && releaseNameView != null) {
             int dashboardPx = getWidth() > 0 ? getWidth() : dp(screenWidth);
             int panelWidth = YumiorDashboardLayout.releasePanelWidth(releasePanel.getWidth(), dashboardPx,
-                    2 * dp(16), YumiorDashboardLayout.inlineHeader(screenWidth, textScale)
-                            ? dp(YumiorDashboardLayout.IDENTITY_DP) + dp(YumiorDashboardLayout.HEADER_GAP_DP) : 0, 0);
+                    2 * dp(16), 0, 0);
             int panelInsets = releasePanel.getPaddingLeft() + releasePanel.getPaddingRight();
             int progressWidth = YumiorDashboardLayout.releaseProgressWidth(panelWidth, panelInsets, dp(120));
             LayoutParams currentProgress = (LayoutParams) releaseProgressView.getLayoutParams();

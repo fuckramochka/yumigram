@@ -26,6 +26,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -76,6 +77,7 @@ class PluginCell(context: Context) : FrameLayout(context),
     private var plugin: Plugin? = null
     private var pluginCellDelegate: PluginCellDelegate? = null
     private var compactMode = false
+    private var layoutGeneration = 0L
 
     init {
         isClickable = false
@@ -218,7 +220,7 @@ class PluginCell(context: Context) : FrameLayout(context),
         }
         buttonsLayout.addView(
             shareButton,
-            LayoutHelper.createFrame(40, 40f, Gravity.LEFT or Gravity.TOP, 0f, 0f, 8f, 0f)
+            LinearLayout.LayoutParams(dp(48f), dp(48f)).apply { marginEnd = dp(4f) }
         )
 
         openInButton = createButton(context, R.drawable.msg_openin, false) {
@@ -226,7 +228,7 @@ class PluginCell(context: Context) : FrameLayout(context),
         }
         buttonsLayout.addView(
             openInButton,
-            LayoutHelper.createFrame(40, 40f, Gravity.LEFT or Gravity.TOP, 0f, 0f, 8f, 0f)
+            LinearLayout.LayoutParams(dp(48f), dp(48f)).apply { marginEnd = dp(4f) }
         )
 
         pinButton = createButton(context, R.drawable.msg_pin, false) {
@@ -234,7 +236,7 @@ class PluginCell(context: Context) : FrameLayout(context),
         }
         buttonsLayout.addView(
             pinButton,
-            LayoutHelper.createFrame(40, 40f, Gravity.LEFT or Gravity.TOP, 0f, 0f, 8f, 0f)
+            LinearLayout.LayoutParams(dp(48f), dp(48f)).apply { marginEnd = dp(4f) }
         )
 
         settingsButton = createButton(context, R.drawable.msg_settings, false) {
@@ -244,20 +246,28 @@ class PluginCell(context: Context) : FrameLayout(context),
         }
         buttonsLayout.addView(
             settingsButton,
-            LayoutHelper.createFrame(40, 40f, Gravity.LEFT or Gravity.TOP, 0f, 0f, 8f, 0f)
+            LinearLayout.LayoutParams(dp(48f), dp(48f)).apply { marginEnd = dp(4f) }
         )
 
         deleteButton = createButton(context, R.drawable.msg_delete, true) {
             pluginCellDelegate?.deletePlugin()
         }
 
-        addView(
-            deleteButton,
-            LayoutHelper.createFrame(40, 40f, Gravity.RIGHT or Gravity.BOTTOM, 0f, 0f, 16f, 8f)
-        )
+        // Keep the destructive action separate from the other 48dp targets.
+        buttonsLayout.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        buttonsLayout.addView(deleteButton, LinearLayout.LayoutParams(dp(48f), dp(48f)))
+        val actionScroll = HorizontalScrollView(context).apply {
+            // Ordinary widths retain the same single row; narrow split-screen
+            // layouts can reach every action without shrinking the 48dp targets.
+            isFillViewport = true
+            addView(
+                buttonsLayout,
+                FrameLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT)
+            )
+        }
         contentLayout.addView(
-            buttonsLayout,
-            LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.BOTTOM or Gravity.LEFT)
+            actionScroll,
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48)
         )
 
         checkBox = Switch(context).apply {
@@ -267,11 +277,12 @@ class PluginCell(context: Context) : FrameLayout(context),
                 Theme.key_windowBackgroundWhite,
                 Theme.key_windowBackgroundWhite,
             )
-            isFocusable = false
+            isFocusable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         addView(
             checkBox,
-            LayoutHelper.createFrame(37, 40f, Gravity.RIGHT or Gravity.TOP, 0f, 16f, 24f, 0f)
+            LayoutHelper.createFrame(48, 48f, Gravity.RIGHT or Gravity.TOP, 0f, 12f, 18f, 0f)
         )
 
         setCompact(pluginsCompactView)
@@ -294,6 +305,7 @@ class PluginCell(context: Context) : FrameLayout(context),
 
     private fun updateLayout() {
         val plugin = plugin ?: return
+        val ownerGeneration = ++layoutGeneration
 
         val textLayout = headerLayout.getChildAt(1) as LinearLayout
         headerLayout.orientation =
@@ -314,24 +326,48 @@ class PluginCell(context: Context) : FrameLayout(context),
         val showImage = plugin.getPack() != null && plugin.getIndex() >= 0
         val paddingRight =
             if ((compactMode && !plugin.hasError()) || (!compactMode && !showImage && !plugin.hasError())) dp(
-                61f
+                66f
             ) else 0
         pluginNameView.setPadding(0, 0, paddingRight, 0)
         pluginNameView.post {
+            if (ownerGeneration != layoutGeneration || this.plugin !== plugin) return@post
             subtitleView.setPadding(0, 0, if (pluginNameView.lineCount > 1) 0 else paddingRight, 0)
         }
 
         requestLayout()
     }
 
+    fun isBoundTo(candidate: Plugin): Boolean =
+        plugin === candidate && pluginCellDelegate != null
+
     fun set(plugin: Plugin?, pluginCellDelegate: PluginCellDelegate?) {
+        if (this.plugin !== plugin || pluginCellDelegate == null) {
+            // A recycled cell must not complete a press or posted layout from its old owner.
+            layoutGeneration++
+            checkBox.cancelPendingInputEvents()
+            checkBox.isPressed = false
+            for (button in arrayOf(shareButton, openInButton, pinButton, settingsButton, deleteButton)) {
+                button.cancelPendingInputEvents()
+                button.animate().cancel()
+                button.isPressed = false
+                button.scaleX = 1f
+                button.scaleY = 1f
+            }
+        }
+        this.plugin = plugin
+        this.pluginCellDelegate = pluginCellDelegate
         if (plugin == null || pluginCellDelegate == null) {
+            checkBox.setOnClickListener(null)
+            visibility = GONE
             return
         }
+        visibility = VISIBLE
 
-        this.pluginCellDelegate = pluginCellDelegate
-        this.plugin = plugin
-
+        val name = plugin.getName()
+        shareButton.contentDescription = LocaleController.formatString(R.string.YumiPluginA11yShare, name)
+        openInButton.contentDescription = LocaleController.formatString(R.string.YumiPluginA11yOpen, name)
+        settingsButton.contentDescription = LocaleController.formatString(R.string.YumiPluginA11ySettings, name)
+        checkBox.contentDescription = name
         updatePluginIconOutlineProvider()
         setPinned(PluginsController.isPluginPinned(plugin.getId()))
 
@@ -371,16 +407,23 @@ class PluginCell(context: Context) : FrameLayout(context),
 
         checkBox.setChecked(plugin.isEnabled(), false)
         checkBox.setOnClickListener {
-            pluginCellDelegate.togglePlugin(this)
+            if (this.plugin === plugin && this.pluginCellDelegate === pluginCellDelegate) {
+                pluginCellDelegate.togglePlugin(this)
+            }
         }
 
-        AndroidUtilities.updateViewVisibilityAnimated(
-            settingsButton,
+        setSettingsAvailable(
             plugin.isEnabled() && PluginsController.getInstance().hasPluginSettings(plugin.getId()),
-            0.5f,
-            true,
             false,
         )
+    }
+
+    private fun setSettingsAvailable(available: Boolean, animated: Boolean) {
+        settingsButton.isEnabled = available
+        settingsButton.isFocusable = available
+        settingsButton.importantForAccessibility =
+            if (available) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        AndroidUtilities.updateViewVisibilityAnimated(settingsButton, available, 0.5f, true, animated)
     }
 
     private fun bindNotRespondingState() {
@@ -397,6 +440,10 @@ class PluginCell(context: Context) : FrameLayout(context),
     private fun updateDeleteButton() {
         val plugin = plugin ?: return
         val notResponding = plugin.isNotResponding()
+        deleteButton.contentDescription = LocaleController.formatString(
+            if (notResponding) R.string.YumiPluginA11yOptions else R.string.YumiPluginA11yDelete,
+            plugin.getName(),
+        )
         deleteButton.colorFilter = PorterDuffColorFilter(
             Theme.getColor(if (!notResponding) Theme.key_text_RedRegular else Theme.key_windowBackgroundWhiteGrayIcon),
             PorterDuff.Mode.MULTIPLY,
@@ -448,6 +495,12 @@ class PluginCell(context: Context) : FrameLayout(context),
 
     fun setPinned(pinned: Boolean) {
         pinButton.setImageResource(if (pinned) R.drawable.msg_unpin else R.drawable.msg_pin)
+        pinButton.contentDescription = plugin?.let {
+            LocaleController.formatString(
+                if (pinned) R.string.YumiPluginA11yUnpin else R.string.YumiPluginA11yPin,
+                it.getName(),
+            )
+        }
     }
 
     private fun createButton(
@@ -456,7 +509,11 @@ class PluginCell(context: Context) : FrameLayout(context),
         isRed: Boolean,
         onClickListener: OnClickListener,
     ): ImageView {
-        return ImageView(context).apply {
+        return object : ImageView(context) {
+            override fun getAccessibilityClassName(): CharSequence = android.widget.Button::class.java.name
+        }.apply {
+            isFocusable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             applyClickAnimation(this)
             scaleType = ImageView.ScaleType.CENTER
             setImageResource(iconResId)
@@ -490,9 +547,9 @@ class PluginCell(context: Context) : FrameLayout(context),
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    v.isPressed = false
-                    val isClick =
+                    val isClick = v.isPressed && v.isEnabled &&
                         event.x >= 0 && event.x <= v.width && event.y >= 0 && event.y <= v.height
+                    v.isPressed = false
                     if (isClick) {
                         v.performClick()
                     }
@@ -553,12 +610,10 @@ class PluginCell(context: Context) : FrameLayout(context),
         val plugin = plugin ?: return
         if (id == NotificationCenter.pluginSettingsRegistered || id == NotificationCenter.pluginSettingsUnregistered) {
             val pluginId = args.firstOrNull() as? String ?: return
-            if (pluginId == plugin.getId()) {
-                AndroidUtilities.updateViewVisibilityAnimated(
-                    settingsButton,
-                    id == NotificationCenter.pluginSettingsRegistered && plugin.isEnabled(),
-                    0.5f,
-                    true,
+            val controller = PluginsController.getInstance()
+            if (pluginId == plugin.getId() && controller.plugins[pluginId] === plugin) {
+                setSettingsAvailable(
+                    plugin.isEnabled() && controller.hasPluginSettings(pluginId),
                     true,
                 )
             }
@@ -586,16 +641,18 @@ class PluginCell(context: Context) : FrameLayout(context),
             }
         }
 
-        override fun equals(a: UItem, b: UItem): Boolean = a.id == b.id
-
-        override fun contentsEquals(a: UItem, b: UItem): Boolean {
-            if (a.id != b.id) return false
-            if (a.intValue != b.intValue) return false
-
+        override fun equals(a: UItem, b: UItem): Boolean {
             val plugin1 = a.`object` as? Plugin ?: return false
             val plugin2 = b.`object` as? Plugin ?: return false
+            // The integer item ID is only a hash, not the plugin identity.
+            return plugin1.getId() == plugin2.getId()
+        }
 
-            return plugin1 == plugin2
+        override fun contentsEquals(a: UItem, b: UItem): Boolean {
+            if (!equals(a, b) || a.intValue != b.intValue) return false
+
+            // A replacement instance needs a fresh delegate, even for the same plugin ID.
+            return a.`object` === b.`object`
         }
 
         override fun isClickable(): Boolean = false

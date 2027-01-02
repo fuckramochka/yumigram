@@ -23,8 +23,23 @@ assert "settingsDialogOwner.dialog == dialog) settingsDialogOwner = null" in blo
 assert "retireBackupRequest();" not in block("public View createView(")
 # Every pre-existing mutation/continuation now originates in the owned wrapper,
 # while no-change/notification-only information dialogs remain native.
-for marker, count in [("private void confirmResetSection(",1),("protected void onClick(",4),("private void showHistory(",1),("private android.app.Dialog showBackupPreview(",1),("protected boolean onLongClick(",2)]:
+for marker, count in [("private void confirmResetSection(",1),("protected void onClick(",0),("void openOrbitReset(",2),("void openOrbitAbout(",0),("void openOrbitBackup(",1),("private void showHistory(",1),("private android.app.Dialog showBackupPreview(",1),("protected boolean onLongClick(",2)]:
  assert block(marker).count("showSettingsDialog(new ")==count,marker
+# Both the ordinary hub row and orbit route call the same owner-account checked
+# modal entry point. Keep all four originally owned onClick dialog paths covered.
+click=block("protected void onClick(")
+panel=(root/"TMessagesProj/src/main/java/org/telegram/ui/YumiDepthOrbitPanel.java").read_text()
+for marker in ("openOrbitReset", "openOrbitBackup"):
+ entry=block("void "+marker+"(")
+ assert marker+"();" in click and "owner."+marker+"();" in panel, marker
+ assert "isSettingsAccountCurrent()" in entry and "finishSettingsDialog(" in entry, marker
+reset=block("void openOrbitReset(")
+assert reset.count("if (!finishSettingsDialog(")==2
+assert reset.count("isSettingsAccountCurrent()")>=3
+assert reset.index("finishSettingsDialog(confirm)") < reset.index("YumiSettingsRegistry.resetAll()")
+about=block("void openOrbitAbout(")
+assert "isSettingsAccountCurrent()" in about and "presentFragment(new YumiAboutActivity())" in about
+assert "openOrbitAbout();" in click and "owner.openOrbitAbout();" in panel
 fixture='''
 public class HubModal {
  static class View {boolean attached=true;boolean isAttachedToWindow(){return attached;}}

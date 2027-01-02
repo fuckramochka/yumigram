@@ -22,7 +22,11 @@ hero=block(source,'private final class TideAgentHero')
 update=block(hero,'public void updateColors()')
 assert 'setBackground(YumiorStyle.choiceBackground(t.quickSurface, t.quickInk, t.controlOutline, false));' in update
 assert 'YumiorStyle.ripple' not in update
-assert 'setOnClickListener(v -> presentFragment(new YumiAiCopilotActivity()));' in hero
+assert 'presentFragment(new YumiAiCopilotActivity());' in hero
+assert 'isAttachedToWindow() && !isFinished && canShowDownloadNotice(generation, account, owner)' in hero
+assert 'final long generation = downloadUiGeneration;' in hero
+assert 'final int account = currentAccount;' in hero
+assert 'final long owner = settingsOwner;' in hero
 assert 'setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);' in hero
 assert 'setContentDescription(title.getText());' in hero
 assert 'info.setClassName(android.widget.Button.class.getName());' in hero
@@ -61,7 +65,7 @@ class AiHeroFeedback {
   METHODS
  }
  static class Hero {
-  boolean colored;int previousSurface,previousInk,previousAccent,previousSecondary;
+  boolean colored;int previousSurface,previousInk,previousAccent,previousSecondary,previousOutline;
   final ImageView mark=new ImageView(),arrow=new ImageView();final TextView title=new TextView();
   StateListDrawable background;int backgroundWrites;
   Theme.ResourcesProvider getResourceProvider(){return null;}
@@ -95,6 +99,9 @@ class AiHeroFeedback {
  public static void main(String[]args){
   Hero hero=new Hero();
   palette(hero,0xffffffff,0xffeeeeee,0xff767676,0xff767676,0xff777777,0xff777777,0xffa00000);
+  int prevOutline=hero.previousOutline, prevWrites=hero.backgroundWrites;
+  palette(hero,0xffffffff,0xffeeeeee,0xff767676,0xff767676,0xff777777,0xff333333,0xffa00000);
+  ck(hero.previousOutline!=prevOutline&&hero.backgroundWrites==prevWrites+1,"outline-only theme update rebinds cached native focus states");
   palette(hero,0xff000000,0xff101010,0xff888888,0xff777777,0xff8050ff,0xff555555,0xffff7777);
   Random rng=new Random(19);
   for(int i=0;i<5000;i++)palette(hero,rng.nextInt(),rng.nextInt(),rng.nextInt(),rng.nextInt(),rng.nextInt(),rng.nextInt(),rng.nextInt());

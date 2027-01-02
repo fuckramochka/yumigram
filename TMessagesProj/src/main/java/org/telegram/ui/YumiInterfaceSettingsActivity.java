@@ -114,6 +114,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     private long previewStudioEpoch;
     private int previewScrollFromStart;
     private InterfaceStyle keyboardFocusAfterStage;
+    private enum DetailScope { FULL, CHAT_BEHAVIOR, TIKTOK }
+    private final DetailScope detailScope;
     private final String searchQuery;
     private int searchTargetPosition = -1;
     private int queryTargetId;
@@ -130,7 +132,22 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
     }
 
     public YumiInterfaceSettingsActivity(String searchQuery) {
+        this(searchQuery, DetailScope.FULL);
+    }
+
+    private YumiInterfaceSettingsActivity(String searchQuery, DetailScope detailScope) {
         this.searchQuery = searchQuery == null ? "" : searchQuery.trim().toLowerCase(java.util.Locale.ROOT);
+        this.detailScope = detailScope;
+    }
+
+    // Orbit and ordinary route entries reuse the same production setting rows
+    // and setters, rather than opening an unrelated style picker or cloning prefs.
+    static YumiInterfaceSettingsActivity forChatBehavior() {
+        return new YumiInterfaceSettingsActivity(null, DetailScope.CHAT_BEHAVIOR);
+    }
+
+    static YumiInterfaceSettingsActivity forTikTok() {
+        return new YumiInterfaceSettingsActivity(null, DetailScope.TIKTOK);
     }
 
     /** Hub preview is picker-local; only the existing Apply action persists it. */
@@ -169,7 +186,11 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected CharSequence getTitle() {
-        return YumiLocale.getString(R.string.YumiMenuInterface);
+        return YumiLocale.getString(switch (detailScope) {
+            case FULL -> R.string.YumiMenuInterface;
+            case CHAT_BEHAVIOR -> R.string.YumiOrbitChatBehavior;
+            case TIKTOK -> R.string.YumiSectionTikTok;
+        });
     }
 
     @Override
@@ -186,6 +207,12 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         fragmentView = super.createView(context);
         listView.setSections();
         org.telegram.ui.Components.yumior.YumiorPageDecoration.flatten(listView);
+        if (detailScope != DetailScope.FULL) {
+            // Focused pages have no style carousel, space reorder, or search
+            // target. The shared native YumiSettingsPage still owns headers.
+            listView.allowReorder(false);
+            return fragmentView;
+        }
         listView.listenReorder(this::whenSpacesReordered);
         listView.allowReorder(spaceReorderMode && searchQuery.isEmpty());
         listView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -250,6 +277,10 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         tideChoiceGeneration++;
         tideStyleSummaryView = null;
         spaceReorderSectionId = -1;
+        if (detailScope != DetailScope.FULL) {
+            appendFocusedSettings(items);
+            return;
+        }
         // --- 0. Interface style ---
         InterfaceStyle currentStyle = UiStyleManager.getCurrent();
         if (currentStyle != InterfaceStyle.YUMI && spaceReorderMode) {
@@ -370,22 +401,8 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             }
         }
 
-        // --- Interface Customization ---
-        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSectionUI)));
-        items.add(UItem.asCheck(ID_HIDE_STORIES, YumiLocale.getString(R.string.YumiHideStories)).setChecked(YumiConfig.isHideStoriesEnabled()));
-        items.add(UItem.asCheck(ID_HIDE_SPONSORED, YumiLocale.getString(R.string.YumiHideSponsored)).setChecked(YumiConfig.isHideSponsoredEnabled()));
-        items.add(UItem.asCheck(ID_CONFIRM_VOICE_CALL, YumiLocale.getString(R.string.YumiConfirmVoiceCall)).setChecked(YumiConfig.isConfirmVoiceCallEnabled()));
-        items.add(UItem.asCheck(ID_PROFILE_V2, YumiLocale.getString(R.string.YumiProfileV2)).setChecked(YumiConfig.isProfileV2Enabled()));
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiHideStoriesInfo)));
-
-        // --- TikTok Native Media ---
-        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSectionTikTok)));
-        items.add(UItem.asCheck(ID_TIKTOK_MEDIA, YumiLocale.getString(R.string.YumiTikTokMedia)).setChecked(YumiConfig.isTikTokMediaEnabled()));
-        if (YumiConfig.isTikTokMediaEnabled()) {
-            items.add(UItem.asCheck(ID_TIKTOK_AUTO_CAPTION, YumiLocale.getString(R.string.YumiTikTokAutoCaption)).setChecked(YumiConfig.isTikTokAutoCaptionEnabled()));
-            items.add(UItem.asCheck(ID_TIKTOK_CAROUSEL_AUDIO, YumiLocale.getString(R.string.YumiTikTokCarouselAudio)).setChecked(YumiConfig.isTikTokCarouselAudioEnabled()));
-        }
-        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiTikTokMediaInfo)));
+        appendChatBehavior(items, true);
+        appendTikTok(items, true);
         // The marked index exists only during this fill. Resolve it to an
         // item ID before any asynchronous scroll/highlight is requested.
         if (searchTargetPosition >= 0 && searchTargetPosition < items.size()) {
@@ -395,7 +412,35 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         }
     }
 
+    /** Focused routes deliberately omit the duplicate section title and the
+     * Profile V2 appearance switch; the full studio still includes both. */
+    private void appendFocusedSettings(ArrayList<UItem> items) {
+        if (detailScope == DetailScope.CHAT_BEHAVIOR) appendChatBehavior(items, false);
+        else if (detailScope == DetailScope.TIKTOK) appendTikTok(items, false);
+    }
+
+    private void appendChatBehavior(ArrayList<UItem> items, boolean fullPage) {
+        if (fullPage) items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSectionUI)));
+        items.add(UItem.asCheck(ID_HIDE_STORIES, YumiLocale.getString(R.string.YumiHideStories)).setChecked(YumiConfig.isHideStoriesEnabled()));
+        items.add(UItem.asCheck(ID_HIDE_SPONSORED, YumiLocale.getString(R.string.YumiHideSponsored)).setChecked(YumiConfig.isHideSponsoredEnabled()));
+        items.add(UItem.asCheck(ID_CONFIRM_VOICE_CALL, YumiLocale.getString(R.string.YumiConfirmVoiceCall)).setChecked(YumiConfig.isConfirmVoiceCallEnabled()));
+        if (fullPage) items.add(UItem.asCheck(ID_PROFILE_V2, YumiLocale.getString(R.string.YumiProfileV2)).setChecked(YumiConfig.isProfileV2Enabled()));
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiHideStoriesInfo)));
+    }
+
+    private void appendTikTok(ArrayList<UItem> items, boolean fullPage) {
+        if (fullPage) items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiSectionTikTok)));
+        boolean enabled = YumiConfig.isTikTokMediaEnabled();
+        items.add(UItem.asCheck(ID_TIKTOK_MEDIA, YumiLocale.getString(R.string.YumiTikTokMedia)).setChecked(enabled));
+        if (enabled) {
+            items.add(UItem.asCheck(ID_TIKTOK_AUTO_CAPTION, YumiLocale.getString(R.string.YumiTikTokAutoCaption)).setChecked(YumiConfig.isTikTokAutoCaptionEnabled()));
+            items.add(UItem.asCheck(ID_TIKTOK_CAROUSEL_AUDIO, YumiLocale.getString(R.string.YumiTikTokCarouselAudio)).setChecked(YumiConfig.isTikTokCarouselAudioEnabled()));
+        }
+        items.add(UItem.asShadow(YumiLocale.getString(R.string.YumiTikTokMediaInfo)));
+    }
+
     private boolean isOrdinaryTideAppearanceRoute() {
+        if (detailScope != DetailScope.FULL) return false;
         return !tideExplicitStylePreview && searchQuery.isEmpty() && searchTitle == 0 && searchItemId == 0;
     }
 
@@ -888,7 +933,12 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
         // strip and its captured logical direction with the carousel.
         YumiorPreviewStrip tabsScroll = new YumiorPreviewStrip(context, LocaleController.isRTL, 0);
         LinearLayout tabs = tabsScroll.row();
-        root.addView(tabsScroll, LayoutHelper.createLinear(-1, 50));
+        tabs.setGravity(Gravity.CENTER_VERTICAL);
+        android.view.ViewGroup.LayoutParams stripRow = tabs.getLayoutParams();
+        stripRow.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+        tabs.setLayoutParams(stripRow);
+        tabsScroll.setMinimumHeight(AndroidUtilities.dp(50));
+        root.addView(tabsScroll, LayoutHelper.createLinear(-1, LayoutHelper.WRAP_CONTENT));
 
         ScrollView pageScroll = new ScrollView(context);
         pageScroll.setFillViewport(true);
@@ -915,17 +965,22 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             final int page = index;
             TextView tab = new TextView(context);
             tab.setText(labels[index]);
-            tab.setTextSize(12);
+            tab.setTextSize(14);
             tab.setGravity(Gravity.CENTER);
-            tab.setPadding(org.telegram.messenger.AndroidUtilities.dp(12), 0,
-                    org.telegram.messenger.AndroidUtilities.dp(12), 0);
+            tab.setMinWidth(AndroidUtilities.dp(48));
+            tab.setMinHeight(AndroidUtilities.dp(48));
+            tab.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8),
+                    AndroidUtilities.dp(12), AndroidUtilities.dp(8));
             tab.setFocusable(true);
             tab.setClickable(true);
+            tab.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            tab.setAccessibilityDelegate(PREVIEW_BUTTON_ACCESSIBILITY);
             tab.setOnClickListener(v -> {
                 showStudioPage(context, pageHost, pageScroll, tabsScroll, tabViews, selectedPage, page, style, colors);
             });
             tabViews[index] = tab;
-            tabs.addView(tab, LayoutHelper.createLinear(-2, 48, 0, 0, 6, 0));
+            tabs.addView(tab, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT,
+                    LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
         }
         updateStudioTabs(tabViews, 0, style, colors);
         pageHost.addView(createStudioPage(context, style, 0, colors),
@@ -1011,8 +1066,9 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
             tabs[i].setTypeface(android.graphics.Typeface.create(
                     active ? "sans-serif-medium" : "sans-serif", android.graphics.Typeface.NORMAL));
             tabs[i].setSelected(active);
-            tabs[i].setContentDescription(tabs[i].getText() + (active ? ", "
-                    + YumiLocale.getString(R.string.YumiStyleActive) : ""));
+            // The Button role exposes selected separately; avoid announcing
+            // the same state twice as an appended spoken label.
+            tabs[i].setContentDescription(tabs[i].getText());
         }
     }
 
@@ -1783,8 +1839,24 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
                 .start();
     }
 
+    private boolean focusedActionCurrent(int id) {
+        if (detailScope == DetailScope.FULL) return true;
+        if (isFinished || isFinishing() || isPaused() || fragmentView == null || !fragmentView.isAttachedToWindow()
+                || currentAccount != UserConfig.selectedAccount || spaceOwner == 0
+                || UserConfig.getInstance(currentAccount).getClientUserId() != spaceOwner) return false;
+        // A hidden child cannot be toggled by a stale row click after the
+        // TikTok parent is disabled. Its saved value is retained for later.
+        return switch (detailScope) {
+            case FULL -> true;
+            case CHAT_BEHAVIOR -> id == ID_HIDE_STORIES || id == ID_HIDE_SPONSORED || id == ID_CONFIRM_VOICE_CALL;
+            case TIKTOK -> id == ID_TIKTOK_MEDIA || YumiConfig.isTikTokMediaEnabled()
+                    && (id == ID_TIKTOK_AUTO_CAPTION || id == ID_TIKTOK_CAROUSEL_AUDIO);
+        };
+    }
+
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (!focusedActionCurrent(item.id)) return;
         // The custom wrapper keeps the first real ID for anchoring, never for a row click.
         if (item.view instanceof YumiorChoiceGroup) return;
         if (item.id == ID_TOGGLE_SPACE_REORDER) {
@@ -2055,6 +2127,7 @@ public class YumiInterfaceSettingsActivity extends YumiSettingsPage {
 
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        if (detailScope != DetailScope.FULL) return false;
         Context context = getParentActivity();
         AppearanceDialogOwner modal = new AppearanceDialogOwner(context);
         if (!modal.current() || view == null || !view.isAttachedToWindow()) return false;

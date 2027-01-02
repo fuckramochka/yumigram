@@ -296,6 +296,8 @@ CONTRACT = json.loads(r"""
       "ID_AI_AGENT_ACCESS_FILES": "15",
       "ID_AI_AGENT_READ_SETTINGS": "16",
       "ID_AI_MODE_TOGGLE": "20",
+      "ID_AI_MODE_CLOUD": "ID_AI_MODE_TOGGLE",
+      "ID_AI_MODE_LOCAL": "27",
       "ID_AI_GET_KEY": "21",
       "ID_AI_API_KEY": "22",
       "ID_AI_PRIMARY_MODEL": "23",
@@ -396,7 +398,11 @@ for rel,expected in CONTRACT["hashes"].items():
     if rel.endswith("/YumiUpdateDownloadService.java"):
         expected = "3d7033c89b52139b606856477086a265a0f54e0969c41218e9081a5b5fe01482"
     if rel.endswith("/YumiUpdateManager.java"):
-        expected = "180b2fc1a5c06ec29bd97adfedd885e07b373966abfdd90bd5f198fb0c00d1e8"  # T14 worker-only prequeue metadata classification, exact rejected-admission rollback
+        # T14 admission baseline 180b2fc1a5c06ec29bd97adfedd885e07b373966abfdd90bd5f198fb0c00d1e8.
+        # Layered Yumior: queue admission rollback and callback isolation;
+        # 27 admission, 35 presentation, 148 inherited checks. HTTP/JSON
+        # worker unchanged; exact T8 adapter uniqueness check retained above.
+        expected = "a729564154b7548884275c600b48bb448d2f2cd0d03615b3adab00a940c30b9f"
     check(path.is_file() and digest(raw)==expected,"Protected O19 persistence/runtime/ABI: "+rel)
 # T3 scoped dialog visual-only alternatives, reviewed against exact O19 bodies and
 # patch SHA 41a5c669d380d1744bc4cc9ca3858e28720e1eb343c0cc5d3d049c64e76b5db0.
@@ -474,6 +480,26 @@ T16_REVIEWED_METHOD_HASHES = {('YumiDashboard.java', 'editSlot'): ['c99cfdf83283
 T17_REVIEWED_METHOD_HASHES = {('YumiDashboard.java', 'toggleNowPlaying'): ['1eff5f673c7890187e971bd5e0d64de5edb65e6a52ca622bdb3747bfba20a904'], ('YumiSettingsActivity.java', 'showBackupPreview'): ['0cdc5829d8dbdc429ec4fc207d856cc77726f90d3752941ce7ffe2aa5538d442'], ('YumiSettingsActivity.java', 'confirmResetSection'): ['f43cf1a07812f61c64a1e8602fa94831a241e22ad7ccc017b3595d5c5cbcc49d'], ('YumiSettingsActivity.java', 'onLongClick'): ['a638bfccf37ab3448a4673d354f2908be354e14c135abc40e59d9486abf921f8'], ('YumiUpdateActivity.java', 'lookupDeveloperRun'): ['b0c824df6c9d56ef970dc5c085801948534f17a4c8c5a99fef6f5abe9c834aed'], ('YumiUpdateActivity.java', 'downloadDeveloperArtifact'): ['63a31413dd8c8e1eae2485f4c0cde1a7db834eb4f45d960130ec362eb8e0fa92'], ('YumiUpdateActivity.java', 'onFragmentDestroy'): ['2aa76181ad9c8fc4bba6fd89a949d0d8d079a77714ca523dc1b09608c8ecc934'], ('YumiUpdateActivity.java', 'startDeveloperInstall'): ['d18f6c119bca178e7f37d2c18b91b68fd18c90402a84d5f13c3ee27f387b9083']}
 # T22 build correction: item callbacks take DialogInterface; dismissal is checked by the owner.
 T22_REVIEWED_METHOD_HASHES = {('YumiInterfaceSettingsActivity.java', 'onLongClick'): ['da1933f42f42793e75cda67680a4f7e7dd05c503504d39902ace41ee675eca93']}
+# Layered Yumior: explicit Cloud/Local radios replace the legacy generic mode
+# action. A hidden engine-specific result now reveals the actionable alternate
+# mode (and the master switch when AI is disabled); query/registry matching
+# remains pinned to the original O19 digest. Executed by
+# check_yumior_ai_engine_choices.py independently of this fingerprint.
+YUMIOR_LAYERED_AI_ROUTE_HASHES = {
+    ('YumiAiSettingsActivity.java', 'searchFallbackItemId'): ['009c94802d4e207b495ffbdafe3c8f0ede1744bd8eac315ab4305dd353162515'],
+}
+# Y2 reviewed presentation guards: no polling without visible panel/track,
+# no old dashboard owner or hidden row actions, retire AI hero on destruction,
+# and focused Chat/TikTok details must not dispatch full Studio long-clicks.
+# Independent exact owner/search, modal, AI lifecycle and focused-route fixtures
+# cover these narrow changes. No persistence/runtime baseline is rehashed.
+YUMIOR_Y2_METHOD_HASHES = {
+    ('YumiSettingsActivity.java', 'isDashboardPollingCurrent'): ['d12fa00c23f65e9770a11c23a205312b16816e2f98c8fb73ae3c03c3a0d5291d'],
+    ('YumiSettingsActivity.java', 'onLongClick'): ['a64cf79c57d9be542ba251b25e7417df872116f1166971eae99da3599a5cc1b6'],
+    ('YumiDashboard.java', 'canPollReleaseStatus'): ['74b71130870587bdc930b6ceb57625c75178ad098f06f82a359374899982f717'],
+    ('YumiAiSettingsActivity.java', 'onFragmentDestroy'): ['7ec7b197d3b57c0b00833ad50f0f7701aafafa74a0a57e829140db49d5e49a25'],
+    ('YumiInterfaceSettingsActivity.java', 'onLongClick'): ['3ca0e88ef95bd6593b021398b2b3160026261090e678959df9fcda1c3fbbd5e4'],
+}
 for rel,expected in CONTRACT["methods"].items():
     src=(ROOT/rel).read_text()
     for name,hashes in expected.items():
@@ -489,6 +515,8 @@ for rel,expected in CONTRACT["methods"].items():
         expected_hashes = T16_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         expected_hashes = T17_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
         expected_hashes = T22_REVIEWED_METHOD_HASHES.get(key, expected_hashes)
+        expected_hashes = YUMIOR_LAYERED_AI_ROUTE_HASHES.get(key, expected_hashes)
+        expected_hashes = YUMIOR_Y2_METHOD_HASHES.get(key, expected_hashes)
         check(actual==expected_hashes,"Protected action/lifecycle method: "+key[0]+"."+name)
 for rel,expected in CONTRACT["ids"].items():
     src=(ROOT/rel).read_text()

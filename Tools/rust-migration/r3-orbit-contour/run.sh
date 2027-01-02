@@ -6,7 +6,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 rustc=${RUSTC:-rustc}
 headers=${JNI_INCLUDE_ROOT:?Set JNI_INCLUDE_ROOT to real JDK headers}
-base="${1:-f04ace45b68add2621f5ff475fdb7a090ba56f4c}"
+base="${1:-143b3991e223bcc6a1e252a43b3ee3dda9c41a4f}"
 java_dir=TMessagesProj/src/main/java/org/telegram/ui/Components/yumior
 jni="$root/TMessagesProj/jni"
 git -C "$root" show "$base:$java_dir/YumiorOrbitPhysics.java" > "$work/baseline.java"

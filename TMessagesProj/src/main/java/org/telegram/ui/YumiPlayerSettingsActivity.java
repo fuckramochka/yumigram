@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.view.View;
 
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.player.YumiPlayerController;
 import org.telegram.messenger.yumigram.util.YumiLocale;
@@ -51,11 +52,29 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
     }
     private YumiEqualizerView equalizerView;
     private long playerDialogEpoch;
+    // Capture the account/user which rendered the page, not the account
+    // that happens to be selected when a later row/dialog callback arrives.
+    private int playerPageAccount = -1;
+    private long playerPageOwner;
+
+    private boolean matchesPlayerPageOwner() {
+        return playerPageAccount >= 0 && playerPageAccount < UserConfig.MAX_ACCOUNT_COUNT
+                && playerPageAccount == currentAccount && playerPageAccount == UserConfig.selectedAccount
+                && playerPageOwner != 0 && playerPageOwner == UserConfig.getInstance(playerPageAccount).getClientUserId();
+    }
+
+    private boolean canHandlePlayerRow(View row) {
+        return matchesPlayerPageOwner() && !isFinished && !isPaused()
+                && getParentActivity() != null && fragmentView != null && fragmentView.isAttachedToWindow()
+                && row != null && row.isAttachedToWindow() && listView != null
+                && listView.findContainingItemView(row) != null;
+    }
 
     /**
      * Native dialog actions belong to the visible page and the account that
-     * rendered it. AlertDialog notifies its dismiss listener before
-     * super.dismiss(), so a follow-up must wait until the next UI dispatch.
+     * rendered it. AlertDialog may animate its exit; BaseFragment calls the
+     * actual dismissal callback before clearing visibleDialog, so follow-up
+     * presentation waits until the next UI dispatch.
      */
     private final class PlayerDialogOwner {
         private final Context context = getParentActivity();
@@ -67,7 +86,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
         private Runnable followup;
 
         boolean current() {
-            return context != null && !isFinished && !isPaused() && page != null
+            return matchesPlayerPageOwner() && context != null && !isFinished && !isPaused() && page != null
                     && fragmentView == page && page.isAttachedToWindow() && getParentActivity() == context
                     && currentAccount == account && org.telegram.messenger.UserConfig.selectedAccount == account
                     && org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() == owner
@@ -104,19 +123,22 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
         }
     }
     private final Runnable refresh = () -> {
+        if (!matchesPlayerPageOwner() || isFinished || isPaused()) return;
         // Media-controller events may retire the native audio session, even
         // when the replacement reports the same frequencies and levels.
         equalizerView = null;
         updateList();
         syncSleepTimerTick();
     };
-    private final Runnable refreshBands = this::updateList;
+    private final Runnable refreshBands = () -> {
+        if (matchesPlayerPageOwner() && !isFinished && !isPaused()) updateList();
+    };
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private boolean timerTickPending;
     private final Runnable timerTick = new Runnable() {
         @Override public void run() {
             timerTickPending = false;
-            if (isPaused() || isFinished) return;
+            if (isPaused() || isFinished || !matchesPlayerPageOwner()) return;
             // Refresh even on expiry so the final active label cannot linger.
             updateList();
             syncSleepTimerTick();
@@ -129,7 +151,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
     }
 
     private void syncSleepTimerTick() {
-        if (isPaused() || isFinished || !YumiPlayerController.isSleepTimerActive()) {
+        if (isPaused() || isFinished || !matchesPlayerPageOwner() || !YumiPlayerController.isSleepTimerActive()) {
             stopSleepTimerTick();
         } else if (!timerTickPending) {
             // Keep an already scheduled tick: unrelated controller events must
@@ -140,6 +162,11 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
 
     @Override public void onResume() {
         super.onResume();
+        if (!matchesPlayerPageOwner()) {
+            YumiPlayerController.unlisten(refresh);
+            stopSleepTimerTick();
+            return;
+        }
         equalizerView = null;
         YumiPlayerController.listen(refresh);
         updateList();
@@ -166,6 +193,9 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
 
     @Override
     public View createView(Context context) {
+        playerPageAccount = currentAccount;
+        playerPageOwner = playerPageAccount >= 0 && playerPageAccount < UserConfig.MAX_ACCOUNT_COUNT
+                ? UserConfig.getInstance(playerPageAccount).getClientUserId() : 0;
         setHasOwnBackground(true);
         fragmentView = super.createView(context);
         listView.setSections();
@@ -197,6 +227,15 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
         }
         items.add(UItem.asCheck(ID_ENHANCED_PLAYER, YumiLocale.getString(R.string.YumiEnhancedPlayer))
                 .setChecked(YumiConfig.isEnhancedPlayerEnabled()));
+        String timerValue = YumiPlayerController.isSleepTimerActive()
+                ? YumiLocale.formatString("YumiSleepTimerRemaining", R.string.YumiSleepTimerRemaining,
+                YumiPlayerController.getSleepTimerRemainingMinutes())
+                : YumiLocale.getString(R.string.YumiSleepTimerOff);
+        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiPlayerTools)));
+        items.add(UItem.asButton(ID_FAVORITES, R.drawable.outline_saved_24,
+                YumiLocale.getString(R.string.YumiMusicFavorites)));
+        items.add(UItem.asButton(ID_SLEEP_TIMER, R.drawable.msg_mini_autodelete_timer, YumiLocale.getString(R.string.YumiSleepTimer), timerValue));
+
         items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiPlayerSound)));
         items.add(UItem.asCheck(ID_EQUALIZER, YumiLocale.getString(R.string.YumiEqualizer))
                 .setChecked(YumiConfig.isEqualizerEnabled()));
@@ -224,19 +263,14 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
         } else {
             equalizerView = null;
         }
-
-        String timerValue = YumiPlayerController.isSleepTimerActive()
-                ? YumiLocale.formatString("YumiSleepTimerRemaining", R.string.YumiSleepTimerRemaining,
-                YumiPlayerController.getSleepTimerRemainingMinutes())
-                : YumiLocale.getString(R.string.YumiSleepTimerOff);
-        items.add(UItem.asHeader(YumiLocale.getString(R.string.YumiPlayerTools)));
-        items.add(UItem.asButton(ID_FAVORITES, R.drawable.outline_saved_24,
-                YumiLocale.getString(R.string.YumiMusicFavorites)));
-        items.add(UItem.asButton(ID_SLEEP_TIMER, R.drawable.msg_mini_autodelete_timer, YumiLocale.getString(R.string.YumiSleepTimer), timerValue));
     }
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (item == null || !canHandlePlayerRow(view)) return;
+        // Adapter diffs can leave an old conditional row visible for a frame.
+        if (item.id == ID_DYNAMIC_COLOR && !YumiConfig.isSpotifyPlayerEnabled()) return;
+        if (item.id == ID_PRESETS && !YumiConfig.isEqualizerEnabled()) return;
         switch (item.id) {
             case ID_SPOTIFY_PLAYER:
                 org.telegram.messenger.yumigram.settings.YumiSettingsRegistry.setBoolean(
@@ -265,6 +299,7 @@ public class YumiPlayerSettingsActivity extends YumiSettingsPage {
                             getParentActivity(), provider, options, curve.currentPreset, index -> {
                                 AlertDialog d = displayed[0];
                                 if (!modal.accepts(d) || index < 0 || index >= options.length) return;
+                                if (!YumiConfig.isEqualizerEnabled()) { d.dismiss(); updateList(); return; }
                                 int previous = curve.currentPreset;
                                 if (curve.preset(index)) {
                                     var appliedCurve = YumiPlayerController.curve();

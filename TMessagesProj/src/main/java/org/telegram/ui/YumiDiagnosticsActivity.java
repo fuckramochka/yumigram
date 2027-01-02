@@ -67,6 +67,7 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         query = "";
         fragmentView = super.createView(context);
         if (listView.adapter != null) {
+            listView.adapter.setSettingsRowSurfacesEnabled(true);
             listView.adapter.setYumiTideControlsEnabled(true);
             listView.adapter.setYumiTideGroupedRowsEnabled(true);
         }
@@ -151,17 +152,15 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
         String system = "Yumigram " + YumiUpdateManager.CURRENT_VERSION + " · " + primaryAbi
                 + " · Android " + Build.VERSION.SDK_INT + " · " + YumiDashboard.style();
         items.add(UItem.asShadow(system));
+        items.add(UItem.asHeader(getString(R.string.YumiOrbitDiagnosticsRecording)));
         items.add(UItem.asCheck(RECORD,getString(R.string.YumiLogRecord)).setChecked(YumiDiagnostics.enabled()));
         items.add(UItem.asShadow(getString(R.string.YumiLogPolicy)));
-        items.add(UItem.asButton(SDK,R.drawable.plugins_filled,getString(R.string.YumiLogTests)));
-        items.add(UItem.asCheck(ROUND_VIDEO_EXPERIMENT, getString(R.string.YumiRoundVideoExperimentalEffects))
-                .setChecked(SharedSettings.roundVideoExperimentalEffects.get()));
-        items.add(UItem.asShadow(getString(R.string.YumiRoundVideoExperimentalEffectsInfo)));
         String[] names = components();
-        items.add(UItem.asHeader(getString(R.string.YumiLogTitle)));
+        items.add(UItem.asHeader(getString(R.string.YumiOrbitDiagnosticsFilters)));
         items.add(UItem.asButton(CATEGORY,getString(R.string.YumiLogCategory),names[category]));
         items.add(UItem.asButton(PERIOD,getString(R.string.YumiLogPeriod),periods()[period]));
         items.add(UItem.asCheck(ERRORS,getString(R.string.YumiLogErrors)).setChecked(errors));
+        items.add(UItem.asHeader(getString(R.string.YumiOrbitDiagnosticsReports)));
         items.add(UItem.asButton(EXPORT,R.drawable.msg_download,getString(R.string.YumiLogPreview))
                 .setEnabled(nativeRequest == null));
         if (nativeCrashAllowed()) {
@@ -170,7 +169,16 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
                             ? R.string.YumiNativeCrashReading : R.string.YumiNativeCrashReport))
                     .setEnabled(nativeRequest == null && pending == null));
         }
-        items.add(UItem.asButton(CLEAR,R.drawable.msg_delete,getString(R.string.YumiLogClear)));
+        items.add(UItem.asButton(CLEAR,R.drawable.msg_delete,getString(R.string.YumiLogClear)).red());
+
+        items.add(UItem.asHeader(getString(R.string.YumiOrbitDiagnosticsTools)));
+        items.add(UItem.asButton(SDK,R.drawable.plugins_filled,getString(R.string.YumiLogTests)));
+        items.add(UItem.asCheck(ROUND_VIDEO_EXPERIMENT, getString(R.string.YumiRoundVideoExperimentalEffects))
+                .setChecked(SharedSettings.roundVideoExperimentalEffects.get()));
+        items.add(UItem.asShadow(getString(R.string.YumiRoundVideoExperimentalEffectsInfo)));
+        items.add(UItem.asHeader(getString(R.string.YumiLogTitle)));
+
+        ArrayList<UItem> eventItems = new ArrayList<>();
         var rows = YumiDiagnostics.snapshot();
         long reportTime = System.currentTimeMillis();
         long cutoff = reportTime - ages[period];
@@ -201,21 +209,35 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
             if (!(line + "\n" + trace).toLowerCase(Locale.ROOT).contains(query)) continue;
             // Keep the overview readable; full sanitized stack frames remain
             // available in the exact report and searchable by the existing filter.
-            String summary = eventName(row.event) + "\n" + format.format(new Date(row.time))
-                    + " · " + names[group] + " · " + getString(row.event.error ? R.string.YumiLogError : R.string.YumiLogInfo);
-            items.add(UItem.asShadow(summary));
+            String summaryDetails = format.format(new Date(row.time)) + " · " + names[group]
+                    + " · " + getString(row.event.error ? R.string.YumiLogError : R.string.YumiLogInfo);
+            eventItems.add(UItem.asShadow(summary(eventName(row.event), summaryDetails)));
             report.append("\n\n").append(line);
             if (!trace.isEmpty()) {
-                if (!query.isEmpty() && trace.toLowerCase(Locale.ROOT).contains(query)) items.add(UItem.asShadow(trace));
+                if (!query.isEmpty() && trace.toLowerCase(Locale.ROOT).contains(query)) eventItems.add(UItem.asShadow(trace));
                 report.append("\n").append(trace);
             }
             found++;
         }
+        String count = org.telegram.messenger.yumigram.util.YumiLocale.formatString(
+                "YumiLogReportCount", R.string.YumiLogReportCount, found);
         if (found == 0) items.add(UItem.asShadow(getString(R.string.NoResult)));
-        report.append("\n\n").append(org.telegram.messenger.yumigram.util.YumiLocale.formatString(
-                "YumiLogReportCount", R.string.YumiLogReportCount, found));
+        else {
+            items.add(UItem.asShadow(count));
+            items.addAll(eventItems);
+        }
+        // The exact export keeps its original sanitized report structure, not
+        // the presentation-only title spans or grouping.
+        report.append("\n\n").append(count);
         appendExitHistory(items, report, format, cutoff);
         preview = report.toString();
+    }
+
+    private static CharSequence summary(String heading, String detail) {
+        android.text.SpannableString text = new android.text.SpannableString(heading + "\n" + detail);
+        text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, heading.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
     }
 
     private String[] periods() { return new String[]{getString(R.string.YumiLogWeek), getString(R.string.YumiLogDay), getString(R.string.YumiLogHour)}; }
@@ -253,10 +275,12 @@ public class YumiDiagnosticsActivity extends UniversalFragment {
                 case SYSTEM_EXIT -> R.string.YumiLogOsSystemExit;
                 default -> R.string.YumiLogOsOtherExit;
             };
-            String line = format.format(new Date(exit.time)) + " · " + getString(label) + " (" + exit.reason + ")"
-                    + "\n" + exitScalarDetails(exit);
+            String time = format.format(new Date(exit.time));
+            String reason = getString(label) + " (" + exit.reason + ")";
+            String scalarDetails = exitScalarDetails(exit);
+            String line = time + " · " + reason + "\n" + scalarDetails;
             if (!line.toLowerCase(Locale.ROOT).contains(query)) continue;
-            items.add(UItem.asShadow(line));
+            items.add(UItem.asShadow(summary(reason, time + "\n" + scalarDetails)));
             report.append("\n").append(line);
             matches++;
         }

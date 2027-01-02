@@ -101,8 +101,10 @@ class AlertDialog implements DialogInterface {
         AlertDialog create(){return dialog;}
     }
 }
+class SharedSettings { static final Flag roundVideoExperimentalEffects=new Flag(); static class Flag { boolean active; void toggle(){active=!active;} } }
+class FakeList { static class Adapter { int updates; void update(boolean animated){updates++;} } Adapter adapter=new Adapter(); }
 class Base {
-    View fragmentView=new View(); Activity activity=new Activity(); Object parentLayout=new Object(), listView=new Object();
+    View fragmentView=new View(); Activity activity=new Activity(); Object parentLayout=new Object(); FakeList listView=new FakeList();
     int currentAccount, launches; boolean isFinished, finishing, paused, failLaunch; AlertDialog visible; Intent picker;
     Activity getParentActivity(){ return activity; } Context getContext(){return activity;}
     Object getParentLayout(){return parentLayout;} boolean isPaused(){return paused;} boolean isFinishing(){return finishing;}
@@ -121,7 +123,7 @@ class Base {
     public void onActivityResultFragment(int request,int result,Intent data){}
 }
 public class Test extends Base {
-    private static final int RECORD=1,CATEGORY=2,PERIOD=3,ERRORS=4,SDK=5,EXPORT=6,CLEAR=7,NATIVE_REPORT=8,SAVE=5501;
+    private static final int RECORD=1,CATEGORY=2,PERIOD=3,ERRORS=4,SDK=5,EXPORT=6,CLEAR=7,NATIVE_REPORT=8,ROUND_VIDEO_EXPERIMENT=9,SAVE=5501;
     private String preview="preview text\\nПодії: 2", pending;
     private Object nativeRequest;
     private void retireNativeRequest(){nativeRequest=null;}
@@ -140,6 +142,8 @@ public class Test extends Base {
     INTENT_METHODS
     public static void main(String[] args){
         Test t=new Test();
+        t.click(ROUND_VIDEO_EXPERIMENT);check(SharedSettings.roundVideoExperimentalEffects.active);check(t.listView.adapter.updates==1);
+        t.click(ROUND_VIDEO_EXPERIMENT);check(!SharedSettings.roundVideoExperimentalEffects.active);check(t.listView.adapter.updates==2);
         t.click(CATEGORY);AlertDialog cat=t.visible;cat.select(3);
         check(t.category==3);check(t.refreshes==1);check(t.visible==null);
         cat.select(5);check(t.category==3);check(t.refreshes==1);

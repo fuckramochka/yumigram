@@ -14,7 +14,6 @@ import com.exteragram.messenger.plugins.ui.PluginSettingsActivity;
 import com.exteragram.messenger.plugins.utils.MenuContextBuilder;
 
 import org.telegram.messenger.R;
-import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.yumigram.settings.YumiSettingsRegistry;
 import org.telegram.messenger.yumigram.YumiConfig;
 import org.telegram.messenger.yumigram.update.YumiUpdateManager;
@@ -53,9 +52,12 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     private java.util.List<PluginSettingSearchResult> pluginSettingResults = java.util.Collections.emptyList();
     private YumiDashboard dashboard;
     private final YumiDepthOrbitSession depthOrbitSession = new YumiDepthOrbitSession();
+    private final YumiSettingsPresentation presentation = new YumiSettingsPresentation();
     private static final int ID_DIAGNOSTICS = 11;
     private static final int ID_HISTORY = 12, ID_RESET = 13, ID_BACKUPS = 14;
     private static final int ID_MENU_FAVORITES = 15;
+    private static final int ID_CHAT_BEHAVIOR = 16, ID_TIKTOK = 17, ID_THEME = 18;
+    private static final int ID_NATIVE_PRIVACY = 19, ID_NATIVE_NOTIFICATIONS = 20, ID_DEVELOPER_BUILDS = 21;
     private static final int REQUEST_EXPORT_BACKUP = 5510, REQUEST_IMPORT_BACKUP = 5511;
     private String settingsQuery = "";
     private ActionBarMenuItem settingsSearchItem;
@@ -86,6 +88,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         }
     }
     private long settingsOwner;
+    private int mediaNotificationAccount = -1;
     private SettingsDialogOwner settingsDialogOwner;
     private boolean hasMainTabs;
 
@@ -152,6 +155,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         settingsSearchItem = null;
         settingsSearchHint = null;
         settingsOwner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
+        presentation.bindOwner(currentAccount, settingsOwner);
         depthOrbitSession.bindOwner(currentAccount, settingsOwner,
                 org.telegram.messenger.yumigram.style.UiStyleManager.getCurrent());
         YumiSettingsRegistry.beginTracking(this);
@@ -173,7 +177,8 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 listView.adapter.setYumiTideControlsEnabled(true);
                 listView.adapter.setYumiTideNavigationIds(ID_MENU_INTERFACE, ID_MENU_PLAYER,
                         ID_MENU_FAVORITES, ID_MENU_AI, ID_PLUGINS,
-                        ID_MENU_UPDATE, ID_DIAGNOSTICS);
+                        ID_MENU_UPDATE, ID_DIAGNOSTICS, ID_CHAT_BEHAVIOR, ID_TIKTOK,
+                        ID_THEME, ID_NATIVE_PRIVACY, ID_NATIVE_NOTIFICATIONS, ID_DEVELOPER_BUILDS);
                 listView.adapter.setYumiTideResetHeadersEnabled(true);
                 listView.adapter.setYumiTideGroupedRowsEnabled(true);
             }
@@ -206,16 +211,14 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     @Override
                     public void onSearchCollapse() {
                         if (searchHost == fragmentView && !isFinished && isSettingsAccountCurrent()) {
-                            applySettingsQuery("");
-                            if (dashboard != null) dashboard.setDepthOrbitActive(true);
+                            setSettingsSearchOpen(false);
                         }
                     }
 
                     @Override
                     public void onSearchExpand() {
                         if (searchHost == fragmentView && !isFinished && isSettingsAccountCurrent()) {
-                            applySettingsQuery("");
-                            if (dashboard != null) dashboard.setDepthOrbitActive(false);
+                            setSettingsSearchOpen(true);
                         }
                     }
 
@@ -233,6 +236,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 org.telegram.messenger.NotificationCenter.pluginSettingsRegistered);
         org.telegram.messenger.NotificationCenter.getGlobalInstance().addObserver(this,
                 org.telegram.messenger.NotificationCenter.pluginSettingsUnregistered);
+        bindMediaNotifications();
         loadMissingPluginSettings();
         return fragmentView;
     }
@@ -304,8 +308,28 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 org.telegram.messenger.NotificationCenter.pluginSettingsRegistered);
         org.telegram.messenger.NotificationCenter.getGlobalInstance().removeObserver(this,
                 org.telegram.messenger.NotificationCenter.pluginSettingsUnregistered);
+        retireMediaNotifications();
         YumiSettingsRegistry.endTracking(this);
         super.onFragmentDestroy();
+    }
+
+    private void bindMediaNotifications() {
+        if (mediaNotificationAccount == currentAccount) return;
+        retireMediaNotifications();
+        mediaNotificationAccount = currentAccount;
+        var center = org.telegram.messenger.NotificationCenter.getInstance(mediaNotificationAccount);
+        center.addObserver(this, org.telegram.messenger.NotificationCenter.messagePlayingDidStart);
+        center.addObserver(this, org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged);
+        center.addObserver(this, org.telegram.messenger.NotificationCenter.messagePlayingDidReset);
+    }
+
+    private void retireMediaNotifications() {
+        if (mediaNotificationAccount < 0) return;
+        var center = org.telegram.messenger.NotificationCenter.getInstance(mediaNotificationAccount);
+        mediaNotificationAccount = -1;
+        center.removeObserver(this, org.telegram.messenger.NotificationCenter.messagePlayingDidStart);
+        center.removeObserver(this, org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged);
+        center.removeObserver(this, org.telegram.messenger.NotificationCenter.messagePlayingDidReset);
     }
 
     @Override
@@ -313,6 +337,11 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (id == org.telegram.messenger.NotificationCenter.pluginSettingsRegistered
                 || id == org.telegram.messenger.NotificationCenter.pluginSettingsUnregistered) {
             updateSettingsList();
+        } else if (account == currentAccount && dashboard != null && isDashboardPollingCurrent(dashboard)
+                && (id == org.telegram.messenger.NotificationCenter.messagePlayingDidStart
+                    || id == org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged
+                    || id == org.telegram.messenger.NotificationCenter.messagePlayingDidReset)) {
+            dashboard.onPlaybackChanged();
         }
     }
 
@@ -355,7 +384,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         applyDockBottomInset(mSystemInsets.bottom);
         YumiorHeaderContinuity.applyHubTopViewport(simpleActionBar, listView, mSystemInsets.top);
         refreshHubChrome();
-        if (dashboard != null) dashboard.refresh();
+        if (dashboard != null && presentation.showDashboard()) dashboard.refresh();
         updateSettingsList();
         deliverBackupResult();
     }
@@ -394,27 +423,50 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     items.add(row);
                 }
             }
-        } else {
+        } else if (presentation.showDashboard()) {
             items.add(UItem.asCustom(dashboard));
         }
+        if (!presentation.showRows() && !searching) {
+            // The orbit is the actual home. Ordinary settings remain available
+            // by the explicit list switch and by search, never duplicated below it.
+            pluginMenuItems = java.util.Collections.emptyList();
+            pluginSettingResults = java.util.Collections.emptyList();
+            return;
+        }
         int routeSectionStart = items.size();
-        if (!searching) addResettableHeader(items, getString(R.string.YumiPersonalGroup), "personalization");
+        if (!searching) {
+            if (presentation.isSearchOpen()) items.add(UItem.asGraySection(getString(R.string.YumiPersonalGroup)));
+            else addResettableHeader(items, getString(R.string.YumiPersonalGroup), "personalization");
+        }
         if (matches("interface style glass pixel yumi design theme density text size avatar profile message shape дизайн интерфейс стиль щільність розмір профіль аватар", R.string.YumiMenuInterface))
             items.add(UItem.asButton(ID_MENU_INTERFACE, R.drawable.yumior_tide_interface, getString(R.string.YumiMenuInterface), YumiDashboard.style()));
         if (matches("player music spotify audio sleep timer equalizer presets preset dynamic color enhanced плеер музыка таймер сна таймер сну эквалайзер пресеты пресет динамический цвет расширенный", R.string.YumiMusicShort))
             items.add(UItem.asButton(ID_MENU_PLAYER, R.drawable.yumior_tide_music, getString(R.string.YumiMusicShort)));
         if (matches("favorites favorite saved music избранное избранные обране улюблене улюблені", R.string.YumiMusicFavorites))
             items.add(UItem.asButton(ID_MENU_FAVORITES, R.drawable.yumior_tide_favorite, getString(R.string.YumiMusicFavorites)));
+        if (matches("theme accent colors palette тема акцент кольори цвет цвета", R.string.YumiTideAccentTheme))
+            items.add(UItem.asButton(ID_THEME, R.drawable.msg_palette, getString(R.string.YumiTideAccentTheme)));
         if (matches("badge badges frame layers pixel animation бейджі бейджики значки анімація анимация", R.string.YumigramBadgeTitle))
             items.add(UItem.asButton(ID_BADGES, R.drawable.yumior_tide_badge, getString(R.string.YumigramBadgeTitle)));
         if (searching) insertSearchSectionHeader(items, routeSectionStart, R.string.YumiPersonalGroup);
         routeSectionStart = items.size();
-        if (!searching) addResettableHeader(items, getString(R.string.YumiToolsGroup), "ai");
+        if (!searching) {
+            if (presentation.isSearchOpen()) items.add(UItem.asGraySection(getString(R.string.YumiToolsGroup)));
+            else addResettableHeader(items, getString(R.string.YumiToolsGroup), "ai");
+        }
         if (matches("ai agent assistant copilot gemini model models primary fallback local api key token settings artificial intelligence искусственный интеллект ии агент перевод ответ суммаризация модель основная резервная локальная ключ api токен", R.string.YumiMenuAI))
             items.add(UItem.asButton(ID_MENU_AI, R.drawable.yumior_tide_ai, getString(R.string.YumiMenuAI)));
 
         if (matches("plugin plugins extension плагин плагины расширения", R.string.YumiSectionPlugins))
             items.add(UItem.asButton(ID_PLUGINS, R.drawable.yumior_tide_plugins, getString(R.string.YumiSectionPlugins)));
+        if (matches("chat behavior hide stories sponsored calls chat list підтвердження дзвінків приховати історії чати скрыть истории звонки", R.string.YumiOrbitChatBehavior))
+            items.add(UItem.asButton(ID_CHAT_BEHAVIOR, R.drawable.msg_contact, getString(R.string.YumiOrbitChatBehavior)));
+        if (matches("tiktok media captions carousel audio тікток тикток", R.string.YumiSectionTikTok))
+            items.add(UItem.asButton(ID_TIKTOK, R.drawable.yumior_tide_music, getString(R.string.YumiSectionTikTok)));
+        if (matches("privacy security last seen online read time приватність конфіденційність безпека конфиденциальность безопасность", R.string.PrivacySettings))
+            items.add(UItem.asButton(ID_NATIVE_PRIVACY, R.drawable.msg_secret, getString(R.string.PrivacySettings)));
+        if (matches("notifications sounds push сповіщення звуки уведомления", R.string.NotificationsAndSounds))
+            items.add(UItem.asButton(ID_NATIVE_NOTIFICATIONS, R.drawable.msg_notifications, getString(R.string.NotificationsAndSounds)));
         if (searching) insertSearchSectionHeader(items, routeSectionStart, R.string.YumiToolsGroup);
 
         int pluginSectionStart = items.size();
@@ -479,7 +531,10 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         if (searching) insertSearchSectionHeader(items, pluginSectionStart, R.string.YumiSectionPlugins);
 
         routeSectionStart = items.size();
-        if (!searching) addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates");
+        if (!searching) {
+            if (presentation.isSearchOpen()) items.add(UItem.asGraySection(getString(R.string.YumiSystemGroup)));
+            else addResettableHeader(items, getString(R.string.YumiSystemGroup), "updates");
+        }
         if (matches("patch yumpatch патч патчі патчи update release notes version versions history changelog download install stable apk developer builds token github actions automatic auto check automatically background scheduled проверка обновлений автоматическая проверка обновлений автоматически фоновая автоматична перевірка оновлень оновлення", R.string.YumiMenuUpdate))
             // Home already shows the installed version on the release card.
             // Keep the value in search, where that card is not present.
@@ -487,12 +542,15 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                     searching ? YumiUpdateManager.CURRENT_VERSION : null));
         if (matches("diagnostic diagnostics debug sdk testing test logs log crash crashes crash log crash report fatal exception logcat логи журнал журналы падения падение упало краш крашлог сбой авария помилка помилки збій падіння аварійний звіт", R.string.YumiDiagnosticsTitle))
             items.add(UItem.asButton(ID_DIAGNOSTICS, R.drawable.yumior_tide_diagnostics, getString(R.string.YumiDiagnosticsTitle)));
+        if (matches("developer builds github actions розробник збірки разработчик сборки", R.string.YumiActionsTitle))
+            items.add(UItem.asButton(ID_DEVELOPER_BUILDS, R.drawable.msg_download_settings, getString(R.string.YumiActionsTitle)));
         if (matches("about version app yumigram exteragram о приложении версия", R.string.YumiAboutApp))
             items.add(UItem.asButton(ID_EXTERAGRAM_ATTRIBUTION, R.drawable.yumior_tide_about, getString(R.string.YumiAboutApp)));
         if (!searching) {
             items.add(UItem.asButton(ID_BACKUPS, R.drawable.yumior_tide_backup, getString(R.string.YumiStorageBackup)));
             items.add(UItem.asButton(ID_HISTORY, R.drawable.yumior_tide_history, getString(R.string.YumiSettingsHistory)));
-            items.add(UItem.asButton(ID_RESET, R.drawable.yumior_tide_reset, getString(R.string.YumiResetAll)).red());
+            if (!presentation.isSearchOpen())
+                items.add(UItem.asButton(ID_RESET, R.drawable.yumior_tide_reset, getString(R.string.YumiResetAll)).red());
         } else {
             if (matches("backup export import settings резервная копия экспорт импорт настройки резервна копія експорт імпорт налаштування", R.string.YumiStorageBackup))
                 items.add(UItem.asButton(ID_BACKUPS, R.drawable.yumior_tide_backup, getString(R.string.YumiStorageBackup)));
@@ -525,8 +583,46 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         return false;
     }
 
+    private void setSettingsSearchOpen(boolean open) {
+        if (!presentation.setSearchOpen(open)) return;
+        settingsQuery = "";
+        if (dashboard != null) {
+            dashboard.setDepthOrbitActive(false);
+            dashboard.stopReleaseStatusPolling();
+            if (!open) dashboard.refresh();
+        }
+        updateSettingsList();
+        scrollSettingsToTop();
+    }
+
+    boolean isOrbitPresentation() { return presentation.showOrbit(); }
+
+    void toggleSettingsPresentation(YumiDashboard candidate) {
+        if (!isDashboardPollingCurrent(candidate) || !candidate.isAttachedToWindow()
+                || !candidate.isShown() || presentation.isSearchOpen()) return;
+        if (!presentation.setListMode(!presentation.isListMode())) return;
+        candidate.refresh();
+        updateSettingsList();
+        scrollSettingsToTop();
+    }
+
+    private void scrollSettingsToTop() {
+        if (listView == null || listView.layoutManager == null) return;
+        final var view = listView;
+        if (view.isComputingLayout()) {
+            view.post(() -> {
+                if (view == listView && view.isAttachedToWindow() && !isFinished
+                        && isSettingsAccountCurrent() && view.layoutManager != null)
+                    view.layoutManager.scrollToPositionWithOffset(0, 0);
+            });
+        } else {
+            view.layoutManager.scrollToPositionWithOffset(0, 0);
+        }
+    }
+
     private void applySettingsQuery(String query) {
-        if (isFinished || !isSettingsAccountCurrent() || android.text.TextUtils.equals(settingsQuery, query)) return;
+        if (isFinished || !isSettingsAccountCurrent() || !presentation.isSearchOpen()
+                || android.text.TextUtils.equals(settingsQuery, query)) return;
         settingsQuery = query;
         updateSettingsList();
         // Query edits begin a new result set, not the previous long list's
@@ -552,7 +648,11 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     }
 
     private void addResettableHeader(ArrayList<UItem> items, CharSequence title, String scope) {
-        UItem header = UItem.asGraySection(title, getString(R.string.YumiResetSection), view -> confirmResetSection(scope));
+        UItem header = UItem.asGraySection(title, getString(R.string.YumiResetSection), view -> {
+            if (!presentation.isSearchOpen() && presentation.isListMode()
+                    && view != null && view.isAttachedToWindow() && isSettingsAccountCurrent())
+                confirmResetSection(scope);
+        });
         header.object = scope;
         items.add(header);
     }
@@ -719,11 +819,12 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     }
 
     boolean isDashboardPollingCurrent(YumiDashboard candidate) {
-        return dashboard == candidate && !isPaused() && !isFinished && isSettingsAccountCurrent();
+        return candidate != null && dashboard == candidate && presentation.showDashboard()
+                && !isPaused() && !isFinished && isSettingsAccountCurrent();
     }
 
     boolean isDepthOrbitCurrent(YumiDashboard candidate) {
-        return isDashboardPollingCurrent(candidate) && settingsQuery.trim().isEmpty()
+        return isDashboardPollingCurrent(candidate) && presentation.showOrbit() && settingsQuery.trim().isEmpty()
                 && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible());
     }
 
@@ -748,7 +849,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
             return;
         }
         refreshHubChrome();
-        if (dashboard != null) {
+        if (dashboard != null && presentation.showDashboard()) {
             dashboard.refresh();
             // refresh() already binds both status panels immediately.
             dashboard.updateReleaseStatusPolling(false);
@@ -779,6 +880,68 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         return depthOrbitSession;
     }
 
+    void openOrbitChatBehavior() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(YumiInterfaceSettingsActivity.forChatBehavior());
+    }
+
+    void openOrbitTikTok() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(YumiInterfaceSettingsActivity.forTikTok());
+    }
+
+    void openOrbitInterfaceSettings() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(new YumiInterfaceSettingsActivity());
+    }
+
+    void openOrbitReset() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        if (getParentActivity() == null) return;
+        showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                .setTitle(getString(R.string.YumiResetAll))
+                .setMessage(getString(R.string.YumiResetConfirm))
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.YumiImportProfilePreviewAction), (d, which) -> {
+                    if (!finishSettingsDialog(d)) return;
+                    if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+                    var before = YumiSettingsRegistry.snapshotBooleans();
+                    StringBuilder preview = new StringBuilder();
+                    for (var entry : YumiSettingsRegistry.entries()) {
+                        boolean reset = YumiSettingsRegistry.defaultValue(entry.key);
+                        Boolean value = before.get(entry.key);
+                        if (value != null && value != reset) preview.append(getString(entry.title)).append(" · ")
+                                .append(getString(reset ? R.string.YumiOn : R.string.YumiOff)).append('\n');
+                    }
+                    appendProfileResetPreview(preview, YumiSettingsRegistry.changedInterfaceProfiles());
+                    boolean dashboardChanged = appendDashboardResetPreview(preview);
+                    boolean dockChanged = appendDockResetPreview(preview);
+                    appendSpaceResetPreview(preview);
+                    appendBadgeMotionResetPreview(preview);
+                    if (org.telegram.messenger.yumigram.player.YumiPlayerController.hasSavedCurve())
+                        preview.append(getString(R.string.YumiResetEqualizerChange)).append('\n');
+                    if (preview.length() == 0) {
+                        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                                .setTitle(getString(R.string.YumiResetAll))
+                                .setMessage(getString(R.string.YumiResetNoChanges))
+                                .setPositiveButton(getString(R.string.OK), null).create());
+                        return;
+                    }
+                    showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                            .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview.toString())
+                            .setNegativeButton(getString(R.string.Cancel), null)
+                            .setPositiveButton(getString(R.string.Reset), (confirm, button) -> {
+                                if (!finishSettingsDialog(confirm)) return;
+                                if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+                                YumiSettingsRegistry.resetAll();
+                                if (dashboardChanged && dashboard != null) dashboard.resetPreferences();
+                                if (dockChanged) YumiActionDock.resetPreferences(getParentActivity(), currentAccount);
+                                if (dashboard != null) dashboard.refresh();
+                                updateSettingsList();
+                            }).create());
+                }).create());
+    }
+
     void openOrbitPrivacy() {
         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
         presentFragment(new PrivacySettingsActivity());
@@ -789,9 +952,52 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
         presentFragment(new NotificationsSettingsActivity());
     }
 
+    void openOrbitAbout() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(new YumiAboutActivity());
+    }
+
+    void openOrbitBackup() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
+                .setTitle(getString(R.string.YumiStorageBackup))
+                .setMessage(getString(R.string.YumiBackupDescription))
+                .setItems(new String[]{getString(R.string.YumiBackupExport), getString(R.string.YumiBackupImport)}, (d, index) -> {
+                    if (index < 0 || index > 1 || !finishSettingsDialog(d)) return;
+                    if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+                    if (index == 0) beginBackupExport(); else beginBackupImport();
+                }).create());
+    }
+
+    void openOrbitFavorites() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(new YumiMusicFavoritesActivity());
+    }
+
+    void openOrbitDiagnostics() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(new YumiDiagnosticsActivity());
+    }
+
+    void openOrbitDeveloper() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        presentFragment(YumiUpdateActivity.forDeveloperActions());
+    }
+
+    void openOrbitHistory() {
+        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        showHistory();
+    }
+
+    void showOrbitUpdateResult(String message, boolean error) {
+        if (dashboard == null || !isDepthOrbitCurrent(dashboard) || getParentActivity() == null) return;
+        org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(
+                error ? R.raw.error : R.raw.chats_infotip, message).show();
+    }
+
     @Override public boolean onBackPressed(boolean invoked) {
         if (!super.onBackPressed(invoked)) return false;
-        if (dashboard != null && settingsQuery.trim().isEmpty()
+        if (dashboard != null && presentation.showOrbit() && settingsQuery.trim().isEmpty()
                 && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible())
                 && dashboard.closeDepthScope(invoked)) return false;
         return true;
@@ -885,6 +1091,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
+        if (item == null || !presentation.showRows()) return;
         if (item.object instanceof PluginSettingSearchResult result) {
             if (settingsQuery.trim().isEmpty() || !pluginSettingResults.contains(result)
                     || PluginsController.getInstance().getPlugins().get(result.plugin.getId()) != result.plugin
@@ -913,61 +1120,31 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 showHistory();
                 break;
             case ID_RESET:
-                showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
-                        .setTitle(getString(R.string.YumiResetAll))
-                        .setMessage(getString(R.string.YumiResetConfirm))
-                        .setNegativeButton(getString(R.string.Cancel), null)
-                        .setPositiveButton(getString(R.string.YumiImportProfilePreviewAction), (d, which) -> {
-                            if (!finishSettingsDialog(d)) return;
-                            if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
-                            var before = YumiSettingsRegistry.snapshotBooleans();
-                            StringBuilder preview = new StringBuilder();
-                            for (var entry : YumiSettingsRegistry.entries()) {
-                                boolean reset = YumiSettingsRegistry.defaultValue(entry.key);
-                                Boolean value = before.get(entry.key);
-                                if (value != null && value != reset) preview.append(getString(entry.title)).append(" · ")
-                                        .append(getString(reset ? R.string.YumiOn : R.string.YumiOff)).append('\n');
-                            }
-                            appendProfileResetPreview(preview, YumiSettingsRegistry.changedInterfaceProfiles());
-                            boolean dashboardChanged = appendDashboardResetPreview(preview);
-                            boolean dockChanged = appendDockResetPreview(preview);
-                            appendSpaceResetPreview(preview);
-                            appendBadgeMotionResetPreview(preview);
-                            if (org.telegram.messenger.yumigram.player.YumiPlayerController.hasSavedCurve())
-                                preview.append(getString(R.string.YumiResetEqualizerChange)).append('\n');
-                            if (preview.length() == 0) {
-                                showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
-                                        .setTitle(getString(R.string.YumiResetAll))
-                                        .setMessage(getString(R.string.YumiResetNoChanges))
-                                        .setPositiveButton(getString(R.string.OK), null).create());
-                                return;
-                            }
-                            showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
-                                    .setTitle(getString(R.string.YumiResetPreview)).setMessage(preview.toString())
-                                    .setNegativeButton(getString(R.string.Cancel), null)
-                                    .setPositiveButton(getString(R.string.Reset), (confirm, button) -> {
-                                        if (!finishSettingsDialog(confirm)) return;
-                                        if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
-                                        YumiSettingsRegistry.resetAll();
-                                        if (dashboardChanged && dashboard != null) dashboard.resetPreferences();
-                                        if (dockChanged) YumiActionDock.resetPreferences(getParentActivity(), currentAccount);
-                                        if (dashboard != null) dashboard.refresh();
-                                        updateSettingsList();
-                                    }).create());
-                        }).create());
+                if (!presentation.isSearchOpen() || isResetSearchIntent(settingsQuery)) openOrbitReset();
+                break;
+            case ID_CHAT_BEHAVIOR:
+                openOrbitChatBehavior();
+                break;
+            case ID_TIKTOK:
+                openOrbitTikTok();
+                break;
+            case ID_THEME:
+                openThemeSettings();
+                break;
+            case ID_NATIVE_PRIVACY:
+                openOrbitPrivacy();
+                break;
+            case ID_NATIVE_NOTIFICATIONS:
+                openOrbitNotifications();
+                break;
+            case ID_DEVELOPER_BUILDS:
+                openOrbitDeveloper();
                 break;
             case ID_DIAGNOSTICS:
                 presentFragment(new YumiDiagnosticsActivity());
                 break;
             case ID_BACKUPS:
-                showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
-                        .setTitle(getString(R.string.YumiStorageBackup))
-                        .setMessage(getString(R.string.YumiBackupDescription))
-                        .setItems(new String[]{getString(R.string.YumiBackupExport), getString(R.string.YumiBackupImport)}, (d, index) -> {
-                            if (index < 0 || index > 1 || !finishSettingsDialog(d)) return;
-                            if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return; }
-                            if (index == 0) beginBackupExport(); else beginBackupImport();
-                        }).create());
+                openOrbitBackup();
                 break;
             case ID_MENU_AI:
             {
@@ -1003,16 +1180,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
                 presentFragment(new PluginsActivity());
                 break;
             case ID_EXTERAGRAM_ATTRIBUTION:
-                showSettingsDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), tideProvider())
-                        .setTitle("Yumigram " + YumiUpdateManager.CURRENT_VERSION)
-                        .setItems(new String[]{getString(R.string.YumiExteraGramAttribution), "GitHub", "GPL-2.0"},
-                                (d, index) -> {
-                                    if (index < 0 || index > 2 || !finishSettingsDialog(d)) return;
-                                    Browser.openUrl(getParentActivity(), index == 0
-                                            ? "https://github.com/exteraSquad/exteraGram" : index == 1
-                                            ? "https://github.com/" + YumiUpdateManager.GITHUB_REPO
-                                            : "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html");
-                                }).create());
+                openOrbitAbout();
                 break;
         }
     }
@@ -1413,6 +1581,7 @@ public class YumiSettingsActivity extends UniversalFragment implements org.teleg
 
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        if (item == null || !presentation.showRows()) return false;
         if (!isSettingsAccountCurrent()) { showSettingsAccountChanged(); return true; }
         if (item.object instanceof YumiSettingsRegistry.Entry entry && dashboard != null) {
             boolean favorite = dashboard.isFavorite(entry.key);

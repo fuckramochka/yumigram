@@ -39,7 +39,18 @@ assert "listView.setPadding(listView.getPaddingLeft(), listView.getPaddingTop(),
 idx = base.index("public WindowInsetsCompat onInsetsInternal(")
 insets = base[idx:base.index("private int bottomInset;", idx)]
 assert insets.index("BaseFragmentSimpleGlass.setListViewParams(") < insets.index("onInsets(insets.left")
-assert "if (dashboard != null) dashboard.refresh();" in activity
+assert "if (dashboard != null && presentation.showDashboard()) dashboard.refresh();" in activity
+# Orbit is the primary hub; inherited quick/pinned controls and release
+# transfer geometry remain available only in a real list presentation.
+assert "final boolean orbitPresentation = owner.isOrbitPresentation();" in dashboard
+assert "if (!orbitPresentation) {" in dashboard
+assert "if (orbitPresentation) {" in dashboard
+assert dashboard.index("if (orbitPresentation) {") < dashboard.index("addView(renderedOrbit, LayoutParams.MATCH_PARENT")
+assert dashboard.index("addView(nowPlayingPanel, nowPlayingParams);") < dashboard.index("LinearLayout shortcutHeader")
+assert "addAppearance();" not in dashboard
+assert "modeButton.setMinimumHeight(dp(48));" in dashboard
+assert "hubHeader.addView(modeButton, switchParams);" in dashboard
+assert "2 * dp(16), 0, 0);" in dashboard
 
 with tempfile.TemporaryDirectory() as temp:
     temp = Path(temp)

@@ -58,6 +58,8 @@ class YumiPlayerController {
 }
 public class Test extends Base {
  Object equalizerView;
+ boolean pageOwner=true;
+ boolean matchesPlayerPageOwner(){return pageOwner;}
  int updates; final Handler timerHandler=new Handler();
  void updateList(){updates++;}
  private boolean timerTickPending;
@@ -100,6 +102,11 @@ public class Test extends Base {
   YumiPlayerController.active=true;t.timerHandler.accept=false;t.syncSleepTimerTick();
   check(!t.timerTickPending&&t.timerHandler.queued==null,"rejected post not pending");
   t.timerHandler.accept=true;t.syncSleepTimerTick();check(t.timerTickPending,"next event can retry");
+  t.pageOwner=false;before=t.updates;t.timerHandler.advance(15000);
+  check(t.updates==before&&!t.timerTickPending,"stale page owner never renews");
+  t.refresh.run();check(t.updates==before,"retired controller refresh is a no-op");
+  t.onPause();t.onResume();check(!t.timerTickPending&&YumiPlayerController.refresh==null,"retired resume never registers timer listener");
+  t.pageOwner=true;t.onPause();t.onResume();check(t.timerTickPending,"original active owner can resume");
   t.isFinished=true;before=t.updates;t.timerHandler.advance(15000);
   check(t.updates==before&&!t.timerTickPending,"finished page never renews");
   System.out.println(checked+" production timer callback scenarios passed");
